@@ -30,6 +30,14 @@ export default {
   // Must be visible once the app has booted, or the run fails fast.
   ready: '#root',
 
+  // Spoken narration. `herocap build` also speaks the captions and writes
+  // dist/hero.srt + dist/hero.vtt. The burned-in caption cards are unchanged —
+  // they carry the message where video autoplays muted.
+  //
+  // 'say' is the offline macOS voice: free, no key, good enough to draft with.
+  // For a public cut, set OPENAI_API_KEY or ELEVENLABS_API_KEY and use 'cloud'.
+  narration: { enabled: true, provider: 'say', voice: 'Samantha', rate: 170 },
+
   // Optional hooks:
   // async preflight({ url, log }) { /* throw to abort before recording */ },
   // async assertSelectors(page, log) { /* validate handles up front */ },

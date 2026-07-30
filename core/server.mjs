@@ -31,7 +31,7 @@ const ROOT = resolve(HERE, '..');
 const WEB = join(ROOT, 'web');
 const CLI = join(ROOT, 'cli.mjs');
 
-const STAGES = ['doctor', 'capture', 'degap', 'overlay', 'render', 'build'];
+const STAGES = ['doctor', 'capture', 'degap', 'overlay', 'narrate', 'render', 'build'];
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -44,6 +44,8 @@ const TYPES = {
   '.mkv': 'video/x-matroska',
   '.avi': 'video/x-msvideo',
   '.jpg': 'image/jpeg',
+  '.vtt': 'text/vtt; charset=utf-8',
+  '.srt': 'application/x-subrip',
 };
 
 const json = (res, code, body) => {

@@ -20,6 +20,7 @@
  */
 
 import { readFileSync, writeFileSync, existsSync, statSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 
 export const MANIFEST_VERSION = 1;
@@ -39,6 +40,13 @@ const CANDIDATES = [
 ];
 
 const POSTER = 'poster.jpg';
+
+/**
+ * Subtitle sidecars `herocap narrate` writes. Only VTT is listed for the player
+ * — SRT has no <track> support in any browser and exists for LinkedIn, which
+ * takes it as a file upload rather than over HTTP.
+ */
+const CAPTIONS = [{ file: 'hero.vtt', srclang: 'en', label: 'English' }];
 
 /** Brand tokens the player adopts. Its neutrals stay herocap's own. */
 export const BRAND_TOKENS = ['color-primary', 'color-accent'];
@@ -104,6 +112,22 @@ export function buildManifest(opts = {}) {
       'Run "herocap render" first.');
   }
 
+  const captions = CAPTIONS
+    .filter((c) => existsSync(join(dist, c.file)))
+    .map((c) => ({ src: c.file, srclang: c.srclang, label: c.label }));
+
+  // Whether the encodes actually carry sound. The player shows its unmute
+  // control off this flag, and a control that unmutes silence is exactly the
+  // silently-does-nothing failure to avoid — so this is probed, not assumed.
+  //
+  // Probing is skipped entirely when narrate never ran, which is both the fast
+  // path and the common one. When it did run the answer still has to come from
+  // the file, because `render --no-audio` leaves the report in place beside a
+  // deliberately silent encode.
+  const audio = existsSync(join(work, 'narration.json'))
+    ? hasAudioStream(join(dist, sources.at(-1).src))
+    : false;
+
   return {
     herocap: MANIFEST_VERSION,
     title: identity.title,
@@ -111,9 +135,33 @@ export function buildManifest(opts = {}) {
     duration: identity.duration,
     ...(existsSync(join(dist, POSTER)) ? { poster: POSTER } : {}),
     sources,
+    audio,
+    ...(captions.length > 0 ? { captions } : {}),
     theme: identity.theme || {},
     chapters: identity.chapters || [],
   };
+}
+
+/**
+ * Does this file carry an audio stream? ffprobe prints one line per audio
+ * stream and nothing at all when there are none.
+ *
+ * A missing or broken ffprobe is not fatal here — the manifest's job is to
+ * describe playback, and the worst case of answering "no" is a hidden unmute
+ * button on a video that has sound. So it is logged, not thrown.
+ */
+function hasAudioStream(file) {
+  const r = spawnSync('ffprobe',
+    ['-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=codec_type',
+      '-of', 'csv=p=0', file],
+    { encoding: 'utf8' });
+  if (r.error || r.status !== 0) {
+    console.error(
+      `manifest: could not probe ${file} for audio — ${r.error?.message || (r.stderr || '').trim()}. ` +
+      'Assuming silent.');
+    return false;
+  }
+  return (r.stdout || '').includes('audio');
 }
 
 /**
@@ -127,6 +175,8 @@ export function writeManifest(opts = {}) {
   const path = join(opts.dist, 'manifest.json');
   writeFileSync(path, `${JSON.stringify(manifest, null, 2)}\n`);
   log(`✓ dist/manifest.json — ${manifest.sources.length} source(s), ` +
-      `${manifest.chapters.length} chapters, best is ${manifest.sources[0].src}`);
+      `${manifest.chapters.length} chapters, best is ${manifest.sources[0].src}` +
+      `${manifest.audio ? ', with audio' : ''}` +
+      `${manifest.captions ? `, ${manifest.captions.length} caption track(s)` : ''}`);
   return { path, manifest };
 }

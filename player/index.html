@@ -56,6 +56,14 @@
           <i class="track__knob" id="knob"></i>
         </div>
 
+        <!-- Hidden until the manifest says the encodes actually carry sound: an
+             unmute button over a silent video is a control that does nothing.
+             Starts audible when there is sound — this player never autoplays,
+             so nothing here needs muting to satisfy the browser. -->
+        <button class="ctl" id="mute" type="button" aria-pressed="false" hidden
+                aria-label="Mute" title="Mute (m)">🔊</button>
+        <button class="ctl" id="cc" type="button" aria-pressed="false" hidden
+                aria-label="Toggle captions" title="Captions (c)">CC</button>
         <button class="ctl" id="loop" type="button" aria-pressed="false"
                 aria-label="Toggle looping" title="Loop">↻</button>
         <button class="ctl" id="full" type="button" aria-label="Fullscreen" title="Fullscreen (f)">⛶</button>
@@ -95,6 +103,7 @@
   <!-- manifest.js first: player.js calls into window.herocapViewer on load.
        Both are plain scripts, not modules, so the page still boots over file://. -->
   <script src="manifest.js"></script>
+  <script src="audio.js"></script>
   <script src="player.js"></script>
 </body>
 </html>

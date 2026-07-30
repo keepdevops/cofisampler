@@ -9,8 +9,9 @@
  *   capture   record the app, writing work/base.webm + work/timeline.json
  *   degap     cut recorded dead air and re-time every beat onto the shorter cut
  *   overlay   render caption/ring layers + the ffmpeg filter script
+ *   narrate   speak the captions + emit hero.srt/hero.vtt (opt-in per profile)
  *   render    composite and encode to dist/hero.* + poster.jpg + manifest.json
- *   build     capture → degap → overlay → render
+ *   build     capture → degap → overlay → narrate → render
  *   serve     preview server that honours HTTP Range (needed for seeking)
  *   doctor    validate the profile and the toolchain without recording
  *
@@ -29,6 +30,7 @@ import { loadProfile } from './core/profile.mjs';
 import { runCapture } from './core/capture.mjs';
 import { runDegap } from './core/degap.mjs';
 import { runOverlay } from './core/overlay.mjs';
+import { runNarrate } from './core/narrate.mjs';
 import { writeManifest } from './core/manifest.mjs';
 import { probeUrl } from './core/probe.mjs';
 import { scaffoldProfile } from './core/scaffold.mjs';
@@ -224,6 +226,26 @@ async function main() {
       log,
     });
     if (command === 'overlay') return;
+  }
+
+  // Narration is opt-in. Asking for it by name always runs it; `build` runs it
+  // only when the profile enables it, so a profile written before narration
+  // existed still produces exactly the silent cut it always did.
+  if (command === 'narrate' || (command === 'build' && profile.narration.enabled)) {
+    const n = profile.narration;
+    await runNarrate({
+      work,
+      dist: flags.dist ? resolve(flags.dist) : profile.dist,
+      provider: flags.provider ?? n.provider,
+      voice: flags.voice ?? n.voice,
+      rate: flags.rate ?? n.rate,
+      maxTempo: flags['max-tempo'] ?? n.maxTempo,
+      // --dry-run belongs to degap during a build; only the standalone command
+      // may use it to mean "synthesise nothing".
+      dryRun: command === 'narrate' && !!flags['dry-run'],
+      log,
+    });
+    if (command === 'narrate') return;
   }
 
   if (command === 'render' || command === 'build') {

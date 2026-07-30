@@ -20,6 +20,13 @@
  *       'press Launch in the UI',         //   and it differs per app, so the UX
  *     ],                                  //   shows it instead of guessing.
  *     storageState: './auth.json',        // optional: session from `herocap login`
+ *     narration: {                        // optional; off unless enabled
+ *       enabled: true,                    //   include narrate in `herocap build`
+ *       provider: 'say',                  //   'say' (offline) | 'cloud' | 'auto'
+ *       voice: 'Samantha',                //   provider-specific voice
+ *       rate: 170,                        //   words per minute (say only)
+ *       maxTempo: 1.35,                   //   most a long line may be sped up
+ *     },
  *     ready: '.cf-patterns',              // optional: must be visible after load
  *     async assertSelectors(page, log) {},// optional: validate the DOM up front
  *     async preflight({ url, log }) {},   // optional; throw to abort the run
@@ -79,6 +86,12 @@ export async function loadProfile(profilePath) {
     throw new Error(
       `herocap: profile ${p.name}: "startup" must be a string or an array of steps`);
   }
+  if (p.narration !== undefined
+      && (typeof p.narration !== 'object' || p.narration === null || Array.isArray(p.narration))) {
+    throw new Error(
+      `herocap: profile ${p.name}: "narration" must be an object ` +
+      '({ enabled, provider, voice, rate, maxTempo })');
+  }
   for (const fn of ['preflight', 'assertSelectors']) {
     if (p[fn] !== undefined && typeof p[fn] !== 'function') {
       throw new Error(`herocap: profile ${p.name}: "${fn}" must be a function`);
@@ -116,6 +129,9 @@ export async function loadProfile(profilePath) {
     // Normalised to an array so every consumer renders it the same way.
     startup: p.startup ? [].concat(p.startup) : [],
     storageState: p.storageState ? fromProfile(dir, p.storageState) : null,
+    // Off unless the profile opts in, so every existing profile keeps rendering
+    // the silent cut it rendered before narration existed.
+    narration: { enabled: false, ...(p.narration || {}) },
     ready: p.ready || null,
     assertSelectors: p.assertSelectors || null,
     preflight: p.preflight || null,

@@ -23,6 +23,12 @@
 # recorder's wall clock and the encoded video's PTS disagree (see README).
 # --loop trims the trailing outro so the file loops cleanly as a silent hero.
 # --no-av1 skips the AV1 pass; --av1-crf N tunes it (default 40).
+#
+# Audio is opt-in and off unless it exists. When work/narration.m4a is present
+# (written by `herocap narrate`) it is muxed in: AAC in the MP4, Opus in the
+# WebM cuts, because WebM admits no other audio codec. --audio PATH points at a
+# different track; --no-audio renders the silent cut regardless. The burned-in
+# captions never change either way — they are what carries a muted autoplay.
 
 set -euo pipefail
 
@@ -37,6 +43,8 @@ LOOP=0
 AV1=1
 AV1_CRF=40
 AV1_PRESET=6
+AUDIO=""
+NO_AUDIO=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -44,6 +52,8 @@ while [[ $# -gt 0 ]]; do
     --dist)   DIST="$2"; shift 2 ;;
     --offset) OFFSET="$2"; shift 2 ;;
     --loop)   LOOP=1; shift ;;
+    --audio)  AUDIO="$2"; shift 2 ;;
+    --no-audio) NO_AUDIO=1; shift ;;
     --no-av1) AV1=0; shift ;;
     --av1-crf) AV1_CRF="$2"; shift 2 ;;
     --av1-preset) AV1_PRESET="$2"; shift 2 ;;
@@ -160,6 +170,65 @@ fi
 DUR="$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$BASE")"
 echo "▸ base: $BASE (${DUR}s), ${#IN_ARGS[@]} overlay args"
 
+# ── Narration, if any ────────────────────────────────────────────────────────
+# Same hazard as the degapped cut above: a narration.m4a left over from an
+# earlier take pairs silently with a newer timeline and every line lands on the
+# wrong beat. narrate.mjs stamps the base duration it built against, so that
+# pairing is checkable rather than a thing you notice on playback.
+if [[ "$NO_AUDIO" == "1" ]]; then
+  AUDIO=""
+  echo "▸ --no-audio: rendering the silent cut"
+elif [[ -z "$AUDIO" && -f "$WORK/narration.m4a" ]]; then
+  AUDIO="$WORK/narration.m4a"
+fi
+
+if [[ -n "$AUDIO" ]]; then
+  [[ -f "$AUDIO" ]] || die "no such audio track: $AUDIO
+    Generate one with:  herocap narrate"
+
+  REPORT="$WORK/narration.json"
+  if [[ -f "$REPORT" ]]; then
+    A_DUR="$(node -e 'const r=require(process.argv[1]);process.stdout.write(String(r.duration??""))' "$REPORT")"
+    if [[ -n "$A_DUR" ]]; then
+      A_DRIFT="$(awk -v a="$A_DUR" -v b="$DUR" 'BEGIN{d=a-b; if(d<0)d=-d; printf "%.3f", d}')"
+      if awk -v d="$A_DRIFT" 'BEGIN{exit !(d > 0.5)}'; then
+        die "$AUDIO was built against a ${A_DUR}s base but this one is ${DUR}s
+    (drift ${A_DRIFT}s). The narration would drift off its captions. Re-run:
+        herocap narrate
+    Or render without it:  herocap render --no-audio"
+      fi
+    fi
+    OVER="$(node -e 'const r=require(process.argv[1]);process.stdout.write((r.overruns||[]).join(", "))' "$REPORT")"
+    [[ -n "$OVER" ]] && echo "  ⚠ over-long narration on: $OVER (see herocap narrate output)"
+  fi
+
+  # WebM admits only Opus or Vorbis, so the AAC track cannot be stream-copied
+  # into the VP9/AV1 cuts the way the video effectively is — it is re-encoded.
+  ffmpeg -hide_banner -encoders 2>/dev/null | grep -q " libopus " \
+    || die "this ffmpeg has no libopus, needed for audio in the WebM cuts.
+    Reinstall ffmpeg, or render silent:  herocap render --no-audio"
+
+  echo "▸ audio: $AUDIO"
+fi
+
+# Per-container audio arguments, spelled once. `-an` when rendering silent, so
+# an audio-less profile gets byte-for-byte the historical behaviour.
+#
+# The audio input goes LAST, after every overlay PNG. filters.txt addresses the
+# overlays by input index ([1:v], [2:v], …), so an audio input inserted ahead of
+# them would renumber every layer and composite the wrong images.
+MP4_IN=()
+MP4_AUDIO=(-an)
+WEBM_AUDIO=(-an)
+if [[ -n "$AUDIO" ]]; then
+  OVERLAY_INPUTS=0
+  for a in "${IN_ARGS[@]}"; do [[ "$a" == "-i" ]] && OVERLAY_INPUTS=$((OVERLAY_INPUTS + 1)); done
+  AUDIO_IDX=$((OVERLAY_INPUTS + 1))
+  MP4_IN=(-i "$AUDIO")
+  MP4_AUDIO=(-map "${AUDIO_IDX}:a" -c:a aac -b:a 128k)
+  WEBM_AUDIO=(-c:a libopus -b:a 96k)
+fi
+
 # NB: `${TRIM[@]+"${TRIM[@]}"}` below, not `"${TRIM[@]}"` — under `set -u` on
 # bash 3.2 (macOS's default) expanding an empty array is an unbound-variable error.
 TRIM=()
@@ -175,9 +244,9 @@ fi
 # file that gets re-rendered and diffed. crf 20 is visually lossless for UI text.
 echo "▸ encoding dist/hero.mp4"
 ffmpeg -hide_banner -loglevel warning -stats -y \
-  -i "$BASE" "${IN_ARGS[@]}" \
+  -i "$BASE" "${IN_ARGS[@]}" ${MP4_IN[@]+"${MP4_IN[@]}"} \
   "${FILTER_FLAG[@]}" "$FILTER_USED" \
-  -map '[vout]' -an ${TRIM[@]+"${TRIM[@]}"} \
+  -map '[vout]' "${MP4_AUDIO[@]}" ${TRIM[@]+"${TRIM[@]}"} \
   -c:v libx264 -preset slow -crf 20 -profile:v high -level 4.1 \
   -pix_fmt yuv420p -movflags +faststart \
   "$DIST/hero.mp4"
@@ -187,7 +256,7 @@ ffmpeg -hide_banner -loglevel warning -stats -y \
 # pixels, one composite pass instead of two.
 echo "▸ encoding dist/hero.webm"
 ffmpeg -hide_banner -loglevel warning -stats -y \
-  -i "$DIST/hero.mp4" -an \
+  -i "$DIST/hero.mp4" "${WEBM_AUDIO[@]}" \
   -c:v libvpx-vp9 -crf 32 -b:v 0 -row-mt 1 -deadline good -cpu-used 2 \
   -pix_fmt yuv420p \
   "$DIST/hero.webm"
@@ -203,7 +272,7 @@ ffmpeg -hide_banner -loglevel warning -stats -y \
 if [[ "$AV1" == "1" ]]; then
   echo "▸ encoding dist/hero.av1.webm (crf $AV1_CRF, preset $AV1_PRESET)"
   if ffmpeg -hide_banner -loglevel warning -stats -y \
-      -i "$DIST/hero.mp4" -an \
+      -i "$DIST/hero.mp4" "${WEBM_AUDIO[@]}" \
       -c:v libsvtav1 -crf "$AV1_CRF" -preset "$AV1_PRESET" \
       -pix_fmt yuv420p \
       "$DIST/hero.av1.webm"; then
@@ -224,7 +293,7 @@ ffmpeg -hide_banner -loglevel error -y \
 
 echo
 echo "✓ rendered:"
-for f in hero.mp4 hero.webm hero.av1.webm poster.jpg chapters.json; do
+for f in hero.mp4 hero.webm hero.av1.webm poster.jpg chapters.json hero.vtt hero.srt; do
   [[ -f "$DIST/$f" ]] && printf '   %-16s %s\n' "$f" "$(du -h "$DIST/$f" | cut -f1)"
 done
 echo

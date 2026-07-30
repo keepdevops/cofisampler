@@ -4,9 +4,9 @@
  * timeline.json.
  *
  * That matters more than it looks. No stage after capture ever reads beats.json
- * again; overlay and the player both read the timeline. A field left out of
- * timelineBeat() therefore becomes a documented beats.json key that silently
- * does nothing — no error, no warning, just a setting with no effect.
+ * again; overlay, narrate and the player all read the timeline. A field left out
+ * of timelineBeat() therefore becomes a documented beats.json key that silently
+ * does nothing, which is exactly what happened when `narration` was added.
  *
  *   npm test        (node --test core/capture.test.mjs)
  */
@@ -14,14 +14,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { timelineBeat } from './capture.mjs';
+import { spokenText } from './subtitles.mjs';
 
 const AT = { start: 1.4204, end: 4.8851, box: null, error: null };
 
 test('the authored copy fields all reach the timeline', () => {
-  const b = timelineBeat({ id: '01-open', chapter: 'Intro', caption: 'Ledgerly' }, AT);
+  const b = timelineBeat(
+    { id: '01-open', chapter: 'Intro', caption: 'Ledgerly', narration: 'Meet Ledgerly.' }, AT);
   assert.equal(b.id, '01-open');
   assert.equal(b.chapter, 'Intro');
   assert.equal(b.caption, 'Ledgerly');
+  assert.equal(b.narration, 'Meet Ledgerly.');
 });
 
 test('times are rounded to milliseconds', () => {
@@ -40,6 +43,20 @@ test('a highlight box is rounded to whole pixels; no box stays null', () => {
     { ...AT, box: { x: 0.4, y: 1.6, width: 1599.7, height: 60.2 } });
   assert.deepEqual(b.box, { x: 0, y: 2, width: 1600, height: 60 });
   assert.equal(timelineBeat({ id: 'x' }, AT).box, null);
+});
+
+test('an unset narration is absent, not undefined — the two mean different things', () => {
+  const b = timelineBeat({ id: 'x', caption: 'Hello' }, AT);
+  assert.ok(!('narration' in b), 'narration should not be written when it was not authored');
+  // Absent means "speak the caption"; false means "stay silent". Writing
+  // `narration: undefined` would blur the two for anything doing a key check.
+  assert.equal(spokenText(b), 'Hello');
+});
+
+test('narration: false survives the copy, so a beat can be kept silent', () => {
+  const b = timelineBeat({ id: 'x', caption: 'Hello', narration: false }, AT);
+  assert.equal(b.narration, false);
+  assert.equal(spokenText(b), null);
 });
 
 test('a failed beat carries its error through instead of dropping it', () => {

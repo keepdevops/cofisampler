@@ -87,10 +87,11 @@ test('an unknown command skips flag validation, so main() complains once', () =>
   assert.equal(flags.whatever, 'x');
 });
 
-test('build accepts the union of the four pipeline stages', () => {
+test('build accepts the union of the pipeline stages', () => {
   const union = new Set([
     ...Object.keys(COMMANDS.capture.flags), ...Object.keys(COMMANDS.degap.flags),
-    ...Object.keys(COMMANDS.overlay.flags), ...Object.keys(COMMANDS.render.flags),
+    ...Object.keys(COMMANDS.overlay.flags), ...Object.keys(COMMANDS.narrate.flags),
+    ...Object.keys(COMMANDS.render.flags),
   ]);
   assert.deepEqual(new Set(Object.keys(COMMANDS.build.flags)), union);
   const { flags } = parse('build', '--keep-open', '--dry-run', '--loop', '--no-av1');

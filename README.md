@@ -4,8 +4,9 @@ Record a **real application UI** and composite it into a captioned hero video.
 No mockups, no faked numbers, no screen-recording by hand.
 
 ```
-capture ──▶ degap ──▶ overlay ──▶ render ──▶ player
- (real)     (cut)     (callouts)   (ffmpeg)   (play/pause/chapters)
+capture ──▶ degap ──▶ overlay ──▶ narrate ──▶ render ──▶ player
+ (real)     (cut)     (callouts)   (voice)     (ffmpeg)   (play/pause/chapters)
+                                   optional
 ```
 
 The engine knows nothing about your app. Everything app-specific — the URL, the
@@ -192,8 +193,87 @@ order. Edit it there, never in code.
 
 Per-beat keys the engine reads: `id`, `action`, `chapter`, `caption`,
 `position` (`top`/`bottom`/`left`/`right`/`center`), `highlight` (a selector
-ringed in the overlay, measured *after* the action runs), and `hold` (seconds to
-dwell once the action finishes).
+ringed in the overlay, measured *after* the action runs), `hold` (seconds to
+dwell once the action finishes), and `narration` (see below).
+
+## Narration and subtitles
+
+`herocap narrate` speaks the captions and writes real subtitle files. It is
+**optional and off** unless a profile enables it — every profile written before
+this existed renders the same silent video it always did.
+
+```
+herocap narrate --dry-run     # what each line says, and the room it has
+herocap narrate               # work/narration.m4a + dist/hero.srt + hero.vtt
+herocap render                # muxes the track in if it is there
+```
+
+```js
+// profile.mjs
+narration: { enabled: true, provider: 'say', voice: 'Samantha', rate: 170 },
+```
+
+**The burned-in caption cards never change.** They are what carries the message
+where video autoplays muted, which is most feeds — the voice is for whoever
+unmutes.
+
+### Terse captions need their own narration
+
+A caption is written to be read at a glance, so it is often too terse to speak.
+A beat whose caption is just the product name reads correctly on screen and
+badly aloud. `narration` is the escape hatch:
+
+```json
+{ "id": "01-open", "caption": "Ledgerly", "narration": "Meet Ledgerly." }
+{ "id": "07-quiet", "caption": "Under the hood", "narration": false }
+```
+
+`narration: false` keeps a beat silent. Omit it and the caption is spoken.
+Subtitles are generated from what is **spoken**, since that is what they caption.
+
+### Voices
+
+| provider | needs | good for |
+|---|---|---|
+| `say` | nothing (macOS built-in) | drafting — free, offline, instant |
+| `cloud` | `OPENAI_API_KEY` or `ELEVENLABS_API_KEY` | the public cut |
+
+`provider: 'auto'` takes the cloud voice when a key is set and falls back to
+`say`. Naming a provider that is not usable is an **error**, never a silent
+substitution — shipping a public video in the wrong voice is not a thing to
+discover on playback. `HEROCAP_TTS_MODEL` overrides the model.
+
+### Timing
+
+The video timeline is never re-timed to fit narration. When a line runs longer
+than its beat, the **speech** is sped up (to at most `maxTempo`, default 1.35×),
+so the overlay filter graph, the degapped cut, the chapters and the poster all
+stay exactly as they were.
+
+A line that cannot fit even at the cap is reported per beat, with how many words
+to cut — never silently squeezed or truncated:
+
+```
+⚠ 01-open      runs 6.38s past its window even at 1.35× speed
+    cut about 28 of its 42 words, or set "narration" on this beat in beats.json
+```
+
+Each line may borrow the silence of any beat after it that says nothing, so
+`narrate` runs **after** `degap` — degap re-times every beat, and narration
+built against the old times would drift. `render` refuses a narration track
+built against a different-length base rather than muxing one that would desync.
+
+### Publishing
+
+| destination | wants |
+|---|---|
+| LinkedIn | `hero.mp4` + `hero.srt` uploaded alongside it |
+| Cloudflare Stream | `hero.mp4`, then `hero.vtt` via the captions API |
+| your own site | the whole `dist/` — the player reads `manifest.json` |
+
+Audio lands as **AAC in the MP4 and Opus in the WebM cuts** — WebM admits no
+other audio codec, so the track is re-encoded rather than copied.
+`herocap render --no-audio` forces the silent cut regardless.
 
 `video.title` and `video.tagline` are optional and only affect the preview
 player: they ride into `dist/manifest.json` (below), and the player names the page
@@ -217,10 +297,18 @@ them — what to play, what to call it, what colour to use:
     { "src": "hero.webm",     "type": "video/webm",  "bytes": 1114059 },
     { "src": "hero.mp4",      "type": "video/mp4",   "bytes": 1339936 }
   ],
+  "audio": true,
+  "captions": [{ "src": "hero.vtt", "srclang": "en", "label": "English" }],
   "theme": { "color-primary": "#4c8dff", "color-accent": "#37d5a8" },
   "chapters": [{ "title": "Intro", "start": 1.564, "end": 5.022 }]
 }
 ```
+
+`audio` is **probed from the encode**, not assumed from whether `narrate` ran —
+the player shows its unmute control off this flag, and a control that unmutes
+silence is exactly the do-nothing failure this project avoids. `captions` lists
+only VTT: no browser has a `<track>` reader for SRT, which exists for LinkedIn's
+file upload rather than to be fetched.
 
 `sources` lists **only encodes that were actually produced**, smallest-codec
 first, so the browser takes the best it understands and older engines fall
@@ -368,6 +456,10 @@ herocap/
     overlay.mjs        caption/ring compositing
     template.mjs       the overlay page
     theme.mjs          design-token parsing, fallback palette
+    narrate.mjs        speak the captions  (narrate.test.mjs covers the fitting)
+    subtitles.mjs      SRT/VTT generation  (subtitles.test.mjs covers it)
+    audio.mjs          clip measuring, tempo fitting, the mix graph
+    tts/               index.mjs picks a provider; say.mjs offline, cloud.mjs API
     render.sh          ffmpeg encode
     manifest.mjs       the viewer contract  (manifest.test.mjs covers it)
     probe.mjs          look at any URL, report drivable handles
@@ -382,7 +474,8 @@ herocap/
   web/                 the browser UI (index.html, app.js, beats.js,
                        connect.js, shared.js, app.css)
   player/              preview shell (Range-aware server); manifest.js locates
-                       and resolves dist/manifest.json, player.js applies it
+                       and resolves dist/manifest.json, player.js applies it,
+                       audio.js the mute + caption-track controls
   examples/demo-app/   a stand-in application to film, so the demo profile
                        needs nothing of yours running
 ```

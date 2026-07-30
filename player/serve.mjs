@@ -35,6 +35,10 @@ const TYPES = {
   '.avi': 'video/x-msvideo',
   '.jpg': 'image/jpeg',
   '.png': 'image/png',
+  // Browsers refuse a <track> that does not arrive as text/vtt, and the refusal
+  // is a console warning with no visible captions — not an error you would spot.
+  '.vtt': 'text/vtt; charset=utf-8',
+  '.srt': 'application/x-subrip',
 };
 
 const HOME = '/player/index.html';

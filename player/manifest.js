@@ -88,6 +88,10 @@
       sources: data.sources.map((s) => ({ ...s, src: new URL(s.src, url).href })),
       poster: data.poster ? new URL(data.poster, url).href : null,
       chapters: Array.isArray(data.chapters) ? data.chapters : [],
+      audio: data.audio === true,
+      captions: (Array.isArray(data.captions) ? data.captions : [])
+        .filter((c) => c && c.src)
+        .map((c) => ({ ...c, src: new URL(c.src, url).href })),
     };
   }
 
@@ -98,6 +102,10 @@
     sources: o.sources,
     poster: o.poster || null,
     chapters: o.chapters || [],
+    // Legacy rungs predate narration, so both default off rather than showing an
+    // unmute control over a video that has nothing to unmute.
+    audio: o.audio === true,
+    captions: o.captions || [],
     note: o.note,
     kind: o.kind,
   });

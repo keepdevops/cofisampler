@@ -88,6 +88,12 @@ test('following the redirect yields a page whose every script is reachable', asy
   }
 });
 
+test('subtitle sidecars are served as text/vtt, or a <track> is refused', async () => {
+  const res = await fetch(`${BASE}/dist/hero.vtt`);
+  if (res.status === 404) return;   // dist not built in this checkout
+  assert.match(res.headers.get('content-type'), /text\/vtt/);
+});
+
 test('a traversal attempt cannot escape the served roots', async () => {
   const res = await fetch(`${BASE}/../../etc/passwd`, { redirect: 'manual' });
   assert.ok(res.status === 404 || res.status === 301 || res.status === 302,

@@ -89,8 +89,9 @@ ux_app_menu() {
     hc_status
     ux_startup
     echo
-    echo "  [b] build (capture → degap → overlay → render)"
+    echo "  [b] build (capture → degap → overlay → narrate → render)"
     echo "  [c] capture only        [g] degap        [o] overlay      [r] render"
+    echo "  [n] narrate (speak the captions, write hero.srt + hero.vtt)"
     echo "  [d] doctor (validate)   [p] preview in a browser"
     echo "  [e] show beats          [x] clean work/"
     echo "  [m] back to apps        [q] quit"
@@ -102,6 +103,7 @@ ux_app_menu() {
       c) ux_run hc_capture ;;
       g) ux_run hc_degap ;;
       o) ux_run hc_overlay ;;
+      n) ux_run hc_narrate ;;
       r) ux_run hc_render ;;
       d) ux_run hc_doctor ;;
       p) ux_preview ;;

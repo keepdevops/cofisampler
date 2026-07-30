@@ -6,8 +6,8 @@
     "fps": 30,
     "theme": "dark",
     "url": "http://localhost:5170/",
-    "title": "demo-app",
-    "tagline": "demo-app — a walkthrough"
+    "title": "Ledgerly",
+    "tagline": "A walkthrough"
   },
   "pacing": {
     "settle": 0.45,
@@ -17,8 +17,9 @@
   "beats": [
     {
       "id": "01-open",
-      "chapter": "demo-app",
-      "caption": "Ledgerly",
+      "chapter": "Ledgerly",
+      "caption": "A walkthrough.",
+      "narration": "Meet Ledgerly.",
       "action": "hold",
       "selector": "#root",
       "hold": 3,
@@ -77,8 +78,9 @@
     },
     {
       "id": "99-outro",
-      "chapter": "demo-app",
-      "caption": "demo-app.",
+      "chapter": "Ledgerly",
+      "caption": "Try it today.",
+      "narration": "Ledgerly. Try it today.",
       "action": "hold",
       "selector": "#root",
       "hold": 3,

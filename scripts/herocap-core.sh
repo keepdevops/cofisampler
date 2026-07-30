@@ -122,6 +122,7 @@ hc_doctor()  { hc_cli doctor  "$@"; }
 hc_capture() { HC_CAFFEINATE=1 hc_cli capture "$@"; }
 hc_degap()   { hc_require_ffmpeg; hc_cli degap   "$@"; }
 hc_overlay() { hc_cli overlay "$@"; }
+hc_narrate() { hc_require_ffmpeg; hc_cli narrate "$@"; }
 hc_render()  { hc_require_ffmpeg; hc_cli render  "$@"; }
 
 hc_build() {
@@ -244,8 +245,9 @@ Pipeline:
   capture             record the app       → work/base.webm, work/timeline.json
   degap               cut recorded dead air and re-time every beat
   overlay             render caption/ring layers
+  narrate             speak the captions   → work/narration.m4a, hero.srt/.vtt
   render              composite + encode   → dist/hero.mp4, hero.webm, poster.jpg
-  build | all         all four, in order
+  build | all         all of them, in order
 
 Connect an application (no profile needed):
   ui | ux | menu | wizard

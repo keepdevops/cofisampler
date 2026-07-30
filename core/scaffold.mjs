@@ -239,6 +239,20 @@ ${theme}
   // Must be visible once the app has booted, or the run fails fast.
   ready: '${ready}',
 
+  // Spoken narration, off by default — the burned-in caption cards already
+  // carry the message where video autoplays muted, which is most feeds.
+  // Turn this on and \`herocap build\` also speaks the captions and writes
+  // dist/hero.srt (LinkedIn takes it on upload) and dist/hero.vtt (Cloudflare
+  // Stream, and the player's own caption track).
+  //
+  // A caption is written to be read at a glance, so it is often too terse to
+  // speak — give such a beat a "narration" string in beats.json to say
+  // something fuller, or "narration": false to keep it silent.
+  //
+  // provider 'say' is offline and free (macOS). For a public-facing cut, set
+  // OPENAI_API_KEY or ELEVENLABS_API_KEY and use 'cloud'.
+  // narration: { enabled: true, provider: 'say', voice: 'Samantha', rate: 170 },
+
   // Optional hooks:
   // async preflight({ url, log }) { /* throw to abort before recording */ },
   // async assertSelectors(page, log) { /* validate handles up front */ },

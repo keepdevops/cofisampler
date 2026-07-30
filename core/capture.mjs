@@ -27,10 +27,10 @@ import { resolveActions } from '../actions/builtin.mjs';
  *
  * Extracted from the beat loop because this is the pipeline's real seam: no
  * later stage ever reads beats.json, so an authored field that is not copied
- * here does not exist as far as overlay and the player are concerned. That
- * makes the copy list worth stating in one place and testing directly —
- * omitting a field from it yields a documented beats.json key that silently
- * does nothing, which is not a failure anything else would catch.
+ * here does not exist as far as overlay, narrate and the player are concerned.
+ * When `narration` was added to beats.json and not to this list, it silently
+ * did nothing — a documented feature with no effect, which is why the copy
+ * list is stated in one place and tested directly (capture.test.mjs).
  *
  * @param beat  the authored beat from beats.json
  * @param at    { start, end, box, error } measured during the run
@@ -40,6 +40,11 @@ export function timelineBeat(beat, at) {
     id: beat.id,
     chapter: beat.chapter,
     caption: beat.caption,
+    // What narrate.mjs speaks when the caption is too terse to say aloud.
+    // Copied only when it was given: an unconditional copy would write
+    // `narration: undefined` and lose the difference between "not set" (speak
+    // the caption) and "set to false" (stay silent).
+    ...(beat.narration !== undefined ? { narration: beat.narration } : {}),
     position: beat.position || 'bottom',
     start: Number(at.start.toFixed(3)),
     end: Number(at.end.toFixed(3)),

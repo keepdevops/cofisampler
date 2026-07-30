@@ -66,14 +66,16 @@
    * smallest-first, so a browser takes the best it understands and older engines
    * fall through. Replaces any previous list, so this is safe to call twice.
    */
-  function applySources(sources, poster) {
-    video.querySelectorAll('source').forEach((n) => n.remove());
+  function applySources(sources, poster, captions) {
+    video.querySelectorAll('source, track').forEach((n) => n.remove());
     for (const s of sources) {
       const node = document.createElement('source');
       node.src = s.src;
       node.type = s.type;
       video.appendChild(node);
     }
+    // Tracks must be in the DOM before load() for the browser to pick them up.
+    window.herocapAudio.appendTracks(video, captions);
     if (poster) video.poster = poster;
     video.load();
   }
@@ -94,9 +96,10 @@
   /** Put the resolved content on the page. */
   async function loadMedia() {
     const c = await window.herocapViewer.resolveContent(readFallback);
-    applySources(c.sources, c.poster);
+    applySources(c.sources, c.poster, c.captions);
     applyIdentity(c);
     applyTheme(c.theme);
+    audio.apply(c);
     chapters = c.chapters;
     // Which rung was used gets its own line, not say(): the loadedmetadata
     // message lands moments later and would erase it, leaving a viewer that
@@ -236,6 +239,10 @@
     if (chapters[i + 1]) seek(chapters[i + 1].start, true);
   });
 
+  const audio = window.herocapAudio.attach({
+    video, muteBtn: $('mute'), ccBtn: $('cc'), say,
+  });
+
   const loopBtn = $('loop');
   loopBtn.addEventListener('click', () => {
     video.loop = !video.loop;
@@ -265,6 +272,8 @@
       0: () => seek(0, true),
       Home: () => seek(0, true),
       f: () => $('full').click(),
+      m: () => { if (!$('mute').hidden) $('mute').click(); },
+      c: () => { if (!$('cc').hidden) $('cc').click(); },
     };
     const fn = map[e.key];
     if (fn) { e.preventDefault(); fn(); }

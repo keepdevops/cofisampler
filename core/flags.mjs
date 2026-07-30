@@ -59,6 +59,20 @@ export const COMMANDS = {
     summary: 'render caption/ring layers + the ffmpeg filter script',
     flags: { profile: PROFILE, work: WORK },
   },
+  narrate: {
+    group: 'pipeline',
+    summary: 'speak the captions → work/narration.m4a, dist/hero.srt + hero.vtt',
+    flags: {
+      profile: PROFILE,
+      work: WORK,
+      dist: { arg: 'DIR', doc: 'override the dist directory' },
+      provider: { arg: 'P', doc: 'voice engine: say, cloud, or auto' },
+      voice: { arg: 'V', doc: 'provider-specific voice name or id' },
+      rate: { type: 'number', arg: 'N', doc: 'words per minute (say only, default 170)' },
+      'max-tempo': { type: 'number', arg: 'N', doc: 'most a line may be sped up to fit (default 1.35)' },
+      'dry-run': { type: 'boolean', doc: 'print the lines and their room, synthesise nothing' },
+    },
+  },
   render: {
     group: 'pipeline',
     summary: 'composite and encode → dist/hero.mp4, hero.webm, poster.jpg',
@@ -66,6 +80,8 @@ export const COMMANDS = {
       profile: PROFILE,
       work: WORK,
       dist: { arg: 'DIR', doc: 'override the dist directory' },
+      audio: { arg: 'FILE', doc: 'audio track to mux (default work/narration.m4a if present)', forward: true },
+      'no-audio': { type: 'boolean', doc: 'render silent even if a narration track exists', forward: true },
       // forward: passed straight through to core/render.sh by cli.mjs's
       // render(), so the two argv lists cannot drift apart.
       offset: { type: 'number', arg: 'N', doc: 'shift every caption by N seconds', forward: true },
@@ -77,8 +93,8 @@ export const COMMANDS = {
   },
   build: {
     group: 'pipeline',
-    summary: 'capture → degap → overlay → render',
-    // flags filled in below: build runs the four stages, so it takes their union.
+    summary: 'capture → degap → overlay → narrate → render',
+    // flags filled in below: build runs the stages, so it takes their union.
   },
   serve: {
     group: 'pipeline',
@@ -147,10 +163,10 @@ export const COMMANDS = {
   },
 };
 
-// build runs the four pipeline stages, so it takes the union of their flags.
+// build runs the pipeline stages, so it takes the union of their flags.
 COMMANDS.build.flags = {
   ...COMMANDS.capture.flags, ...COMMANDS.degap.flags,
-  ...COMMANDS.overlay.flags, ...COMMANDS.render.flags,
+  ...COMMANDS.overlay.flags, ...COMMANDS.narrate.flags, ...COMMANDS.render.flags,
 };
 
 export const COMMAND_NAMES = Object.keys(COMMANDS);
