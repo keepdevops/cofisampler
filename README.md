@@ -223,3 +223,4 @@ worked example of a profile with real custom actions.
   scrub bar and every chapter button look broken while playback works fine.
 - `render --offset N` shifts every caption if the recorder's wall clock and the
   encoded PTS disagree; `render --loop` trims the outro for a silent loop.
+# herocap
