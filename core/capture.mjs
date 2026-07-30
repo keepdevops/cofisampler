@@ -23,6 +23,35 @@ import { installCursor } from './cursor.mjs';
 import { resolveActions } from '../actions/builtin.mjs';
 
 /**
+ * One recorded beat, as timeline.json holds it.
+ *
+ * Extracted from the beat loop because this is the pipeline's real seam: no
+ * later stage ever reads beats.json, so an authored field that is not copied
+ * here does not exist as far as overlay and the player are concerned. That
+ * makes the copy list worth stating in one place and testing directly —
+ * omitting a field from it yields a documented beats.json key that silently
+ * does nothing, which is not a failure anything else would catch.
+ *
+ * @param beat  the authored beat from beats.json
+ * @param at    { start, end, box, error } measured during the run
+ */
+export function timelineBeat(beat, at) {
+  return {
+    id: beat.id,
+    chapter: beat.chapter,
+    caption: beat.caption,
+    position: beat.position || 'bottom',
+    start: Number(at.start.toFixed(3)),
+    end: Number(at.end.toFixed(3)),
+    box: at.box && {
+      x: Math.round(at.box.x), y: Math.round(at.box.y),
+      width: Math.round(at.box.width), height: Math.round(at.box.height),
+    },
+    error: at.error,
+  };
+}
+
+/**
  * Record one run.
  *
  * @param profile loaded profile (see profile.mjs)
@@ -130,19 +159,7 @@ export async function runCapture(profile, opts = {}) {
         }
       }
 
-      timeline.beats.push({
-        id: beat.id,
-        chapter: beat.chapter,
-        caption: beat.caption,
-        position: beat.position || 'bottom',
-        start: Number(start.toFixed(3)),
-        end: Number(since().toFixed(3)),
-        box: box && {
-          x: Math.round(box.x), y: Math.round(box.y),
-          width: Math.round(box.width), height: Math.round(box.height),
-        },
-        error,
-      });
+      timeline.beats.push(timelineBeat(beat, { start, end: since(), box, error }));
       flush();
     }
 
