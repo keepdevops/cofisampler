@@ -1,11 +1,13 @@
 {
-  "$comment": "Scaffolded by herocap init from http://localhost:3000/?layout=coordinator. Edit captions and timings here.",
+  "$comment": "Scaffolded by herocap init from http://localhost:5170/. Edit captions and timings here.",
   "video": {
     "width": 1600,
     "height": 900,
     "fps": 30,
     "theme": "dark",
-    "url": "http://localhost:3000/?layout=coordinator"
+    "url": "http://localhost:5170/",
+    "title": "demo-app",
+    "tagline": "demo-app — a walkthrough"
   },
   "pacing": {
     "settle": 0.45,
@@ -16,7 +18,7 @@
     {
       "id": "01-open",
       "chapter": "demo-app",
-      "caption": "Cofiswarm",
+      "caption": "Ledgerly",
       "action": "hold",
       "selector": "#root",
       "hold": 3,
@@ -41,14 +43,14 @@
       "submit": false,
       "hold": 3,
       "position": "top",
-      "selector": "textarea"
+      "selector": "#ask"
     },
     {
       "id": "06-scroll",
       "chapter": "The whole picture",
       "caption": "Everything, end to end.",
       "action": "scroll",
-      "selector": "main.as-scrollbar",
+      "selector": "#feed",
       "scrollSeconds": 8,
       "hold": 2,
       "position": "top"
@@ -56,13 +58,22 @@
     {
       "id": "90-do",
       "chapter": "Do something",
-      "caption": "One click: RUN AGENTS.",
+      "caption": "One click: Run report.",
       "action": "click",
       "hold": 3,
       "position": "bottom",
-      "selector": "button",
-      "text": "RUN AGENTS",
-      "label": "RUN AGENTS"
+      "selector": "#run",
+      "label": "Run report"
+    },
+    {
+      "id": "80-tab",
+      "chapter": "Elsewhere",
+      "caption": "There is more under Invoices.",
+      "action": "tabTo",
+      "selector": "#nav-invoices",
+      "text": "Invoices",
+      "hold": 3,
+      "position": "bottom"
     },
     {
       "id": "99-outro",

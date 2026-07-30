@@ -77,7 +77,7 @@ you bring it up, and whether there is more than one phase:
 | App | Bringing it up |
 |---|---|
 | a plain dev server | `npm run dev` — one step, done |
-| CofiSwarm | `brewctl up`, **then** press Launch in the UI (the stack starts no inference servers by itself) |
+| a multi-process stack | bring the services up, **then** press Launch in the UI — the parts that cost money often do not start themselves |
 | anything behind auth | start it, then log in — or script the login as a custom `preflight`/action |
 
 Because that is app knowledge herocap cannot infer, a profile **declares** it:
@@ -114,6 +114,11 @@ Then drive the pipeline, on any connected app:
 
 Profile resolution for those: `--profile DIR` > `$HEROCAP_PROFILE` >
 `.herocap-profile` (set with `herocap profile DIR`) > `./profile.mjs`.
+
+`.herocap-profile` holds an absolute path to one of *your* applications, so it
+is git-ignored: it belongs to a clone, not to the repository. A fresh checkout
+therefore has no default profile — pass `--profile`, or set one once with
+`herocap profile DIR`.
 
 | Command | Reads | Writes |
 |---|---|---|
@@ -378,10 +383,23 @@ herocap/
                        connect.js, shared.js, app.css)
   player/              preview shell (Range-aware server); manifest.js locates
                        and resolves dist/manifest.json, player.js applies it
+  examples/demo-app/   a stand-in application to film, so the demo profile
+                       needs nothing of yours running
 ```
 
-`../cofiswarmdev/hero-video/` is profile #1 (the CofiSwarm coordinator) and a
-worked example of a profile with real custom actions.
+`examples/demo-app/` is a tiny stand-in application — a header, a scrollable
+list, an input and one button — shipped so `profiles/demo-app` is reproducible
+without any application of your own:
+
+```bash
+python3 -m http.server 5170 --directory examples/demo-app
+./scripts/herocap build --profile profiles/demo-app
+./scripts/herocap serve --profile profiles/demo-app
+```
+
+`profiles/demo-app` was generated from it by `herocap init` and edited no
+further, so it is exactly what you get on your own app. `work/` and `dist/` are
+build output and are not committed — the commands above regenerate them.
 
 ## Notes
 

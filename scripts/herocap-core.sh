@@ -64,7 +64,10 @@ hc_resolve_profile() {
     PROFILE_DIR="$PWD"
   fi
   [ -n "$PROFILE_DIR" ] || hc_die "no profile. Pass --profile DIR, set HEROCAP_PROFILE,
-  or remember one:  ./scripts/herocap profile /path/to/profile"
+  or remember one:  ./scripts/herocap profile /path/to/profile
+  no profile yet?   ./scripts/herocap init --url http://localhost:5173
+  just looking?     ./scripts/herocap build --profile profiles/demo-app
+                    (serve it first: python3 -m http.server 5170 --directory examples/demo-app)"
 
   # Expand to an absolute path so the CLI is immune to the caller's cwd. Keep the
   # original for the error message — assigning the failed substitution straight

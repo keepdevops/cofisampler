@@ -5,3 +5,12 @@ profiles/*/auth.json
 # Rotation backup of the previous recording, written by capture.mjs on every run
 # and never read. Pure byproduct, and a multi-megabyte binary one.
 *.prev
+
+# Which profile this checkout defaults to. Machine state — an absolute path to
+# somebody's application — so it follows the clone, never the repository.
+.herocap-profile
+
+# Pipeline output. Regenerate with `herocap build`; committing it ships frames
+# of whatever application was last recorded.
+profiles/*/work/
+profiles/*/dist/

@@ -1,7 +1,7 @@
 /**
  * herocap profile: demo-app
  *
- * Scaffolded by `herocap init` from a live probe of http://localhost:3000/?layout=coordinator.
+ * Scaffolded by `herocap init` from a live probe of http://localhost:5170/.
  * Every beat uses a built-in action, so this runs as-is:
  *
  *   herocap doctor --profile .
@@ -19,7 +19,8 @@ export default {
   // How a person brings this app up before a capture. herocap films a LIVE UI,
   // so fill this in — doctor, the wizard and the web UI all show it.
   startup: [
-    'start demo-app and wait for http://localhost:3000/?layout=coordinator to answer',
+    'python3 -m http.server 5170 --directory examples/demo-app',
+    'wait for http://localhost:5170/ to answer',
   ],
 
   // No design tokens given, so captions use herocap's neutral palette.
