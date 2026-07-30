@@ -60,6 +60,30 @@ async function visible(page, sel, beat, timeout = 20000) {
   return loc;
 }
 
+/**
+ * Wait for a control to become clickable, and say plainly when it does not.
+ *
+ * Playwright already retries a click on a disabled element, but it does so
+ * silently until the timeout and then reports "element is not enabled" with no
+ * hint of which beat is at fault or what to do. A control that stays disabled is
+ * usually a real authoring mistake — the beat clicks something that needs a
+ * prior step (fill a field, pick an item) that the walkthrough never performs.
+ */
+async function clickable(loc, beat, sel, timeout = 5000) {
+  const deadline = Date.now() + timeout;
+  for (;;) {
+    if (await loc.isEnabled()) return loc;
+    if (Date.now() >= deadline) {
+      throw new Error(
+        `beat "${beat.id}": ${sel} is disabled and stayed disabled for ` +
+        `${Math.round(timeout / 1000)}s — clicking it can never succeed.\n` +
+        '  Either target a control the app enables on load, or add a beat before ' +
+        'this one that satisfies whatever the app is waiting for.');
+    }
+    await loc.page().waitForTimeout(100);
+  }
+}
+
 export const builtinActions = {
   /** Hold on the current view. The simplest beat: let a caption breathe. */
   async hold(page, { beat, pacing }) {
@@ -89,6 +113,7 @@ export const builtinActions = {
       throw new Error(`beat "${beat.id}": nothing matches ${sel}${where}` +
         (beat.text ? ` with text "${beat.text}"` : ''));
     }
+    await clickable(loc, beat, sel, beat.enableTimeout ?? 5000);
     await glideClick(page, cursor, loc, beat.label || sel, beat.glideMs ?? 650);
     if (beat.expect) await visible(page, beat.expect, beat, beat.timeout ?? 20000);
     log(`  clicked ${beat.label || sel}`);
@@ -162,6 +187,7 @@ export const builtinActions = {
     if (await tab.count() === 0) {
       throw new Error(`beat "${beat.id}": no ${sel} with text "${beat.text}"`);
     }
+    await clickable(tab, beat, sel, beat.enableTimeout ?? 5000);
     await glideClick(page, cursor, tab, `${beat.text} tab`, beat.glideMs ?? 700);
     if (beat.expect) await visible(page, beat.expect, beat, beat.timeout ?? 15000);
     log(`  switched to ${beat.text}`);

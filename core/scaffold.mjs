@@ -57,7 +57,9 @@ function elementBeat(el, beat, opts = {}) {
  * beat is skipped and reported instead of being scaffolded broken.
  */
 function pickButton(buttons = []) {
-  const scored = buttons.map((b, i) => {
+  // A disabled button is not a candidate at any score: clicking it does not fail
+  // fast, it burns the whole click timeout and leaves the beat's footage wrong.
+  const scored = buttons.filter((b) => !b.disabled).map((b, i) => {
     const t = (b.text || '').trim();
     let score = -i * 0.1;                                  // gently prefer DOM order
     if (t.length >= 3) score += 3;                         // has actual words
@@ -128,11 +130,11 @@ export function proposeBeats(probe, name) {
     mutate.push(click);
   } else {
     notes.push(
-      'no meaningful button found (icons and theme/close toggles are skipped) — '
-      + 'no click beat');
+      'no meaningful button found (disabled buttons, icons and theme/close '
+      + 'toggles are skipped) — no click beat');
   }
 
-  const tab = probe.tabs?.[0];
+  const tab = probe.tabs?.find((t) => !t.disabled);
   if (tab?.text) {
     mutate.push({
       ...(tab.frame ? { frame: tab.frame } : {}),
@@ -149,7 +151,8 @@ export function proposeBeats(probe, name) {
     notes.push('no tabs found — skipped the tabTo beat');
   }
 
-  const input = probe.inputs?.[0];
+  // Disabled/read-only inputs swallow a type beat the same way.
+  const input = probe.inputs?.find((i) => !i.disabled);
   const type = elementBeat(input, {
     id: '05-type',
     chapter: 'Ask it something',

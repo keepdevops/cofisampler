@@ -93,7 +93,11 @@ function drawHotspots(wrap, img, p) {
       hot.style.top = `${r.y * scale}px`;
       hot.style.width = `${r.w * scale}px`;
       hot.style.height = `${r.h * scale}px`;
-      hot.title = `${kind}: ${item.selector || item.tag}`;
+      // A disabled control is shown but marked: it is part of the app, yet a
+      // beat aimed at it would sit there until the click timed out.
+      if (item.disabled) hot.dataset.disabled = '1';
+      hot.title = `${kind}: ${item.selector || item.tag}`
+        + (item.disabled ? ' (disabled — not clickable)' : '');
       wrap.append(hot);
     }
   }

@@ -54,8 +54,17 @@ function collect(maxPerKind) {
 
   const text = (el) => (el.innerText || el.value || '').trim().split('\n')[0].slice(0, 60);
 
+  // A control that cannot be driven. Reported rather than dropped — a picker
+  // should still show it — but never chosen for a beat, because Playwright will
+  // sit on it until the click times out.
+  const disabled = (el) => el.disabled === true
+    || el.getAttribute('aria-disabled') === 'true'
+    || el.hasAttribute('disabled')
+    || (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') && el.readOnly === true;
+
   const take = (nodes) => {
     const out = [];
+    const held = [];        // disabled ones, appended after the usable ones
     const seen = new Set();
     for (const el of nodes) {
       if (!visible(el)) continue;
@@ -70,10 +79,12 @@ function collect(maxPerKind) {
       // how herocap offers visual element picking without iframing the app (most
       // apps send X-Frame-Options and cannot be framed at all).
       const r = el.getBoundingClientRect();
-      out.push({
+      const off = disabled(el);
+      (off ? held : out).push({
         selector: s,
         text: t || null,
         tag: el.tagName.toLowerCase(),
+        disabled: off,
         rect: {
           x: Math.round(r.x), y: Math.round(r.y),
           w: Math.round(r.width), h: Math.round(r.height),
@@ -81,7 +92,9 @@ function collect(maxPerKind) {
       });
       if (out.length >= maxPerKind) break;
     }
-    return out;
+    // Enabled first, so a disabled control never crowds a usable one out of the
+    // cap — and so anything picking `[0]` picks something it can actually drive.
+    return out.concat(held).slice(0, maxPerKind);
   };
 
   const q = (s) => Array.from(document.querySelectorAll(s));
@@ -197,6 +210,8 @@ export async function probeUrl(url, opts = {}) {
     const counts = ['buttons', 'tabs', 'inputs', 'scrollables', 'landmarks']
       .map((k) => `${found[k].length} ${k}`).join(', ');
     log(`  probed ${url} after ${settled}s — ${counts}`);
+    const off = found.buttons.filter((b) => b.disabled).length;
+    if (off > 0) log(`  · ${off} of those button(s) are disabled and cannot be clicked`);
     if (found.buttons.length === 0 && found.landmarks.length === 0) {
       log('  ⚠ almost nothing found — the page may still be loading, or need a');
       log(`    login. If it is slow to render, try --settle ${Math.max(4, settled * 2)}`);

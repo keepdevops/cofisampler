@@ -178,6 +178,13 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
 }
 .hot[data-kind="buttons"] { border-color: var(--accent); background: rgba(55, 213, 168, 0.14); }
 .hot[data-kind="inputs"] { border-color: var(--warn); background: rgba(255, 181, 69, 0.14); }
+/* Disabled controls: visible, but plainly not something a beat can drive. */
+.hot[data-disabled] {
+  border-style: dashed;
+  border-color: var(--muted);
+  background: transparent;
+  opacity: 0.6;
+}
 .hot::after {
   content: attr(data-label);
   position: absolute;
