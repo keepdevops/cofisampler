@@ -34,9 +34,19 @@ export default {
   // dist/hero.srt + dist/hero.vtt. The burned-in caption cards are unchanged —
   // they carry the message where video autoplays muted.
   //
-  // 'say' is the offline macOS voice: free, no key, good enough to draft with.
-  // For a public cut, set OPENAI_API_KEY or ELEVENLABS_API_KEY and use 'cloud'.
-  narration: { enabled: true, provider: 'say', voice: 'Samantha', rate: 170 },
+  // 'local' is Kokoro-82M: free, Apache-2.0, and clearly better than the macOS
+  // 'say' voice on these lines. It is NOT zero-setup, unlike the rest of this
+  // profile — it wants:
+  //
+  //     pip install kokoro-onnx soundfile
+  //     kokoro-v1.0.onnx + voices-v1.0.bin in ~/.herocap/models/
+  //       https://github.com/thewh1teagle/kokoro-onnx/releases
+  //     export HEROCAP_PYTHON=...   if those live in a venv or conda env
+  //
+  // `herocap doctor` says which of those is missing. To render this profile
+  // with no setup at all, drop to the built-in macOS voice:
+  //     herocap narrate --provider say
+  narration: { enabled: true, provider: 'local', voice: 'af_heart', rate: 170 },
 
   // Optional hooks:
   // async preflight({ url, log }) { /* throw to abort before recording */ },
