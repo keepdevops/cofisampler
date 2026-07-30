@@ -1,0 +1,174 @@
+/**
+ * Stage 1 of the herocap pipeline: record a REAL application UI.
+ *
+ *   herocap capture --profile <dir> [--url ...] [--out work] [--only id,id]
+ *
+ * Produces, in the work directory:
+ *   base.webm      — smooth screen recording of the whole run (Chromium's own)
+ *   timeline.json  — per-beat { start, end } seconds + measured highlight boxes,
+ *                    plus `gaps`: stretches worth cutting (see degap.mjs)
+ *
+ * timeline.json is what overlay.mjs anchors its callouts to, and what the player
+ * turns into chapter markers. Nothing downstream re-derives timing.
+ *
+ * Everything application-specific — the URL, the readiness check, the DOM
+ * handles, the custom actions — comes from the profile. This file knows only
+ * how to run beats and account for the time they took.
+ */
+
+import { writeFileSync, mkdirSync, renameSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { launchRecorder } from './browser.mjs';
+import { installCursor } from './cursor.mjs';
+import { resolveActions } from '../actions/builtin.mjs';
+
+/**
+ * Record one run.
+ *
+ * @param profile loaded profile (see profile.mjs)
+ * @param opts    { url, out, only, keepOpen, log }
+ * @returns the timeline that was written
+ */
+export async function runCapture(profile, opts = {}) {
+  const log = opts.log || ((m) => process.stdout.write(`${m}\n`));
+  const { video, pacing } = profile.spec;
+  const url = opts.url || video.url;
+  const out = opts.out || profile.work;
+
+  const beats = opts.only
+    ? profile.spec.beats.filter((b) => opts.only.includes(b.id))
+    : profile.spec.beats;
+  if (beats.length === 0) {
+    throw new Error(`--only matched no beats (${opts.only})`);
+  }
+
+  const actions = resolveActions(profile.actions);
+  // Fail before opening a browser: an unknown action is a beats.json typo, and
+  // finding out 40s into a recording wastes the whole run.
+  const unknown = [...new Set(beats.map((b) => b.action))].filter((a) => !actions[a]);
+  if (unknown.length > 0) {
+    throw new Error(
+      `herocap: unknown action(s) ${unknown.join(', ')} in ${profile.beatsPath}. ` +
+      `Available: ${Object.keys(actions).sort().join(', ')}`);
+  }
+
+  mkdirSync(out, { recursive: true });
+
+  // The profile decides what "the app is ready to film" means. Throwing here
+  // aborts before any recording — a blank video is worse than an error.
+  if (profile.preflight) await profile.preflight({ url, log });
+
+  const { browser, context, page, startedAt } = await launchRecorder(video, out, log);
+
+  // `gaps` collects unwatchable stretches (a beat that had to wait on the app,
+  // not on anything worth watching) as { from, to, reason } in recording
+  // seconds. degap.mjs cuts them and re-times every beat, so no action here has
+  // to shorten a wait for the sake of the edit.
+  const timeline = { video, profile: profile.name, beats: [], gaps: [], failures: [] };
+  const cursor = { x: video.width / 2, y: video.height / 2 };
+  const since = () => (Date.now() - startedAt) / 1000;
+  // Scratch shared across beats, for a handoff one beat sets up for a later one
+  // — e.g. arming a response watcher BEFORE the click that triggers it.
+  const state = {};
+
+  try {
+    log(`▸ loading ${url}`);
+    await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 });
+    if (profile.ready) {
+      await page.locator(profile.ready).first()
+        .waitFor({ state: 'visible', timeout: 30000 });
+    }
+    if (profile.assertSelectors) await profile.assertSelectors(page, log);
+    await installCursor(page);
+    // Leader: a beat of clean UI before anything moves, so the encoded video
+    // never opens on a half-painted frame.
+    await page.waitForTimeout(1200);
+
+    for (const beat of beats) {
+      const start = since();
+      let error = null;
+      log(`▸ ${beat.id}  (${beat.action})`);
+      try {
+        await actions[beat.action](page, {
+          beat, cursor, log, pacing, since, gaps: timeline.gaps, state,
+        });
+        await page.waitForTimeout(Math.round((beat.hold || 3) * 1000));
+      } catch (err) {
+        // A failed beat does not abort the run: the rest of the flow is still
+        // worth filming, and the failure is recorded so it cannot pass silently.
+        error = err.message;
+        log(`  ✗ ${beat.id} FAILED: ${error}`);
+        timeline.failures.push({ id: beat.id, error });
+      }
+
+      // Measure the highlight target IN ITS FINAL STATE, after the action ran —
+      // this is what overlay.mjs draws its ring around.
+      let box = null;
+      if (beat.highlight) {
+        try {
+          const loc = page.locator(beat.highlight).first();
+          if (await loc.count() > 0) box = await loc.boundingBox();
+          if (!box) log(`  ⚠ highlight ${beat.highlight} not measurable — ring skipped`);
+        } catch (err) {
+          log(`  ⚠ highlight ${beat.highlight} failed to measure: ${err.message}`);
+        }
+      }
+
+      timeline.beats.push({
+        id: beat.id,
+        chapter: beat.chapter,
+        caption: beat.caption,
+        position: beat.position || 'bottom',
+        start: Number(start.toFixed(3)),
+        end: Number(since().toFixed(3)),
+        box: box && {
+          x: Math.round(box.x), y: Math.round(box.y),
+          width: Math.round(box.width), height: Math.round(box.height),
+        },
+        error,
+      });
+    }
+
+    timeline.duration = Number(since().toFixed(3));
+    if (opts.keepOpen) {
+      log('▸ --keep-open: leaving the browser up. Ctrl-C to finish and write the video.');
+      await page.waitForTimeout(600000);
+    }
+  } finally {
+    // The video file is only finalized on context.close(); path() resolves after.
+    const vid = page.video();
+    await context.close();
+    await browser.close();
+
+    if (vid) {
+      const raw = await vid.path();
+      const dest = join(out, 'base.webm');
+      // Put the new recording in place FIRST, then rotate the old one. Renaming
+      // dest → .prev up front leaves a window where an interrupted run has no
+      // base.webm at all; doing it in this order means the worst case is a
+      // stale .prev, never a missing base.
+      const staged = `${dest}.new`;
+      renameSync(raw, staged);
+      if (existsSync(dest)) renameSync(dest, `${dest}.prev`);
+      renameSync(staged, dest);
+      log(`✓ base video → ${dest}`);
+    } else {
+      log('⚠ no video was recorded — recordVideo did not attach to the page');
+    }
+
+    writeFileSync(join(out, 'timeline.json'), `${JSON.stringify(timeline, null, 2)}\n`);
+    log(`✓ timeline → ${join(out, 'timeline.json')}`);
+    log(`  ${timeline.beats.length} beats, ${timeline.duration ?? '?'}s, ` +
+        `${timeline.failures.length} failed`);
+    if (timeline.gaps.length > 0) {
+      const dead = timeline.gaps.reduce((a, g) => a + (g.to - g.from), 0);
+      log(`  ${timeline.gaps.length} dead-air gap(s), ${dead.toFixed(1)}s total ` +
+          '— run: herocap degap  (before overlay)');
+    }
+    if (timeline.failures.length > 0) {
+      log('  failed beats: ' + timeline.failures.map((f) => f.id).join(', '));
+    }
+  }
+
+  return timeline;
+}

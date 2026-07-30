@@ -1,0 +1,188 @@
+/* Hero-video player chrome.
+ *
+ * Standalone page: it cannot import the React app's cascade, so the palette is
+ * re-declared here as variables mirroring ccc_ui/src/styles/tokens.css. Change a
+ * value in tokens.css and mirror it here — no raw hex outside this block.
+ */
+
+:root {
+  --color-primary:      #00ff41;
+  --color-primary-dim:  #00cc33;
+  --color-primary-glow: rgba(0, 255, 65, .4);
+  /* Green used for TEXT, kept separate from the graphic green above: neon green
+     type is unreadable on a light background (and worse for colourblind
+     viewers), so the light theme darkens this one to a WCAG-passing green while
+     the fills and glows stay bright. */
+  --color-primary-text: #00ff41;
+  --color-primary-wash: rgba(0, 255, 65, .08);
+  --color-accent:       #648fff;
+  --color-bg-base:      #0d1117;
+  --color-bg-surface:   #161b22;
+  --color-bg-elevated:  #1c2128;
+  --color-text-body:    #c9d1d9;
+  --color-text-muted:   #8b949e;
+  --color-border:       #333;
+  --color-border-subtle:#21262d;
+  --color-error-light:  #ff8877;
+  --color-video-matte:  #000;
+  --color-scrim:        rgba(0, 0, 0, .34);
+  --shadow-stage:       0 24px 60px rgba(0, 0, 0, .38);
+
+  --space-1: 4px;  --space-2: 8px;  --space-3: 12px;
+  --space-4: 16px; --space-5: 24px; --space-6: 32px;
+  --radius: 10px;
+  --font-ui: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+  --font-mono: "SF Mono", "JetBrains Mono", ui-monospace, Menlo, monospace;
+}
+
+/* The video itself is filmed dark, so the frame stays dark in both themes; only
+   the surrounding page adapts. */
+@media (prefers-color-scheme: light) {
+  :root {
+    --color-bg-base: #f6f8fa;
+    --color-bg-surface: #fff;
+    --color-text-body: #1f2328;
+    --color-text-muted: #656d76;
+    --color-border: #d0d7de;
+    --color-border-subtle: #e6eaef;
+    /* Both greens that carry text are darkened here — see --color-primary-text. */
+    --color-primary-dim:  #0a7d2c;
+    --color-primary-text: #066823;
+    --color-primary-wash: rgba(6, 104, 35, .09);
+  }
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  background: var(--color-bg-base);
+  color: var(--color-text-body);
+  font-family: var(--font-ui);
+  min-height: 100vh;
+  display: flex; align-items: center; justify-content: center;
+  padding: var(--space-5);
+}
+
+.wrap { width: 100%; max-width: 1180px; }
+
+.head {
+  display: flex; align-items: baseline; gap: var(--space-3);
+  margin-bottom: var(--space-4); flex-wrap: wrap;
+}
+.head h1 {
+  font-family: var(--font-mono); font-size: 20px; letter-spacing: -.01em;
+  color: var(--color-primary-dim);
+}
+.head p { font-size: 14px; color: var(--color-text-muted); }
+
+.stage {
+  background: var(--color-video-matte);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius); overflow: hidden;
+  box-shadow: var(--shadow-stage);
+}
+
+/* The video and its centre play button only. The control bar is a SIBLING of
+   this, so .bigplay can never overlay the controls. */
+.frame { position: relative; line-height: 0; }
+
+video { display: block; width: 100%; height: auto; background: var(--color-video-matte); }
+
+/* Big centre play affordance, shown whenever paused. */
+.bigplay {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  border: 0; cursor: pointer; background: var(--color-scrim);
+  color: var(--color-primary); font-size: 58px; line-height: 1;
+  transition: opacity .18s ease; opacity: 1;
+}
+.bigplay[hidden] { display: none; }
+
+/* ── Control bar ───────────────────────────────────────────────────────────── */
+.bar {
+  display: flex; align-items: center; gap: var(--space-2);
+  padding: var(--space-3);
+  background: var(--color-bg-surface);
+  border-top: 1px solid var(--color-border-subtle);
+  flex-wrap: wrap;
+}
+
+button.ctl {
+  appearance: none; cursor: pointer;
+  background: transparent; color: var(--color-text-body);
+  border: 1px solid var(--color-border); border-radius: 6px;
+  font-family: var(--font-mono); font-size: 13px;
+  padding: 7px 11px; min-width: 40px;
+  transition: border-color .15s, color .15s, background .15s;
+}
+button.ctl:hover { color: var(--color-primary-text); border-color: var(--color-primary-dim); }
+button.ctl:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+button.ctl[aria-pressed="true"] {
+  color: var(--color-primary-text); border-color: var(--color-primary-dim);
+  background: var(--color-primary-wash);
+}
+
+.time {
+  font-family: var(--font-mono); font-size: 13px;
+  color: var(--color-text-muted); font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Scrub track: buffered range under the played range, chapter ticks on top. */
+.track {
+  position: relative; flex: 1 1 240px; height: 26px; cursor: pointer;
+  display: flex; align-items: center; min-width: 200px;
+}
+.track__rail, .track__buf, .track__played {
+  position: absolute; left: 0; height: 5px; border-radius: 3px;
+}
+.track__rail   { width: 100%; background: var(--color-border); }
+.track__buf    { background: var(--color-border-subtle); width: 0; }
+.track__played { background: var(--color-primary); width: 0; }
+.track__knob {
+  position: absolute; width: 13px; height: 13px; border-radius: 50%;
+  background: var(--color-primary); left: 0; translate: -50% 0;
+  box-shadow: 0 0 0 3px var(--color-primary-glow); pointer-events: none;
+}
+.track__tick {
+  position: absolute; width: 2px; height: 13px; translate: -1px 0;
+  background: var(--color-text-muted); opacity: .75; pointer-events: none;
+}
+.track:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; border-radius: 4px; }
+
+/* ── Chapters ──────────────────────────────────────────────────────────────── */
+.chapters {
+  display: flex; gap: var(--space-2); flex-wrap: wrap;
+  margin-top: var(--space-4);
+}
+.chapters button {
+  appearance: none; cursor: pointer; text-align: left;
+  background: var(--color-bg-surface); color: var(--color-text-body);
+  border: 1px solid var(--color-border); border-radius: 8px;
+  padding: 9px var(--space-3); font-size: 13px; font-family: var(--font-ui);
+  transition: border-color .15s, color .15s;
+}
+.chapters button:hover { border-color: var(--color-primary-dim); color: var(--color-primary-text); }
+.chapters button[aria-current="true"] {
+  border-color: var(--color-primary-dim); color: var(--color-primary-text);
+  background: var(--color-primary-wash);
+}
+.chapters button span { font-family: var(--font-mono); color: var(--color-text-muted); }
+.chapters button[aria-current="true"] span { color: inherit; }
+
+.status {
+  margin-top: var(--space-4); font-size: 13px; font-family: var(--font-mono);
+  color: var(--color-text-muted); min-height: 1.4em;
+}
+.status[data-kind="error"] { color: var(--color-error-light); }
+
+.keys { margin-top: var(--space-2); font-size: 12px; color: var(--color-text-muted); }
+.keys kbd {
+  font-family: var(--font-mono); font-size: 11px;
+  border: 1px solid var(--color-border); border-bottom-width: 2px;
+  border-radius: 4px; padding: 1px 5px; margin: 0 2px;
+}
+
+@media (max-width: 640px) {
+  .time { order: 3; width: 100%; text-align: center; }
+  .track { flex-basis: 100%; order: 4; }
+}

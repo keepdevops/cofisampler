@@ -1,0 +1,77 @@
+{
+  "$comment": "Scaffolded by herocap init from http://localhost:3000/?layout=coordinator. Edit captions and timings here.",
+  "video": {
+    "width": 1600,
+    "height": 900,
+    "fps": 30,
+    "theme": "dark",
+    "url": "http://localhost:3000/?layout=coordinator"
+  },
+  "pacing": {
+    "settle": 0.45,
+    "captionFade": 0.35,
+    "typeDelay": 45
+  },
+  "beats": [
+    {
+      "id": "01-open",
+      "chapter": "demo-app",
+      "caption": "Cofiswarm",
+      "action": "hold",
+      "selector": "#root",
+      "hold": 3,
+      "position": "center"
+    },
+    {
+      "id": "02-look",
+      "chapter": "A look around",
+      "caption": "This is the part that matters.",
+      "action": "hover",
+      "hold": 3,
+      "position": "bottom",
+      "selector": "header",
+      "highlight": "header"
+    },
+    {
+      "id": "05-type",
+      "chapter": "Ask it something",
+      "caption": "Type, and it responds.",
+      "action": "type",
+      "text": "Hello from herocap",
+      "submit": false,
+      "hold": 3,
+      "position": "top",
+      "selector": "textarea"
+    },
+    {
+      "id": "06-scroll",
+      "chapter": "The whole picture",
+      "caption": "Everything, end to end.",
+      "action": "scroll",
+      "selector": "main.as-scrollbar",
+      "scrollSeconds": 8,
+      "hold": 2,
+      "position": "top"
+    },
+    {
+      "id": "90-do",
+      "chapter": "Do something",
+      "caption": "One click: RUN AGENTS.",
+      "action": "click",
+      "hold": 3,
+      "position": "bottom",
+      "selector": "button",
+      "text": "RUN AGENTS",
+      "label": "RUN AGENTS"
+    },
+    {
+      "id": "99-outro",
+      "chapter": "demo-app",
+      "caption": "demo-app.",
+      "action": "hold",
+      "selector": "#root",
+      "hold": 3,
+      "position": "center"
+    }
+  ]
+}

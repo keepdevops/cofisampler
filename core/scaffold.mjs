@@ -1,0 +1,277 @@
+/**
+ * Turn a probe into a working profile.
+ *
+ * The output is deliberately runnable-but-plain: beats built only from built-in
+ * actions, captions that say what is happening, and no custom JavaScript. You
+ * get a real video immediately, then edit beats.json to make it good.
+ *
+ * Nothing here invents selectors. Every beat is anchored to something probe.mjs
+ * actually saw on the page, and a kind of beat is simply skipped when the app has
+ * nothing to hang it on.
+ */
+
+import { writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+
+const VIDEO = { width: 1600, height: 900, fps: 30, theme: 'dark' };
+const PACING = { settle: 0.45, captionFade: 0.35, typeDelay: 45 };
+
+// An id / test id / aria-label already identifies one element. Adding a text
+// filter on top can only narrow it to nothing — which is exactly what happened
+// to a theme toggle whose label is a glyph: selector matched, hasText did not.
+const isSpecific = (sel) => /^#|^\[data-testid|^\[aria-label/.test(sel || '');
+
+// Chrome and utility controls make a poor headline action for a hero video.
+const UTILITY = /(theme|dark mode|light mode|close|dismiss|menu|settings|toggle|expand|collapse|help|search|sign in|log ?in)/i;
+
+/**
+ * A beat referencing an element, or null when the probe found nothing usable.
+ *
+ * @param opts.matchByText  add a text filter to disambiguate. Right for buttons
+ *   and tabs; wrong for inputs (their "text" is a value, which hasText will not
+ *   match) and wrong for landmarks (whose innerText is the entire section).
+ */
+function elementBeat(el, beat, opts = {}) {
+  const { matchByText = true } = opts;
+  if (!el) return null;
+  if (el.selector) {
+    const out = { ...beat, selector: el.selector };
+    // Only disambiguate by text when the selector cannot stand alone.
+    if (matchByText && el.text && !isSpecific(el.selector)) out.text = el.text;
+    return out;
+  }
+  // Nothing stable — fall back to the element's OWN tag, never a guessed one.
+  if (el.tag) {
+    const out = { ...beat, selector: el.tag };
+    if (matchByText && el.text) out.text = el.text;
+    return out;
+  }
+  return null;
+}
+
+/**
+ * Choose the button most worth filming: a real, worded action rather than an
+ * icon or a theme switch. Returns null when nothing looks meaningful, so the
+ * beat is skipped and reported instead of being scaffolded broken.
+ */
+function pickButton(buttons = []) {
+  const scored = buttons.map((b, i) => {
+    const t = (b.text || '').trim();
+    let score = -i * 0.1;                                  // gently prefer DOM order
+    if (t.length >= 3) score += 3;                         // has actual words
+    if (/\s/.test(t)) score += 2;                          // multi-word label
+    if (!t) score -= 5;                                    // unlabelled
+    if (t.length > 0 && t.length <= 2) score -= 4;         // icon glyph
+    if (UTILITY.test(t) || UTILITY.test(b.selector || '')) score -= 6;
+    return { b, score };
+  });
+  scored.sort((x, y) => y.score - x.score);
+  return scored.length > 0 && scored[0].score > 0 ? scored[0].b : null;
+}
+
+/**
+ * Propose beats for whatever the probe found.
+ * @returns { beats, notes } — notes explain what was skipped and why.
+ */
+export function proposeBeats(probe, name) {
+  // Order matters more than narrative here. The probe saw ONE state — the page
+  // as it loads — so any beat that changes state (a click, a tab switch)
+  // invalidates the handles later beats were built from. Observation beats
+  // therefore come first and mutating ones last; reorder freely once you know
+  // what your app actually does.
+  const observe = [];
+  const mutate = [];
+  const notes = [];
+  const ready = probe.ready || 'body';
+  const beats = observe;   // beats.push(...) below appends to the observe group
+
+  beats.push({
+    id: '01-open',
+    chapter: name,
+    caption: probe.title ? probe.title : `${name}, live.`,
+    action: 'hold',
+    selector: ready,
+    hold: 3,
+    position: 'center',
+  });
+
+  const landmark = probe.landmarks?.[0];
+  const hover = elementBeat(landmark, {
+    id: '02-look',
+    chapter: 'A look around',
+    caption: 'This is the part that matters.',
+    action: 'hover',
+    hold: 3,
+    position: 'bottom',
+  }, { matchByText: false });
+  if (hover) {
+    hover.highlight = hover.selector;
+    beats.push(hover);
+  } else {
+    notes.push('no landmark (header/main/section) found — skipped the hover beat');
+  }
+
+  const button = pickButton(probe.buttons);
+  const click = elementBeat(button, {
+    id: '03-do',
+    chapter: 'Do something',
+    caption: button?.text ? `One click: ${button.text}.` : 'One click does the work.',
+    action: 'click',
+    hold: 3,
+    position: 'bottom',
+  });
+  if (click) {
+    click.label = button.text || click.selector;
+    click.id = '90-do';
+    mutate.push(click);
+  } else {
+    notes.push(
+      'no meaningful button found (icons and theme/close toggles are skipped) — '
+      + 'no click beat');
+  }
+
+  const tab = probe.tabs?.[0];
+  if (tab?.text) {
+    mutate.push({
+      id: '80-tab',
+      chapter: 'Elsewhere',
+      caption: `There is more under ${tab.text}.`,
+      action: 'tabTo',
+      selector: tab.selector || '[role="tab"]',
+      text: tab.text,
+      hold: 3,
+      position: 'bottom',
+    });
+  } else {
+    notes.push('no tabs found — skipped the tabTo beat');
+  }
+
+  const input = probe.inputs?.[0];
+  const type = elementBeat(input, {
+    id: '05-type',
+    chapter: 'Ask it something',
+    caption: 'Type, and it responds.',
+    action: 'type',
+    text: 'Hello from herocap',
+    // Not submitting by default: pressing Enter on someone else's app could do
+    // anything. Flip `submit` to true once you know what it triggers.
+    submit: false,
+    hold: 3,
+    position: 'top',
+  }, { matchByText: false });
+  if (type) {
+    beats.push(type);
+  } else {
+    notes.push('no text input found — skipped the type beat');
+  }
+
+  const scrollable = probe.scrollables?.[0];
+  if (scrollable?.selector) {
+    beats.push({
+      id: '06-scroll',
+      chapter: 'The whole picture',
+      caption: 'Everything, end to end.',
+      action: 'scroll',
+      selector: scrollable.selector,
+      scrollSeconds: 8,
+      hold: 2,
+      position: 'top',
+    });
+  } else {
+    notes.push('nothing scrollable found — skipped the scroll beat');
+  }
+
+  const outro = {
+    id: '99-outro',
+    chapter: name,
+    caption: `${name}.`,
+    action: 'hold',
+    selector: ready,
+    hold: 3,
+    position: 'center',
+  };
+
+  if (mutate.length > 0) {
+    notes.push(
+      `${mutate.length} state-changing beat(s) placed last (${mutate.map((b) => b.id).join(', ')}) `
+      + 'so they cannot invalidate the others');
+  }
+  return { beats: [...observe, ...mutate, outro], notes };
+}
+
+function profileSource(name, url, ready, themeTokens) {
+  const theme = themeTokens
+    ? `\n  // Captions are coloured from your app's own design tokens.\n  themeTokens: '${themeTokens}',`
+    : `\n  // No design tokens given, so captions use herocap's neutral palette.\n  // Point this at your app's CSS custom properties to match your brand:\n  // themeTokens: '../path/to/tokens.css',`;
+
+  return `/**
+ * herocap profile: ${name}
+ *
+ * Scaffolded by \`herocap init\` from a live probe of ${url}.
+ * Every beat uses a built-in action, so this runs as-is:
+ *
+ *   herocap doctor --profile .
+ *   herocap build  --profile .
+ *
+ * To make it good, edit beats.json — captions, order and hold times live there.
+ * For anything the built-ins cannot express (a login, a streamed response, a
+ * drag gesture), add an \`actions\` object here; see herocap/README.md.
+ */
+
+export default {
+  name: '${name}',
+  beats: './beats.json',
+${theme}
+
+  // Must be visible once the app has booted, or the run fails fast.
+  ready: '${ready}',
+
+  // Optional hooks:
+  // async preflight({ url, log }) { /* throw to abort before recording */ },
+  // async assertSelectors(page, log) { /* validate handles up front */ },
+  // actions: { myAction: async (page, ctx) => { ... } },
+};
+`;
+}
+
+/**
+ * Write a profile directory.
+ *
+ * @param opts { dir, name, probe, themeTokens, force, log }
+ * @returns { dir, files, notes }
+ * @throws if the target already holds a profile and force is not set — silently
+ *         overwriting someone's edited beats would be unforgivable.
+ */
+export function scaffoldProfile(opts) {
+  const { dir, name, probe, themeTokens = null, force = false } = opts;
+  const log = opts.log || (() => {});
+  if (!dir) throw new Error('scaffold: no target directory');
+  if (!name) throw new Error('scaffold: no profile name');
+
+  const profilePath = join(dir, 'profile.mjs');
+  const beatsPath = join(dir, 'beats.json');
+  const clash = [profilePath, beatsPath].filter((p) => existsSync(p));
+  if (clash.length > 0 && !force) {
+    throw new Error(
+      `scaffold: ${clash.join(' and ')} already exist(s). ` +
+      'Pass --force to overwrite, or choose another --dir.');
+  }
+
+  const ready = probe.ready || 'body';
+  const { beats, notes } = proposeBeats(probe, name);
+
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(profilePath, profileSource(name, probe.url, ready, themeTokens));
+  writeFileSync(beatsPath, `${JSON.stringify({
+    $comment: `Scaffolded by herocap init from ${probe.url}. Edit captions and timings here.`,
+    video: { ...VIDEO, url: probe.url },
+    pacing: PACING,
+    beats,
+  }, null, 2)}\n`);
+
+  log(`✓ wrote ${profilePath}`);
+  log(`✓ wrote ${beatsPath} — ${beats.length} beats`);
+  for (const n of notes) log(`  · ${n}`);
+
+  return { dir, files: [profilePath, beatsPath], notes, beats };
+}

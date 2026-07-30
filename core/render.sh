@@ -1,0 +1,185 @@
+#!/usr/bin/env bash
+#
+# Stage 3 of the hero-video pipeline: composite and encode.
+#
+#   herocap render [--work work] [--dist dist] [--offset 0] [--loop]
+#
+# Consumes  work/base.webm + work/inputs.txt + work/filters.txt  (from
+# capture.mjs and overlay.mjs) and produces:
+#
+#   dist/hero.mp4    H.264 / yuv420p, faststart  — the broad-compatibility cut
+#   dist/hero.webm   VP9                          — smaller, modern browsers
+#   dist/poster.jpg  first well-lit frame         — <video poster>
+#   dist/chapters.json  copied through for the player
+#
+# --offset shifts every caption by N seconds, for the rare case where the
+# recorder's wall clock and the encoded video's PTS disagree (see README).
+# --loop trims the trailing outro so the file loops cleanly as a silent hero.
+
+set -euo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT="$(cd "$HERE/.." && pwd)"
+# Default to the CURRENT directory, which is the profile — not to herocap itself.
+# The herocap CLI always passes --work/--dist explicitly.
+WORK="$PWD/work"
+DIST="$PWD/dist"
+OFFSET=0
+LOOP=0
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --work)   WORK="$(cd "$2" && pwd)"; shift 2 ;;
+    --dist)   DIST="$2"; shift 2 ;;
+    --offset) OFFSET="$2"; shift 2 ;;
+    --loop)   LOOP=1; shift ;;
+    -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
+    *) echo "render.sh: unknown argument '$1'" >&2; exit 64 ;;
+  esac
+done
+
+die() { echo "render.sh: $*" >&2; exit 1; }
+
+# ── Preconditions: fail loudly, name the fix ─────────────────────────────────
+command -v ffmpeg  >/dev/null || die "ffmpeg not found (brew install ffmpeg)"
+command -v ffprobe >/dev/null || die "ffprobe not found (ships with ffmpeg)"
+
+# degap.mjs writes a cut version and re-times timeline.json to match it, so when
+# it exists it is the ONLY base whose PTS agrees with the caption times.
+#
+# But a leftover base.degapped.mp4 from an EARLIER run pairs silently with a
+# newer timeline, and every caption lands on the wrong frame. That is not a
+# hypothetical: it has happened. So the cut is used only when timeline.json says
+# it was degapped, and only when the two durations actually agree.
+BASE="$WORK/base.webm"
+TIMELINE="$WORK/timeline.json"
+CUT="$WORK/base.degapped.mp4"
+
+if [[ -f "$CUT" ]]; then
+  [[ -f "$TIMELINE" ]] || die "found $CUT but no $TIMELINE — run: herocap capture"
+  IS_DEGAPPED="$(node -e 'const t=require(process.argv[1]);process.stdout.write(t.degapped===true?"1":"0")' "$TIMELINE")"
+  if [[ "$IS_DEGAPPED" != "1" ]]; then
+    die "$CUT exists but $TIMELINE is not marked degapped — it is left over from an
+    earlier run and its frames do not match these captions. Either run
+    'herocap degap' for this take, or delete the stale cut:
+        rm $CUT"
+  fi
+  TL_DUR="$(node -e 'const t=require(process.argv[1]);process.stdout.write(String(t.duration??""))' "$TIMELINE")"
+  CUT_DUR="$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$CUT")"
+  if [[ -n "$TL_DUR" ]]; then
+    DRIFT="$(awk -v a="$TL_DUR" -v b="$CUT_DUR" 'BEGIN{d=a-b; if(d<0)d=-d; printf "%.3f", d}')"
+    if awk -v d="$DRIFT" 'BEGIN{exit !(d > 1.5)}'; then
+      die "$CUT is ${CUT_DUR}s but $TIMELINE expects ${TL_DUR}s (drift ${DRIFT}s).
+    These are from different runs; captions would be desynced. Re-run:
+        herocap degap && herocap overlay"
+    fi
+  fi
+  BASE="$CUT"
+  echo "▸ using the degapped cut (dead air removed, ${CUT_DUR}s)"
+fi
+
+INPUTS="$WORK/inputs.txt"
+FILTERS="$WORK/filters.txt"
+
+[[ -f "$BASE"    ]] || die "missing $BASE — run: herocap capture"
+[[ -f "$INPUTS"  ]] || die "missing $INPUTS — run: herocap overlay"
+[[ -f "$FILTERS" ]] || die "missing $FILTERS — run: herocap overlay"
+
+for enc in libx264 libvpx-vp9; do
+  ffmpeg -hide_banner -encoders 2>/dev/null | grep -q " $enc " \
+    || die "this ffmpeg has no $enc encoder"
+done
+
+mkdir -p "$DIST"
+
+# ── Read the overlay inputs (one ffmpeg argument per line) ───────────────────
+IN_ARGS=()
+while IFS= read -r line; do
+  [[ -n "$line" ]] && IN_ARGS+=("$line")
+done < "$INPUTS"
+[[ ${#IN_ARGS[@]} -gt 0 ]] || die "$INPUTS is empty — overlay.mjs rendered no layers"
+
+# A non-zero --offset rewrites every absolute time in the filter script. The
+# fade/enable times are the only floats there, all of the form st=N or between(t,A,B).
+FILTER_USED="$FILTERS"
+if [[ "$OFFSET" != "0" ]]; then
+  FILTER_USED="$WORK/filters.offset.txt"
+  awk -v off="$OFFSET" '
+    function shift(v) { r = v + off; if (r < 0) r = 0; return sprintf("%.3f", r) }
+    {
+      line = $0
+      while (match(line, /st=[0-9]+\.?[0-9]*/)) {
+        v = substr(line, RSTART + 3, RLENGTH - 3)
+        line = substr(line, 1, RSTART - 1) "st=" shift(v) substr(line, RSTART + RLENGTH)
+        if (RSTART + RLENGTH > length(line)) break
+      }
+      print line
+    }' "$FILTERS" > "$FILTER_USED"
+  echo "▸ captions shifted by ${OFFSET}s → $FILTER_USED"
+fi
+
+# ffmpeg 7.1 replaced -filter_complex_script with the generic "read this option
+# from a file" form, -/filter_complex, and warns on the old spelling. It is a
+# generic prefix rather than a real option, so it never shows up in `-h full` —
+# gate on the version instead. Unparseable version strings (git builds) take the
+# old flag, which still works everywhere and only warns.
+FFV="$(ffmpeg -hide_banner -version 2>/dev/null | head -1 |
+       sed -nE 's/^ffmpeg version n?([0-9]+)\.([0-9]+).*/\1 \2/p')"
+FILTER_FLAG=(-filter_complex_script)
+if [[ -n "$FFV" ]]; then
+  read -r FF_MAJ FF_MIN <<< "$FFV"
+  if (( FF_MAJ > 7 || (FF_MAJ == 7 && FF_MIN >= 1) )); then
+    FILTER_FLAG=(-/filter_complex)
+  fi
+fi
+
+DUR="$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$BASE")"
+echo "▸ base: $BASE (${DUR}s), ${#IN_ARGS[@]} overlay args"
+
+# NB: `${TRIM[@]+"${TRIM[@]}"}` below, not `"${TRIM[@]}"` — under `set -u` on
+# bash 3.2 (macOS's default) expanding an empty array is an unbound-variable error.
+TRIM=()
+if [[ "$LOOP" == "1" ]]; then
+  # Drop the last 3s (the outro plate) so the visual loop is seamless.
+  LOOP_END="$(awk -v d="$DUR" 'BEGIN{printf "%.3f", (d>4? d-3 : d)}')"
+  TRIM=(-t "$LOOP_END")
+  echo "▸ --loop: trimming to ${LOOP_END}s"
+fi
+
+# ── MP4 (H.264) ──────────────────────────────────────────────────────────────
+# libx264 rather than h264_videotoolbox: slower, but deterministic output for a
+# file that gets re-rendered and diffed. crf 20 is visually lossless for UI text.
+echo "▸ encoding dist/hero.mp4"
+ffmpeg -hide_banner -loglevel warning -stats -y \
+  -i "$BASE" "${IN_ARGS[@]}" \
+  "${FILTER_FLAG[@]}" "$FILTER_USED" \
+  -map '[vout]' -an ${TRIM[@]+"${TRIM[@]}"} \
+  -c:v libx264 -preset slow -crf 20 -profile:v high -level 4.1 \
+  -pix_fmt yuv420p -movflags +faststart \
+  "$DIST/hero.mp4"
+
+# ── WebM (VP9) ───────────────────────────────────────────────────────────────
+# Re-encode from the composited MP4, not from base+overlays again: identical
+# pixels, one composite pass instead of two.
+echo "▸ encoding dist/hero.webm"
+ffmpeg -hide_banner -loglevel warning -stats -y \
+  -i "$DIST/hero.mp4" -an \
+  -c:v libvpx-vp9 -crf 32 -b:v 0 -row-mt 1 -deadline good -cpu-used 2 \
+  -pix_fmt yuv420p \
+  "$DIST/hero.webm"
+
+# ── Poster ───────────────────────────────────────────────────────────────────
+# 1.6s in: past the leader, on the brand plate.
+echo "▸ poster dist/poster.jpg"
+ffmpeg -hide_banner -loglevel error -y \
+  -ss 1.6 -i "$DIST/hero.mp4" -frames:v 1 -q:v 2 "$DIST/poster.jpg"
+
+[[ -f "$WORK/chapters.json" ]] && cp "$WORK/chapters.json" "$DIST/chapters.json"
+
+echo
+echo "✓ rendered:"
+for f in hero.mp4 hero.webm poster.jpg chapters.json; do
+  [[ -f "$DIST/$f" ]] && printf '   %-14s %s\n' "$f" "$(du -h "$DIST/$f" | cut -f1)"
+done
+echo
+echo "  preview:  herocap serve"

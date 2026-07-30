@@ -1,0 +1,110 @@
+/**
+ * A profile is everything about ONE application that herocap cannot know:
+ * which URL, which DOM handles, which beats, how to tell the app is ready, and
+ * where its design tokens live.
+ *
+ * The engine (capture/degap/overlay/render) knows none of that. Everything
+ * app-shaped lives behind this contract.
+ *
+ * A profile is an ES module exporting a default object:
+ *
+ *   export default {
+ *     name: 'cofiswarm',                  // used in logs
+ *     beats: './capture/beats.json',      // relative to the profile file
+ *     actions: { ...customActions },      // merged OVER the built-ins
+ *     themeTokens: '../ccc_ui/src/styles/tokens.css',   // optional
+ *     work: './work',                     // optional, defaults to <profile>/work
+ *     dist: './dist',                     // optional
+ *     ready: '.cf-patterns',              // optional: must be visible after load
+ *     async assertSelectors(page, log) {},// optional: validate the DOM up front
+ *     async preflight({ url, log }) {},   // optional; throw to abort the run
+ *   }
+ *
+ * Validation is deliberately strict and loud: a profile typo should fail at
+ * startup naming the field, not 40s into a recording as a missing selector.
+ */
+
+import { readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+import { dirname, isAbsolute, resolve } from 'node:path';
+
+/** Resolve a profile-relative path against the profile's own directory. */
+function fromProfile(dir, p) {
+  return isAbsolute(p) ? p : resolve(dir, p);
+}
+
+/**
+ * Load and validate a profile.
+ *
+ * @param profilePath path to the profile module, or to a directory containing
+ *                    `profile.mjs`.
+ * @returns { name, dir, beats, spec, actions, themeTokens, work, dist, preflight }
+ */
+export async function loadProfile(profilePath) {
+  const target = /\.mjs$|\.js$/.test(profilePath)
+    ? resolve(profilePath)
+    : resolve(profilePath, 'profile.mjs');
+
+  let mod;
+  try {
+    mod = await import(pathToFileURL(target).href);
+  } catch (err) {
+    throw new Error(
+      `herocap: could not load profile ${target} — ${err.message}\n` +
+      '  A profile is an ES module with a default export; see herocap/README.md.');
+  }
+
+  const p = mod.default;
+  if (!p || typeof p !== 'object') {
+    throw new Error(`herocap: profile ${target} has no default export object`);
+  }
+
+  const dir = dirname(target);
+  const missing = ['name', 'beats'].filter((k) => !p[k]);
+  if (missing.length > 0) {
+    throw new Error(
+      `herocap: profile ${target} is missing required field(s): ${missing.join(', ')}`);
+  }
+  if (p.actions !== undefined
+      && (typeof p.actions !== 'object' || Array.isArray(p.actions))) {
+    throw new Error(`herocap: profile ${p.name}: "actions" must be an object of named functions`);
+  }
+  for (const fn of ['preflight', 'assertSelectors']) {
+    if (p[fn] !== undefined && typeof p[fn] !== 'function') {
+      throw new Error(`herocap: profile ${p.name}: "${fn}" must be a function`);
+    }
+  }
+
+  const beatsPath = fromProfile(dir, p.beats);
+  let spec;
+  try {
+    spec = JSON.parse(readFileSync(beatsPath, 'utf8'));
+  } catch (err) {
+    throw new Error(`herocap: profile ${p.name}: cannot read beats ${beatsPath} — ${err.message}`);
+  }
+  if (!spec.video?.url) {
+    throw new Error(`herocap: ${beatsPath} has no video.url — the engine has no page to open`);
+  }
+  if (!Array.isArray(spec.beats) || spec.beats.length === 0) {
+    throw new Error(`herocap: ${beatsPath} defines no beats`);
+  }
+  const unnamed = spec.beats.filter((b) => !b.id || !b.action);
+  if (unnamed.length > 0) {
+    throw new Error(
+      `herocap: ${beatsPath} has ${unnamed.length} beat(s) missing "id" or "action"`);
+  }
+
+  return {
+    name: p.name,
+    dir,
+    beatsPath,
+    spec,
+    actions: p.actions || {},
+    themeTokens: p.themeTokens ? fromProfile(dir, p.themeTokens) : null,
+    work: fromProfile(dir, p.work || 'work'),
+    dist: fromProfile(dir, p.dist || 'dist'),
+    ready: p.ready || null,
+    assertSelectors: p.assertSelectors || null,
+    preflight: p.preflight || null,
+  };
+}

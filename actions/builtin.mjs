@@ -1,0 +1,158 @@
+/**
+ * Actions every application gets for free.
+ *
+ * These are declarative: the beat carries the selector and the numbers, so a
+ * simple walkthrough needs no app-specific JavaScript at all. A profile adds
+ * custom actions only for behaviour the DOM cannot express — a deploy
+ * handshake, a streamed answer, a drag-to-connect gesture.
+ *
+ * Contract, identical for built-ins and profile actions:
+ *   async (page, ctx) => void
+ *   ctx = { beat, cursor, log, pacing, since, gaps, state }
+ *
+ * Rules (same as the engine's):
+ *  - Never swallow a failure. A beat that cannot reach its state throws, and
+ *    capture.mjs records it as failed with the reason.
+ *  - A missing `selector` on a beat that needs one is a profile bug: say so by
+ *    name rather than timing out anonymously.
+ */
+
+import { glideClick, glideTo, showCursor, centerOf } from '../core/cursor.mjs';
+
+const settle = (page, pacing) => page.waitForTimeout(Math.round((pacing?.settle ?? 0.45) * 1000));
+
+/** The beat's selector, or a loud error naming the beat and the action. */
+function needSelector(beat, action) {
+  const sel = beat.selector;
+  if (!sel) {
+    throw new Error(
+      `beat "${beat.id}": action "${action}" requires a "selector" field in beats.json`);
+  }
+  return sel;
+}
+
+async function visible(page, sel, beat, timeout = 20000) {
+  const loc = page.locator(sel).first();
+  try {
+    await loc.waitFor({ state: 'visible', timeout });
+  } catch (err) {
+    throw new Error(`beat "${beat.id}": ${sel} never became visible — ${err.message}`);
+  }
+  return loc;
+}
+
+export const builtinActions = {
+  /** Hold on the current view. The simplest beat: let a caption breathe. */
+  async hold(page, { beat, pacing }) {
+    if (beat.selector) await visible(page, beat.selector, beat);
+    if (beat.hideCursor !== false) await showCursor(page, false);
+    await settle(page, pacing);
+  },
+
+  /** Navigate to a URL (absolute, or relative to the page's origin). */
+  async goto(page, { beat, log }) {
+    if (!beat.url) throw new Error(`beat "${beat.id}": action "goto" requires a "url" field`);
+    await page.goto(new URL(beat.url, page.url()).href,
+      { waitUntil: 'domcontentloaded', timeout: beat.timeout ?? 45000 });
+    if (beat.selector) await visible(page, beat.selector, beat, 30000);
+    log(`  navigated to ${beat.url}`);
+  },
+
+  /** Glide the cursor onto an element and click it. */
+  async click(page, { beat, cursor, log }) {
+    const sel = needSelector(beat, 'click');
+    const loc = beat.text
+      ? page.locator(sel).filter({ hasText: beat.text }).first()
+      : page.locator(sel).first();
+    if (await loc.count() === 0) {
+      throw new Error(`beat "${beat.id}": nothing matches ${sel}` +
+        (beat.text ? ` with text "${beat.text}"` : ''));
+    }
+    await glideClick(page, cursor, loc, beat.label || sel, beat.glideMs ?? 650);
+    if (beat.expect) await visible(page, beat.expect, beat, beat.timeout ?? 20000);
+    log(`  clicked ${beat.label || sel}`);
+  },
+
+  /** Move the cursor onto an element without clicking — for a callout shot. */
+  async hover(page, { beat, cursor, pacing }) {
+    const sel = needSelector(beat, 'hover');
+    const loc = await visible(page, sel, beat);
+    const { x, y } = await centerOf(loc, beat.label || sel);
+    await glideTo(page, cursor, x + (beat.offsetX || 0), y + (beat.offsetY || 0),
+      beat.glideMs ?? 700);
+    await settle(page, pacing);
+  },
+
+  /** Type into a field at a human pace, optionally submitting with Enter. */
+  async type(page, { beat, cursor, pacing, log }) {
+    const sel = needSelector(beat, 'type');
+    if (!beat.text) throw new Error(`beat "${beat.id}": action "type" requires a "text" field`);
+    const input = await visible(page, sel, beat, beat.timeout ?? 30000);
+    await glideClick(page, cursor, input, beat.label || sel, 700);
+    await input.fill('');
+    await input.pressSequentially(beat.text, { delay: pacing?.typeDelay ?? 45 });
+    log(`  typed ${beat.text.length} chars`);
+    if (beat.submit !== false) {
+      await settle(page, pacing);
+      await input.press(beat.submitKey || 'Enter');
+      log(`  submitted with ${beat.submitKey || 'Enter'}`);
+    }
+  },
+
+  /** Wait for an element to appear. Useful as an explicit gate between beats. */
+  async waitFor(page, { beat, log }) {
+    const sel = needSelector(beat, 'waitFor');
+    await visible(page, sel, beat, beat.timeout ?? 30000);
+    log(`  ${sel} is visible`);
+  },
+
+  /** Ease a scrollable container from top to bottom so long content is legible. */
+  async scroll(page, { beat, log }) {
+    const sel = needSelector(beat, 'scroll');
+    await visible(page, sel, beat);
+    const metrics = await page.evaluate((s) => {
+      const el = document.querySelector(s);
+      return el ? { scroll: el.scrollHeight, client: el.clientHeight } : null;
+    }, sel);
+    const overflow = metrics.scroll - metrics.client;
+    if (overflow <= 8) {
+      log(`  ${sel} fits on screen — no scroll needed`);
+      return;
+    }
+    const seconds = beat.scrollSeconds ?? 6;
+    const steps = beat.scrollSteps ?? 40;
+    log(`  scrolling ${sel} over ${seconds}s (${Math.round(overflow)}px)`);
+    const wait = Math.max(16, Math.round((seconds * 1000) / steps));
+    for (let i = 0; i <= steps; i++) {
+      // easeInOutSine: a linear crawl reads as a machine.
+      const eased = 0.5 - Math.cos((i / steps) * Math.PI) / 2;
+      await page.evaluate(([s, y]) => {
+        const el = document.querySelector(s);
+        if (el) el.scrollTop = y;
+      }, [sel, overflow * eased]);
+      await page.waitForTimeout(wait);
+    }
+  },
+
+  /** Click a tab (or any element) matched by its visible text, then confirm. */
+  async tabTo(page, { beat, cursor, pacing, log }) {
+    const sel = needSelector(beat, 'tabTo');
+    if (!beat.text) throw new Error(`beat "${beat.id}": action "tabTo" requires a "text" field`);
+    const tab = page.locator(sel).filter({ hasText: beat.text }).first();
+    if (await tab.count() === 0) {
+      throw new Error(`beat "${beat.id}": no ${sel} with text "${beat.text}"`);
+    }
+    await glideClick(page, cursor, tab, `${beat.text} tab`, beat.glideMs ?? 700);
+    if (beat.expect) await visible(page, beat.expect, beat, beat.timeout ?? 15000);
+    log(`  switched to ${beat.text}`);
+    await settle(page, pacing);
+  },
+};
+
+/**
+ * Built-ins plus a profile's custom actions, with the profile winning on a name
+ * clash so an app can override a built-in it needs to special-case.
+ */
+export function resolveActions(profileActions = {}) {
+  return { ...builtinActions, ...profileActions };
+}

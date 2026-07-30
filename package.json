@@ -1,0 +1,30 @@
+{
+  "name": "herocap",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Record a real application UI and composite it into a captioned hero video. Profile-driven: the engine knows nothing app-specific.",
+  "bin": {
+    "herocap": "./cli.mjs"
+  },
+  "exports": {
+    ".": "./cli.mjs",
+    "./profile": "./core/profile.mjs",
+    "./capture": "./core/capture.mjs",
+    "./degap": "./core/degap.mjs",
+    "./overlay": "./core/overlay.mjs",
+    "./cursor": "./core/cursor.mjs",
+    "./gaps": "./core/gaps.mjs",
+    "./browser": "./core/browser.mjs",
+    "./actions": "./actions/builtin.mjs"
+  },
+  "scripts": {
+    "test": "node --test core/degap.test.mjs"
+  },
+  "dependencies": {
+    "playwright-core": "^1.49.0"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

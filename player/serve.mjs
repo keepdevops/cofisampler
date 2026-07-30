@@ -1,0 +1,94 @@
+#!/usr/bin/env node
+/**
+ * Minimal static server for previewing the player — with HTTP Range support.
+ *
+ * Range matters: browsers seek a <video> by requesting byte ranges. A server
+ * that ignores Range (notably `python3 -m http.server`) serves the whole file
+ * with 200, and Chrome silently refuses to seek — the scrub bar and every
+ * chapter button appear broken while the video plays fine. That failure mode is
+ * confusing enough to be worth these 60 lines.
+ *
+ *   node player/serve.mjs [port]     # default 4173
+ */
+
+import { createReadStream, statSync, existsSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { join, normalize, extname, dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+// Two roots: the player ships with herocap, the rendered video belongs to the
+// profile. index.html asks for ../dist/hero.webm, so /dist/* is mapped to the
+// profile's dist directory (HEROCAP_DIST, or ./dist relative to the cwd).
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const DIST = resolve(process.env.HEROCAP_DIST || join(process.cwd(), 'dist'));
+const PORT = Number(process.argv[2]) || 4173;
+
+const TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
+  '.jpg': 'image/jpeg',
+  '.png': 'image/png',
+};
+
+createServer((req, res) => {
+  const url = decodeURIComponent((req.url || '/').split('?')[0]);
+  // Contain every request inside ROOT — normalize() collapses any ../ escape.
+  const rel = normalize(url === '/' ? '/player/index.html' : url).replace(/^(\.\.[/\\])+/, '');
+  // /dist/* comes from the profile, everything else from herocap itself.
+  const inDist = rel === '/dist' || rel.startsWith('/dist/');
+  const base = inDist ? DIST : ROOT;
+  const file = inDist ? join(DIST, rel.slice('/dist'.length)) : join(ROOT, rel);
+
+  if (!file.startsWith(base) || !existsSync(file) || statSync(file).isDirectory()) {
+    res.writeHead(404, { 'content-type': 'text/plain' });
+    res.end(`404 ${rel}\n`);
+    console.error(`404 ${rel}`);
+    return;
+  }
+
+  const { size } = statSync(file);
+  const type = TYPES[extname(file)] || 'application/octet-stream';
+  const range = req.headers.range;
+
+  if (range) {
+    const m = /bytes=(\d*)-(\d*)/.exec(range);
+    if (!m) {
+      res.writeHead(416, { 'content-range': `bytes */${size}` });
+      res.end();
+      console.error(`416 unparseable Range "${range}" for ${rel}`);
+      return;
+    }
+    const start = m[1] ? Number(m[1]) : 0;
+    const end = m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+    if (start > end || start >= size) {
+      res.writeHead(416, { 'content-range': `bytes */${size}` });
+      res.end();
+      return;
+    }
+    res.writeHead(206, {
+      'content-type': type,
+      'content-length': end - start + 1,
+      'content-range': `bytes ${start}-${end}/${size}`,
+      'accept-ranges': 'bytes',
+      'cache-control': 'no-store',
+    });
+    createReadStream(file, { start, end }).pipe(res);
+    return;
+  }
+
+  res.writeHead(200, {
+    'content-type': type,
+    'content-length': size,
+    'accept-ranges': 'bytes',
+    'cache-control': 'no-store',
+  });
+  createReadStream(file).pipe(res);
+}).listen(PORT, () => {
+  console.log(`herocap preview → http://localhost:${PORT}/player/index.html`);
+  console.log(`  serving video from ${DIST}`);
+  console.log('(Range requests supported, so scrubbing and chapter jumps work.)');
+});

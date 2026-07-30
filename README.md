@@ -1,0 +1,225 @@
+# herocap
+
+Record a **real application UI** and composite it into a captioned hero video.
+No mockups, no faked numbers, no screen-recording by hand.
+
+```
+capture ──▶ degap ──▶ overlay ──▶ render ──▶ player
+ (real)     (cut)     (callouts)   (ffmpeg)   (play/pause/chapters)
+```
+
+The engine knows nothing about your app. Everything app-specific — the URL, the
+DOM handles, the beats, the readiness checks, the design tokens — lives in a
+**profile**.
+
+## Start here
+
+```bash
+./scripts/herocap ui
+```
+
+An interactive wizard: pick one of your connected applications, or connect a new
+one. There is no per-app setup to write first.
+
+To connect an app without the wizard — herocap opens the URL, looks at the page,
+and scaffolds a profile from what it actually finds:
+
+```bash
+./scripts/herocap init --url http://localhost:5173
+./scripts/herocap apps                    # everything you have connected
+./scripts/herocap probe --url http://...  # just show me the handles you'd use
+```
+
+`init` writes `profile.mjs` + `beats.json` using only built-in actions, so the
+result **runs immediately** — then you edit `beats.json` to make it good. It
+never invents a selector: a beat it cannot anchor to something real is skipped
+and reported.
+
+Two things worth knowing about a scaffold:
+
+- **A click beat really clicks your app.** Read the generated `beats.json`
+  before capturing if that has consequences. The `type` beat deliberately does
+  not submit (`submit: false`) for the same reason.
+- The probe sees the page in **one** state, so state-changing beats are placed
+  last, where they cannot invalidate the handles the other beats were built
+  from. Reorder once you know what your app does.
+
+Then drive the pipeline, on any connected app:
+
+```bash
+./scripts/herocap build      # capture → degap → overlay → render
+./scripts/herocap status     # what is in work/ and dist/, and is it consistent
+./scripts/herocap serve      # preview with working seek + chapters
+```
+
+Profile resolution for those: `--profile DIR` > `$HEROCAP_PROFILE` >
+`.herocap-profile` (set with `herocap profile DIR`) > `./profile.mjs`.
+
+| Command | Reads | Writes |
+|---|---|---|
+| `capture` | the live app | `work/base.webm`, `work/timeline.json` |
+| `degap` | `work/*` | `work/base.degapped.mp4`, re-timed `timeline.json` |
+| `overlay` | `work/timeline.json` | `work/overlays/*.png`, `filters.txt`, `chapters.json` |
+| `render` | `work/*` | `dist/hero.mp4`, `dist/hero.webm`, `dist/poster.jpg` |
+| `build` | — | all four, in order |
+| `serve` | `dist/*` | preview on :4173 (honours HTTP `Range`, so seeking works) |
+| `doctor` | the profile | validates it and the toolchain, records nothing |
+
+Run `doctor` first. It catches a bad selector path, a missing `ffmpeg`, or an
+action typo in a second rather than 40s into a recording.
+
+## A profile
+
+A directory with a `profile.mjs` default-exporting one object. The smallest
+useful profile needs three fields:
+
+```js
+export default {
+  name: 'my-app',
+  beats: './beats.json',
+  ready: '#app',            // must be visible after load, or the app never booted
+};
+```
+
+Everything else is optional:
+
+| Field | Purpose |
+|---|---|
+| `actions` | custom actions, merged **over** the built-ins (same name wins) |
+| `themeTokens` | path to the app's CSS custom properties, parsed for the caption palette |
+| `ready` | selector that must appear after load |
+| `assertSelectors(page, log)` | validate DOM handles up front, fail loudly |
+| `preflight({ url, log })` | check the backend is alive; **throw to abort** before recording |
+| `work` / `dist` | output directories (default `<profile>/work`, `<profile>/dist`) |
+
+`themeTokens` is parsed for `--color-primary`, `--color-bg-base`,
+`--color-text-body` and friends, so captions match your brand. Omit it and you
+get a neutral dark palette. A **renamed** token throws rather than silently
+drifting off-brand.
+
+## Beats
+
+`beats.json` is the script — the single source of truth for copy, timing and
+order. Edit it there, never in code.
+
+```json
+{
+  "video":  { "width": 1600, "height": 900, "fps": 30, "url": "http://localhost:3000/" },
+  "pacing": { "settle": 0.45, "captionFade": 0.35, "typeDelay": 45 },
+  "beats": [
+    { "id": "01-open", "chapter": "Intro", "caption": "This is the thing.",
+      "action": "hold", "selector": "#app", "hold": 3, "position": "center" },
+    { "id": "02-click", "chapter": "Use it", "caption": "One click does the work.",
+      "action": "click", "selector": ".btn", "text": "Run", "expect": ".result",
+      "hold": 2.5, "highlight": ".result", "position": "bottom" }
+  ]
+}
+```
+
+Per-beat keys the engine reads: `id`, `action`, `chapter`, `caption`,
+`position` (`top`/`bottom`/`left`/`right`/`center`), `highlight` (a selector
+ringed in the overlay, measured *after* the action runs), and `hold` (seconds to
+dwell once the action finishes).
+
+### Built-in actions
+
+Enough for most walkthroughs, with no app code at all:
+
+| Action | Beat fields | Does |
+|---|---|---|
+| `hold` | `selector?` | dwell on the current view |
+| `goto` | `url`, `selector?` | navigate |
+| `click` | `selector`, `text?`, `expect?`, `label?` | glide the cursor and click |
+| `hover` | `selector`, `offsetX?`, `offsetY?` | move onto an element, no click |
+| `type` | `selector`, `text`, `submit?`, `submitKey?` | type at a human pace, Enter by default |
+| `waitFor` | `selector`, `timeout?` | explicit gate between beats |
+| `scroll` | `selector`, `scrollSeconds?` | ease a container top→bottom so long content is legible |
+| `tabTo` | `selector`, `text`, `expect?` | click a tab by its visible text |
+
+### Custom actions
+
+For anything the DOM cannot express — a deploy handshake, a streamed answer, a
+drag-to-connect gesture. Same contract as the built-ins:
+
+```js
+async (page, { beat, cursor, log, pacing, since, gaps, state }) => { … }
+```
+
+- `cursor` — the synthetic pointer; use `glideClick`/`glideTo` from
+  `herocap/cursor` so movement is filmed, not teleported.
+- `since()` — seconds since recording started.
+- `gaps` — push dead air here (see below).
+- `state` — scratch shared across beats, for a handoff one beat sets up for a
+  later one (arming a response watcher *before* the click that triggers it).
+
+**Never swallow a failure.** Throw, and the engine records the beat as failed
+with your message and carries on filming the rest. A run with any failed beat
+exits non-zero, so a scripted render cannot quietly publish missing scenes.
+
+## Dead air
+
+Real apps make you wait — weights loading, a long generation. Rather than
+shorten the wait (which would film a half-ready app), capture **records** it:
+
+```js
+markDeadAir(gaps, { from, to, reason: 'waiting for the model', keepHead: 6 });
+```
+
+`degap` then splices those spans out of the recording **and** re-times every
+beat onto the shortened video in the same step. That ordering is the trick —
+`overlay` keys each caption to an absolute `beat.start`, so doing both at once
+means overlay and render need no notion of gaps at all. `render` picks up
+`base.degapped.mp4` automatically.
+
+It is idempotent (`degapped: true` guards a second splice) and keeps the
+original timings in `work/timeline.raw.json`. To start over:
+
+```bash
+mv work/timeline.raw.json work/timeline.json && rm -f work/base.degapped.mp4
+```
+
+`degap --dry-run` prints the cut and the new beat times without writing.
+
+## Requirements
+
+- Node >= 18, `playwright-core`, and a Chromium (the Playwright cache is found
+  automatically; so is a local Chrome)
+- `ffmpeg` + `ffprobe` with `libx264` and `libvpx-vp9`
+
+## Layout
+
+```
+herocap/
+  cli.mjs              the entry point
+  core/
+    profile.mjs        loader + strict validation
+    capture.mjs        the beat loop, timeline, gap collection
+    browser.mjs        Chromium launch + video recording
+    cursor.mjs         synthetic cursor, eased movement
+    gaps.mjs           dead-air recording
+    degap.mjs          cut + re-time    (degap.test.mjs covers the maths)
+    overlay.mjs        caption/ring compositing
+    template.mjs       the overlay page
+    theme.mjs          design-token parsing, fallback palette
+    render.sh          ffmpeg encode
+    probe.mjs          look at any URL, report drivable handles
+    scaffold.mjs       turn a probe into a runnable profile
+    registry.mjs       the list of connected applications (~/.herocap)
+  actions/builtin.mjs  the generic actions
+  scripts/
+    herocap            single entrypoint (./scripts/herocap help)
+    herocap-core.sh    pipeline + status + profile resolution
+    herocap-ux.sh      the interactive wizard
+  player/              preview shell (Range-aware server)
+```
+
+`../cofiswarmdev/hero-video/` is profile #1 (the CofiSwarm coordinator) and a
+worked example of a profile with real custom actions.
+
+## Notes
+
+- Preview through `herocap serve`, not `python3 -m http.server`: browsers seek
+  `<video>` with byte-range requests, and a server that ignores them makes the
+  scrub bar and every chapter button look broken while playback works fine.
+- `render --offset N` shifts every caption if the recorder's wall clock and the
+  encoded PTS disagree; `render --loop` trims the outro for a silent loop.

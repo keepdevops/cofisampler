@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CofiSwarm — hero video</title>
+  <link rel="stylesheet" href="player.css">
+</head>
+<body>
+  <div class="wrap">
+    <div class="head">
+      <h1>CofiSwarm</h1>
+      <p>Coordinator walkthrough — pattern → configure → launch → run → metrics → teardown</p>
+    </div>
+
+    <div class="stage" id="stage">
+      <!-- WebM first: smaller, and every browser that can play it prefers it.
+           MP4 is the fallback for Safari/older engines. poster covers the gap
+           before the first frame decodes. -->
+      <!-- The big centre play button is scoped to .frame, NOT .stage: covering
+           the whole stage would put it on top of the control bar and swallow
+           every click while paused. -->
+      <div class="frame">
+        <video id="v" playsinline preload="metadata" poster="../dist/poster.jpg">
+          <source src="../dist/hero.webm" type="video/webm">
+          <source src="../dist/hero.mp4" type="video/mp4">
+          Your browser cannot play embedded video. The file is at
+          <code>dist/hero.mp4</code>.
+        </video>
+        <button class="bigplay" id="bigplay" type="button" aria-label="Play">▶</button>
+      </div>
+
+      <div class="bar">
+        <button class="ctl" id="play"    type="button" aria-label="Play">▶</button>
+        <button class="ctl" id="back"    type="button" aria-label="Rewind 5 seconds" title="Rewind 5s (←)">⟲ 5s</button>
+        <button class="ctl" id="fwd"     type="button" aria-label="Forward 5 seconds" title="Forward 5s (→)">5s ⟳</button>
+        <button class="ctl" id="restart" type="button" aria-label="Restart" title="Restart (0)">↺</button>
+        <button class="ctl" id="prev"    type="button" aria-label="Previous chapter" title="Previous chapter">⏮</button>
+        <button class="ctl" id="next"    type="button" aria-label="Next chapter" title="Next chapter">⏭</button>
+
+        <span class="time" id="time">0:00 / 0:00</span>
+
+        <div class="track" id="track" role="slider" tabindex="0"
+             aria-label="Seek" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0">
+          <i class="track__rail"></i>
+          <i class="track__buf" id="buf"></i>
+          <i class="track__played" id="played"></i>
+          <i class="track__knob" id="knob"></i>
+        </div>
+
+        <button class="ctl" id="loop" type="button" aria-pressed="false"
+                aria-label="Toggle looping" title="Loop">↻</button>
+        <button class="ctl" id="full" type="button" aria-label="Fullscreen" title="Fullscreen (f)">⛶</button>
+      </div>
+    </div>
+
+    <nav class="chapters" id="chapters" aria-label="Chapters"></nav>
+
+    <p class="status" id="status" role="status" aria-live="polite"></p>
+
+    <p class="keys">
+      <kbd>space</kbd> play/pause · <kbd>←</kbd><kbd>→</kbd> 5s · <kbd>j</kbd><kbd>l</kbd> 10s ·
+      <kbd>0</kbd> restart · <kbd>f</kbd> fullscreen
+    </p>
+  </div>
+
+  <!-- Fallback chapter list, used when dist/chapters.json cannot be fetched
+       (opening this page over file:// blocks the request in most browsers).
+       Keep the titles in sync with capture/beats.json; the timings are
+       nominal — the real ones come from the JSON after a render. -->
+  <script type="application/json" id="fallback-chapters">
+  {
+    "chapters": [
+      { "title": "CofiSwarm",              "start": 0 },
+      { "title": "1 · Choose a coordinator", "start": 4.2 },
+      { "title": "2 · Shape the swarm",      "start": 15.0 },
+      { "title": "3 · Fit it in RAM",        "start": 29.0 },
+      { "title": "4 · Launch",               "start": 36.0 },
+      { "title": "5 · Run it",               "start": 43.0 },
+      { "title": "6 · Watch the metal",      "start": 55.0 }
+    ]
+  }
+  </script>
+
+  <script src="player.js"></script>
+</body>
+</html>
