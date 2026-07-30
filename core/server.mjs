@@ -22,6 +22,7 @@ import { join, resolve, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { listApps, addApp } from './registry.mjs';
+import { loadProfile } from './profile.mjs';
 import { probeUrl } from './probe.mjs';
 import { scaffoldProfile } from './scaffold.mjs';
 
@@ -75,6 +76,18 @@ function beatsPathFor(dir) {
   const src = readFileSync(join(dir, 'profile.mjs'), 'utf8');
   const m = /beats:\s*['"]([^'"]+)['"]/.exec(src);
   return resolve(dir, m ? m[1] : './beats.json');
+}
+
+/**
+ * The profile's human startup steps. Uses the real loader rather than scraping
+ * the source, so it matches exactly what the pipeline sees.
+ */
+async function startupFor(dir) {
+  try {
+    return (await loadProfile(dir)).startup;
+  } catch {
+    return [];   // a broken profile is reported by /api/status's other fields
+  }
 }
 
 function statusFor(dir) {
@@ -167,7 +180,8 @@ async function route(req, res, url) {
     return json(res, 200, listApps());
   }
   if (req.method === 'GET' && url.pathname === '/api/status') {
-    return json(res, 200, statusFor(profileDir(q.get('dir'))));
+    const dir = profileDir(q.get('dir'));
+    return json(res, 200, { ...statusFor(dir), startup: await startupFor(dir) });
   }
   if (req.method === 'GET' && url.pathname === '/api/beats') {
     const dir = profileDir(q.get('dir'));

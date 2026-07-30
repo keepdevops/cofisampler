@@ -15,6 +15,11 @@
  *     themeTokens: '../ccc_ui/src/styles/tokens.css',   // optional
  *     work: './work',                     // optional, defaults to <profile>/work
  *     dist: './dist',                     // optional
+ *     startup: [                          // optional: how a HUMAN brings this
+ *       'cd ~/app && npm run dev',        //   app up. herocap cannot know this,
+ *       'press Launch in the UI',         //   and it differs per app, so the UX
+ *     ],                                  //   shows it instead of guessing.
+ *     storageState: './auth.json',        // optional: session from `herocap login`
  *     ready: '.cf-patterns',              // optional: must be visible after load
  *     async assertSelectors(page, log) {},// optional: validate the DOM up front
  *     async preflight({ url, log }) {},   // optional; throw to abort the run
@@ -69,6 +74,11 @@ export async function loadProfile(profilePath) {
       && (typeof p.actions !== 'object' || Array.isArray(p.actions))) {
     throw new Error(`herocap: profile ${p.name}: "actions" must be an object of named functions`);
   }
+  if (p.startup !== undefined
+      && !(typeof p.startup === 'string' || Array.isArray(p.startup))) {
+    throw new Error(
+      `herocap: profile ${p.name}: "startup" must be a string or an array of steps`);
+  }
   for (const fn of ['preflight', 'assertSelectors']) {
     if (p[fn] !== undefined && typeof p[fn] !== 'function') {
       throw new Error(`herocap: profile ${p.name}: "${fn}" must be a function`);
@@ -103,6 +113,9 @@ export async function loadProfile(profilePath) {
     themeTokens: p.themeTokens ? fromProfile(dir, p.themeTokens) : null,
     work: fromProfile(dir, p.work || 'work'),
     dist: fromProfile(dir, p.dist || 'dist'),
+    // Normalised to an array so every consumer renders it the same way.
+    startup: p.startup ? [].concat(p.startup) : [],
+    storageState: p.storageState ? fromProfile(dir, p.storageState) : null,
     ready: p.ready || null,
     assertSelectors: p.assertSelectors || null,
     preflight: p.preflight || null,

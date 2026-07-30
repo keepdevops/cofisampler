@@ -68,6 +68,42 @@ Two things worth knowing about a scaffold:
   last, where they cannot invalidate the handles the other beats were built
   from. Reorder once you know what your app does.
 
+## Is the app-then-herocap order the same for every app?
+
+**Yes for the order, no for the steps.** herocap films a *live* UI, so the target
+app must be running before you capture — that never changes. What differs is how
+you bring it up, and whether there is more than one phase:
+
+| App | Bringing it up |
+|---|---|
+| a plain dev server | `npm run dev` — one step, done |
+| CofiSwarm | `brewctl up`, **then** press Launch in the UI (the stack starts no inference servers by itself) |
+| anything behind auth | start it, then log in — or script the login as a custom `preflight`/action |
+
+Because that is app knowledge herocap cannot infer, a profile **declares** it:
+
+```js
+export default {
+  name: 'my-app',
+  beats: './beats.json',
+  startup: [
+    'cd ~/my-app && npm run dev',
+    'wait for http://localhost:5173 to answer',
+  ],
+};
+```
+
+`doctor`, the wizard and the web UI all show those steps, so whoever runs the
+capture sees the prerequisites instead of guessing. Two related hooks make it
+enforceable rather than advisory:
+
+- **`preflight({ url, log })`** — throw to abort *before* recording when the app
+  is not actually ready. This is where "is the backend up?" belongs.
+- **`ready`** — a selector that must appear after load, so a page that never
+  booted fails in the first second.
+
+`herocap startup --profile DIR` prints the steps for scripting.
+
 Then drive the pipeline, on any connected app:
 
 ```bash
@@ -159,6 +195,51 @@ Enough for most walkthroughs, with no app code at all:
 | `waitFor` | `selector`, `timeout?` | explicit gate between beats |
 | `scroll` | `selector`, `scrollSeconds?` | ease a container top→bottom so long content is legible |
 | `tabTo` | `selector`, `text`, `expect?` | click a tab by its visible text |
+
+### iframes
+
+An element inside an `<iframe>` is invisible to the page — a plain selector never
+matches it. Name the frame on the beat:
+
+```json
+{ "action": "click", "frame": "iframe#checkout", "selector": "#pay" }
+```
+
+`frame` is a selector for the iframe **element**; pass an array for nested
+frames, outermost first. Every built-in action honours it. `init` fills it in
+automatically — the probe walks same-origin frames and tags what it finds.
+
+Cross-origin frames cannot be read; the probe says so rather than reporting the
+page as empty. Their contents are still drivable if you write the `frame` +
+`selector` yourself.
+
+### Apps behind a login
+
+A recording context is brand new every run — no cookies, no localStorage — so an
+app behind auth gets filmed as its login page. Capture the session once:
+
+```bash
+herocap login --profile ./my-app       # opens a real browser; YOU sign in
+```
+
+It opens the app, waits for you to sign in and reach the screen you want filmed,
+then saves cookies + localStorage on enter. Point the profile at the result:
+
+```js
+export default {
+  name: 'my-app',
+  beats: './beats.json',
+  storageState: './auth.json',
+};
+```
+
+`capture` and `probe` then run signed-in. Re-run `login` when the session
+expires — it reuses the existing file, so it doubles as a refresh.
+
+> Nothing types your password: a human does the signing in. The output file
+> **does** contain live session cookies, so it is written `0600` and belongs in
+> `.gitignore`. A profile that declares `storageState` but has no file fails
+> loudly before recording rather than filming a logged-out app.
 
 ### Custom actions
 

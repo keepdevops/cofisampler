@@ -24,7 +24,9 @@
  *   --dry-run     degap: print the cut without writing
  *   --offset N    render: shift every caption by N seconds
  *   --loop        render: trim the outro for a seamless loop
+ *   --no-av1      render: skip the AV1 pass (--av1-crf N, --av1-preset N tune it)
  *   --settle N    probe/init: seconds to let the app render before looking
+ *   --out F       login: where to write the session (default <profile>/auth.json)
  *
  * Everything app-specific lives in the profile — see README.md.
  */
@@ -41,6 +43,8 @@ import { probeUrl } from './core/probe.mjs';
 import { scaffoldProfile } from './core/scaffold.mjs';
 import { listApps, addApp, removeApp, pruneApps } from './core/registry.mjs';
 import { startServer } from './core/server.mjs';
+import { captureLogin } from './core/login.mjs';
+import { doctor } from './core/doctor.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const log = (m) => process.stdout.write(`${m}\n`);
@@ -51,6 +55,10 @@ const COMMANDS = [
   'init', 'probe', 'apps',
   // The browser UI
   'web',
+  // Prints the profile's human startup steps (used by the wizard)
+  'startup',
+  // Saves a signed-in session for apps behind auth
+  'login',
 ];
 
 function parseArgs(argv) {
@@ -67,6 +75,7 @@ function parseArgs(argv) {
     // --force silently did nothing.
     const boolean = [
       'keep-open', 'dry-run', 'loop', 'help', 'force', 'json', 'prune', 'web',
+      'no-av1',
     ].includes(name);
     out.flags[name] = boolean ? true : (inline ?? rest[i + 1]);
   }
@@ -84,6 +93,9 @@ function usage() {
   log('    probe  --url URL                        report the handles it finds');
   log('           --settle N   seconds to let the app render first (default 1.5)');
   log('    apps   [--add DIR|--rm NAME|--prune]    list registered applications');
+  log('');
+  log('  Behind a login:');
+  log('    login  --profile DIR    open a browser, sign in by hand, save the session');
   log('');
   log('  Interactive:');
   log('    ./scripts/herocap ui          terminal wizard');
@@ -111,48 +123,12 @@ function render(profile, flags) {
   const argv = ['--work', flags.work || profile.work, '--dist', flags.dist || profile.dist];
   if (flags.offset) argv.push('--offset', String(flags.offset));
   if (flags.loop) argv.push('--loop');
+  if (flags['no-av1']) argv.push('--no-av1');
+  if (flags['av1-crf']) argv.push('--av1-crf', String(flags['av1-crf']));
+  if (flags['av1-preset']) argv.push('--av1-preset', String(flags['av1-preset']));
   const r = spawnSync('bash', [script, ...argv], { stdio: 'inherit' });
   if (r.error) throw new Error(`render: could not run ${script} — ${r.error.message}`);
   if (r.status !== 0) throw new Error(`render: exited ${r.status}`);
-}
-
-/** Validate the profile and the toolchain without touching a browser. */
-function doctor(profile, flags) {
-  log(`profile      ${profile.name}  (${profile.dir})`);
-  log(`beats        ${profile.beatsPath} — ${profile.spec.beats.length} beats`);
-  log(`url          ${flags.url || profile.spec.video.url}`);
-  log(`work / dist  ${profile.work}  ${profile.dist}`);
-  log(`theme        ${profile.themeTokens || '(built-in fallback palette)'}`);
-  log(`hooks        ready=${profile.ready ? 'yes' : 'no'} ` +
-      `assertSelectors=${profile.assertSelectors ? 'yes' : 'no'} ` +
-      `preflight=${profile.preflight ? 'yes' : 'no'}`);
-  log(`actions      ${Object.keys(profile.actions).length} custom`);
-
-  const problems = [];
-  if (profile.themeTokens && !existsSync(profile.themeTokens)) {
-    problems.push(`themeTokens does not exist: ${profile.themeTokens}`);
-  }
-  for (const tool of ['ffmpeg', 'ffprobe']) {
-    const r = spawnSync(tool, ['-version'], { encoding: 'utf8' });
-    if (r.status !== 0) problems.push(`${tool} not found (brew install ffmpeg)`);
-  }
-  // Actions are resolved inside runCapture, but an unknown one should surface
-  // here too — doctor exists so a typo costs a second, not a whole recording.
-  const known = new Set([
-    'hold', 'goto', 'click', 'hover', 'type', 'waitFor', 'scroll', 'tabTo',
-    ...Object.keys(profile.actions),
-  ]);
-  const unknown = [...new Set(profile.spec.beats.map((b) => b.action))]
-    .filter((a) => !known.has(a));
-  if (unknown.length > 0) problems.push(`unknown action(s): ${unknown.join(', ')}`);
-
-  if (problems.length === 0) {
-    log('\n✓ profile looks runnable');
-    return;
-  }
-  log('');
-  for (const p of problems) log(`✗ ${p}`);
-  throw new Error(`${problems.length} problem(s) found`);
 }
 
 async function main() {
@@ -169,7 +145,9 @@ async function main() {
   // These take a --url, not a --profile: they exist to CREATE one.
   if (command === 'probe') {
     if (!flags.url) throw new Error('probe needs --url http://localhost:3000');
-    const found = await probeUrl(flags.url, { log, settleMs: settleMs(flags) });
+    const found = await probeUrl(flags.url, {
+      log, settleMs: settleMs(flags), storageState: flags['storage-state'],
+    });
     log(JSON.stringify(found, null, 2));
     return;
   }
@@ -179,7 +157,9 @@ async function main() {
     const name = flags.name || new URL(flags.url).hostname.replace(/[^a-z0-9]+/gi, '-');
     const dir = resolve(flags.dir || join(HERE, 'profiles', name));
     log(`\u25b8 connecting "${name}" at ${flags.url}`);
-    const found = await probeUrl(flags.url, { log, settleMs: settleMs(flags) });
+    const found = await probeUrl(flags.url, {
+      log, settleMs: settleMs(flags), storageState: flags['storage-state'],
+    });
     const out = scaffoldProfile({
       dir, name, probe: found, themeTokens: flags['theme-tokens'] || null,
       force: !!flags.force, log,
@@ -243,6 +223,28 @@ async function main() {
 
   const profile = await loadProfile(resolve(flags.profile || process.cwd()));
   const work = flags.work ? resolve(flags.work) : profile.work;
+
+  if (command === 'login') {
+    const out = flags.out
+      ? resolve(flags.out)
+      : profile.storageState || join(profile.dir, 'auth.json');
+    await captureLogin({
+      url: flags.url || profile.spec.video.url,
+      out,
+      log,
+    });
+    if (!profile.storageState) {
+      log('');
+      log(`  ⚠ ${profile.name} does not declare storageState yet — add to profile.mjs:`);
+      log(`      storageState: './${out.split('/').pop()}',`);
+    }
+    return;
+  }
+
+  if (command === 'startup') {
+    for (const step of profile.startup) log(step);
+    return;
+  }
 
   if (command === 'doctor') {
     doctor(profile, flags);

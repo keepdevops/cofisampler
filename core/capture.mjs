@@ -58,7 +58,9 @@ export async function runCapture(profile, opts = {}) {
   // aborts before any recording — a blank video is worse than an error.
   if (profile.preflight) await profile.preflight({ url, log });
 
-  const { browser, context, page, startedAt } = await launchRecorder(video, out, log);
+  const { browser, context, page, startedAt } = await launchRecorder(
+    video, out, log, { storageState: profile.storageState },
+  );
 
   // `gaps` collects unwatchable stretches (a beat that had to wait on the app,
   // not on anything worth watching) as { from, to, reason } in recording
@@ -70,6 +72,20 @@ export async function runCapture(profile, opts = {}) {
   // Scratch shared across beats, for a handoff one beat sets up for a later one
   // — e.g. arming a response watcher BEFORE the click that triggers it.
   const state = {};
+
+  // Write the timeline after EVERY beat, not only at the end. A capture is a
+  // multi-minute process; if it is killed (a signal, a closed terminal, an
+  // OS sleep) a finally-only write loses the whole run — the recording survives
+  // as an unnamed file with no beat timings, which is unusable. Rewriting a few
+  // KB per beat is nothing against re-shooting.
+  const timelinePath = join(out, 'timeline.json');
+  const flush = () => {
+    try {
+      writeFileSync(timelinePath, `${JSON.stringify(timeline, null, 2)}\n`);
+    } catch (err) {
+      log(`  ⚠ could not write ${timelinePath}: ${err.message}`);
+    }
+  };
 
   try {
     log(`▸ loading ${url}`);
@@ -127,6 +143,7 @@ export async function runCapture(profile, opts = {}) {
         },
         error,
       });
+      flush();
     }
 
     timeline.duration = Number(since().toFixed(3));
@@ -156,8 +173,8 @@ export async function runCapture(profile, opts = {}) {
       log('⚠ no video was recorded — recordVideo did not attach to the page');
     }
 
-    writeFileSync(join(out, 'timeline.json'), `${JSON.stringify(timeline, null, 2)}\n`);
-    log(`✓ timeline → ${join(out, 'timeline.json')}`);
+    flush();
+    log(`✓ timeline → ${timelinePath}`);
     log(`  ${timeline.beats.length} beats, ${timeline.duration ?? '?'}s, ` +
         `${timeline.failures.length} failed`);
     if (timeline.gaps.length > 0) {

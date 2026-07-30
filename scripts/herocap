@@ -28,6 +28,7 @@ hc_resolve_profile "$@"
 set -- ${PASSTHRU[@]+"${PASSTHRU[@]}"}
 
 case "$cmd" in
+  login)             hc_cli login "$@" ;;
   doctor|check)      hc_doctor  "$@" ;;
   capture|record)    hc_capture "$@" ;;
   degap|cut)         hc_degap   "$@" ;;

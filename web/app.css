@@ -113,6 +113,20 @@ label input { margin-top: var(--space-xs); }
 .beat.failed { border-color: var(--danger); }
 .beat .hold { width: 70px; }
 
+/* App startup steps — declared by the profile, since herocap cannot know how to
+   start someone else's application. */
+.startup {
+  margin-top: var(--space-md);
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--warn);
+  border-radius: var(--radius);
+  background: rgba(255, 181, 69, 0.08);
+  font-size: 12px;
+}
+.startup strong { color: var(--warn); font-weight: 600; }
+.startup ol { margin: var(--space-xs) 0 0; padding-left: 20px; }
+.startup li { font-family: var(--mono); margin: 2px 0; }
+
 /* ── Status + log ────────────────────────────────────────────────────────── */
 .status { display: flex; flex-wrap: wrap; gap: var(--space-lg); margin-top: var(--space-md); font-family: var(--mono); font-size: 12px; }
 .status .pair { display: inline-flex; gap: var(--space-xs); }

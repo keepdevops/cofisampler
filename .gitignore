@@ -1,29 +1,3 @@
-# dependencies
-node_modules/
-
-# capture / render artifacts (per-profile: <profile>/work, <profile>/dist)
-work/
-dist/
-
-# local default-profile pointer (absolute path, machine-specific)
-.herocap-profile
-
-# logs & debug output
-*.log
-npm-debug.log*
-
-# stray media dropped at the repo root
-/*.mp4
-/*.webm
-/*.jpg
-/*.png
-
-# editor / OS cruft
-.DS_Store
-.vscode/
-.idea/
-*.swp
-
-# env
-.env
-.env.local
+auth.json
+*.auth.json
+profiles/*/auth.json

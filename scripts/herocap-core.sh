@@ -238,6 +238,8 @@ Connect an application (no profile needed):
   apps                list connected applications
 
 Other:
+  login               open a browser, sign in by hand, save the session so
+                      captures of an app behind auth are filmed logged-in
   serve | preview     preview server on :4173 (Range-aware, so seeking works)
   loop                render a seamless silent loop (trims the outro)
   status              what is in work/ and dist/, and whether it is consistent

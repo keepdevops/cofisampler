@@ -10,6 +10,10 @@
  *   #id  →  [data-testid]  →  [aria-label]  →  tag.first-class  →  none
  * An element with no stable selector is reported with `selector: null` and a
  * `text` instead, which the built-in actions can still match on.
+ *
+ * Same-origin iframes are walked too, and their elements carry a `frame`
+ * selector — the handle a beat needs to reach inside. Cross-origin frames are
+ * unreadable and are reported as such rather than silently skipped.
  */
 
 import { chromium } from 'playwright-core';
@@ -114,9 +118,14 @@ export async function probeUrl(url, opts = {}) {
   const exe = resolveExecutable();
   const browser = await chromium.launch({ executablePath: exe.path, headless: true });
   try {
-    const page = await browser.newPage({
+    // storageState makes the probe see what a logged-IN user sees; without it an
+    // app behind auth reports its login page as though that were the app.
+    const ctxOpts = {
       viewport: { width: opts.width || 1600, height: opts.height || 900 },
-    });
+    };
+    if (opts.storageState) ctxOpts.storageState = opts.storageState;
+    const context = await browser.newContext(ctxOpts);
+    const page = await context.newPage();
     try {
       await page.goto(url, {
         waitUntil: 'domcontentloaded',
@@ -139,6 +148,42 @@ export async function probeUrl(url, opts = {}) {
     }
 
     const found = await page.evaluate(collect, MAX_PER_KIND);
+
+    // Iframes are separate documents: nothing above sees inside them. Walk the
+    // child frames too, tagging each element with the frame selector a beat needs
+    // in order to reach it.
+    for (const frame of page.frames()) {
+      if (frame === page.mainFrame()) continue;
+      let frameSel = null;
+      try {
+        const handle = await frame.frameElement();
+        frameSel = await handle.evaluate((el) => {
+          if (el.id) return `iframe#${el.id}`;
+          if (el.name) return `iframe[name="${el.name}"]`;
+          const src = el.getAttribute('src');
+          return src ? `iframe[src="${src}"]` : 'iframe';
+        });
+      } catch {
+        continue;   // a frame that detached mid-probe is not worth failing over
+      }
+      let inner;
+      try {
+        inner = await frame.evaluate(collect, MAX_PER_KIND);
+      } catch {
+        // Cross-origin frames cannot be read. Say so rather than pretend the
+        // page has nothing in it.
+        log(`  ⚠ frame ${frameSel} is cross-origin — its contents are unreadable`);
+        continue;
+      }
+      let added = 0;
+      for (const kind of ['buttons', 'tabs', 'inputs', 'scrollables', 'landmarks']) {
+        for (const item of inner[kind] || []) {
+          found[kind].push({ ...item, frame: frameSel });
+          added++;
+        }
+      }
+      if (added > 0) log(`  + ${added} handle(s) inside frame ${frameSel}`);
+    }
 
     // A screenshot turns the element list into something you can point at. JPEG,
     // because this crosses an HTTP boundary as a data URL and a PNG of a full

@@ -88,8 +88,14 @@ export function resolveExecutable(explicit = process.env.HERO_CHROME) {
  * Launch a recording context sized to the beats.json video block.
  * Returns { browser, context, page, startedAt } — startedAt is the wall clock at
  * context creation, i.e. t=0 of the recorded video.
+ *
+ * `storageState` is a path to cookies/localStorage saved by `herocap login`. It
+ * is how an app behind a login gets filmed logged-in: a recording context is
+ * otherwise brand new every run, with no session and no stored preferences.
  */
-export async function launchRecorder({ width, height, theme }, outDir, log = console.log) {
+export async function launchRecorder(
+  { width, height, theme }, outDir, log = console.log, opts = {},
+) {
   const exe = resolveExecutable();
   log(`▸ chromium: ${exe.path}  [${exe.source}]`);
 
@@ -106,13 +112,24 @@ export async function launchRecorder({ width, height, theme }, outDir, log = con
     ],
   });
 
-  const context = await browser.newContext({
+  const contextOpts = {
     viewport: { width, height },
     deviceScaleFactor: 1,
     colorScheme: theme === 'light' ? 'light' : 'dark',
     reducedMotion: 'no-preference', // keep the app's own transitions
     recordVideo: { dir: outDir, size: { width, height } },
-  });
+  };
+  if (opts.storageState) {
+    if (!existsSync(opts.storageState)) {
+      // Loud: silently recording a logged-OUT app would waste the whole run.
+      throw new Error(
+        `browser: storageState ${opts.storageState} does not exist. ` +
+        'Create it with:  herocap login --profile <dir>');
+    }
+    contextOpts.storageState = opts.storageState;
+    log(`▸ session restored from ${opts.storageState}`);
+  }
+  const context = await browser.newContext(contextOpts);
 
   const startedAt = Date.now();
   const page = await context.newPage();

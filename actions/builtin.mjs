@@ -21,6 +21,24 @@ import { glideClick, glideTo, showCursor, centerOf } from '../core/cursor.mjs';
 
 const settle = (page, pacing) => page.waitForTimeout(Math.round((pacing?.settle ?? 0.45) * 1000));
 
+/**
+ * Where to look for the beat's selector.
+ *
+ * A page only sees its own document, so an element inside an <iframe> is
+ * invisible to `page.locator` — the selector simply never matches. A beat can
+ * name the frame it lives in:
+ *
+ *   { "action": "click", "frame": "iframe#checkout", "selector": "#pay" }
+ *
+ * `frame` is a selector for the iframe ELEMENT. Nested frames are supported by
+ * giving an array, outermost first.
+ */
+function scopeFor(page, beat) {
+  if (!beat.frame) return page;
+  const chain = [].concat(beat.frame);
+  return chain.reduce((scope, sel) => scope.frameLocator(sel), page);
+}
+
 /** The beat's selector, or a loud error naming the beat and the action. */
 function needSelector(beat, action) {
   const sel = beat.selector;
@@ -32,11 +50,12 @@ function needSelector(beat, action) {
 }
 
 async function visible(page, sel, beat, timeout = 20000) {
-  const loc = page.locator(sel).first();
+  const loc = scopeFor(page, beat).locator(sel).first();
   try {
     await loc.waitFor({ state: 'visible', timeout });
   } catch (err) {
-    throw new Error(`beat "${beat.id}": ${sel} never became visible — ${err.message}`);
+    const where = beat.frame ? ` inside frame ${[].concat(beat.frame).join(' » ')}` : '';
+    throw new Error(`beat "${beat.id}": ${sel}${where} never became visible — ${err.message}`);
   }
   return loc;
 }
@@ -61,11 +80,13 @@ export const builtinActions = {
   /** Glide the cursor onto an element and click it. */
   async click(page, { beat, cursor, log }) {
     const sel = needSelector(beat, 'click');
+    const scope = scopeFor(page, beat);
     const loc = beat.text
-      ? page.locator(sel).filter({ hasText: beat.text }).first()
-      : page.locator(sel).first();
+      ? scope.locator(sel).filter({ hasText: beat.text }).first()
+      : scope.locator(sel).first();
     if (await loc.count() === 0) {
-      throw new Error(`beat "${beat.id}": nothing matches ${sel}` +
+      const where = beat.frame ? ` inside frame ${[].concat(beat.frame).join(' » ')}` : '';
+      throw new Error(`beat "${beat.id}": nothing matches ${sel}${where}` +
         (beat.text ? ` with text "${beat.text}"` : ''));
     }
     await glideClick(page, cursor, loc, beat.label || sel, beat.glideMs ?? 650);
@@ -109,11 +130,12 @@ export const builtinActions = {
   /** Ease a scrollable container from top to bottom so long content is legible. */
   async scroll(page, { beat, log }) {
     const sel = needSelector(beat, 'scroll');
-    await visible(page, sel, beat);
-    const metrics = await page.evaluate((s) => {
-      const el = document.querySelector(s);
-      return el ? { scroll: el.scrollHeight, client: el.clientHeight } : null;
-    }, sel);
+    const loc = await visible(page, sel, beat);
+    // Measure and scroll THROUGH the locator, so a frame-scoped beat operates on
+    // the element inside the frame rather than a same-named one in the top page.
+    const metrics = await loc.evaluate((el) => (
+      { scroll: el.scrollHeight, client: el.clientHeight }
+    ));
     const overflow = metrics.scroll - metrics.client;
     if (overflow <= 8) {
       log(`  ${sel} fits on screen — no scroll needed`);
@@ -126,10 +148,7 @@ export const builtinActions = {
     for (let i = 0; i <= steps; i++) {
       // easeInOutSine: a linear crawl reads as a machine.
       const eased = 0.5 - Math.cos((i / steps) * Math.PI) / 2;
-      await page.evaluate(([s, y]) => {
-        const el = document.querySelector(s);
-        if (el) el.scrollTop = y;
-      }, [sel, overflow * eased]);
+      await loc.evaluate((el, y) => { el.scrollTop = y; }, overflow * eased);
       await page.waitForTimeout(wait);
     }
   },
@@ -138,7 +157,8 @@ export const builtinActions = {
   async tabTo(page, { beat, cursor, pacing, log }) {
     const sel = needSelector(beat, 'tabTo');
     if (!beat.text) throw new Error(`beat "${beat.id}": action "tabTo" requires a "text" field`);
-    const tab = page.locator(sel).filter({ hasText: beat.text }).first();
+    const tab = scopeFor(page, beat).locator(sel).filter({ hasText: beat.text })
+      .first();
     if (await tab.count() === 0) {
       throw new Error(`beat "${beat.id}": no ${sel} with text "${beat.text}"`);
     }

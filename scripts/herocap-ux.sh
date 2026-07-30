@@ -87,6 +87,7 @@ ux_app_menu() {
     echo "  profile  $PROFILE_DIR"
     echo
     hc_status
+    ux_startup
     echo
     echo "  [b] build (capture → degap → overlay → render)"
     echo "  [c] capture only        [g] degap        [o] overlay      [r] render"
@@ -110,6 +111,21 @@ ux_app_menu() {
       q) exit 0 ;;
       *) ;;
     esac
+  done
+}
+
+# The app's own startup steps, straight from the profile. herocap cannot start
+# someone else's application, so it shows what the profile declares instead.
+# Delegated to the CLI: an inline node script here needs backticks, which bash
+# would treat as command substitution inside $( ).
+ux_startup() {
+  local steps
+  steps="$(node "$CLI" startup --profile "$PROFILE_DIR" 2>/dev/null)"
+  [ -n "$steps" ] || return 0
+  echo
+  hc_warn "  before capturing, bring the app up:"
+  printf '%s\n' "$steps" | while IFS= read -r st; do
+    [ -n "$st" ] && echo "    · $st"
   done
 }
 

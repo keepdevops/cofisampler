@@ -1,0 +1,25 @@
+{
+  "duration": 12.906,
+  "chapters": [
+    {
+      "title": "demo-app",
+      "start": 1.671,
+      "end": 5.133
+    },
+    {
+      "title": "A look around",
+      "start": 5.133,
+      "end": 9.45
+    },
+    {
+      "title": "Do something",
+      "start": 9.45,
+      "end": 9.451
+    },
+    {
+      "title": "demo-app",
+      "start": 9.451,
+      "end": 12.906
+    }
+  ]
+}

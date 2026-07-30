@@ -16,6 +16,12 @@ export default {
   name: 'demo-app',
   beats: './beats.json',
 
+  // How a person brings this app up before a capture. herocap films a LIVE UI,
+  // so fill this in — doctor, the wizard and the web UI all show it.
+  startup: [
+    'start demo-app and wait for http://localhost:3000/?layout=coordinator to answer',
+  ],
+
   // No design tokens given, so captions use herocap's neutral palette.
   // Point this at your app's CSS custom properties to match your brand:
   // themeTokens: '../path/to/tokens.css',

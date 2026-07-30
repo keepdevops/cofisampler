@@ -34,15 +34,17 @@ const UTILITY = /(theme|dark mode|light mode|close|dismiss|menu|settings|toggle|
 function elementBeat(el, beat, opts = {}) {
   const { matchByText = true } = opts;
   if (!el) return null;
+  // An element the probe found inside an iframe is only reachable through it.
+  const frame = el.frame ? { frame: el.frame } : {};
   if (el.selector) {
-    const out = { ...beat, selector: el.selector };
+    const out = { ...beat, ...frame, selector: el.selector };
     // Only disambiguate by text when the selector cannot stand alone.
     if (matchByText && el.text && !isSpecific(el.selector)) out.text = el.text;
     return out;
   }
   // Nothing stable — fall back to the element's OWN tag, never a guessed one.
   if (el.tag) {
-    const out = { ...beat, selector: el.tag };
+    const out = { ...beat, ...frame, selector: el.tag };
     if (matchByText && el.text) out.text = el.text;
     return out;
   }
@@ -133,6 +135,7 @@ export function proposeBeats(probe, name) {
   const tab = probe.tabs?.[0];
   if (tab?.text) {
     mutate.push({
+      ...(tab.frame ? { frame: tab.frame } : {}),
       id: '80-tab',
       chapter: 'Elsewhere',
       caption: `There is more under ${tab.text}.`,
@@ -168,6 +171,7 @@ export function proposeBeats(probe, name) {
   const scrollable = probe.scrollables?.[0];
   if (scrollable?.selector) {
     beats.push({
+      ...(scrollable.frame ? { frame: scrollable.frame } : {}),
       id: '06-scroll',
       chapter: 'The whole picture',
       caption: 'Everything, end to end.',
@@ -221,6 +225,12 @@ function profileSource(name, url, ready, themeTokens) {
 export default {
   name: '${name}',
   beats: './beats.json',
+
+  // How a person brings this app up before a capture. herocap films a LIVE UI,
+  // so fill this in — doctor, the wizard and the web UI all show it.
+  startup: [
+    'start ${name} and wait for ${url} to answer',
+  ],
 ${theme}
 
   // Must be visible once the app has booted, or the run fails fast.

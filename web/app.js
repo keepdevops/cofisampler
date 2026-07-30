@@ -73,11 +73,28 @@ async function refreshStatus() {
     add('timeline', 'none yet — capture first', 'warn');
   }
   add('video', s.files.mp4 ? 'rendered' : 'not rendered', s.files.mp4 ? 'good' : 'warn');
+  renderStartup(s.startup);
   // The stale-cut trap render.sh refuses on, surfaced before you hit it.
   if (s.files.cut && t && !t.degapped) {
     add('⚠', 'a stale degapped cut is present — render will refuse', 'bad');
   }
   renderPreview(s);
+}
+
+/**
+ * The app's own startup steps. herocap cannot bring someone else's application
+ * up — that is per-app knowledge — so the profile declares it and the UI shows
+ * it rather than pretending a Capture button is all you need.
+ */
+function renderStartup(steps) {
+  const box = $('#startup');
+  box.innerHTML = '';
+  if (!steps || steps.length === 0) { box.hidden = true; return; }
+  box.hidden = false;
+  box.append(el('strong', null, 'Before capturing, bring the app up:'));
+  const ol = el('ol');
+  for (const st of steps) ol.append(el('li', null, st));
+  box.append(ol);
 }
 
 function renderPreview(s) {
