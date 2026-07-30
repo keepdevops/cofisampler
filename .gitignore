@@ -1,3 +1,7 @@
 auth.json
 *.auth.json
 profiles/*/auth.json
+
+# Rotation backup of the previous recording, written by capture.mjs on every run
+# and never read. Pure byproduct, and a multi-megabyte binary one.
+*.prev

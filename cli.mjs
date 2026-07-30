@@ -9,7 +9,7 @@
  *   capture   record the app, writing work/base.webm + work/timeline.json
  *   degap     cut recorded dead air and re-time every beat onto the shorter cut
  *   overlay   render caption/ring layers + the ffmpeg filter script
- *   render    composite and encode to dist/hero.mp4 + hero.webm + poster.jpg
+ *   render    composite and encode to dist/hero.* + poster.jpg + manifest.json
  *   build     capture → degap → overlay → render
  *   serve     preview server that honours HTTP Range (needed for seeking)
  *   doctor    validate the profile and the toolchain without recording
@@ -29,6 +29,7 @@ import { loadProfile } from './core/profile.mjs';
 import { runCapture } from './core/capture.mjs';
 import { runDegap } from './core/degap.mjs';
 import { runOverlay } from './core/overlay.mjs';
+import { writeManifest } from './core/manifest.mjs';
 import { probeUrl } from './core/probe.mjs';
 import { scaffoldProfile } from './core/scaffold.mjs';
 import { listApps, addApp, removeApp, pruneApps } from './core/registry.mjs';
@@ -226,7 +227,12 @@ async function main() {
   }
 
   if (command === 'render' || command === 'build') {
-    render(profile, { ...flags, work });
+    const dist = flags.dist ? resolve(flags.dist) : profile.dist;
+    render(profile, { ...flags, work, dist });
+    // render() throws on a non-zero exit, so reaching here means the encode
+    // succeeded and dist holds real files to describe. The manifest is written
+    // here rather than in render.sh because bash has no business emitting JSON.
+    writeManifest({ work, dist, log });
   }
 }
 

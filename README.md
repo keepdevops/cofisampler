@@ -120,7 +120,7 @@ Profile resolution for those: `--profile DIR` > `$HEROCAP_PROFILE` >
 | `capture` | the live app | `work/base.webm`, `work/timeline.json` |
 | `degap` | `work/*` | `work/base.degapped.mp4`, re-timed `timeline.json` |
 | `overlay` | `work/timeline.json` | `work/overlays/*.png`, `filters.txt`, `chapters.json` |
-| `render` | `work/*` | `dist/hero.mp4`, `dist/hero.webm`, `dist/poster.jpg` |
+| `render` | `work/*` | `dist/hero.mp4`, `.webm`, `.av1.webm`, `poster.jpg`, `manifest.json` |
 | `build` | — | all four, in order |
 | `serve` | `dist/*` | preview on :4173 (honours HTTP `Range`, so seeking works) |
 | `doctor` | the profile | validates it and the toolchain, records nothing |
@@ -157,6 +157,14 @@ Everything else is optional:
 get a neutral dark palette. A **renamed** token throws rather than silently
 drifting off-brand.
 
+The preview player picks up `--color-primary` and `--color-accent` from the same
+place, via the manifest — its buttons, chapter ticks and progress bar take your
+hue with **no fork of the player**. Every other primary-family value is derived
+from `--color-primary` in CSS, including the darkened variants light mode needs,
+so those two values re-tint the whole chrome. Its background, text and borders
+stay deliberately neutral and keep following the viewer's light/dark preference:
+the video is the brand, and the page around it should not compete with it.
+
 ## Beats
 
 `beats.json` is the script — the single source of truth for copy, timing and
@@ -183,9 +191,52 @@ ringed in the overlay, measured *after* the action runs), and `hold` (seconds to
 dwell once the action finishes).
 
 `video.title` and `video.tagline` are optional and only affect the preview
-player: `overlay` copies them into `dist/chapters.json`, and the player names the
-page from that. The player itself is app-agnostic and ships with no application's
-name in it, so a profile that omits `title` previews under its `name` instead.
+player: they ride into `dist/manifest.json` (below), and the player names the page
+from that. The player itself is app-agnostic and ships with no application's name
+in it, so a profile that omits `title` previews under its `name` instead.
+
+## The viewer manifest
+
+The player is shared by every profile and served from herocap, not from the
+profile, so `render` writes **`dist/manifest.json`** as the one channel between
+them — what to play, what to call it, what colour to use:
+
+```json
+{
+  "herocap": 1,
+  "title": "my-app", "tagline": "A two-minute tour",
+  "duration": 32.383,
+  "poster": "poster.jpg",
+  "sources": [
+    { "src": "hero.av1.webm", "type": "video/webm; codecs=av01.0.05M.08", "bytes": 568190 },
+    { "src": "hero.webm",     "type": "video/webm",  "bytes": 1114059 },
+    { "src": "hero.mp4",      "type": "video/mp4",   "bytes": 1339936 }
+  ],
+  "theme": { "color-primary": "#4c8dff", "color-accent": "#37d5a8" },
+  "chapters": [{ "title": "Intro", "start": 1.564, "end": 5.022 }]
+}
+```
+
+`sources` lists **only encodes that were actually produced**, smallest-codec
+first, so the browser takes the best it understands and older engines fall
+through. AV1 needs `libsvtav1`; when this ffmpeg has none, the entry is simply
+absent rather than listed and 404ing. Adding a codec to `render.sh` means adding
+one line to `core/manifest.mjs`, and every viewer picks it up — that is the point.
+
+Every path is a bare filename **relative to the manifest**, so a `dist/` directory
+is portable: copy it to a bucket or a docs site and point the player at it.
+
+```
+player/index.html?manifest=https://example.com/hero/manifest.json
+```
+
+Without the parameter the player reads `../dist/manifest.json`, which is what
+`herocap serve` makes reachable. A dist rendered before manifests existed still
+previews: the player falls back to `dist/chapters.json` plus the webm/mp4 pair,
+and says on the page that it did.
+
+> A manifest fetched from **another origin** needs CORS headers from whatever
+> hosts it. `herocap serve` sends none, because it only ever serves its own.
 
 ### Built-in actions
 
@@ -313,6 +364,7 @@ herocap/
     template.mjs       the overlay page
     theme.mjs          design-token parsing, fallback palette
     render.sh          ffmpeg encode
+    manifest.mjs       the viewer contract  (manifest.test.mjs covers it)
     probe.mjs          look at any URL, report drivable handles
     scaffold.mjs       turn a probe into a runnable profile
     registry.mjs       the list of connected applications (~/.herocap)
@@ -324,7 +376,8 @@ herocap/
     herocap-ux.sh      the interactive wizard
   web/                 the browser UI (index.html, app.js, beats.js,
                        connect.js, shared.js, app.css)
-  player/              preview shell (Range-aware server)
+  player/              preview shell (Range-aware server); manifest.js locates
+                       and resolves dist/manifest.json, player.js applies it
 ```
 
 `../cofiswarmdev/hero-video/` is profile #1 (the CofiSwarm coordinator) and a

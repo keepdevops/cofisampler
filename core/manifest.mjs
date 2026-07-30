@@ -1,0 +1,132 @@
+/**
+ * The viewer contract: dist/manifest.json.
+ *
+ * The player is shared by every profile and served from herocap, not from the
+ * profile, so it needs one per-app channel describing what was actually
+ * rendered. That is this file — identity, palette, chapters, and the encoded
+ * sources in preference order.
+ *
+ * Written in two halves, because neither stage knows both:
+ *
+ *   overlay.mjs  → work/manifest.json   title/tagline/duration/theme/chapters
+ *   this module  → dist/manifest.json   the above + the encodes render.sh made
+ *
+ * render.sh is bash and has no business generating JSON, so cli.mjs calls
+ * writeManifest() once the encode has succeeded.
+ *
+ * Every path in the emitted file is a BARE FILENAME, relative to the manifest
+ * itself. That is what makes a dist directory portable: copy it to a bucket or a
+ * docs site, point the player at the manifest URL, and every source resolves.
+ */
+
+import { readFileSync, writeFileSync, existsSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+
+export const MANIFEST_VERSION = 1;
+
+/**
+ * Encodes render.sh can produce, best compression first — the order the player
+ * emits <source> elements in, so a browser picks the smallest it understands.
+ * AV1 measured 40% under VP9 at higher SSIM on UI content (see render.sh).
+ *
+ * This table is the only place that order is encoded. Adding a codec to
+ * render.sh means adding a line here, and every viewer picks it up.
+ */
+const CANDIDATES = [
+  { file: 'hero.av1.webm', type: 'video/webm; codecs=av01.0.05M.08' },
+  { file: 'hero.webm', type: 'video/webm' },
+  { file: 'hero.mp4', type: 'video/mp4' },
+];
+
+const POSTER = 'poster.jpg';
+
+/** Brand tokens the player adopts. Its neutrals stay herocap's own. */
+export const BRAND_TOKENS = ['color-primary', 'color-accent'];
+
+/**
+ * The identity half, as overlay.mjs writes it into work/.
+ *
+ * @param opts { title, tagline, duration, theme, chapters }
+ */
+export function identityManifest(opts) {
+  const theme = {};
+  for (const key of BRAND_TOKENS) {
+    if (opts.theme?.[key]) theme[key] = opts.theme[key];
+  }
+  return {
+    herocap: MANIFEST_VERSION,
+    title: opts.title || null,
+    tagline: opts.tagline || null,
+    duration: opts.duration ?? null,
+    theme,
+    chapters: opts.chapters || [],
+  };
+}
+
+/**
+ * Compose the viewer manifest for a rendered dist.
+ *
+ * Only files that exist are listed. A <source> that 404s is exactly the
+ * silently-does-nothing failure the player is written to avoid, so the manifest
+ * never names a file this function has not stat'ed.
+ *
+ * @param opts { work, dist }
+ * @throws if dist holds no playable encode at all — an empty sources array would
+ *         give a dead <video> with nothing to report.
+ */
+export function buildManifest(opts = {}) {
+  const { work, dist } = opts;
+  if (!work) throw new Error('manifest: no work directory given');
+  if (!dist) throw new Error('manifest: no dist directory given');
+
+  // The identity half is optional: `render` can legitimately run against a dist
+  // whose work/ has been cleaned. Chapters are lost, playback is not.
+  let identity = { herocap: MANIFEST_VERSION, title: null, tagline: null, duration: null, theme: {}, chapters: [] };
+  const idPath = join(work, 'manifest.json');
+  if (existsSync(idPath)) {
+    try {
+      identity = { ...identity, ...JSON.parse(readFileSync(idPath, 'utf8')) };
+    } catch (err) {
+      throw new Error(
+        `manifest: ${idPath} is not readable JSON — ${err.message}. Re-run "herocap overlay".`);
+    }
+  }
+
+  const sources = [];
+  for (const c of CANDIDATES) {
+    const file = join(dist, c.file);
+    if (!existsSync(file)) continue;
+    sources.push({ src: c.file, type: c.type, bytes: statSync(file).size });
+  }
+  if (sources.length === 0) {
+    throw new Error(
+      `manifest: ${dist} holds none of ${CANDIDATES.map((c) => c.file).join(', ')}. ` +
+      'Run "herocap render" first.');
+  }
+
+  return {
+    herocap: MANIFEST_VERSION,
+    title: identity.title,
+    tagline: identity.tagline,
+    duration: identity.duration,
+    ...(existsSync(join(dist, POSTER)) ? { poster: POSTER } : {}),
+    sources,
+    theme: identity.theme || {},
+    chapters: identity.chapters || [],
+  };
+}
+
+/**
+ * Write dist/manifest.json. Called by cli.mjs after render.sh reports success.
+ *
+ * @param opts { work, dist, log }
+ */
+export function writeManifest(opts = {}) {
+  const log = opts.log || ((m) => process.stdout.write(`${m}\n`));
+  const manifest = buildManifest(opts);
+  const path = join(opts.dist, 'manifest.json');
+  writeFileSync(path, `${JSON.stringify(manifest, null, 2)}\n`);
+  log(`✓ dist/manifest.json — ${manifest.sources.length} source(s), ` +
+      `${manifest.chapters.length} chapters, best is ${manifest.sources[0].src}`);
+  return { path, manifest };
+}

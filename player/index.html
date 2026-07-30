@@ -4,9 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <!-- Placeholders. This player is shared by every profile, so the app's real
-       name and strapline are read from dist/chapters.json at runtime by
-       player.js — nothing here may name a particular application. -->
+       name, strapline, palette, chapters and video sources are all read from
+       dist/manifest.json at runtime — nothing here may name a particular
+       application, or hardcode where its video lives. -->
+
   <title>hero video</title>
+  <!-- Inline, so the browser does not 404 looking for /favicon.ico. Generic on
+       purpose: this page is shared by every profile. -->
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%234c8dff'/%3E%3Cpath d='M6 4.5l6 3.5-6 3.5z' fill='%2308111f'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="player.css">
 </head>
 <body>
@@ -17,16 +22,16 @@
     </div>
 
     <div class="stage" id="stage">
-      <!-- WebM first: smaller, and every browser that can play it prefers it.
-           MP4 is the fallback for Safari/older engines. poster covers the gap
-           before the first frame decodes. -->
-      <!-- The big centre play button is scoped to .frame, NOT .stage: covering
+      <!-- No <source> and no poster here on purpose: which encodes exist is a
+           render-time fact (AV1 needs libsvtav1), so manifest.json lists what was
+           actually produced and player.js appends them smallest-first. Hardcoding
+           them here is how dist/hero.av1.webm went unplayed.
+
+           The big centre play button is scoped to .frame, NOT .stage: covering
            the whole stage would put it on top of the control bar and swallow
            every click while paused. -->
       <div class="frame">
-        <video id="v" playsinline preload="metadata" poster="../dist/poster.jpg">
-          <source src="../dist/hero.webm" type="video/webm">
-          <source src="../dist/hero.mp4" type="video/mp4">
+        <video id="v" playsinline preload="metadata">
           Your browser cannot play embedded video. The file is at
           <code>dist/hero.mp4</code>.
         </video>
@@ -59,6 +64,12 @@
 
     <nav class="chapters" id="chapters" aria-label="Chapters"></nav>
 
+    <!-- Two lines, deliberately: #status is transient (the last transport message
+         wins), so where the video and chapters actually came from gets its own
+         line that nothing overwrites. Without it the loadedmetadata message
+         erased the "fell back to dist/chapters.json" note a second after it
+         appeared, which is how a viewer silently shows the wrong thing. -->
+    <p class="origin" id="origin"></p>
     <p class="status" id="status" role="status" aria-live="polite"></p>
 
     <p class="keys">
@@ -67,12 +78,13 @@
     </p>
   </div>
 
-  <!-- Fallback used only when dist/chapters.json cannot be fetched — opening
-       this page over file:// blocks the request in most browsers. It ships
-       EMPTY because the player belongs to herocap, not to any one application:
-       hardcoding one app's chapters here showed its name over everyone else's
-       video. `herocap serve` is the supported way to open this page, and it
-       makes the real per-profile file reachable.
+  <!-- Last rung of the ladder, used only when neither dist/manifest.json nor
+       dist/chapters.json can be fetched — opening this page over file:// blocks
+       both requests in most browsers. It ships EMPTY because the player belongs
+       to herocap, not to any one application: hardcoding one app's chapters here
+       showed its name over everyone else's video. `herocap serve` is the
+       supported way to open this page, and it makes the real per-profile files
+       reachable.
 
        A profile that wants working file:// previews can paste its own titles
        here in its copy; nothing in the engine depends on the contents. -->
@@ -80,6 +92,9 @@
   { "title": null, "tagline": null, "chapters": [] }
   </script>
 
+  <!-- manifest.js first: player.js calls into window.herocapViewer on load.
+       Both are plain scripts, not modules, so the page still boots over file://. -->
+  <script src="manifest.js"></script>
   <script src="player.js"></script>
 </body>
 </html>

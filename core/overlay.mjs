@@ -8,7 +8,8 @@
  *   work/overlays/<id>.png  — one transparent 1600x900 layer per beat
  *   work/inputs.txt         — ffmpeg input args, one per line
  *   work/filters.txt        — the filter_complex script that times the fades
- *   work/chapters.json      — chapter list + title/tagline for the player
+ *   work/chapters.json      — chapter list + title/tagline (legacy players)
+ *   work/manifest.json      — the identity half of the viewer manifest
  *
  * This stage never touches the browser recording, so copy changes are cheap:
  * edit capture/beats.json, re-run capture ONLY if actions changed — otherwise
@@ -20,6 +21,7 @@ import { join } from 'node:path';
 import { chromium } from 'playwright-core';
 import { resolveExecutable } from './browser.mjs';
 import { loadTheme } from './theme.mjs';
+import { identityManifest } from './manifest.mjs';
 import { overlayHtml } from './template.mjs';
 
 /** Round to 3dp — ffmpeg expressions get unwieldy with float noise. */
@@ -136,9 +138,10 @@ export async function runOverlay(opts = {}) {
     if (last && last.title === b.chapter) last.end = b.end;
     else chapters.push({ title: b.chapter, start: b.start, end: b.end });
   }
-  // title/tagline ride along so the player can name the app it is showing. The
-  // player is shared by every profile and served from herocap, not from the
-  // profile, so this file is the only per-app channel it has.
+  // title/tagline ride along so the player can name the app it is showing.
+  //
+  // Still written for players pointed at an older dist — dist/manifest.json
+  // supersedes it, and the player prefers the manifest when both are present.
   writeFileSync(join(args.work, 'chapters.json'),
     `${JSON.stringify({
       title: opts.title || null,
@@ -146,6 +149,17 @@ export async function runOverlay(opts = {}) {
       duration: timeline.duration,
       chapters,
     }, null, 2)}\n`);
+
+  // The identity half of the viewer manifest. render picks this up and adds the
+  // encodes it actually produced — see core/manifest.mjs.
+  writeFileSync(join(args.work, 'manifest.json'),
+    `${JSON.stringify(identityManifest({
+      title: opts.title || null,
+      tagline: opts.tagline || null,
+      duration: timeline.duration,
+      theme,
+      chapters,
+    }), null, 2)}\n`);
 
   log(`✓ ${timeline.beats.length} overlays, ${chapters.length} chapters`);
   return { count: timeline.beats.length, chapters: chapters.length };

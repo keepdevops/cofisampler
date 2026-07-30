@@ -2,20 +2,31 @@
  *
  * Standalone page shared by every profile: it cannot import the recorded app's
  * cascade, so the palette is re-declared here as variables. These are herocap's
- * own defaults, not any one application's — a profile that wants its own look
- * overrides them in its copy. No raw hex outside this block.
+ * own defaults, not any one application's.
+ *
+ * A profile does NOT need to fork this file to be on-brand. player.js stamps
+ * --color-primary and --color-accent from dist/manifest.json, which come from the
+ * profile's own design tokens, and every other primary-family value below is
+ * derived from --color-primary with color-mix() — so those two values re-tint the
+ * whole chrome, in light mode as well as dark.
+ *
+ * The neutrals (background, text, borders) are deliberately NOT taken from the
+ * app: the video is the brand, and the page around it should not compete with it.
+ *
+ * No raw hex outside this block.
  */
 
 :root {
   --color-primary:      #00ff41;
-  --color-primary-dim:  #00cc33;
-  --color-primary-glow: rgba(0, 255, 65, .4);
-  /* Green used for TEXT, kept separate from the graphic green above: neon green
-     type is unreadable on a light background (and worse for colourblind
-     viewers), so the light theme darkens this one to a WCAG-passing green while
-     the fills and glows stay bright. */
-  --color-primary-text: #00ff41;
-  --color-primary-wash: rgba(0, 255, 65, .08);
+  /* Derived, never hardcoded — see the note above. */
+  --color-primary-dim:  color-mix(in oklab, var(--color-primary) 80%, black);
+  --color-primary-glow: color-mix(in srgb,  var(--color-primary) 40%, transparent);
+  /* The primary used for TEXT, kept separate from the graphic fills: a bright
+     accent is unreadable as type on a light background (and worse for colourblind
+     viewers), so the light theme below darkens this one while the fills and glows
+     stay bright. */
+  --color-primary-text: var(--color-primary);
+  --color-primary-wash: color-mix(in srgb,  var(--color-primary) 8%, transparent);
   --color-accent:       #648fff;
   --color-bg-base:      #0d1117;
   --color-bg-surface:   #161b22;
@@ -46,10 +57,12 @@
     --color-text-muted: #656d76;
     --color-border: #d0d7de;
     --color-border-subtle: #e6eaef;
-    /* Both greens that carry text are darkened here — see --color-primary-text. */
-    --color-primary-dim:  #0a7d2c;
-    --color-primary-text: #066823;
-    --color-primary-wash: rgba(6, 104, 35, .09);
+    /* Both primaries that carry text are darkened here — see --color-primary-text.
+       Derived from --color-primary, so a profile's stamped brand colour is
+       darkened for contrast rather than replaced by herocap's. */
+    --color-primary-dim:  color-mix(in oklab, var(--color-primary) 55%, black);
+    --color-primary-text: color-mix(in oklab, var(--color-primary) 45%, black);
+    --color-primary-wash: color-mix(in srgb,  var(--color-primary) 9%, transparent);
   }
 }
 
@@ -170,8 +183,16 @@ button.ctl[aria-pressed="true"] {
 .chapters button span { font-family: var(--font-mono); color: var(--color-text-muted); }
 .chapters button[aria-current="true"] span { color: inherit; }
 
-.status {
+/* Where the video came from. Set once, never overwritten — see index.html. */
+.origin {
   margin-top: var(--space-4); font-size: 13px; font-family: var(--font-mono);
+  color: var(--color-text-muted);
+}
+.origin[data-kind="warn"] { color: var(--color-primary-text); }
+.origin[data-kind="error"] { color: var(--color-error-light); }
+
+.status {
+  margin-top: var(--space-1); font-size: 13px; font-family: var(--font-mono);
   color: var(--color-text-muted); min-height: 1.4em;
 }
 .status[data-kind="error"] { color: var(--color-error-light); }

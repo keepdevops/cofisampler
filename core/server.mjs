@@ -116,6 +116,11 @@ function statusFor(dir) {
       cut: has('work/base.degapped.mp4'),
       mp4: has('dist/hero.mp4'),
       webm: has('dist/hero.webm'),
+      // The AV1 cut is optional (it needs libsvtav1) and the manifest is what
+      // tells a viewer which encodes exist at all — both are reported so the UI
+      // can play the smallest one instead of assuming webm is the best there is.
+      av1: has('dist/hero.av1.webm'),
+      manifest: has('dist/manifest.json'),
     },
   };
 }

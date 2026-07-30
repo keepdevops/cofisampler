@@ -73,12 +73,20 @@ async function refreshStatus() {
     add('timeline', 'none yet — capture first', 'warn');
   }
   add('video', s.files.mp4 ? 'rendered' : 'not rendered', s.files.mp4 ? 'good' : 'warn');
+  if (s.files.mp4) {
+    // AV1 is the smallest cut and optional; saying it is absent is the only hint
+    // that this ffmpeg has no libsvtav1.
+    add('av1', s.files.av1 ? 'yes' : 'no', s.files.av1 ? 'good' : 'warn');
+    if (!s.files.manifest) {
+      add('⚠', 'no dist/manifest.json — re-run render', 'warn');
+    }
+  }
   renderStartup(s.startup);
   // The stale-cut trap render.sh refuses on, surfaced before you hit it.
   if (s.files.cut && t && !t.degapped) {
     add('⚠', 'a stale degapped cut is present — render will refuse', 'bad');
   }
-  renderPreview(s);
+  await renderPreview(s);
 }
 
 /**
@@ -97,21 +105,49 @@ function renderStartup(steps) {
   box.append(ol);
 }
 
-function renderPreview(s) {
+/**
+ * The rendered video. Which encodes exist is a render-time fact — AV1 needs
+ * libsvtav1 — so the source list comes from dist/manifest.json rather than being
+ * assumed here. Without a manifest (a dist from before they existed) it falls
+ * back to the webm+mp4 pair and says so.
+ */
+async function renderPreview(s) {
   const box = $('#preview');
   box.innerHTML = '';
   if (!s.files.mp4 && !s.files.webm) {
     box.append(el('p', 'muted small', 'Nothing rendered yet. Run build.'));
     return;
   }
-  const v = document.createElement('video');
-  v.controls = true;
-  v.preload = 'metadata';
   const q = encodeURIComponent(state.dir);
   // Cache-bust, or a fresh render hides behind the previous one.
   const bust = Date.now();
-  if (s.files.webm) v.append(source(`/dist/hero.webm?dir=${q}&v=${bust}`, 'video/webm'));
-  if (s.files.mp4) v.append(source(`/dist/hero.mp4?dir=${q}&v=${bust}`, 'video/mp4'));
+
+  let sources = null;
+  if (s.files.manifest) {
+    try {
+      const m = await api(`/dist/manifest.json?dir=${q}&v=${bust}`);
+      if (!Array.isArray(m.sources) || m.sources.length === 0) {
+        throw new Error('manifest lists no sources');
+      }
+      sources = m.sources.map((src) => ({
+        url: `/dist/${src.src}?dir=${q}&v=${bust}`, type: src.type,
+      }));
+    } catch (err) {
+      // Never silent: the preview still works off the known pair, but the reason
+      // the manifest was ignored has to reach the log.
+      say(`⚠ dist/manifest.json unusable, previewing the h264/vp9 pair — ${err.message}`);
+    }
+  }
+  if (!sources) {
+    sources = [];
+    if (s.files.webm) sources.push({ url: `/dist/hero.webm?dir=${q}&v=${bust}`, type: 'video/webm' });
+    if (s.files.mp4) sources.push({ url: `/dist/hero.mp4?dir=${q}&v=${bust}`, type: 'video/mp4' });
+  }
+
+  const v = document.createElement('video');
+  v.controls = true;
+  v.preload = 'metadata';
+  for (const src of sources) v.append(source(src.url, src.type));
   box.append(v);
 }
 

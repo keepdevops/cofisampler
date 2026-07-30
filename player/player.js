@@ -4,6 +4,9 @@
  * from disk (file://) or from any static host. Every failure path reports into
  * the #status line — a player that silently does nothing is the exact failure
  * mode this is written to avoid.
+ *
+ * Nothing app-specific lives here: what to play, what to call it and what colour
+ * to use all come from dist/manifest.json, resolved by manifest.js.
  */
 
 (() => {
@@ -27,10 +30,11 @@
     return `${m}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   };
 
-  // ── Chapters ───────────────────────────────────────────────────────────────
-  // Written by overlay.mjs into dist/chapters.json. Over file:// a fetch of a
-  // local JSON is blocked by CORS in most browsers, so the page ships an inline
-  // fallback in <script id="fallback-chapters"> and says which one it used.
+  // ── Media + chapters ───────────────────────────────────────────────────────
+  // Everything per-application arrives in dist/manifest.json (see
+  // core/manifest.mjs): the encodes that exist, the poster, the brand colours,
+  // the chapters and the app's name. manifest.js resolves it — with fallbacks
+  // for a dist that has none — and this file applies what it returns.
   let chapters = [];
 
   function readFallback() {
@@ -57,30 +61,49 @@
     if (data.tagline) $('tagline').textContent = data.tagline;
   }
 
-  async function loadChapters() {
-    try {
-      const res = await fetch('../dist/chapters.json', { cache: 'no-store' });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-      if (!Array.isArray(data.chapters) || data.chapters.length === 0) {
-        throw new Error('no chapters in file');
-      }
-      chapters = data.chapters;
-      applyIdentity(data);
-      say(`${chapters.length} chapters loaded from dist/chapters.json`);
-    } catch (err) {
-      const data = readFallback();
-      chapters = Array.isArray(data.chapters) ? data.chapters : [];
-      applyIdentity(data);
-      // The inline fallback is empty by default, so say what to do about it
-      // instead of reporting "0 chapters" and leaving the menu mysteriously bare.
-      say(chapters.length
-        ? `using built-in chapter list (${chapters.length}) — `
-          + `dist/chapters.json unavailable: ${err.message}`
-        : 'no chapter list — dist/chapters.json unavailable '
-          + `(${err.message}). Open this page with \`herocap serve\`, or run `
-          + '`herocap overlay` if the video has not been built yet.');
+  /**
+   * Point <video> at the encodes the manifest actually lists, in its order —
+   * smallest-first, so a browser takes the best it understands and older engines
+   * fall through. Replaces any previous list, so this is safe to call twice.
+   */
+  function applySources(sources, poster) {
+    video.querySelectorAll('source').forEach((n) => n.remove());
+    for (const s of sources) {
+      const node = document.createElement('source');
+      node.src = s.src;
+      node.type = s.type;
+      video.appendChild(node);
     }
+    if (poster) video.poster = poster;
+    video.load();
+  }
+
+  /**
+   * Adopt the application's brand colours. Only the two accents: the page's own
+   * neutrals stay herocap's and keep adapting to light/dark, and every other
+   * primary-family token is derived from --color-primary in player.css, so these
+   * two values re-tint the whole chrome.
+   */
+  function applyTheme(theme) {
+    if (!theme) return;
+    for (const key of ['color-primary', 'color-accent']) {
+      if (theme[key]) document.documentElement.style.setProperty(`--${key}`, theme[key]);
+    }
+  }
+
+  /** Put the resolved content on the page. */
+  async function loadMedia() {
+    const c = await window.herocapViewer.resolveContent(readFallback);
+    applySources(c.sources, c.poster);
+    applyIdentity(c);
+    applyTheme(c.theme);
+    chapters = c.chapters;
+    // Which rung was used gets its own line, not say(): the loadedmetadata
+    // message lands moments later and would erase it, leaving a viewer that
+    // quietly shows the wrong sources with no way to tell.
+    const origin = $('origin');
+    origin.textContent = c.note;
+    origin.dataset.kind = { manifest: 'info', legacy: 'warn', inline: 'error' }[c.kind];
     renderChapters();
     renderTicks();
   }
@@ -260,11 +283,19 @@
 
   video.addEventListener('error', () => {
     const src = video.currentSrc || '(no source resolved)';
-    say(`cannot load the video (${src}). Run \`herocap render\` to produce `
-        + 'dist/hero.mp4 and dist/hero.webm.', 'error');
+    const n = video.querySelectorAll('source').length;
+    say(`cannot load the video (${src}) — none of the ${n} source(s) played. `
+        + 'Run `herocap render` to produce the encodes and dist/manifest.json.', 'error');
     $('bigplay').hidden = true;
   });
 
-  loadChapters();
+  if (!window.herocapViewer) {
+    // manifest.js failed to load — without it there is no way to find the video,
+    // so say so rather than sit on an empty <video> forever.
+    say('player/manifest.js did not load — the page cannot find the video. '
+        + 'Open this page with `herocap serve`.', 'error');
+  } else {
+    loadMedia().catch((err) => say(`loading failed: ${err.message}`, 'error'));
+  }
   paint();
 })();

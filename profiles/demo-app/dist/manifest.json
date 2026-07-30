@@ -1,0 +1,60 @@
+{
+  "herocap": 1,
+  "title": "demo-app",
+  "tagline": null,
+  "duration": 32.383,
+  "poster": "poster.jpg",
+  "sources": [
+    {
+      "src": "hero.av1.webm",
+      "type": "video/webm; codecs=av01.0.05M.08",
+      "bytes": 568190
+    },
+    {
+      "src": "hero.webm",
+      "type": "video/webm",
+      "bytes": 1114059
+    },
+    {
+      "src": "hero.mp4",
+      "type": "video/mp4",
+      "bytes": 1339936
+    }
+  ],
+  "theme": {
+    "color-primary": "#4c8dff",
+    "color-accent": "#37d5a8"
+  },
+  "chapters": [
+    {
+      "title": "demo-app",
+      "start": 1.564,
+      "end": 5.022
+    },
+    {
+      "title": "A look around",
+      "start": 5.022,
+      "end": 9.287
+    },
+    {
+      "title": "Ask it something",
+      "start": 9.287,
+      "end": 14.552
+    },
+    {
+      "title": "The whole picture",
+      "start": 14.552,
+      "end": 24.871
+    },
+    {
+      "title": "Do something",
+      "start": 24.871,
+      "end": 28.929
+    },
+    {
+      "title": "demo-app",
+      "start": 28.929,
+      "end": 32.383
+    }
+  ]
+}
