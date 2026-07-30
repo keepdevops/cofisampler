@@ -233,15 +233,65 @@ Subtitles are generated from what is **spoken**, since that is what they caption
 
 ### Voices
 
-| provider | needs | good for |
-|---|---|---|
-| `say` | nothing (macOS built-in) | drafting — free, offline, instant |
-| `cloud` | `OPENAI_API_KEY` or `ELEVENLABS_API_KEY` | the public cut |
+| provider | quality | cost | needs |
+|---|---|---|---|
+| `say` | audibly synthetic | free | nothing (macOS built-in) |
+| `local` | close to commercial | free | `pip install`, ~300MB of models |
+| `cloud` | best | per render | `OPENAI_API_KEY` or `ELEVENLABS_API_KEY` |
 
-`provider: 'auto'` takes the cloud voice when a key is set and falls back to
-`say`. Naming a provider that is not usable is an **error**, never a silent
-substitution — shipping a public video in the wrong voice is not a thing to
-discover on playback. `HEROCAP_TTS_MODEL` overrides the model.
+`provider: 'auto'` walks that list right to left — an API key means you asked
+for the cloud voice, then `local` if it is set up, then `say`, which is always
+there. Naming a provider that is not usable is an **error**, never a silent
+substitution: shipping a public video in the wrong voice is not a thing to
+discover on playback. `herocap doctor` prints which voice would be used, and
+why not, if it cannot be.
+
+The engine has **no bearing on the published file**. Whatever produces the WAV,
+`render` muxes AAC into the MP4 and Opus into the WebM cuts, so Cloudflare and
+LinkedIn cannot tell the difference. Pick on how it sounds.
+
+#### `local` — free, and good enough to publish
+
+Defaults to **Kokoro-82M**: Apache-2.0 (so commercial use is genuinely
+unencumbered), 82M parameters on CPU, and close enough to a commercial voice
+that most listeners do not pick it out. It is flat on drama, which does not
+matter for product narration.
+
+```bash
+pip install kokoro-onnx soundfile
+# then put kokoro-v1.0.onnx and voices-v1.0.bin in ~/.herocap/models/
+#   https://github.com/thewh1teagle/kokoro-onnx/releases
+```
+
+```js
+narration: { enabled: true, provider: 'local', voice: 'af_heart' },
+```
+
+Set `HEROCAP_PYTHON` to use a virtualenv rather than your system Python, and
+`HEROCAP_KOKORO_MODEL` / `HEROCAP_KOKORO_VOICES` to keep the models elsewhere.
+
+#### Any other engine
+
+`local` is really a command template, so anything that turns text into a WAV
+works without new code. Placeholders: `{text} {out} {voice} {rate} {speed}
+{model} {vocoder}`.
+
+```js
+// Piper — fastest on CPU, more robotic than Kokoro
+narration: { provider: 'local', command: 'piper -m {model} -f {out}',
+             model: '~/models/en_US-lessac-medium.onnx' },
+
+// llama.cpp — works, but OuteTTS is experimental and likely worse than `say`
+narration: { provider: 'local',
+             command: 'llama-tts -m {model} -mv {vocoder} -p {text} -o {out}',
+             model: '~/models/outetts-0.2-0.5B-q8_0.gguf',
+             vocoder: '~/models/wavtokenizer-large-75-f16.gguf' },
+```
+
+Commands are spawned as an **argv array, never through a shell** — caption text
+is arbitrary, and a template expanded into a command line would make a stray
+backtick executable. Whatever the engine emits is normalised to mono 48kHz
+before assembly.
 
 ### Timing
 
@@ -459,7 +509,10 @@ herocap/
     narrate.mjs        speak the captions  (narrate.test.mjs covers the fitting)
     subtitles.mjs      SRT/VTT generation  (subtitles.test.mjs covers it)
     audio.mjs          clip measuring, tempo fitting, the mix graph
-    tts/               index.mjs picks a provider; say.mjs offline, cloud.mjs API
+    tts/               index.mjs picks a provider; say.mjs offline, cloud.mjs
+                       API, local.mjs any local engine by command template
+  tools/kokoro_tts.py  batch bridge to kokoro-onnx (which ships no CLI); runs
+                       under YOUR python, never imported by herocap
     render.sh          ffmpeg encode
     manifest.mjs       the viewer contract  (manifest.test.mjs covers it)
     probe.mjs          look at any URL, report drivable handles

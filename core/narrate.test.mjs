@@ -10,7 +10,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fitTempo, mixGraph, TAIL_GAP } from './audio.mjs';
-import { DEFAULTS } from './narrate.mjs';
+import { DEFAULTS, resolveVoice } from './narrate.mjs';
 
 test('a line that already fits is left at its natural speed', () => {
   const fit = fitTempo(2.0, 3.4);
@@ -56,6 +56,51 @@ test('the mix graph delays each clip to its own start and does not attenuate', (
   // normalize=0 — the default divides by input count, silencing every line.
   assert.match(graph, /amix=inputs=2:normalize=0/);
   assert.match(graph, /apad\[aout\]$/);
+});
+
+test('the finished track is loudness-normalised, so the voice does not set volume', () => {
+  // Measured: Kokoro ran 5.7 dB under macOS `say` on identical lines. Which
+  // engine you picked should not decide how loud the published video is.
+  const graph = mixGraph([{ start: 0, path: 'a' }]);
+  assert.match(graph, /loudnorm=I=-16:TP=-1\.5/);
+  // After the mix, before the pad: normalising per-clip would raise the noise
+  // floor of the quiet ones, and padding first would measure the silence.
+  assert.ok(graph.indexOf('amix') < graph.indexOf('loudnorm'));
+  assert.ok(graph.indexOf('loudnorm') < graph.indexOf('apad'));
+});
+
+// ── Voice selection ─────────────────────────────────────────────────────────
+// A voice name only means something to the engine it belongs to. Handing a
+// macOS `say` voice to Kokoro is a hard failure, and this is where that is
+// prevented — found by running it, not by reading it.
+
+const SAY = { DEFAULT_VOICE: 'Samantha', name: 'say' };
+const LOCAL = { DEFAULT_VOICE: 'af_heart', name: 'local' };
+const PROFILE = { provider: 'say', voice: 'Samantha' };
+
+test('the profile voice is used when the provider is the one it was written for', () => {
+  assert.deepEqual(resolveVoice({ provider: 'say' }, PROFILE, SAY),
+    { voice: 'Samantha', dropped: null });
+});
+
+test('--provider onto a different engine drops the profile voice, and says so', () => {
+  assert.deepEqual(resolveVoice({ provider: 'local' }, PROFILE, LOCAL),
+    { voice: 'af_heart', dropped: 'Samantha' });
+});
+
+test('an explicit --voice always wins, and is never reported as dropped', () => {
+  assert.deepEqual(resolveVoice({ provider: 'local', voice: 'af_bella' }, PROFILE, LOCAL),
+    { voice: 'af_bella', dropped: null });
+});
+
+test('auto is not an override, so a profile voice survives it', () => {
+  assert.deepEqual(resolveVoice({ provider: 'auto' }, PROFILE, SAY),
+    { voice: 'Samantha', dropped: null });
+});
+
+test('with nothing configured, the provider default is used', () => {
+  assert.deepEqual(resolveVoice({}, {}, LOCAL), { voice: 'af_heart', dropped: null });
+  assert.deepEqual(resolveVoice({}, {}, {}), { voice: null, dropped: null });
 });
 
 test('defaults are conservative: auto provider, sane rate, humane tempo cap', () => {

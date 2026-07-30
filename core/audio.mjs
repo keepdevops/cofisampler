@@ -14,6 +14,21 @@ export const TAIL_GAP = 0.15;
 /** ffmpeg's single-pass atempo range. Beyond 2.0 needs chained filters. */
 const ATEMPO_MAX = 2.0;
 
+/**
+ * Normalise the finished track to a fixed loudness.
+ *
+ * Engines disagree about level by a lot — measured on the same seven lines,
+ * Kokoro came out 5.7 dB quieter than macOS `say`. Without this, how loud a
+ * published video is depends on which voice was configured, which is not a
+ * thing the person choosing a voice is deciding.
+ *
+ * -16 LUFS with 1.5 dB of true-peak headroom is the usual target for spoken web
+ * audio, and sits under what the platforms normalise to, so nothing turns it
+ * down again on the way in. Single-pass: a second analysis pass would be more
+ * exact, and the difference is inaudible on speech this short.
+ */
+const LOUDNORM = 'loudnorm=I=-16:TP=-1.5:LRA=11';
+
 /** Duration in seconds of any media file, via ffprobe. */
 export function probeDuration(path) {
   const r = spawnSync('ffprobe',
@@ -92,7 +107,7 @@ export function mixGraph(clips) {
     `[${i}:a]adelay=${Math.max(0, Math.round(c.start * 1000))}:all=1[d${i}]`);
   const chain = clips.map((_, i) => `[d${i}]`).join('');
   return `${delayed.join(';')};${chain}amix=inputs=${clips.length}:normalize=0:` +
-    'dropout_transition=0[mixed];[mixed]apad[aout]';
+    `dropout_transition=0[mixed];[mixed]${LOUDNORM},apad[aout]`;
 }
 
 /**

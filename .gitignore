@@ -18,3 +18,7 @@ profiles/*/dist/
 # macOS Finder metadata. Written into any directory the user browses, so it
 # turns up anywhere rather than in one place.
 .DS_Store
+
+# Python bytecode from tools/ helpers
+__pycache__/
+*.pyc

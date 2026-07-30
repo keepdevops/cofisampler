@@ -92,6 +92,14 @@ export async function loadProfile(profilePath) {
       `herocap: profile ${p.name}: "narration" must be an object ` +
       '({ enabled, provider, voice, rate, maxTempo })');
   }
+  // The local provider spawns `command` as argv. A non-string here would reach
+  // the tokenizer and fail there, naming the wrong file — catch it at load.
+  for (const key of ['command', 'model', 'vocoder', 'voices']) {
+    if (p.narration?.[key] !== undefined && typeof p.narration[key] !== 'string') {
+      throw new Error(
+        `herocap: profile ${p.name}: "narration.${key}" must be a string`);
+    }
+  }
   for (const fn of ['preflight', 'assertSelectors']) {
     if (p[fn] !== undefined && typeof p[fn] !== 'function') {
       throw new Error(`herocap: profile ${p.name}: "${fn}" must be a function`);

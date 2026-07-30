@@ -237,9 +237,15 @@ async function main() {
       work,
       dist: flags.dist ? resolve(flags.dist) : profile.dist,
       provider: flags.provider ?? n.provider,
-      voice: flags.voice ?? n.voice,
+      // Only the flag. The profile's voice is read from `config` inside
+      // narrate, where the resolved provider is known — a voice name means
+      // nothing outside the engine it belongs to.
+      voice: flags.voice,
       rate: flags.rate ?? n.rate,
       maxTempo: flags['max-tempo'] ?? n.maxTempo,
+      // The whole block, because the local provider's command and model paths
+      // live in it and there is no flag worth inventing for each one.
+      config: n,
       // --dry-run belongs to degap during a build; only the standalone command
       // may use it to mean "synthesise nothing".
       dryRun: command === 'narrate' && !!flags['dry-run'],

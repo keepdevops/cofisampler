@@ -249,8 +249,10 @@ ${theme}
   // speak — give such a beat a "narration" string in beats.json to say
   // something fuller, or "narration": false to keep it silent.
   //
-  // provider 'say' is offline and free (macOS). For a public-facing cut, set
-  // OPENAI_API_KEY or ELEVENLABS_API_KEY and use 'cloud'.
+  // Voices, worst to best: 'say' is the free macOS one and needs nothing;
+  // 'local' is Kokoro, free and close to commercial quality but wants
+  // \`pip install kokoro-onnx soundfile\` plus ~300MB of models; 'cloud' is
+  // OpenAI/ElevenLabs and needs an API key. 'auto' picks the best available.
   // narration: { enabled: true, provider: 'say', voice: 'Samantha', rate: 170 },
 
   // Optional hooks:
