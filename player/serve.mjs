@@ -37,10 +37,26 @@ const TYPES = {
   '.png': 'image/png',
 };
 
+const HOME = '/player/index.html';
+
 createServer((req, res) => {
   const url = decodeURIComponent((req.url || '/').split('?')[0]);
+
+  // REDIRECT rather than serve the page at "/". index.html references its
+  // assets relatively (player.js, audio.js, player.css), so a page served AT
+  // "/" makes the browser ask for /player.js — which 404s, leaving a shell with
+  // no script: placeholder title, 0:00/0:00, dead controls, no video. Sending
+  // the browser to the real path first is what makes those relative URLs
+  // resolve. The query string rides along so ?manifest=… survives the hop.
+  if (url === '/' || url === '/player' || url === '/player/') {
+    const qs = (req.url || '').slice(url.length);
+    res.writeHead(302, { location: `${HOME}${qs}` });
+    res.end();
+    return;
+  }
+
   // Contain every request inside ROOT — normalize() collapses any ../ escape.
-  const rel = normalize(url === '/' ? '/player/index.html' : url).replace(/^(\.\.[/\\])+/, '');
+  const rel = normalize(url).replace(/^(\.\.[/\\])+/, '');
   // /dist/* comes from the profile, everything else from herocap itself.
   const inDist = rel === '/dist' || rel.startsWith('/dist/');
   const base = inDist ? DIST : ROOT;
