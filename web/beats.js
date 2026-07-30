@@ -1,0 +1,90 @@
+/**
+ * The beat list: reorder, retime, recaption, remove.
+ *
+ * Deliberately limited to the fields it is safe to edit blind. A beat's
+ * `action` and `selector` are load-bearing — change those in beats.json where
+ * you can see the whole shape — so this panel does not offer them.
+ */
+
+import { $, el, api, say, state, markDirty } from './shared.js';
+
+export function renderBeats() {
+  const list = $('#beatlist');
+  list.innerHTML = '';
+  const beats = state.spec?.beats || [];
+  $('#beatcount').textContent = `(${beats.length})`;
+
+  beats.forEach((b, i) => {
+    const li = el('li', 'beat');
+    const head = el('header');
+    head.append(el('span', 'id', b.id));
+    head.append(el('span', 'act', b.action));
+    head.append(el('span', 'sel', b.selector || b.url || ''));
+
+    const tools = el('div', 'tools');
+    tools.append(
+      toolBtn('↑', 'move earlier', i === 0, () => move(i, -1)),
+      toolBtn('↓', 'move later', i === beats.length - 1, () => move(i, 1)),
+      toolBtn('✕', 'remove this beat', false, () => {
+        beats.splice(i, 1);
+        markDirty();
+        renderBeats();
+      }),
+    );
+    head.append(tools);
+    li.append(head);
+
+    const cap = el('input', 'caption');
+    cap.value = b.caption || '';
+    cap.placeholder = 'caption shown over this beat';
+    cap.oninput = () => { b.caption = cap.value; markDirty(); };
+    li.append(cap);
+
+    const row = el('div', 'row');
+    const hold = el('input', 'hold');
+    hold.type = 'number';
+    hold.step = '0.5';
+    hold.min = '0';
+    hold.value = b.hold ?? 3;
+    hold.oninput = () => { b.hold = Number(hold.value); markDirty(); };
+    row.append(el('span', 'muted small', 'hold s'), hold);
+    li.append(row);
+
+    list.append(li);
+  });
+}
+
+function toolBtn(label, title, disabled, onclick) {
+  const b = el('button', null, label);
+  b.title = title;
+  b.disabled = disabled;
+  b.onclick = onclick;
+  return b;
+}
+
+function move(i, delta) {
+  const beats = state.spec.beats;
+  const j = i + delta;
+  if (j < 0 || j >= beats.length) return;
+  [beats[i], beats[j]] = [beats[j], beats[i]];
+  markDirty();
+  renderBeats();
+}
+
+/** Save, and report a refusal rather than losing the edit silently. */
+export function wireSave() {
+  $('#save').onclick = async () => {
+    try {
+      const out = await api('/api/beats', {
+        method: 'PUT',
+        body: JSON.stringify({ dir: state.dir, spec: state.spec }),
+      });
+      state.dirty = false;
+      $('#save').disabled = true;
+      $('#savenote').textContent = `saved ${out.beats} beats`;
+    } catch (err) {
+      $('#savenote').textContent = '';
+      say(`✗ save refused: ${err.message}`);
+    }
+  };
+}

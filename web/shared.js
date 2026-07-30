@@ -1,0 +1,52 @@
+/**
+ * Shared plumbing for the herocap web UI: DOM helpers, the API client, the log
+ * pane, and the one piece of mutable state the panels coordinate through.
+ *
+ * Kept in its own module so beats.js and connect.js need not import each other.
+ */
+
+export const $ = (s) => document.querySelector(s);
+
+export const el = (tag, cls, text) => {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+};
+
+/** What panel is showing what. `dirty` guards against running stale beats. */
+export const state = {
+  apps: [],
+  dir: null,
+  spec: null,
+  dirty: false,
+  probe: null,
+  running: false,
+};
+
+/**
+ * Call the API. Server errors arrive as { error }, and are rethrown with that
+ * message so the log shows the real reason rather than a status code.
+ */
+export async function api(path, opts = {}) {
+  const res = await fetch(path, {
+    ...opts,
+    headers: opts.body ? { 'content-type': 'application/json' } : undefined,
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error || `${res.status} ${path}`);
+  return body;
+}
+
+/** Append a line to the log pane. Every failure in this UI ends up here. */
+export function say(line) {
+  const log = $('#log');
+  log.textContent += `${line}\n`;
+  log.scrollTop = log.scrollHeight;
+}
+
+export function markDirty() {
+  state.dirty = true;
+  $('#save').disabled = false;
+  $('#savenote').textContent = 'unsaved changes';
+}

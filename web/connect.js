@@ -1,0 +1,127 @@
+/**
+ * Connecting a new application: probe a URL, show what herocap found as
+ * hotspots over a screenshot, then scaffold a profile from it.
+ *
+ * The screenshot-with-hotspots approach exists because an iframe would not work:
+ * most applications send X-Frame-Options or a frame-ancestors CSP, so the very
+ * apps this is for cannot be embedded. A still plus geometry is honest about
+ * what it is and works everywhere.
+ */
+
+import { $, el, api, say, state } from './shared.js';
+
+const KINDS = ['buttons', 'inputs', 'tabs', 'scrollables', 'landmarks'];
+
+export function wireConnect(onConnected) {
+  $('#connect').onclick = () => {
+    $('#probeout').hidden = true;
+    $('#probeform').hidden = false;
+    $('#dlg').showModal();
+  };
+  $('#probeclose').onclick = () => $('#dlg').close();
+  $('#doprobe').onclick = doProbe;
+  $('#doconnect').onclick = () => doConnect(onConnected);
+}
+
+async function doProbe(e) {
+  e.preventDefault();
+  const url = $('#url').value.trim();
+  if (!url) return;
+  const btn = $('#doprobe');
+  btn.disabled = true;
+  btn.textContent = 'looking…';
+  try {
+    state.probe = await api('/api/probe', {
+      method: 'POST',
+      body: JSON.stringify({ url, settle: $('#settle').value }),
+    });
+    showProbe(state.probe);
+  } catch (err) {
+    // An unreachable app is the common case here (nothing running on that port),
+    // so say exactly what happened instead of an empty picker.
+    $('#probesum').textContent = `✗ ${err.message}`;
+    $('#probeout').hidden = false;
+    $('#shotwrap').innerHTML = '';
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Look at it';
+  }
+}
+
+function showProbe(p) {
+  $('#probeform').hidden = true;
+  $('#probeout').hidden = false;
+  const counts = KINDS.map((k) => `${(p[k] || []).length} ${k}`).join(' · ');
+  const waited = p.settleMs != null ? ` after ${p.settleMs / 1000}s` : '';
+  $('#probesum').textContent =
+    `${p.title || p.url} — ready: ${p.ready}${waited} — ${counts}`;
+  // A near-empty result is usually an app that had not finished rendering.
+  const total = KINDS.reduce((a, k) => a + (p[k] || []).length, 0);
+  if (total <= 2) {
+    $('#probesum').textContent += ' — try a longer settle time';
+  }
+
+  const wrap = $('#shotwrap');
+  wrap.innerHTML = '';
+  if (!p.shot) {
+    wrap.append(el('p', 'muted small', 'no screenshot returned'));
+    return;
+  }
+  const img = document.createElement('img');
+  img.src = p.shot;
+  img.alt = 'the application as herocap sees it';
+  wrap.append(img);
+
+  const draw = () => drawHotspots(wrap, img, p);
+  if (img.complete) draw(); else img.onload = draw;
+  // Rects are in probe-viewport pixels, so they must be rescaled if the image
+  // is laid out at a different width.
+  window.addEventListener('resize', draw);
+}
+
+function drawHotspots(wrap, img, p) {
+  wrap.querySelectorAll('.hot').forEach((n) => n.remove());
+  const scale = img.clientWidth / (p.viewport?.width || 1600);
+  for (const kind of KINDS) {
+    for (const item of p[kind] || []) {
+      const r = item.rect;
+      if (!r || r.w < 6 || r.h < 6) continue;
+      const hot = el('div', 'hot');
+      hot.dataset.kind = kind;
+      hot.dataset.label = item.text ? item.text.slice(0, 24) : (item.selector || item.tag);
+      hot.style.left = `${r.x * scale}px`;
+      hot.style.top = `${r.y * scale}px`;
+      hot.style.width = `${r.w * scale}px`;
+      hot.style.height = `${r.h * scale}px`;
+      hot.title = `${kind}: ${item.selector || item.tag}`;
+      wrap.append(hot);
+    }
+  }
+}
+
+async function doConnect(onConnected) {
+  if (!state.probe) return;
+  const btn = $('#doconnect');
+  btn.disabled = true;
+  btn.textContent = 'scaffolding…';
+  try {
+    const out = await api('/api/connect', {
+      method: 'POST',
+      body: JSON.stringify({
+        url: state.probe.url,
+        name: $('#name').value.trim() || undefined,
+        probe: state.probe,
+      }),
+    });
+    $('#dlg').close();
+    await onConnected(out.dir);
+    say(`✓ connected "${out.name}" — ${out.beats} beats scaffolded`);
+    // The notes say what could NOT be scaffolded; surfacing them is the point.
+    for (const n of out.notes || []) say(`  · ${n}`);
+  } catch (err) {
+    $('#probesum').textContent = `✗ ${err.message}`;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Scaffold this profile';
+  }
+}

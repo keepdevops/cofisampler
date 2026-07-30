@@ -24,6 +24,7 @@
  *   --dry-run     degap: print the cut without writing
  *   --offset N    render: shift every caption by N seconds
  *   --loop        render: trim the outro for a seamless loop
+ *   --settle N    probe/init: seconds to let the app render before looking
  *
  * Everything app-specific lives in the profile — see README.md.
  */
@@ -39,6 +40,7 @@ import { runOverlay } from './core/overlay.mjs';
 import { probeUrl } from './core/probe.mjs';
 import { scaffoldProfile } from './core/scaffold.mjs';
 import { listApps, addApp, removeApp, pruneApps } from './core/registry.mjs';
+import { startServer } from './core/server.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const log = (m) => process.stdout.write(`${m}\n`);
@@ -47,6 +49,8 @@ const COMMANDS = [
   'capture', 'degap', 'overlay', 'render', 'build', 'serve', 'doctor',
   // Connecting a new application
   'init', 'probe', 'apps',
+  // The browser UI
+  'web',
 ];
 
 function parseArgs(argv) {
@@ -78,10 +82,27 @@ function usage() {
   log('  Connect an application (need a --url):');
   log('    init   --url URL [--name N] [--dir D]   probe it and scaffold a profile');
   log('    probe  --url URL                        report the handles it finds');
+  log('           --settle N   seconds to let the app render first (default 1.5)');
   log('    apps   [--add DIR|--rm NAME|--prune]    list registered applications');
   log('');
-  log('  Interactive:  ./scripts/herocap ui');
+  log('  Interactive:');
+  log('    ./scripts/herocap ui          terminal wizard');
+  log('    ./scripts/herocap web         browser UI on :4180');
   log('  See herocap/README.md for the profile contract.');
+}
+
+/**
+ * --settle is given in SECONDS because that is how a person thinks about "wait
+ * a bit longer for the app to render". Invalid input is rejected rather than
+ * silently becoming NaN, which would make waitForTimeout hang.
+ */
+function settleMs(flags) {
+  if (flags.settle == null) return undefined;
+  const secs = Number(flags.settle);
+  if (!Number.isFinite(secs) || secs < 0) {
+    throw new Error(`--settle must be a number of seconds (got "${flags.settle}")`);
+  }
+  return Math.round(secs * 1000);
 }
 
 /** Encode + composite. Kept in bash because it is one long ffmpeg invocation. */
@@ -148,7 +169,7 @@ async function main() {
   // These take a --url, not a --profile: they exist to CREATE one.
   if (command === 'probe') {
     if (!flags.url) throw new Error('probe needs --url http://localhost:3000');
-    const found = await probeUrl(flags.url, { log });
+    const found = await probeUrl(flags.url, { log, settleMs: settleMs(flags) });
     log(JSON.stringify(found, null, 2));
     return;
   }
@@ -158,7 +179,7 @@ async function main() {
     const name = flags.name || new URL(flags.url).hostname.replace(/[^a-z0-9]+/gi, '-');
     const dir = resolve(flags.dir || join(HERE, 'profiles', name));
     log(`\u25b8 connecting "${name}" at ${flags.url}`);
-    const found = await probeUrl(flags.url, { log });
+    const found = await probeUrl(flags.url, { log, settleMs: settleMs(flags) });
     const out = scaffoldProfile({
       dir, name, probe: found, themeTokens: flags['theme-tokens'] || null,
       force: !!flags.force, log,
@@ -206,6 +227,11 @@ async function main() {
       log('\n! = profile directory is missing — herocap apps --prune to drop them');
     }
     return;
+  }
+
+  if (command === 'web') {
+    startServer({ port: Number(flags.port) || 4180, log });
+    return;   // the server keeps the process alive
   }
 
   if (command === 'serve') {

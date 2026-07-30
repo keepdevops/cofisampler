@@ -20,6 +20,7 @@ case "$cmd" in
   init|connect)   hc_require; node "$REPO_ROOT/cli.mjs" init "$@"; exit 0 ;;
   probe)          hc_require; node "$REPO_ROOT/cli.mjs" probe "$@"; exit 0 ;;
   apps|list)      hc_require; node "$REPO_ROOT/cli.mjs" apps "$@"; exit 0 ;;
+  web|gui)        hc_require; hc_web "$@"; exit 0 ;;
 esac
 
 hc_require

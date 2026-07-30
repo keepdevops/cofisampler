@@ -20,6 +20,9 @@ const READY_CANDIDATES = ['#root', '#app', '[role="main"]', 'main', 'body'];
 
 const MAX_PER_KIND = 8;
 
+// How long to let the page settle before collecting. Override with --settle.
+export const DEFAULT_SETTLE_MS = 1500;
+
 /**
  * The in-page collector. Runs in the browser, so it must be self-contained —
  * no imports, no closures over Node values.
@@ -59,7 +62,19 @@ function collect(maxPerKind) {
       seen.add(key);
       // `tag` matters: it is the only sane fallback selector when nothing stable
       // exists, and it differs per kind (an input is not a button).
-      out.push({ selector: s, text: t || null, tag: el.tagName.toLowerCase() });
+      // `rect` lets a UI draw a hotspot over a screenshot of the page — which is
+      // how herocap offers visual element picking without iframing the app (most
+      // apps send X-Frame-Options and cannot be framed at all).
+      const r = el.getBoundingClientRect();
+      out.push({
+        selector: s,
+        text: t || null,
+        tag: el.tagName.toLowerCase(),
+        rect: {
+          x: Math.round(r.x), y: Math.round(r.y),
+          w: Math.round(r.width), h: Math.round(r.height),
+        },
+      });
       if (out.length >= maxPerKind) break;
     }
     return out;
@@ -87,8 +102,10 @@ function collect(maxPerKind) {
  * Probe a URL.
  *
  * @param url  the application to look at
- * @param opts { log, timeoutMs, width, height }
- * @returns { url, title, ready, buttons, tabs, inputs, scrollables, landmarks }
+ * @param opts { log, timeoutMs, width, height, withShot, settleMs }
+ * @returns { url, title, ready, viewport, shot, buttons, tabs, inputs,
+ *            scrollables, landmarks } — each element carries selector, text, tag
+ *            and rect; `shot` is a JPEG data URL only when withShot is set.
  * @throws if the page cannot be reached — an unreachable app is not something to
  *         scaffold a profile against.
  */
@@ -110,8 +127,11 @@ export async function probeUrl(url, opts = {}) {
         `probe: cannot reach ${url} — ${err.message}\n` +
         '  Is the app running? herocap films a live UI; there is nothing to probe otherwise.');
     }
-    // Let a SPA paint before looking; a React root is empty at domcontentloaded.
-    await page.waitForTimeout(1500);
+    // Let the app paint before looking: a React root is empty at
+    // domcontentloaded, and an app that restores its layout from localStorage or
+    // fetches a config can take noticeably longer than a first paint. Tunable
+    // because 1.5s is right for some apps and far too short for others.
+    await page.waitForTimeout(opts.settleMs ?? DEFAULT_SETTLE_MS);
 
     let ready = null;
     for (const cand of READY_CANDIDATES) {
@@ -119,14 +139,32 @@ export async function probeUrl(url, opts = {}) {
     }
 
     const found = await page.evaluate(collect, MAX_PER_KIND);
+
+    // A screenshot turns the element list into something you can point at. JPEG,
+    // because this crosses an HTTP boundary as a data URL and a PNG of a full
+    // 1600x900 UI is several megabytes.
+    let shot = null;
+    if (opts.withShot) {
+      const buf = await page.screenshot({ type: 'jpeg', quality: 72 });
+      shot = `data:image/jpeg;base64,${buf.toString('base64')}`;
+    }
+    const settled = (opts.settleMs ?? DEFAULT_SETTLE_MS) / 1000;
     const counts = ['buttons', 'tabs', 'inputs', 'scrollables', 'landmarks']
       .map((k) => `${found[k].length} ${k}`).join(', ');
-    log(`  probed ${url} — ${counts}`);
+    log(`  probed ${url} after ${settled}s — ${counts}`);
     if (found.buttons.length === 0 && found.landmarks.length === 0) {
-      log('  ⚠ almost nothing found — the page may still be loading, or need a login');
+      log('  ⚠ almost nothing found — the page may still be loading, or need a');
+      log(`    login. If it is slow to render, try --settle ${Math.max(4, settled * 2)}`);
     }
 
-    return { url, ready, ...found };
+    return {
+      url,
+      ready,
+      viewport: { width: opts.width || 1600, height: opts.height || 900 },
+      settleMs: opts.settleMs ?? DEFAULT_SETTLE_MS,
+      shot,
+      ...found,
+    };
   } finally {
     await browser.close();
   }

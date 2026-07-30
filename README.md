@@ -14,12 +14,27 @@ DOM handles, the beats, the readiness checks, the design tokens — lives in a
 
 ## Start here
 
+Two front ends over the same core — use whichever suits:
+
 ```bash
-./scripts/herocap ui
+./scripts/herocap ui      # terminal wizard
+./scripts/herocap web     # browser UI on :4180
 ```
 
-An interactive wizard: pick one of your connected applications, or connect a new
-one. There is no per-app setup to write first.
+Both let you pick one of your connected applications or connect a new one. There
+is no per-app setup to write first.
+
+The **browser UI** adds a visual element picker: it screenshots your app and
+draws a labelled hotspot over every handle it found, so you can see what herocap
+will drive before scaffolding. It also edits beats (caption, order, hold),
+streams each pipeline stage's log live, and plays the rendered video inline.
+
+> It shows a **still** rather than an iframe on purpose: most applications send
+> `X-Frame-Options` or a `frame-ancestors` CSP, so the very apps this is for
+> cannot be embedded. A screenshot plus element geometry works everywhere.
+
+The server binds to `127.0.0.1` only — it runs pipeline stages and writes files,
+which is not something to expose.
 
 To connect an app without the wizard — herocap opens the URL, looks at the page,
 and scaffolds a profile from what it actually finds:
@@ -28,6 +43,15 @@ and scaffolds a profile from what it actually finds:
 ./scripts/herocap init --url http://localhost:5173
 ./scripts/herocap apps                    # everything you have connected
 ./scripts/herocap probe --url http://...  # just show me the handles you'd use
+```
+
+If a probe comes back nearly empty, the app had not finished rendering. Give it
+longer — `--settle` is in seconds, default 1.5, and the browser UI has the same
+control in its connect dialog:
+
+```bash
+./scripts/herocap probe --url http://localhost:5173 --settle 6
+./scripts/herocap init  --url http://localhost:5173 --settle 6
 ```
 
 `init` writes `profile.mjs` + `beats.json` using only built-in actions, so the
@@ -206,10 +230,13 @@ herocap/
     scaffold.mjs       turn a probe into a runnable profile
     registry.mjs       the list of connected applications (~/.herocap)
   actions/builtin.mjs  the generic actions
+    server.mjs         JSON API for the browser UI (localhost only)
   scripts/
     herocap            single entrypoint (./scripts/herocap help)
     herocap-core.sh    pipeline + status + profile resolution
     herocap-ux.sh      the interactive wizard
+  web/                 the browser UI (index.html, app.js, beats.js,
+                       connect.js, shared.js, app.css)
   player/              preview shell (Range-aware server)
 ```
 

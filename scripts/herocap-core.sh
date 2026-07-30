@@ -118,6 +118,22 @@ hc_build() {
 
 hc_loop() { hc_require_ffmpeg; hc_cli render --loop "$@"; }
 
+# The browser UI. Opens a tab once the port answers, rather than immediately —
+# opening it first shows an error page while node is still starting.
+hc_web() {
+  local port=4180
+  for a in "$@"; do case "$a" in --port=*) port="${a#--port=}" ;; esac; done
+  if command -v open >/dev/null 2>&1; then
+    ( for _ in 1 2 3 4 5 6 7 8 9 10; do
+        if curl -s -o /dev/null --max-time 1 "http://localhost:$port/"; then
+          open "http://localhost:$port/" >/dev/null 2>&1; break
+        fi
+        sleep 0.5
+      done ) &
+  fi
+  node "$CLI" web "$@"
+}
+
 hc_serve() {
   ( cd "$PROFILE_DIR" && node "$CLI" serve --dist "$PROFILE_DIR/dist" "$@" )
 }
@@ -216,6 +232,7 @@ Pipeline:
 
 Connect an application (no profile needed):
   ui | menu           interactive wizard: pick an app, or connect a new one
+  web | gui           browser UI on :4180 — visual element picker, beat editor
   init --url URL      probe a running app and scaffold a working profile
   probe --url URL     report the handles herocap can drive on that page
   apps                list connected applications

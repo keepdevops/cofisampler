@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>herocap</title>
+  <!-- Inline, so the browser does not 404 looking for /favicon.ico -->
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%234c8dff'/%3E%3Cpath d='M4 11.5V4.5h1.6v2.7h2.3V4.5h1.6v7H7.9V8.6H5.6v2.9z' fill='%2308111f'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <header class="bar">
+    <span class="brand">herocap</span>
+    <select id="apps" aria-label="Application"></select>
+    <button id="connect" class="ghost">+ connect an application</button>
+    <span class="spacer"></span>
+    <span id="appurl" class="muted"></span>
+  </header>
+
+  <main id="main">
+    <!-- Left: the beat list -->
+    <section class="pane beats">
+      <h2>Beats <span id="beatcount" class="muted"></span></h2>
+      <ol id="beatlist"></ol>
+      <div class="row">
+        <button id="save" disabled>Save beats</button>
+        <span id="savenote" class="muted"></span>
+      </div>
+    </section>
+
+    <!-- Right: status, pipeline, preview -->
+    <section class="pane right">
+      <h2>Pipeline</h2>
+      <div class="row wrap" id="stages">
+        <button data-stage="doctor" class="ghost">doctor</button>
+        <button data-stage="capture">capture</button>
+        <button data-stage="degap" class="ghost">degap</button>
+        <button data-stage="overlay" class="ghost">overlay</button>
+        <button data-stage="render" class="ghost">render</button>
+        <button data-stage="build" class="primary">build all</button>
+      </div>
+      <div id="status" class="status"></div>
+      <pre id="log" class="log" aria-live="polite"></pre>
+      <h2>Preview</h2>
+      <div id="preview" class="preview"></div>
+    </section>
+  </main>
+
+  <!-- Connect dialog: probe a URL, then pick what to film -->
+  <dialog id="dlg">
+    <form method="dialog" id="probeform">
+      <h2>Connect an application</h2>
+      <label>URL of the running app
+        <input id="url" type="url" value="http://localhost:3000" required>
+      </label>
+      <label>Short name <input id="name" type="text" placeholder="from the hostname"></label>
+      <label>Seconds to let it render before looking
+        <input id="settle" type="number" step="0.5" min="0" value="1.5">
+      </label>
+      <div class="row">
+        <button id="doprobe" value="probe" class="primary">Look at it</button>
+        <button value="cancel" class="ghost">Cancel</button>
+      </div>
+      <p class="muted small">herocap opens the page and reports what it can drive.
+        Nothing is written to your app.</p>
+    </form>
+    <div id="probeout" hidden>
+      <p id="probesum" class="muted"></p>
+      <div id="shotwrap" class="shotwrap"></div>
+      <div class="row">
+        <button id="doconnect" class="primary">Scaffold this profile</button>
+        <button id="probeclose" class="ghost">Close</button>
+      </div>
+      <p class="muted small">Hotspots are the handles herocap found. A scaffolded
+        click beat really does click your app.</p>
+    </div>
+  </dialog>
+
+  <script src="/app.js" type="module"></script>
+</body>
+</html>
