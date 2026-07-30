@@ -35,13 +35,26 @@
 
   function readFallback() {
     const el = $('fallback-chapters');
-    if (!el) return [];
+    if (!el) return {};
     try {
-      return JSON.parse(el.textContent).chapters || [];
+      return JSON.parse(el.textContent) || {};
     } catch (err) {
       say(`inline chapter list is malformed: ${err.message}`, 'error');
-      return [];
+      return {};
     }
+  }
+
+  /**
+   * Name the application. The player ships with no app's name in it — the
+   * heading placeholders stay untouched when a profile supplies nothing, rather
+   * than showing whichever app happened to be built last.
+   */
+  function applyIdentity(data) {
+    if (data.title) {
+      $('title').textContent = data.title;
+      document.title = `${data.title} — hero video`;
+    }
+    if (data.tagline) $('tagline').textContent = data.tagline;
   }
 
   async function loadChapters() {
@@ -53,11 +66,20 @@
         throw new Error('no chapters in file');
       }
       chapters = data.chapters;
+      applyIdentity(data);
       say(`${chapters.length} chapters loaded from dist/chapters.json`);
     } catch (err) {
-      chapters = readFallback();
-      say(`using built-in chapter list (${chapters.length}) — ` +
-          `dist/chapters.json unavailable: ${err.message}`);
+      const data = readFallback();
+      chapters = Array.isArray(data.chapters) ? data.chapters : [];
+      applyIdentity(data);
+      // The inline fallback is empty by default, so say what to do about it
+      // instead of reporting "0 chapters" and leaving the menu mysteriously bare.
+      say(chapters.length
+        ? `using built-in chapter list (${chapters.length}) — `
+          + `dist/chapters.json unavailable: ${err.message}`
+        : 'no chapter list — dist/chapters.json unavailable '
+          + `(${err.message}). Open this page with \`herocap serve\`, or run `
+          + '`herocap overlay` if the video has not been built yet.');
     }
     renderChapters();
     renderTicks();
@@ -238,8 +260,8 @@
 
   video.addEventListener('error', () => {
     const src = video.currentSrc || '(no source resolved)';
-    say(`cannot load the video (${src}). Run `herocap render` to produce ` +
-        'dist/hero.mp4 and dist/hero.webm.', 'error');
+    say(`cannot load the video (${src}). Run \`herocap render\` to produce `
+        + 'dist/hero.mp4 and dist/hero.webm.', 'error');
     $('bigplay').hidden = true;
   });
 

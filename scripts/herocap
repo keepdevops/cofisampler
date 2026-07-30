@@ -1,8 +1,23 @@
 #!/usr/bin/env bash
 # herocap — single entrypoint. Run: ./scripts/herocap help
 set -euo pipefail
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# This file is package.json's `bin`, so it is normally reached through a symlink
+# in node_modules/.bin (or a Homebrew/npm-global equivalent). dirname of the
+# symlink is the wrong directory — resolve the chain first, or REPO_ROOT lands
+# in .bin and every source/CLI path below it is wrong. macOS readlink has no
+# -f, hence the loop.
+_self="${BASH_SOURCE[0]}"
+while [ -L "$_self" ]; do
+  _target="$(readlink "$_self")"
+  case "$_target" in
+    /*) _self="$_target" ;;
+    *)  _self="$(cd "$(dirname "$_self")" && pwd)/$_target" ;;
+  esac
+done
+SCRIPT_DIR="$(cd "$(dirname "$_self")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+unset _self _target
 export REPO_ROOT SCRIPT_DIR
 # shellcheck disable=SC1091
 source "$SCRIPT_DIR/herocap-core.sh"
@@ -16,7 +31,7 @@ case "$cmd" in
   help|-h|--help) hc_help; exit 0 ;;
   profile)        hc_profile "$@"; exit 0 ;;
   # These create or list profiles, so they must not require one.
-  ui|menu)        hc_require; hc_ui; exit 0 ;;
+  ui|ux|menu|wizard) hc_require; hc_ui; exit 0 ;;
   init|connect)   hc_require; node "$REPO_ROOT/cli.mjs" init "$@"; exit 0 ;;
   probe)          hc_require; node "$REPO_ROOT/cli.mjs" probe "$@"; exit 0 ;;
   apps|list)      hc_require; node "$REPO_ROOT/cli.mjs" apps "$@"; exit 0 ;;

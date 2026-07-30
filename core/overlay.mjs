@@ -8,7 +8,7 @@
  *   work/overlays/<id>.png  — one transparent 1600x900 layer per beat
  *   work/inputs.txt         — ffmpeg input args, one per line
  *   work/filters.txt        — the filter_complex script that times the fades
- *   work/chapters.json      — chapter list the player builds its menu from
+ *   work/chapters.json      — chapter list + title/tagline for the player
  *
  * This stage never touches the browser recording, so copy changes are cheap:
  * edit capture/beats.json, re-run capture ONLY if actions changed — otherwise
@@ -136,8 +136,16 @@ export async function runOverlay(opts = {}) {
     if (last && last.title === b.chapter) last.end = b.end;
     else chapters.push({ title: b.chapter, start: b.start, end: b.end });
   }
+  // title/tagline ride along so the player can name the app it is showing. The
+  // player is shared by every profile and served from herocap, not from the
+  // profile, so this file is the only per-app channel it has.
   writeFileSync(join(args.work, 'chapters.json'),
-    `${JSON.stringify({ duration: timeline.duration, chapters }, null, 2)}\n`);
+    `${JSON.stringify({
+      title: opts.title || null,
+      tagline: opts.tagline || null,
+      duration: timeline.duration,
+      chapters,
+    }, null, 2)}\n`);
 
   log(`✓ ${timeline.beats.length} overlays, ${chapters.length} chapters`);
   return { count: timeline.beats.length, chapters: chapters.length };

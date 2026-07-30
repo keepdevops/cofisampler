@@ -1,0 +1,116 @@
+/**
+ * The parser's job is to make an unhonoured flag impossible, so its rejections
+ * are as load-bearing as its parsing — a regression here is how `capture --out`
+ * once clobbered a finished take. Both halves are tested.
+ *
+ *   npm test        (node --test core/*.test.mjs)
+ */
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { parseArgs } from './args.mjs';
+import { COMMANDS, RENDER_FORWARD, usage, commandHelp } from './flags.mjs';
+
+/** parseArgs takes a full process.argv, so tests supply the two leading slots. */
+const parse = (...argv) => parseArgs(['node', 'cli.mjs', ...argv]);
+const boom = (...argv) => {
+  try {
+    parse(...argv);
+  } catch (err) {
+    return err.message;
+  }
+  throw new Error(`expected ${argv.join(' ')} to throw`);
+};
+
+test('parses the command, boolean flags and value flags', () => {
+  const { command, flags } = parse('capture', '--profile', 'p', '--only', 'a,b', '--keep-open');
+  assert.equal(command, 'capture');
+  assert.deepEqual(flags, { profile: 'p', only: 'a,b', 'keep-open': true });
+});
+
+test('--flag=value splits on the first = only, so query strings survive', () => {
+  const { flags } = parse('probe', '--url=http://localhost:3000/?a=b&c=d');
+  assert.equal(flags.url, 'http://localhost:3000/?a=b&c=d');
+});
+
+test('a flag before the command still finds the command and validates', () => {
+  const { command, flags } = parse('--profile', 'p', 'capture');
+  assert.equal(command, 'capture');
+  assert.equal(flags.profile, 'p');
+  // and validation is really on, not skipped because the command was misread
+  assert.match(boom('--profile', 'p', 'capture', '--dry-run'), /not a flag of "capture"/);
+});
+
+test('a value may start with a single dash, so negative offsets parse', () => {
+  assert.equal(parse('render', '--offset', '-1.5').flags.offset, '-1.5');
+});
+
+test('an unknown flag names the command, the near miss and the real owner', () => {
+  const msg = boom('capture', '--out', '/tmp');
+  assert.match(msg, /--out is not a flag of "capture"/);
+  assert.match(msg, /belongs to: login/);
+  assert.match(msg, /capture accepts:/);
+  assert.match(boom('capture', '--profil', 'p'), /Did you mean --profile\?/);
+});
+
+test('a value flag with nothing after it is an error, not undefined', () => {
+  assert.match(boom('capture', '--profile'), /--profile needs a value/);
+  assert.match(boom('capture', '--profile', '--keep-open'), /--profile needs a value/);
+});
+
+test('a boolean flag given a value is an error', () => {
+  assert.match(boom('capture', '--keep-open=yes'), /--keep-open takes no value \(got "yes"\)/);
+});
+
+test('a numeric flag rejects non-numbers', () => {
+  assert.match(boom('probe', '--url', 'http://x', '--settle', 'abc'), /--settle must be a number/);
+  assert.equal(parse('probe', '--url', 'http://x', '--settle', '2.5').flags.settle, '2.5');
+});
+
+test('a required flag missing is reported by name', () => {
+  assert.match(boom('probe'), /probe needs --url URL/);
+  assert.match(boom('init', '--name', 'x'), /init needs --url URL/);
+  // --help must still work on a command with required flags
+  assert.equal(parse('probe', '--help').flags.help, true);
+});
+
+test('unknown single-dash options are rejected, but -h means --help', () => {
+  assert.match(boom('capture', '-y'), /unknown option "-y"/);
+  assert.match(boom('--'), /bare -- means nothing/);
+  assert.equal(parse('-h').flags.help, true);
+  assert.equal(parse('-h').command, undefined);
+});
+
+test('an unknown command skips flag validation, so main() complains once', () => {
+  const { command, flags } = parse('nope', '--whatever', 'x');
+  assert.equal(command, 'nope');
+  assert.equal(flags.whatever, 'x');
+});
+
+test('build accepts the union of the four pipeline stages', () => {
+  const union = new Set([
+    ...Object.keys(COMMANDS.capture.flags), ...Object.keys(COMMANDS.degap.flags),
+    ...Object.keys(COMMANDS.overlay.flags), ...Object.keys(COMMANDS.render.flags),
+  ]);
+  assert.deepEqual(new Set(Object.keys(COMMANDS.build.flags)), union);
+  const { flags } = parse('build', '--keep-open', '--dry-run', '--loop', '--no-av1');
+  assert.deepEqual(flags, { 'keep-open': true, 'dry-run': true, loop: true, 'no-av1': true });
+});
+
+test('every flag render() forwards to render.sh is a declared render flag', () => {
+  for (const { name } of RENDER_FORWARD) {
+    assert.ok(COMMANDS.render.flags[name], `--${name} forwarded but not declared`);
+  }
+  assert.ok(RENDER_FORWARD.length > 0);
+});
+
+test('help renders for the overview and for every command', () => {
+  const lines = [];
+  usage((m) => lines.push(m));
+  assert.match(lines.join('\n'), /herocap <command>/);
+  for (const name of Object.keys(COMMANDS)) {
+    const out = [];
+    commandHelp(name, (m) => out.push(m));
+    assert.match(out[0], new RegExp(`^herocap ${name} — .`), `${name} has no summary`);
+  }
+});

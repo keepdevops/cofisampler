@@ -1,0 +1,228 @@
+/**
+ * The single source of truth for what the CLI accepts.
+ *
+ * Every command, every flag, whether it takes a value, whether it is required,
+ * and its one-line help — declared once, here. Parsing (core/args.mjs) and help
+ * text (usage/commandHelp below) both read this table, so a flag cannot exist in
+ * the parser but be missing from --help, or be documented but not accepted.
+ *
+ * Flag fields:
+ *   type      'string' (default) | 'number' | 'boolean'
+ *   required  refuse to run the command without it
+ *   arg       value placeholder shown in help ('URL', 'DIR', 'N', …)
+ *   doc       one line, shown by `herocap <command> --help`
+ *   group     (command-level) which section of `herocap help` it appears under
+ */
+
+// The sections of `herocap help`, in the order a newcomer needs them. The
+// grouping is hand-ordered on purpose: alphabetical output buries `init`, which
+// is the one command someone with no profile yet actually needs.
+export const GROUPS = [
+  ['pipeline', 'Pipeline (need a profile)'],
+  ['connect', 'Connect an application (need a --url)'],
+  ['auth', 'Behind a login'],
+];
+
+// Flags shared by every stage of the pipeline, spelled once.
+const PROFILE = { arg: 'DIR', doc: 'profile directory or .mjs file (default: cwd)' };
+const WORK = { arg: 'DIR', doc: 'override the work directory' };
+
+export const COMMANDS = {
+  // ── Pipeline ───────────────────────────────────────────────────────────────
+  doctor: {
+    group: 'pipeline',
+    summary: 'validate the profile and the toolchain without recording',
+    flags: { profile: PROFILE, url: { arg: 'URL', doc: "override the profile's video.url" } },
+  },
+  capture: {
+    group: 'pipeline',
+    summary: 'record the app → work/base.webm, work/timeline.json',
+    flags: {
+      profile: PROFILE,
+      url: { arg: 'URL', doc: "override the profile's video.url" },
+      work: WORK,
+      only: { arg: 'a,b', doc: 'run just these beat ids' },
+      'keep-open': { type: 'boolean', doc: 'leave the browser open when done' },
+    },
+  },
+  degap: {
+    group: 'pipeline',
+    summary: 'cut recorded dead air and re-time every beat onto the shorter cut',
+    flags: {
+      profile: PROFILE,
+      work: WORK,
+      'dry-run': { type: 'boolean', doc: 'print the cut without writing' },
+    },
+  },
+  overlay: {
+    group: 'pipeline',
+    summary: 'render caption/ring layers + the ffmpeg filter script',
+    flags: { profile: PROFILE, work: WORK },
+  },
+  render: {
+    group: 'pipeline',
+    summary: 'composite and encode → dist/hero.mp4, hero.webm, poster.jpg',
+    flags: {
+      profile: PROFILE,
+      work: WORK,
+      dist: { arg: 'DIR', doc: 'override the dist directory' },
+      // forward: passed straight through to core/render.sh by cli.mjs's
+      // render(), so the two argv lists cannot drift apart.
+      offset: { type: 'number', arg: 'N', doc: 'shift every caption by N seconds', forward: true },
+      loop: { type: 'boolean', doc: 'trim the outro for a seamless loop', forward: true },
+      'no-av1': { type: 'boolean', doc: 'skip the AV1 pass', forward: true },
+      'av1-crf': { type: 'number', arg: 'N', doc: 'AV1 quality (lower is bigger)', forward: true },
+      'av1-preset': { type: 'number', arg: 'N', doc: 'AV1 speed/size tradeoff', forward: true },
+    },
+  },
+  build: {
+    group: 'pipeline',
+    summary: 'capture → degap → overlay → render',
+    // flags filled in below: build runs the four stages, so it takes their union.
+  },
+  serve: {
+    group: 'pipeline',
+    summary: 'preview server that honours HTTP Range (needed for seeking)',
+    flags: {
+      dist: { arg: 'DIR', doc: 'directory holding the rendered video' },
+      port: { type: 'number', arg: 'N', doc: 'listen here instead of 4173' },
+    },
+  },
+
+  // ── Connecting an application ──────────────────────────────────────────────
+  // These take a --url, not a --profile: they exist to CREATE one.
+  init: {
+    group: 'connect',
+    summary: 'probe a running app and scaffold a working profile',
+    flags: {
+      url: { required: true, arg: 'URL', doc: 'the running app, e.g. http://localhost:3000' },
+      name: { arg: 'N', doc: "profile name (default: the url's hostname)" },
+      dir: { arg: 'D', doc: 'where to write it (default: profiles/<name>)' },
+      force: { type: 'boolean', doc: 'overwrite an existing profile' },
+      settle: { type: 'number', arg: 'N', doc: 'seconds to let the app render first (default 1.5)' },
+      'theme-tokens': { arg: 'FILE', doc: 'CSS/JSON design tokens to style captions from' },
+      'storage-state': { arg: 'FILE', doc: 'a session saved by login, for apps behind auth' },
+    },
+  },
+  probe: {
+    group: 'connect',
+    summary: 'report the handles herocap can drive on that page',
+    flags: {
+      url: { required: true, arg: 'URL', doc: 'the running app, e.g. http://localhost:3000' },
+      settle: { type: 'number', arg: 'N', doc: 'seconds to let the app render first (default 1.5)' },
+      'storage-state': { arg: 'FILE', doc: 'a session saved by login, for apps behind auth' },
+    },
+  },
+  apps: {
+    group: 'connect',
+    summary: 'list registered applications',
+    flags: {
+      add: { arg: 'DIR', doc: 'register the profile in DIR' },
+      rm: { arg: 'NAME', doc: 'forget a registered application' },
+      prune: { type: 'boolean', doc: 'drop entries whose directory is gone' },
+      json: { type: 'boolean', doc: 'machine-readable output' },
+      name: { arg: 'N', doc: 'name to register --add under' },
+    },
+  },
+  web: {
+    group: 'connect',
+    summary: 'browser UI — visual element picker, beat editor',
+    flags: { port: { type: 'number', arg: 'N', doc: 'listen here instead of 4180' } },
+  },
+
+  // ── Behind a login ─────────────────────────────────────────────────────────
+  login: {
+    group: 'auth',
+    summary: 'open a browser, sign in by hand, save the session',
+    flags: {
+      profile: PROFILE,
+      url: { arg: 'URL', doc: 'the page to sign in on' },
+      out: { arg: 'FILE', doc: 'where to write the session (default <profile>/auth.json)' },
+    },
+  },
+  startup: {
+    // Prints the profile's human startup steps. Used by the wizard, not typed.
+    summary: "print the profile's manual startup steps",
+    flags: { profile: PROFILE },
+  },
+};
+
+// build runs the four pipeline stages, so it takes the union of their flags.
+COMMANDS.build.flags = {
+  ...COMMANDS.capture.flags, ...COMMANDS.degap.flags,
+  ...COMMANDS.overlay.flags, ...COMMANDS.render.flags,
+};
+
+export const COMMAND_NAMES = Object.keys(COMMANDS);
+
+/**
+ * render flags that core/render.sh understands, so cli.mjs's render() builds its
+ * bash argv from this table instead of a second hand-written list.
+ * --work/--dist are excluded: they are always sent, with profile defaults.
+ */
+export const RENDER_FORWARD = Object.entries(COMMANDS.render.flags)
+  .filter(([, f]) => f.forward)
+  .map(([name, f]) => ({ name, boolean: f.type === 'boolean' }));
+
+/** Flags of one command, plus --help, which is accepted everywhere. */
+export function flagsOf(command) {
+  const spec = COMMANDS[command];
+  return spec ? { ...spec.flags, help: { type: 'boolean', doc: 'this' } } : null;
+}
+
+/**
+ * Is this flag a boolean anywhere? Needed before the command is known, because
+ * tokenizing has to decide whether `--loop capture` consumes "capture" as a
+ * value. Flag names are consistent across commands, so a global answer is safe.
+ */
+export function isBooleanFlagName(name) {
+  if (name === 'help') return true;
+  for (const spec of Object.values(COMMANDS)) {
+    const f = spec.flags?.[name];
+    if (f) return f.type === 'boolean';
+  }
+  return false;
+}
+
+/** Every command that accepts a flag by this name — for "did you mean" errors. */
+export function commandsAccepting(name) {
+  return COMMAND_NAMES.filter((c) => COMMANDS[c].flags?.[name]);
+}
+
+/** `herocap help` — one line per command, grouped. */
+export function usage(log) {
+  log('herocap <command> [options]');
+  for (const [group, title] of GROUPS) {
+    log('');
+    log(`  ${title}:`);
+    for (const name of COMMAND_NAMES.filter((c) => COMMANDS[c].group === group)) {
+      log(`    ${name.padEnd(8)} ${COMMANDS[name].summary}`);
+    }
+  }
+  log('');
+  log('  Interactive:');
+  log('    ./scripts/herocap ui          terminal wizard');
+  log('    ./scripts/herocap web         browser UI on :4180');
+  log('');
+  log('  herocap <command> --help   the flags that command takes');
+  log('  See herocap/README.md for the profile contract.');
+}
+
+/** `herocap <command> --help` — the flags of one command. */
+export function commandHelp(command, log) {
+  const spec = COMMANDS[command];
+  log(`herocap ${command} — ${spec.summary}`);
+  log('');
+  const flags = spec.flags || {};
+  const names = Object.keys(flags).sort();
+  if (names.length === 0) {
+    log('  takes no flags');
+    return;
+  }
+  const left = names.map((n) => `--${n}${flags[n].arg ? ` ${flags[n].arg}` : ''}`);
+  const width = Math.max(...left.map((s) => s.length));
+  names.forEach((n, i) => {
+    const req = flags[n].required ? ' (required)' : '';
+    log(`  ${left[i].padEnd(width)}  ${flags[n].doc}${req}`);
+  });
+}

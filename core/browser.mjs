@@ -109,6 +109,14 @@ export async function launchRecorder(
       '--force-device-scale-factor=1',
       '--autoplay-policy=no-user-gesture-required',
       '--disable-features=TranslateUI,MediaRouter',
+      // A recording window is never focused — it is driven, not used. Without
+      // these, the OS/browser throttles or suspends it as a background tab and
+      // in-flight requests die with ERR_NETWORK_IO_SUSPENDED, which killed two
+      // takes mid-answer (the app rendered "Failed to fetch" as its reply).
+      '--disable-background-timer-throttling',
+      '--disable-backgrounding-occluded-windows',
+      '--disable-renderer-backgrounding',
+      '--disable-ipc-flooding-protection',
     ],
   });
 

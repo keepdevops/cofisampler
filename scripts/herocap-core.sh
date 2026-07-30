@@ -97,15 +97,26 @@ hc_profile() {
 }
 
 # ── Pipeline stages ──────────────────────────────────────────────────────────
+# Set HC_CAFFEINATE=1 to hold the machine awake for the command's lifetime.
 hc_cli() {
   local cmd="$1"; shift
+  local wrap=()
+  if [ -n "${HC_CAFFEINATE:-}" ] && command -v caffeinate >/dev/null 2>&1; then
+    wrap=(caffeinate -imsu)
+  fi
   # Run from the profile so relative --work/--dist and the player's dist all
   # resolve the way the CLI expects.
-  ( cd "$PROFILE_DIR" && node "$CLI" "$cmd" --profile "$PROFILE_DIR" "$@" )
+  # ${wrap[@]+...} because bash 3.2 + `set -u` treats an empty array as unbound.
+  ( cd "$PROFILE_DIR" && ${wrap[@]+"${wrap[@]}"} node "$CLI" "$cmd" --profile "$PROFILE_DIR" "$@" )
 }
 
 hc_doctor()  { hc_cli doctor  "$@"; }
-hc_capture() { hc_cli capture "$@"; }
+
+# A capture runs for minutes with an unfocused browser. If the machine sleeps or
+# suspends network I/O the in-flight answer stream dies and the app renders
+# "Failed to fetch" as its reply — a silently ruined take. caffeinate holds the
+# system awake for exactly as long as the capture runs.
+hc_capture() { HC_CAFFEINATE=1 hc_cli capture "$@"; }
 hc_degap()   { hc_require_ffmpeg; hc_cli degap   "$@"; }
 hc_overlay() { hc_cli overlay "$@"; }
 hc_render()  { hc_require_ffmpeg; hc_cli render  "$@"; }
@@ -113,7 +124,8 @@ hc_render()  { hc_require_ffmpeg; hc_cli render  "$@"; }
 hc_build() {
   hc_require_ffmpeg
   hc_info "▸ herocap build — profile: $PROFILE_DIR"
-  hc_cli build "$@"
+  # Same reason as hc_capture: build starts with a multi-minute recording.
+  HC_CAFFEINATE=1 hc_cli build "$@"
 }
 
 hc_loop() { hc_require_ffmpeg; hc_cli render --loop "$@"; }
@@ -134,6 +146,8 @@ hc_web() {
   node "$CLI" web "$@"
 }
 
+# Deliberately NOT hc_cli: serve takes no --profile, and the CLI now rejects
+# flags a command cannot honour, so injecting one would be a hard error.
 hc_serve() {
   ( cd "$PROFILE_DIR" && node "$CLI" serve --dist "$PROFILE_DIR/dist" "$@" )
 }
@@ -231,7 +245,8 @@ Pipeline:
   build | all         all four, in order
 
 Connect an application (no profile needed):
-  ui | menu           interactive wizard: pick an app, or connect a new one
+  ui | ux | menu | wizard
+                      interactive wizard: pick an app, or connect a new one
   web | gui           browser UI on :4180 — visual element picker, beat editor
   init --url URL      probe a running app and scaffold a working profile
   probe --url URL     report the handles herocap can drive on that page
@@ -253,7 +268,7 @@ Profile resolution:
 Examples:
   ./scripts/herocap ui                                  # start here
   ./scripts/herocap init --url http://localhost:5173    # connect any app
-  ./scripts/herocap profile ~/cofiswarmdev/hero-video   # remember one
+  ./scripts/herocap profile ~/myapp/hero-video          # remember one
   ./scripts/herocap doctor
   ./scripts/herocap build
   ./scripts/herocap capture --only 06-edge,07-risk

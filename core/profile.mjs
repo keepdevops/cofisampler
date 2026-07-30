@@ -9,10 +9,10 @@
  * A profile is an ES module exporting a default object:
  *
  *   export default {
- *     name: 'cofiswarm',                  // used in logs
+ *     name: 'my-app',                     // used in logs and by the player
  *     beats: './capture/beats.json',      // relative to the profile file
  *     actions: { ...customActions },      // merged OVER the built-ins
- *     themeTokens: '../ccc_ui/src/styles/tokens.css',   // optional
+ *     themeTokens: '../src/styles/tokens.css',          // optional
  *     work: './work',                     // optional, defaults to <profile>/work
  *     dist: './dist',                     // optional
  *     startup: [                          // optional: how a HUMAN brings this

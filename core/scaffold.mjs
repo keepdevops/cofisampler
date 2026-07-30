@@ -274,7 +274,11 @@ export function scaffoldProfile(opts) {
   writeFileSync(profilePath, profileSource(name, probe.url, ready, themeTokens));
   writeFileSync(beatsPath, `${JSON.stringify({
     $comment: `Scaffolded by herocap init from ${probe.url}. Edit captions and timings here.`,
-    video: { ...VIDEO, url: probe.url },
+    // title/tagline are what the preview player calls this app. Seeded from the
+    // profile name so a fresh profile previews under its own name; edit freely.
+    video: {
+      ...VIDEO, url: probe.url, title: name, tagline: `${name} — a walkthrough`,
+    },
     pacing: PACING,
     beats,
   }, null, 2)}\n`);

@@ -14,19 +14,9 @@
  *   serve     preview server that honours HTTP Range (needed for seeking)
  *   doctor    validate the profile and the toolchain without recording
  *
- * Options:
- *   --profile P   profile directory or .mjs file (default: cwd)
- *   --url U       override the profile's video.url
- *   --work D      override the work directory
- *   --dist D      override the dist directory
- *   --only a,b    capture: run just these beat ids
- *   --keep-open   capture: leave the browser open when done
- *   --dry-run     degap: print the cut without writing
- *   --offset N    render: shift every caption by N seconds
- *   --loop        render: trim the outro for a seamless loop
- *   --no-av1      render: skip the AV1 pass (--av1-crf N, --av1-preset N tune it)
- *   --settle N    probe/init: seconds to let the app render before looking
- *   --out F       login: where to write the session (default <profile>/auth.json)
+ * Flags are declared in core/flags.mjs and printed by `herocap <command>
+ * --help`; they are deliberately NOT listed again here, because a second copy
+ * is a copy that goes stale.
  *
  * Everything app-specific lives in the profile — see README.md.
  */
@@ -45,87 +35,33 @@ import { listApps, addApp, removeApp, pruneApps } from './core/registry.mjs';
 import { startServer } from './core/server.mjs';
 import { captureLogin } from './core/login.mjs';
 import { doctor } from './core/doctor.mjs';
+import { parseArgs } from './core/args.mjs';
+import { COMMAND_NAMES, RENDER_FORWARD, usage, commandHelp } from './core/flags.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const log = (m) => process.stdout.write(`${m}\n`);
 
-const COMMANDS = [
-  'capture', 'degap', 'overlay', 'render', 'build', 'serve', 'doctor',
-  // Connecting a new application
-  'init', 'probe', 'apps',
-  // The browser UI
-  'web',
-  // Prints the profile's human startup steps (used by the wizard)
-  'startup',
-  // Saves a signed-in session for apps behind auth
-  'login',
-];
-
-function parseArgs(argv) {
-  const out = { flags: {} };
-  const rest = argv.slice(2);
-  out.command = rest.find((a) => !a.startsWith('-'));
-  for (let i = 0; i < rest.length; i++) {
-    const a = rest[i];
-    if (!a.startsWith('--')) continue;
-    const [k, inline] = a.includes('=') ? a.split('=') : [a, null];
-    const name = k.slice(2);
-    // Flags taking no value. Omitting one here makes it swallow the next
-    // argument, or become undefined at the end of the line — which is how
-    // --force silently did nothing.
-    const boolean = [
-      'keep-open', 'dry-run', 'loop', 'help', 'force', 'json', 'prune', 'web',
-      'no-av1',
-    ].includes(name);
-    out.flags[name] = boolean ? true : (inline ?? rest[i + 1]);
-  }
-  return out;
-}
-
-function usage() {
-  log('herocap <command> [options]');
-  log('');
-  log('  Pipeline (need a profile):');
-  log('    doctor | capture | degap | overlay | render | build | serve');
-  log('');
-  log('  Connect an application (need a --url):');
-  log('    init   --url URL [--name N] [--dir D]   probe it and scaffold a profile');
-  log('    probe  --url URL                        report the handles it finds');
-  log('           --settle N   seconds to let the app render first (default 1.5)');
-  log('    apps   [--add DIR|--rm NAME|--prune]    list registered applications');
-  log('');
-  log('  Behind a login:');
-  log('    login  --profile DIR    open a browser, sign in by hand, save the session');
-  log('');
-  log('  Interactive:');
-  log('    ./scripts/herocap ui          terminal wizard');
-  log('    ./scripts/herocap web         browser UI on :4180');
-  log('  See herocap/README.md for the profile contract.');
-}
-
 /**
  * --settle is given in SECONDS because that is how a person thinks about "wait
- * a bit longer for the app to render". Invalid input is rejected rather than
- * silently becoming NaN, which would make waitForTimeout hang.
+ * a bit longer for the app to render". The parser has already rejected
+ * non-numbers; a negative would still make waitForTimeout misbehave.
  */
 function settleMs(flags) {
   if (flags.settle == null) return undefined;
   const secs = Number(flags.settle);
-  if (!Number.isFinite(secs) || secs < 0) {
-    throw new Error(`--settle must be a number of seconds (got "${flags.settle}")`);
-  }
+  if (secs < 0) throw new Error(`--settle cannot be negative (got "${flags.settle}")`);
   return Math.round(secs * 1000);
 }
+
 
 /** Encode + composite. Kept in bash because it is one long ffmpeg invocation. */
 function render(profile, flags) {
   const script = join(HERE, 'core', 'render.sh');
   const argv = ['--work', flags.work || profile.work, '--dist', flags.dist || profile.dist];
-  if (flags.offset) argv.push('--offset', String(flags.offset));
-  if (flags.loop) argv.push('--loop');
-  if (flags['no-av1']) argv.push('--no-av1');
-  if (flags['av1-crf']) argv.push('--av1-crf', String(flags['av1-crf']));
-  if (flags['av1-preset']) argv.push('--av1-preset', String(flags['av1-preset']));
+  for (const { name, boolean } of RENDER_FORWARD) {
+    if (!flags[name]) continue;
+    argv.push(`--${name}`, ...(boolean ? [] : [String(flags[name])]));
+  }
   const r = spawnSync('bash', [script, ...argv], { stdio: 'inherit' });
   if (r.error) throw new Error(`render: could not run ${script} — ${r.error.message}`);
   if (r.status !== 0) throw new Error(`render: exited ${r.status}`);
@@ -133,18 +69,22 @@ function render(profile, flags) {
 
 async function main() {
   const { command, flags } = parseArgs(process.argv);
-  if (!command || flags.help) {
-    usage();
+  if (!command || command === 'help') {
+    usage(log);
     return;
   }
-  if (!COMMANDS.includes(command)) {
-    throw new Error(`unknown command "${command}". One of: ${COMMANDS.join(', ')}`);
+  if (!COMMAND_NAMES.includes(command)) {
+    throw new Error(`unknown command "${command}". One of: ${COMMAND_NAMES.join(', ')}`);
+  }
+  // --help after a real command prints that command's flags, not the overview.
+  if (flags.help) {
+    commandHelp(command, log);
+    return;
   }
 
   // ── Connecting an application ──────────────────────────────────────────────
   // These take a --url, not a --profile: they exist to CREATE one.
   if (command === 'probe') {
-    if (!flags.url) throw new Error('probe needs --url http://localhost:3000');
     const found = await probeUrl(flags.url, {
       log, settleMs: settleMs(flags), storageState: flags['storage-state'],
     });
@@ -153,7 +93,6 @@ async function main() {
   }
 
   if (command === 'init') {
-    if (!flags.url) throw new Error('init needs --url http://localhost:3000');
     const name = flags.name || new URL(flags.url).hostname.replace(/[^a-z0-9]+/gi, '-');
     const dir = resolve(flags.dir || join(HERE, 'profiles', name));
     log(`\u25b8 connecting "${name}" at ${flags.url}`);
@@ -215,7 +154,11 @@ async function main() {
   }
 
   if (command === 'serve') {
-    const r = spawnSync(process.execPath, [join(HERE, 'player', 'serve.mjs')],
+    // serve.mjs takes its port as argv[2]. Forwarding it is the whole point of
+    // accepting --port: a flag we swallowed here would be a silent no-op.
+    const args = [join(HERE, 'player', 'serve.mjs')];
+    if (flags.port) args.push(String(flags.port));
+    const r = spawnSync(process.execPath, args,
       { stdio: 'inherit', env: { ...process.env, HEROCAP_DIST: flags.dist || '' } });
     process.exitCode = r.status ?? 0;
     return;
@@ -270,7 +213,15 @@ async function main() {
   }
 
   if (command === 'overlay' || command === 'build') {
-    await runOverlay({ work, themeTokens: profile.themeTokens, log });
+    await runOverlay({
+      work,
+      themeTokens: profile.themeTokens,
+      // What the player calls this app. Optional in beats.json; the profile
+      // name is a usable fallback because it is always present.
+      title: profile.spec.video.title || profile.name,
+      tagline: profile.spec.video.tagline || null,
+      log,
+    });
     if (command === 'overlay') return;
   }
 

@@ -3,14 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>CofiSwarm — hero video</title>
+  <!-- Placeholders. This player is shared by every profile, so the app's real
+       name and strapline are read from dist/chapters.json at runtime by
+       player.js — nothing here may name a particular application. -->
+  <title>hero video</title>
   <link rel="stylesheet" href="player.css">
 </head>
 <body>
   <div class="wrap">
     <div class="head">
-      <h1>CofiSwarm</h1>
-      <p>Coordinator walkthrough — pattern → configure → launch → run → metrics → teardown</p>
+      <h1 id="title">hero video</h1>
+      <p id="tagline"></p>
     </div>
 
     <div class="stage" id="stage">
@@ -64,22 +67,17 @@
     </p>
   </div>
 
-  <!-- Fallback chapter list, used when dist/chapters.json cannot be fetched
-       (opening this page over file:// blocks the request in most browsers).
-       Keep the titles in sync with capture/beats.json; the timings are
-       nominal — the real ones come from the JSON after a render. -->
+  <!-- Fallback used only when dist/chapters.json cannot be fetched — opening
+       this page over file:// blocks the request in most browsers. It ships
+       EMPTY because the player belongs to herocap, not to any one application:
+       hardcoding one app's chapters here showed its name over everyone else's
+       video. `herocap serve` is the supported way to open this page, and it
+       makes the real per-profile file reachable.
+
+       A profile that wants working file:// previews can paste its own titles
+       here in its copy; nothing in the engine depends on the contents. -->
   <script type="application/json" id="fallback-chapters">
-  {
-    "chapters": [
-      { "title": "CofiSwarm",              "start": 0 },
-      { "title": "1 · Choose a coordinator", "start": 4.2 },
-      { "title": "2 · Shape the swarm",      "start": 15.0 },
-      { "title": "3 · Fit it in RAM",        "start": 29.0 },
-      { "title": "4 · Launch",               "start": 36.0 },
-      { "title": "5 · Run it",               "start": 43.0 },
-      { "title": "6 · Watch the metal",      "start": 55.0 }
-    ]
-  }
+  { "title": null, "tagline": null, "chapters": [] }
   </script>
 
   <script src="player.js"></script>

@@ -164,7 +164,8 @@ order. Edit it there, never in code.
 
 ```json
 {
-  "video":  { "width": 1600, "height": 900, "fps": 30, "url": "http://localhost:3000/" },
+  "video":  { "width": 1600, "height": 900, "fps": 30, "url": "http://localhost:3000/",
+              "title": "My App", "tagline": "A two-minute tour" },
   "pacing": { "settle": 0.45, "captionFade": 0.35, "typeDelay": 45 },
   "beats": [
     { "id": "01-open", "chapter": "Intro", "caption": "This is the thing.",
@@ -180,6 +181,11 @@ Per-beat keys the engine reads: `id`, `action`, `chapter`, `caption`,
 `position` (`top`/`bottom`/`left`/`right`/`center`), `highlight` (a selector
 ringed in the overlay, measured *after* the action runs), and `hold` (seconds to
 dwell once the action finishes).
+
+`video.title` and `video.tagline` are optional and only affect the preview
+player: `overlay` copies them into `dist/chapters.json`, and the player names the
+page from that. The player itself is app-agnostic and ships with no application's
+name in it, so a profile that omits `title` previews under its `name` instead.
 
 ### Built-in actions
 
