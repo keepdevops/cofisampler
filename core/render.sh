@@ -47,7 +47,11 @@ while [[ $# -gt 0 ]]; do
     --no-av1) AV1=0; shift ;;
     --av1-crf) AV1_CRF="$2"; shift 2 ;;
     --av1-preset) AV1_PRESET="$2"; shift 2 ;;
-    -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
+    # The header block IS the help text. Printed as "every comment line from 2
+    # until the first line that is not one" rather than a fixed range, because a
+    # hardcoded end line silently truncates the moment the header grows — which
+    # is how the --offset/--loop/--no-av1 docs went unprinted.
+    -h|--help) sed -n '2,/^[^#]/{/^#/p;}' "$0"; exit 0 ;;
     *) echo "render.sh: unknown argument '$1'" >&2; exit 64 ;;
   esac
 done

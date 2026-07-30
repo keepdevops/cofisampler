@@ -14,3 +14,7 @@ profiles/*/auth.json
 # of whatever application was last recorded.
 profiles/*/work/
 profiles/*/dist/
+
+# macOS Finder metadata. Written into any directory the user browses, so it
+# turns up anywhere rather than in one place.
+.DS_Store

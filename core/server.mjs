@@ -40,6 +40,9 @@ const TYPES = {
   '.json': 'application/json; charset=utf-8',
   '.mp4': 'video/mp4',
   '.webm': 'video/webm',
+  '.mov': 'video/quicktime',
+  '.mkv': 'video/x-matroska',
+  '.avi': 'video/x-msvideo',
   '.jpg': 'image/jpeg',
 };
 
