@@ -34,7 +34,15 @@ export async function api(path, opts = {}) {
     headers: opts.body ? { 'content-type': 'application/json' } : undefined,
   });
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body.error || `${res.status} ${path}`);
+  if (!res.ok) {
+    // The body rides along on the error. A refusal often carries what you need
+    // to recover from it — which directory clashed, say — and throwing away
+    // everything but the message means the caller can only re-print it.
+    const err = new Error(body.error || `${res.status} ${path}`);
+    err.status = res.status;
+    err.body = body;
+    throw err;
+  }
   return body;
 }
 

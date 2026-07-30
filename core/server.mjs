@@ -110,12 +110,17 @@ function statusFor(dir) {
         deadAir: (t.gaps || []).reduce((a, g) => a + (g.to - g.from), 0),
         failures: (t.failures || []).map((f) => f.id),
       };
-    } catch { /* a half-written timeline is not fatal to a status call */ }
+    } catch (err) {
+      // Not fatal — a status call during a capture can catch a half-written
+      // file — but silence here reads as "this profile has no timeline".
+      console.error(`status: ${tlPath} is unreadable — ${err.message}`);
+    }
   }
   const has = (p) => existsSync(join(dir, p));
   return {
     dir,
     timeline,
+    narration: narrationFor(work),
     files: {
       base: has('work/base.webm'),
       cut: has('work/base.degapped.mp4'),
@@ -126,8 +131,41 @@ function statusFor(dir) {
       // can play the smallest one instead of assuming webm is the best there is.
       av1: has('dist/hero.av1.webm'),
       manifest: has('dist/manifest.json'),
+      // Narration is opt-in, so all three are routinely absent. Reported rather
+      // than inferred from each other: `render --no-audio` leaves the track on
+      // disk beside a deliberately silent encode, and the subtitles are written
+      // even when the audio is not wanted.
+      narration: has('work/narration.m4a'),
+      srt: has('dist/hero.srt'),
+      vtt: has('dist/hero.vtt'),
     },
   };
+}
+
+/**
+ * What `narrate` actually produced, from its own report.
+ *
+ * Which voice spoke a video is not derivable from the files — hero.mp4 carries
+ * an AAC track whoever made it — so without this the browser can only say
+ * "there is audio", not "it is Kokoro" or "two lines are running long".
+ */
+function narrationFor(work) {
+  const path = join(work, 'narration.json');
+  if (!existsSync(path)) return null;
+  try {
+    const r = JSON.parse(readFileSync(path, 'utf8'));
+    return {
+      provider: r.provider ?? null,
+      voice: r.voice ?? null,
+      rate: r.rate ?? null,
+      duration: r.duration ?? null,
+      cues: (r.cues || []).length,
+      overruns: r.overruns || [],
+    };
+  } catch (err) {
+    console.error(`status: ${path} is unreadable — ${err.message}`);
+    return null;
+  }
 }
 
 /** Serve a file with Range support — video seeking needs 206s. */
@@ -232,6 +270,19 @@ async function route(req, res, url) {
     if (!body.url) throw new Error('url is required');
     const name = body.name || new URL(body.url).hostname.replace(/[^a-z0-9]+/gi, '-');
     const dir = resolve(body.dir || join(ROOT, 'profiles', name));
+    // Answered as structured data, not just a message, because the UI can
+    // offer the only two useful next moves — open what is there, or overwrite
+    // it — and both need the directory. scaffoldProfile still refuses on its
+    // own; this is so the refusal arrives with somewhere to go.
+    if (!body.force) {
+      const clash = ['profile.mjs', 'beats.json'].filter((f) => existsSync(join(dir, f)));
+      if (clash.length > 0) {
+        return json(res, 409, {
+          error: `${name} already exists — ${clash.join(' and ')} in ${dir}`,
+          exists: true, dir, name, clash,
+        });
+      }
+    }
     const probe = body.probe || await probeUrl(body.url, {});
     const out = scaffoldProfile({ dir, name, probe, force: !!body.force });
     const entry = addApp(out.dir, name);

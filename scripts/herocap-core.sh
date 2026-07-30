@@ -187,9 +187,27 @@ hc_status() {
   echo -e "${BLUE}  work/${NC}"
   printf '    %-22s %s\n' "base.webm"          "$(hc_dur "$work/base.webm")"
   printf '    %-22s %s\n' "base.degapped.mp4"  "$(hc_dur "$work/base.degapped.mp4")"
+  printf '    %-22s %s\n' "narration.m4a"      "$(hc_dur "$work/narration.m4a")"
   echo -e "${BLUE}  dist/${NC}"
   printf '    %-22s %s\n' "hero.mp4"  "$(hc_dur "$dist/hero.mp4")"
   printf '    %-22s %s\n' "hero.webm" "$(hc_dur "$dist/hero.webm")"
+  printf '    %-22s %s\n' "hero.srt"  "$([ -f "$dist/hero.srt" ] && echo present || echo -)"
+  printf '    %-22s %s\n' "hero.vtt"  "$([ -f "$dist/hero.vtt" ] && echo present || echo -)"
+
+  # Which voice spoke it is not visible in the files — every engine ends up as
+  # an AAC track — so it comes from narrate's own report, along with any line
+  # that could not be made to fit its beat.
+  if [ -f "$work/narration.json" ]; then
+    node -e '
+      const r = require(process.argv[1]);
+      const over = (r.overruns || []);
+      // padEnd(22) + a space, matching the printf "%-22s %s" rows above it.
+      const row = (k, v) => console.log("    " + k.padEnd(22) + " " + v);
+      row("voice", r.provider + "/" + r.voice + " at " + r.rate + " wpm, "
+        + (r.cues || []).length + " line(s)");
+      if (over.length) row("⚠ over-long", over.join(", "));
+    ' "$work/narration.json"
+  fi
 
   # The failure mode render.sh guards against, surfaced before you hit it.
   if [ -f "$work/base.degapped.mp4" ] && [ -f "$tl" ]; then

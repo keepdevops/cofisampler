@@ -89,6 +89,10 @@ button:hover:not(:disabled) { border-color: var(--primary-dim); }
 button:disabled { opacity: 0.45; cursor: not-allowed; }
 button.primary { background: var(--primary); border-color: var(--primary); color: #08111f; font-weight: 600; }
 button.ghost { background: transparent; }
+/* Destructive, and coloured like it — overwriting a profile discards every
+   caption and timing edited since it was scaffolded. */
+button.danger { color: var(--danger); border-color: var(--danger); }
+button.danger:hover:not(:disabled) { border-color: var(--danger); }
 button.running { border-color: var(--warn); color: var(--warn); }
 select { max-width: 260px; }
 label { display: block; margin-top: var(--space-md); color: var(--muted); font-size: 12px; }

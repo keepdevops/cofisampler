@@ -73,6 +73,14 @@
         <button id="doconnect" class="primary">Scaffold this profile</button>
         <button id="probeclose" class="ghost">Close</button>
       </div>
+      <!-- Shown only when scaffolding hit an existing profile. Refusing to
+           overwrite is right — a scaffold discards hand-edited captions — but
+           refusing without offering the two things you could possibly want next
+           leaves you to go and delete files by hand. -->
+      <div class="row" id="clash" hidden>
+        <button id="clashopen" class="primary">Open the existing profile</button>
+        <button id="clashforce" class="ghost danger">Overwrite it</button>
+      </div>
       <p class="muted small">Hotspots are the handles herocap found. A scaffolded
         click beat really does click your app.</p>
     </div>

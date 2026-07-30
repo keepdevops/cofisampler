@@ -81,12 +81,37 @@ async function refreshStatus() {
       add('⚠', 'no dist/manifest.json — re-run render', 'warn');
     }
   }
+  renderNarration(s, add);
   renderStartup(s.startup);
   // The stale-cut trap render.sh refuses on, surfaced before you hit it.
   if (s.files.cut && t && !t.degapped) {
     add('⚠', 'a stale degapped cut is present — render will refuse', 'bad');
   }
   await renderPreview(s);
+}
+
+/**
+ * Narration, when the profile uses it.
+ *
+ * Which voice spoke a video is not visible in the files — every engine ends up
+ * as an AAC track — so this reads narrate's own report. Silent when narration
+ * was never run, so profiles that do not use it gain no noise.
+ *
+ * The over-long line count is here rather than only in the narrate log because
+ * that log scrolls away, and a line running past its beat is a defect you want
+ * to still be told about when you come back to the tab.
+ */
+function renderNarration(s, add) {
+  const n = s.narration;
+  if (!n && !s.files.narration) return;
+  add('voice', n ? `${n.provider}/${n.voice}` : 'audio present', 'good');
+  if (n?.overruns?.length) {
+    add('⚠ over-long', n.overruns.join(', '), 'warn');
+  }
+  // Named separately: the sidecars are what LinkedIn and Cloudflare want, and
+  // they are written even when the audio track is not.
+  const subs = [s.files.srt && 'srt', s.files.vtt && 'vtt'].filter(Boolean);
+  add('subtitles', subs.length ? subs.join(' + ') : 'none', subs.length ? 'good' : 'warn');
 }
 
 /**
@@ -148,6 +173,18 @@ async function renderPreview(s) {
   v.controls = true;
   v.preload = 'metadata';
   for (const src of sources) v.append(source(src.url, src.type));
+  // The caption track, when narrate wrote one. Appended before the element is
+  // in the document so the browser picks it up, and left in the default
+  // disabled mode — its text duplicates the burned-in cards, so showing it
+  // unasked stacks two copies of every line. The native controls expose it.
+  if (s.files.vtt) {
+    const t = document.createElement('track');
+    t.kind = 'captions';
+    t.srclang = 'en';
+    t.label = 'English';
+    t.src = `/dist/hero.vtt?dir=${q}&v=${bust}`;
+    v.append(t);
+  }
   box.append(v);
 }
 

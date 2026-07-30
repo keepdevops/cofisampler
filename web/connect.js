@@ -16,6 +16,9 @@ export function wireConnect(onConnected) {
   $('#connect').onclick = () => {
     $('#probeout').hidden = true;
     $('#probeform').hidden = false;
+    // A clash offer from a previous attempt would otherwise still be sitting
+    // there, its Overwrite button pointing at the profile you looked at last.
+    $('#clash').hidden = true;
     $('#dlg').showModal();
   };
   $('#probeclose').onclick = () => $('#dlg').close();
@@ -103,11 +106,12 @@ function drawHotspots(wrap, img, p) {
   }
 }
 
-async function doConnect(onConnected) {
+async function doConnect(onConnected, force = false) {
   if (!state.probe) return;
   const btn = $('#doconnect');
   btn.disabled = true;
-  btn.textContent = 'scaffolding…';
+  btn.textContent = force ? 'overwriting…' : 'scaffolding…';
+  $('#clash').hidden = true;
   try {
     const out = await api('/api/connect', {
       method: 'POST',
@@ -115,17 +119,49 @@ async function doConnect(onConnected) {
         url: state.probe.url,
         name: $('#name').value.trim() || undefined,
         probe: state.probe,
+        force,
       }),
     });
     $('#dlg').close();
     await onConnected(out.dir);
-    say(`✓ connected "${out.name}" — ${out.beats} beats scaffolded`);
+    say(`✓ ${force ? 'overwrote' : 'connected'} "${out.name}" — ${out.beats} beats scaffolded`);
     // The notes say what could NOT be scaffolded; surfacing them is the point.
     for (const n of out.notes || []) say(`  · ${n}`);
   } catch (err) {
     $('#probesum').textContent = `✗ ${err.message}`;
+    // A name clash is the one failure with obvious next moves, so it gets them
+    // rather than leaving you to delete files by hand and probe again.
+    if (err.body?.exists) offerClash(err.body, onConnected);
   } finally {
     btn.disabled = false;
     btn.textContent = 'Scaffold this profile';
   }
+}
+
+/**
+ * The two ways out of a name clash.
+ *
+ * Overwriting is deliberately the quiet option and asks first: a scaffold
+ * regenerates beats.json, so it discards every caption and timing that was
+ * hand-written since — which is most of the work in a profile.
+ */
+function offerClash(info, onConnected) {
+  const row = $('#clash');
+  row.hidden = false;
+
+  const open = $('#clashopen');
+  open.onclick = async () => {
+    $('#dlg').close();
+    row.hidden = true;
+    await onConnected(info.dir);
+    say(`▸ opened the existing "${info.name}" — ${info.dir}`);
+  };
+
+  const force = $('#clashforce');
+  force.onclick = () => {
+    const ok = window.confirm(
+      `Overwrite ${info.name}?\n\n${info.clash.join(' and ')} will be regenerated from `
+      + 'this probe. Any captions, timings and beats edited since are lost.');
+    if (ok) doConnect(onConnected, true);
+  };
 }
