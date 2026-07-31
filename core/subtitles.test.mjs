@@ -10,7 +10,9 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { timecode, spokenText, cuesFromTimeline, toSrt, toVtt } from './subtitles.mjs';
+import {
+  timecode, spokenText, cuesFromTimeline, cuesFromTranscript, chunkCues, toSrt, toVtt,
+} from './subtitles.mjs';
 
 test('timecode formats both dialects and pads every field', () => {
   assert.equal(timecode(0), '00:00:00,000');
@@ -90,4 +92,85 @@ test('VTT escapes < so a cue tag cannot swallow the line', () => {
 test('empty cue lists produce an empty SRT and a header-only VTT', () => {
   assert.equal(toSrt([]), '');
   assert.equal(toVtt([]), 'WEBVTT\n\n');
+});
+
+// ── Transcript cues: the sidecars when a real person is the narration ───────
+
+test('transcript segments become cues with positional ids', () => {
+  // Not beat ids: a transcript segment crosses beat boundaries mid-sentence,
+  // which is the whole reason the sidecars stopped coming from the beat text.
+  const cues = cuesFromTranscript([
+    { start: 0, end: 2.4, text: ' So this is Ledgerly. ' },
+    { start: 2.4, end: 6, text: 'And here is the ledger.' },
+  ]);
+  assert.deepEqual(cues.map((c) => c.id), ['t01', 't02']);
+  assert.equal(cues[0].text, 'So this is Ledgerly.');
+});
+
+test('unreadably short and empty segments are dropped, and ids stay contiguous', () => {
+  const cues = cuesFromTranscript([
+    { start: 0, end: 0.05, text: 'blink' },
+    { start: 1, end: 3, text: '  ' },
+    { start: 3, end: 5, text: 'kept' },
+  ]);
+  assert.equal(cues.length, 1);
+  assert.equal(cues[0].id, 't01', 'a dropped segment must not leave a gap in the numbering');
+});
+
+test('a non-array transcript is refused rather than silently yielding no captions', () => {
+  assert.throws(() => cuesFromTranscript(null), /not an array/);
+});
+
+test('a cue short enough to read is left alone', () => {
+  const one = [{ id: 't01', start: 0, end: 3, text: 'Short enough.' }];
+  assert.deepEqual(chunkCues(one), one);
+});
+
+test('an over-long cue splits, and the pieces tile its window exactly', () => {
+  const long = 'This is the ledger view where every posted entry lands, and it is '
+    + 'the screen the finance team lives in all day long every single day.';
+  const out = chunkCues([{ id: 't01', start: 10, end: 20, text: long }], { maxChars: 60 });
+  assert.ok(out.length > 1, 'a 130-character line does not fit a caption box');
+  assert.equal(out[0].start, 10);
+  assert.equal(out.at(-1).end, 20);
+  for (let i = 1; i < out.length; i++) {
+    assert.equal(out[i].start, out[i - 1].end, 'pieces must not overlap or leave holes');
+  }
+  for (const c of out) assert.ok(c.text.length <= 60, `"${c.text}" is over the limit`);
+});
+
+test('a short line held far too long still splits — a stuck caption reads as a bug', () => {
+  const out = chunkCues(
+    [{ id: 't01', start: 0, end: 30, text: 'One. Two. Three. Four. Five. Six.' }],
+    { maxChars: 200, maxSeconds: 6 });
+  assert.ok(out.length > 1);
+});
+
+test('chunked cues are renumbered, so the SRT indices and ids agree', () => {
+  const out = chunkCues([
+    { id: 't01', start: 0, end: 4, text: 'First.' },
+    { id: 't02', start: 4, end: 8, text: 'Second.' },
+  ]);
+  assert.deepEqual(out.map((c) => c.id), ['t01', 't02']);
+});
+
+test('a split never leaves a one-word runt to flash on screen', () => {
+  // Verbatim from a real whisper transcript: greedy wrapping filled the first
+  // piece to 84 chars and left "entry" alone, which chunkCues then held for
+  // 0.28 seconds.
+  const real = 'Right, so this is Ledgerly, and this is the Ledger view, '
+    + 'which is where every posted entry';
+  for (const cue of chunkCues([{ id: 't01', start: 0, end: 4.6, text: real }])) {
+    assert.ok(cue.text.split(/\s+/).length > 1, `"${cue.text}" is a single-word cue`);
+    assert.ok(cue.end - cue.start > 0.5, `"${cue.text}" is on screen for ${cue.end - cue.start}s`);
+  }
+});
+
+test('balanced pieces stay near each other in length', () => {
+  const text = 'a'.repeat(40) + ' ' + 'b'.repeat(40) + ' ' + 'c'.repeat(10);
+  const lens = chunkCues([{ id: 't01', start: 0, end: 9, text }], { maxChars: 60 })
+    .map((c) => c.text.length);
+  // Greedy would give [40+1+... ] and a 10-char tail; balanced must not.
+  assert.ok(Math.max(...lens) - Math.min(...lens) < 60 * 0.6,
+    `pieces are lopsided: ${lens.join(', ')}`);
 });

@@ -31,6 +31,7 @@ import { runCapture } from './core/capture.mjs';
 import { runDegap } from './core/degap.mjs';
 import { runOverlay } from './core/overlay.mjs';
 import { runNarrate } from './core/narrate.mjs';
+import { runPresent, listDevices } from './core/present.mjs';
 import { writeManifest } from './core/manifest.mjs';
 import { probeUrl } from './core/probe.mjs';
 import { scaffoldProfile } from './core/scaffold.mjs';
@@ -56,6 +57,25 @@ function settleMs(flags) {
   return Math.round(secs * 1000);
 }
 
+/**
+ * The presenter block the overlay stage should use: the profile's, with flags on
+ * top.
+ *
+ * --presenter both points at a clip AND enables the layer, so a webcam take can
+ * be tried against a profile that has not opted in yet without editing it first.
+ * --no-presenter wins over both, which is what makes it a usable escape hatch
+ * when the clip is missing or wrong.
+ */
+function presenterConfig(profile, flags) {
+  if (flags['no-presenter']) return { ...profile.presenter, enabled: false };
+  const source = flags.presenter ? resolve(flags.presenter) : profile.presenter.source;
+  return {
+    ...profile.presenter,
+    source,
+    corner: flags['presenter-corner'] ?? profile.presenter.corner,
+    enabled: flags.presenter ? true : profile.presenter.enabled,
+  };
+}
 
 /** Encode + composite. Kept in bash because it is one long ffmpeg invocation. */
 function render(profile, flags) {
@@ -215,6 +235,38 @@ async function main() {
     if (command === 'degap') return;
   }
 
+  // Never part of `build`: it needs a person, and a pipeline that silently waited
+  // three seconds and then recorded whoever was at the desk would be a surprise.
+  if (command === 'present') {
+    if (flags.devices) {
+      const d = listDevices();
+      for (const [kind, list] of [['video', d.video], ['audio', d.audio]]) {
+        log(`${kind}:`);
+        for (const dev of list) log(`  [${dev.index}] ${dev.name}`);
+      }
+      return;
+    }
+    const dist = flags.dist ? resolve(flags.dist) : profile.dist;
+    const size = /^(\d+)x(\d+)$/.exec(flags['camera-size'] || '');
+    if (flags['camera-size'] && !size) {
+      throw new Error(`--camera-size wants WxH, e.g. 1280x720 (got "${flags['camera-size']}")`);
+    }
+    await runPresent({
+      video: flags.video ? resolve(flags.video) : join(dist, 'hero.mp4'),
+      // Defaults to the profile's own presenter clip, so the take lands exactly
+      // where overlay and narrate already look for it.
+      out: flags.out
+        ? resolve(flags.out)
+        : (profile.presenter.source || join(profile.dir, 'capture', 'presenter.mp4')),
+      camera: flags.camera,
+      mic: flags.mic,
+      countdown: flags.countdown,
+      ...(size ? { width: Number(size[1]), height: Number(size[2]) } : {}),
+      log,
+    });
+    return;
+  }
+
   if (command === 'overlay' || command === 'build') {
     await runOverlay({
       work,
@@ -223,6 +275,9 @@ async function main() {
       // name is a usable fallback because it is always present.
       title: profile.spec.video.title || profile.name,
       tagline: profile.spec.video.tagline || null,
+      // Flags override the profile block. --presenter also ENABLES it, so a clip
+      // can be tried against a profile that has not opted in yet.
+      presenter: presenterConfig(profile, flags),
       log,
     });
     if (command === 'overlay') return;
@@ -231,7 +286,13 @@ async function main() {
   // Narration is opt-in. Asking for it by name always runs it; `build` runs it
   // only when the profile enables it, so a profile written before narration
   // existed still produces exactly the silent cut it always did.
-  if (command === 'narrate' || (command === 'build' && profile.narration.enabled)) {
+  //
+  // A presenter who IS the voice counts as enabling it: having configured a
+  // talking head as the narration, being handed a silent cut because a separate
+  // `narration.enabled` was never set would be a puzzle, not a default.
+  const speaks = profile.narration.enabled
+    || (profile.presenter.enabled && profile.presenter.audio === 'narration');
+  if (command === 'narrate' || (command === 'build' && speaks)) {
     const n = profile.narration;
     await runNarrate({
       work,
@@ -246,6 +307,15 @@ async function main() {
       // The whole block, because the local provider's command and model paths
       // live in it and there is no flag worth inventing for each one.
       config: n,
+      // The presenter block reaches narrate too, because "the person in the
+      // corner is the voice" is a fact about the narration, not about the
+      // overlay — and only narrate can act on it. --asr-model rides in the same
+      // way narration.command does: nested where the provider looks for it.
+      presenter: {
+        ...presenterConfig(profile, flags),
+        asr: { ...(n.asr || {}), ...(flags['asr-model'] ? { model: flags['asr-model'] } : {}) },
+      },
+      asr: flags.asr,
       // --dry-run belongs to degap during a build; only the standalone command
       // may use it to mean "synthesise nothing".
       dryRun: command === 'narrate' && !!flags['dry-run'],

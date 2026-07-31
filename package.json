@@ -19,7 +19,7 @@
     "./actions": "./actions/builtin.mjs"
   },
   "scripts": {
-    "test": "node --test core/*.test.mjs core/tts/*.test.mjs"
+    "test": "node --test core/*.test.mjs core/tts/*.test.mjs core/asr/*.test.mjs"
   },
   "dependencies": {
     "playwright-core": "^1.49.0"

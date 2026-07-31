@@ -45,6 +45,11 @@ export function timelineBeat(beat, at) {
     // `narration: undefined` and lose the difference between "not set" (speak
     // the caption) and "set to false" (stay silent).
     ...(beat.narration !== undefined ? { narration: beat.narration } : {}),
+    // Which corner the presenter pip sits in for this beat, or false to hide it
+    // (a full-frame title plate wants its brand mark unobstructed). Copied
+    // conditionally for the same reason as narration: absent means "the profile
+    // default", which is not the same value as false.
+    ...(beat.presenter !== undefined ? { presenter: beat.presenter } : {}),
     position: beat.position || 'bottom',
     start: Number(at.start.toFixed(3)),
     end: Number(at.end.toFixed(3)),

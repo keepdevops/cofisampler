@@ -27,6 +27,15 @@
  *       rate: 170,                        //   words per minute (say only)
  *       maxTempo: 1.35,                   //   most a long line may be sped up
  *     },
+ *     presenter: {                        // optional; off unless enabled
+ *       enabled: true,                    //   composite a webcam clip in a corner
+ *       source: './capture/me.mp4',       //   profile-relative path to the clip
+ *       corner: 'bottom-right',           //   default corner; a beat may override
+ *       size: 0.22,                       //   fraction of the frame's width
+ *       margin: 32,                       //   px from the frame edge
+ *       shape: 'rect',                    //   'rect' | 'circle'
+ *       audio: 'none',                    //   'narration' makes it the voice track
+ *     },
  *     ready: '.cf-patterns',              // optional: must be visible after load
  *     async assertSelectors(page, log) {},// optional: validate the DOM up front
  *     async preflight({ url, log }) {},   // optional; throw to abort the run
@@ -39,6 +48,7 @@
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { dirname, isAbsolute, resolve } from 'node:path';
+import { normalizePresenter } from './presenter.mjs';
 
 /** Resolve a profile-relative path against the profile's own directory. */
 function fromProfile(dir, p) {
@@ -100,6 +110,12 @@ export async function loadProfile(profilePath) {
         `herocap: profile ${p.name}: "narration.${key}" must be a string`);
     }
   }
+  if (p.presenter !== undefined
+      && (typeof p.presenter !== 'object' || p.presenter === null || Array.isArray(p.presenter))) {
+    throw new Error(
+      `herocap: profile ${p.name}: "presenter" must be an object ` +
+      '({ enabled, source, corner, size, margin, shape, audio })');
+  }
   for (const fn of ['preflight', 'assertSelectors']) {
     if (p[fn] !== undefined && typeof p[fn] !== 'function') {
       throw new Error(`herocap: profile ${p.name}: "${fn}" must be a function`);
@@ -140,6 +156,14 @@ export async function loadProfile(profilePath) {
     // Off unless the profile opts in, so every existing profile keeps rendering
     // the silent cut it rendered before narration existed.
     narration: { enabled: false, ...(p.narration || {}) },
+    // Same opt-in bargain as narration: off unless the profile says otherwise, so
+    // every existing profile keeps compositing exactly the layers it did before.
+    // The clip path is resolved here because overlay.mjs runs with a work
+    // directory, not the profile's, and would otherwise resolve it against cwd.
+    presenter: (() => {
+      const cfg = normalizePresenter(p.presenter, p.name);
+      return { ...cfg, source: cfg.source ? fromProfile(dir, cfg.source) : null };
+    })(),
     ready: p.ready || null,
     assertSelectors: p.assertSelectors || null,
     preflight: p.preflight || null,

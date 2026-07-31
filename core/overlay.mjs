@@ -16,13 +16,14 @@
  * re-run this plus `herocap render` and the video updates in seconds.
  */
 
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import { chromium } from 'playwright-core';
 import { resolveExecutable } from './browser.mjs';
 import { loadTheme } from './theme.mjs';
 import { identityManifest } from './manifest.mjs';
 import { overlayHtml } from './template.mjs';
+import { presenterGraph } from './presenter.mjs';
 
 /** Round to 3dp — ffmpeg expressions get unwieldy with float noise. */
 const t3 = (n) => Number(n.toFixed(3));
@@ -35,11 +36,22 @@ const t3 = (n) => Number(n.toFixed(3));
  * exactly its visible window and then `setpts` shifts it onto the base video's
  * clock. Once shifted, `fade=...:alpha=1` can use absolute times, and `overlay`
  * only has to be enabled over the same window.
+ *
+ * The presenter clip, when there is one, is appended after every PNG — last
+ * input and last node. See core/presenter.mjs for why both matter.
+ *
+ * @param opts { beats, fade, outDir, presenter, video, duration, log }
  */
-function buildFfmpeg(beats, fade, outDir) {
+function buildFfmpeg(opts) {
+  const { beats, fade, outDir, video, duration } = opts;
+  const log = opts.log;
+  const presenter = opts.presenter;
   const inputs = [];
   const filters = [];
   let prev = '[0:v]';
+
+  // The last caption layer only claims [vout] when nothing composites after it.
+  const captionsEndAt = presenter ? null : '[vout]';
 
   beats.forEach((b, i) => {
     const idx = i + 1;                                  // input 0 is the base video
@@ -60,12 +72,34 @@ function buildFfmpeg(beats, fade, outDir) {
       `fade=t=in:st=${inAt}:d=${fade}:alpha=1,` +
       `fade=t=out:st=${outAt}:d=${fade}:alpha=1[${label}]`);
 
-    const next = idx === beats.length ? '[vout]' : `[bg${idx}]`;
+    const next = idx === beats.length ? captionsEndAt || `[bg${idx}]` : `[bg${idx}]`;
     filters.push(
       `${prev}[${label}]overlay=0:0:eof_action=pass:shortest=0` +
       `:enable='between(t,${inAt},${t3(outAt + fade)})'${next}`);
     prev = next;
   });
+
+  if (presenter) {
+    // Input index: 0 is the base, 1..N are the caption PNGs, so the presenter is
+    // whatever `-i` count we have emitted so far, plus the base. Counted rather
+    // than assumed, because a zero-length beat above skips its input entirely.
+    const index = inputs.filter((a) => a === '-i').length + 1;
+    const graph = presenterGraph({
+      index,
+      prev: prev === '[0:v]' ? '[0:v]' : prev,
+      next: '[vout]',
+      cfg: presenter.cfg,
+      source: presenter.source,
+      video,
+      beats,
+      duration,
+    });
+    inputs.push(...graph.inputs);
+    filters.push(...graph.filters);
+    log(`✓ presenter ${graph.pipW}×${graph.pipH} from ${basename(presenter.source)}` +
+        `, ${graph.moves.length} corner change(s)`);
+    return { inputs, filterScript: filters.join(';\n') };
+  }
 
   // If every layer was skipped, still hand render.sh a valid [vout].
   if (prev === '[0:v]') filters.push('[0:v]null[vout]');
@@ -126,7 +160,30 @@ export async function runOverlay(opts = {}) {
     await browser.close();
   }
 
-  const { inputs, filterScript } = buildFfmpeg(timeline.beats, fade, outDir);
+  // The presenter clip is resolved before the filter graph is built so a missing
+  // one fails here, naming the path, rather than inside ffmpeg forty seconds into
+  // a render as "No such file or directory" against an input index.
+  let presenter = null;
+  const pcfg = opts.presenter || null;
+  if (pcfg?.enabled && pcfg.source) {
+    if (!existsSync(pcfg.source)) {
+      throw new Error(
+        `overlay: presenter clip not found: ${pcfg.source}\n` +
+        '  Point "presenter.source" in the profile at the webcam recording, or\n' +
+        '  render without it:  herocap overlay --no-presenter');
+    }
+    presenter = { cfg: pcfg, source: pcfg.source };
+  }
+
+  const { inputs, filterScript } = buildFfmpeg({
+    beats: timeline.beats,
+    fade,
+    outDir,
+    log,
+    presenter,
+    video: timeline.video,
+    duration: timeline.duration,
+  });
   writeFileSync(join(args.work, 'inputs.txt'), `${inputs.join('\n')}\n`);
   writeFileSync(join(args.work, 'filters.txt'), `${filterScript}\n`);
 

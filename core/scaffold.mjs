@@ -255,6 +255,17 @@ ${theme}
   // OpenAI/ElevenLabs and needs an API key. 'auto' picks the best available.
   // narration: { enabled: true, provider: 'say', voice: 'Samantha', rate: 170 },
 
+  // A webcam clip composited into a corner. Each beat may set its own corner
+  // with \`"presenter": "top-left"\`, or hide it with \`"presenter": false\` —
+  // worth doing on a full-frame title beat.
+  //
+  // audio: 'narration' makes the recording the voice INSTEAD of a synthesised
+  // one, and the caption sidecars are then transcribed from it rather than
+  // written from the beat text (needs whisper.cpp, or an OPENAI_API_KEY).
+  // presenter: { enabled: true, source: './capture/me.mp4',
+  //              corner: 'bottom-right', size: 0.22, shape: 'circle',
+  //              audio: 'none' },
+
   // Optional hooks:
   // async preflight({ url, log }) { /* throw to abort before recording */ },
   // async assertSelectors(page, log) { /* validate handles up front */ },

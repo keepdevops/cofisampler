@@ -313,6 +313,136 @@ Each line may borrow the silence of any beat after it that says nothing, so
 built against the old times would drift. `render` refuses a narration track
 built against a different-length base rather than muxing one that would desync.
 
+## A person in the corner
+
+A webcam clip can be composited into a corner of the frame, always on, moving
+corners as the demo moves:
+
+```js
+presenter: { enabled: true, source: './capture/me.mp4',
+             corner: 'bottom-right', size: 0.22, shape: 'circle' },
+```
+
+`size` is a fraction of the frame's width. Any beat may override the corner, or
+drop the pip entirely — worth doing on a full-frame title beat, where it would
+otherwise sit on the brand mark:
+
+```json
+{ "id": "02-ledger", "caption": "Every entry lands here.", "presenter": "top-left" }
+{ "id": "01-open",   "caption": "Ledgerly", "position": "center", "presenter": false }
+```
+
+The pip snaps between corners at the beat boundary, under the caption crossfade.
+A take shorter than the video freezes on its last frame rather than looping.
+
+Nothing here needs a re-capture: the clip is composited at render time, so
+`herocap overlay && herocap render` is the whole loop. `--presenter FILE` tries a
+clip against a profile that has not opted in; `--no-presenter` renders without.
+
+### Recording the take with your laptop camera
+
+`herocap present` plays the finished silent cut fullscreen and records you
+narrating over it:
+
+```
+herocap build --no-presenter     # the silent cut, to talk to
+herocap present                  # 3, 2, 1 — then talk over it
+herocap narrate                  # your voice + transcribed captions
+herocap overlay && herocap render
+```
+
+The take lands at the profile's `presenter.source`, so the rest of the pipeline
+picks it up with no further configuration. The previous take is kept as
+`.prev` — a retry that turns out worse than the one it replaced is recoverable.
+
+Narrating to the **finished** cut rather than during `herocap capture` is what
+makes the words line up with the screen: you see exactly what a viewer sees, the
+timeline is already fixed, and a fluffed take costs one retry instead of a whole
+re-capture. `Esc` abandons a take; nothing is written until it finishes.
+
+No self-view, on purpose. Watching your own face is the quickest way to lose the
+thread — check your framing once with Photo Booth before you start.
+
+**Sync.** AVFoundation takes an unpredictable moment to start delivering frames,
+so the wall clock cannot say precisely where in the recording playback began. The
+page instead sounds a short beep at the video's `t=0`, your mic hears it, and the
+take is trimmed to that onset — a measurement rather than an estimate. Keep your
+speakers on and unmuted. If the beep is not heard, herocap says so and falls back
+to the wall clock, which can be ~0.5s out.
+
+```
+herocap present --devices                # what this machine can record from
+herocap present --camera "studio"        # by name fragment, or an index
+herocap present --mic 1 --countdown 5
+herocap present --camera-size 1920x1080
+```
+
+Nothing here opens FaceTime or any other app — "FaceTime HD Camera" is simply
+macOS's name for the built-in webcam, and ffmpeg reads it through AVFoundation
+directly. An external USB camera, or an iPhone over Continuity Camera, shows up
+in `--devices` alongside it and is selected the same way. macOS will ask your
+terminal for Camera and Microphone permission the first time; if it was denied,
+grant it in **System Settings → Privacy & Security** and restart the terminal.
+
+macOS only for now — AVFoundation is the only capture backend wired up.
+
+### Letting the presenter be the voice
+
+```js
+presenter: { enabled: true, source: './capture/me.mp4', audio: 'narration' },
+```
+
+This replaces synthesised narration entirely — no TTS engine runs. The take is
+laid at t=0, loudness-normalised like any other track, and padded with silence if
+it is shorter than the video. If it is **longer**, the tail is cut off, and that
+is reported with the number of seconds lost, because the only real fix is more
+hold time on the closing beats.
+
+The caption sidecars change too. Authored beat text is no longer a truthful
+record of what was said — a person talking to a script still paraphrases — so
+`dist/hero.srt` and `hero.vtt` are transcribed from the audio:
+
+```
+brew install whisper-cpp
+# then a model from https://huggingface.co/ggerganov/whisper.cpp/tree/main
+# into ~/.herocap/models/ggml-base.en.bin
+```
+
+`ggml-base.en.bin` is the default path. Measured on 14s of product narration
+("Ledgerly", "command K", "reconciliation", "GL entries"), clean and again at
+~12 dB SNR:
+
+| model | size | result |
+|---|---|---|
+| `tiny.en` | 74 MB | heard "Ledgerly" as **"allegedly"** — product names are exactly what it drops |
+| `base.en` | 141 MB | every word right; over-capitalises — "Reconciliation", "Amber" |
+| `small.en` | 465 MB | every word right, casing right, contractions kept |
+
+All three ran in 1–1.5s for 14s of audio, so on a demo-length video the choice is
+about accuracy and disk, not time. Take `small.en` if you have the disk —
+`base.en`'s stray capitals land in the published caption file. Skip `tiny.en`:
+a mangled product name is worse than no sidecar. Note that all of them normalise
+"forty seven" to "47", which is what you want in a caption.
+
+`--asr cloud` uses OpenAI instead (this uploads the audio, which is why local is
+tried first). `--asr none` falls back to the beat text. Any other engine works
+through a command template that writes an SRT:
+
+```js
+narration: { asr: { command: 'whisperx {in} --output_format srt --output_dir {dir}' } },
+```
+
+The **burned-in** caption cards stay the authored beat text either way. They are
+terse and designed, and they are what carries a video autoplaying muted, which is
+most of where these files end up. The sidecars are the accessibility artifact and
+must match the real words. The two diverging is deliberate.
+
+Two things this does not do: it makes no attempt to align a spoken phrase to the
+beat it describes — the presenter talks over the demo on their own clock — and it
+does not mix a recorded voice with a synthesised one. A heavily degapped take
+will also trip the overrun warning, since degap shortens the video but not the
+speech; prefer skipping degap for presenter-narrated videos.
+
 ### Publishing
 
 | destination | wants |

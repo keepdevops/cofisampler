@@ -24,6 +24,11 @@
 # --loop trims the trailing outro so the file loops cleanly as a silent hero.
 # --no-av1 skips the AV1 pass; --av1-crf N tunes it (default 40).
 #
+# This stage needs no knowledge of the presenter layer. A webcam clip composited
+# into a corner arrives as one more line in inputs.txt and one more node in
+# filters.txt, both appended AFTER the caption PNGs — which is exactly why the
+# audio index below, counted rather than assumed, still lands on the right input.
+#
 # Audio is opt-in and off unless it exists. When work/narration.m4a is present
 # (written by `herocap narrate`) it is muxed in: AAC in the MP4, Opus in the
 # WebM cuts, because WebM admits no other audio codec. --audio PATH points at a
@@ -133,8 +138,13 @@ while IFS= read -r line; do
 done < "$INPUTS"
 [[ ${#IN_ARGS[@]} -gt 0 ]] || die "$INPUTS is empty — overlay.mjs rendered no layers"
 
-# A non-zero --offset rewrites every absolute time in the filter script. The
-# fade/enable times are the only floats there, all of the form st=N or between(t,A,B).
+# A non-zero --offset rewrites every absolute time in the filter script. They
+# come in two spellings: st=N on the fades, and between(t,A,B) on the enable
+# windows and on the presenter's position expression.
+#
+# The between() half used to be left alone, which shifted the fades off the
+# windows that gated them — a caption could fade in outside its own enable range
+# and never appear. Both are rewritten now, so --offset moves a layer whole.
 FILTER_USED="$FILTERS"
 if [[ "$OFFSET" != "0" ]]; then
   FILTER_USED="$WORK/filters.offset.txt"
@@ -142,12 +152,26 @@ if [[ "$OFFSET" != "0" ]]; then
     function shift(v) { r = v + off; if (r < 0) r = 0; return sprintf("%.3f", r) }
     {
       line = $0
-      while (match(line, /st=[0-9]+\.?[0-9]*/)) {
-        v = substr(line, RSTART + 3, RLENGTH - 3)
-        line = substr(line, 1, RSTART - 1) "st=" shift(v) substr(line, RSTART + RLENGTH)
-        if (RSTART + RLENGTH > length(line)) break
+      out = ""
+      # One left-to-right pass, appending as it goes: rewriting in place and
+      # re-matching from the start would re-shift a value that already moved.
+      # ":st=" and not bare "st=", because "shortest=0" ends in one. Matching it
+      # rewrote shortest=0 to shortest=0.500, which ffmpeg reads as a truthy
+      # value — --offset was quietly changing how every layer terminates.
+      while (match(line, /:st=[0-9]+\.?[0-9]*|between\(t,[0-9]+\.?[0-9]*,[0-9]+\.?[0-9]*\)/)) {
+        tok = substr(line, RSTART, RLENGTH)
+        if (substr(tok, 1, 4) == ":st=") {
+          rep = ":st=" shift(substr(tok, 5))
+        } else {
+          # between(t,A,B) — strip the wrapper, shift both bounds.
+          inner = substr(tok, 11, length(tok) - 11)
+          split(inner, ab, ",")
+          rep = "between(t," shift(ab[1]) "," shift(ab[2]) ")"
+        }
+        out = out substr(line, 1, RSTART - 1) rep
+        line = substr(line, RSTART + RLENGTH)
       }
-      print line
+      print out line
     }' "$FILTERS" > "$FILTER_USED"
   echo "▸ captions shifted by ${OFFSET}s → $FILTER_USED"
 fi

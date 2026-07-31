@@ -9,6 +9,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { resolveProvider } from './tts/index.mjs';
+import { resolveProvider as resolveAsr } from './asr/index.mjs';
 
 /**
  * Which voice `narrate` would actually use, or why it could not.
@@ -35,6 +36,43 @@ function narration(profile) {
   }
 }
 
+/**
+ * The presenter clip, and — when it is also the voice — the transcriber.
+ *
+ * A missing clip would otherwise surface in `overlay`, and a missing whisper
+ * model in `narrate`: both AFTER the capture, which is the take you cannot cheaply
+ * repeat. Reported rather than thrown, on the same reasoning as narration above.
+ */
+function presenter(profile) {
+  const p = profile.presenter || {};
+  if (!p.enabled) return { line: 'off (set presenter.enabled in profile.mjs)' };
+
+  const lines = [];
+  const problems = [];
+  if (!existsSync(p.source)) {
+    lines.push(`MISSING — no clip at ${p.source}`);
+    problems.push(`presenter is enabled but its clip does not exist: ${p.source}`);
+  } else {
+    lines.push(`${p.source} → ${p.corner}, ${Math.round(p.size * 100)}% wide, ${p.shape}`);
+  }
+
+  if (p.audio === 'narration') {
+    const cfg = profile.narration?.asr || {};
+    try {
+      const asr = resolveAsr(cfg.provider ?? 'auto', cfg);
+      lines.push(asr
+        ? `             voice: the presenter's own, captions via ${asr.name} (${asr.describe(cfg)})`
+        : "             voice: the presenter's own, captions FALL BACK to the beat text " +
+          '(no transcriber)');
+    } catch (err) {
+      const why = err.message.replace(/^asr: /, '');
+      lines.push(`             captions UNUSABLE — ${why}`);
+      problems.push(`the presenter is the narration but ${why}`);
+    }
+  }
+  return { line: lines.join('\n'), problem: problems[0] };
+}
+
 /** Validate the profile and the toolchain without touching a browser. */
 export function doctor(profile, flags = {}, log = (m) => process.stdout.write(`${m}\n`)) {
   log(`profile      ${profile.name}  (${profile.dir})`);
@@ -48,6 +86,8 @@ export function doctor(profile, flags = {}, log = (m) => process.stdout.write(`$
   log(`actions      ${Object.keys(profile.actions).length} custom`);
   const voice = narration(profile);
   log(`narration    ${voice.line}`);
+  const pip = presenter(profile);
+  log(`presenter    ${pip.line}`);
   if (profile.storageState) {
     const ok = existsSync(profile.storageState);
     log(`session      ${profile.storageState} ${ok ? '(present)' : '(MISSING — run: herocap login)'}`);
@@ -62,6 +102,7 @@ export function doctor(profile, flags = {}, log = (m) => process.stdout.write(`$
   // An enabled-but-unusable voice fails partway through `build`, after the
   // capture has already run — which is the whole thing doctor exists to prevent.
   if (voice.problem) problems.push(voice.problem);
+  if (pip.problem) problems.push(pip.problem);
   if (profile.themeTokens && !existsSync(profile.themeTokens)) {
     problems.push(`themeTokens does not exist: ${profile.themeTokens}`);
   }

@@ -48,7 +48,9 @@ test('a value may start with a single dash, so negative offsets parse', () => {
 test('an unknown flag names the command, the near miss and the real owner', () => {
   const msg = boom('capture', '--out', '/tmp');
   assert.match(msg, /--out is not a flag of "capture"/);
-  assert.match(msg, /belongs to: login/);
+  // Every owner is listed, not just one — --out is a flag of both present and
+  // login, and naming only the first would send someone to the wrong command.
+  assert.match(msg, /belongs to: .*\blogin\b/);
   assert.match(msg, /capture accepts:/);
   assert.match(boom('capture', '--profil', 'p'), /Did you mean --profile\?/);
 });

@@ -57,7 +57,13 @@ export const COMMANDS = {
   overlay: {
     group: 'pipeline',
     summary: 'render caption/ring layers + the ffmpeg filter script',
-    flags: { profile: PROFILE, work: WORK },
+    flags: {
+      profile: PROFILE,
+      work: WORK,
+      presenter: { arg: 'FILE', doc: 'webcam clip to composite into a corner' },
+      'presenter-corner': { arg: 'C', doc: 'default corner: top-left, top-right, bottom-left, bottom-right' },
+      'no-presenter': { type: 'boolean', doc: 'composite without the presenter clip' },
+    },
   },
   narrate: {
     group: 'pipeline',
@@ -70,7 +76,27 @@ export const COMMANDS = {
       voice: { arg: 'V', doc: 'provider-specific voice name or id' },
       rate: { type: 'number', arg: 'N', doc: 'words per minute (default 170)' },
       'max-tempo': { type: 'number', arg: 'N', doc: 'most a line may be sped up to fit (default 1.35)' },
+      // Only consulted when the presenter clip is the voice; a synthesised
+      // narration already knows its own words and needs no transcriber.
+      asr: { arg: 'P', doc: 'transcriber for a presenter voice: local, cloud, auto, none' },
+      'asr-model': { arg: 'FILE', doc: 'transcription model (default ~/.herocap/models/ggml-base.en.bin)' },
       'dry-run': { type: 'boolean', doc: 'print the lines and their room, synthesise nothing' },
+    },
+  },
+  present: {
+    group: 'pipeline',
+    summary: 'play the finished cut fullscreen and record you narrating it',
+    flags: {
+      profile: PROFILE,
+      work: WORK,
+      dist: { arg: 'DIR', doc: 'where the cut to narrate to lives' },
+      video: { arg: 'FILE', doc: 'the video to play back (default dist/hero.mp4)' },
+      out: { arg: 'FILE', doc: "where to write the take (default the profile's presenter.source)" },
+      camera: { arg: 'N|NAME', doc: 'capture device index or name fragment' },
+      mic: { arg: 'N|NAME', doc: 'audio device index or name fragment' },
+      countdown: { type: 'number', arg: 'N', doc: 'seconds before playback starts (default 3)' },
+      'camera-size': { arg: 'WxH', doc: 'capture resolution (default 1280x720)' },
+      devices: { type: 'boolean', doc: 'list capture devices and exit' },
     },
   },
   render: {

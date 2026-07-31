@@ -59,6 +59,13 @@ test('narration: false survives the copy, so a beat can be kept silent', () => {
   assert.equal(spokenText(b), null);
 });
 
+test('an unset presenter is absent; a corner and false both survive', () => {
+  assert.ok(!('presenter' in timelineBeat({ id: 'x' }, AT)),
+    'absent means "the profile default", which is not the same value as false');
+  assert.equal(timelineBeat({ id: 'x', presenter: 'top-left' }, AT).presenter, 'top-left');
+  assert.equal(timelineBeat({ id: 'x', presenter: false }, AT).presenter, false);
+});
+
 test('a failed beat carries its error through instead of dropping it', () => {
   const b = timelineBeat({ id: 'x' }, { ...AT, error: 'selector never appeared' });
   assert.equal(b.error, 'selector never appeared');

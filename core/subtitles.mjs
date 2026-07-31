@@ -88,6 +88,132 @@ export function cuesFromTimeline(timeline) {
   return cues;
 }
 
+/**
+ * Transcript segments → cues.
+ *
+ * The shape is already almost right — an ASR provider hands back
+ * `{ start, end, text }` — so this only supplies the ids. Ids are positional
+ * (`t01`, `t02`) rather than beat ids because a transcript's segments have no
+ * relationship to the beats: the person talking crosses beat boundaries mid
+ * sentence, which is the entire reason the sidecars stopped being derived from
+ * the beat text.
+ */
+export function cuesFromTranscript(segments) {
+  if (!Array.isArray(segments)) {
+    throw new Error('subtitles: transcript is not an array of segments');
+  }
+  const cues = [];
+  for (const s of segments) {
+    const start = Number(s?.start);
+    const end = Number(s?.end);
+    const text = typeof s?.text === 'string' ? s.text.replace(/\s+/g, ' ').trim() : '';
+    if (!text || !Number.isFinite(start) || !Number.isFinite(end)) continue;
+    if (end - start < CUE_MIN_SECONDS) continue;
+    cues.push({ id: `t${String(cues.length + 1).padStart(2, '0')}`, start, end, text });
+  }
+  return cues;
+}
+
+/**
+ * Split cues that are too long to read, and drop the ones too short to see.
+ *
+ * Whisper emits whatever length its segmenter decided on, which is regularly a
+ * 20-second sentence. A caption box shows two or three lines; anything past that
+ * is either clipped by the player or scrolls past faster than it can be read.
+ *
+ * Split points are chosen at sentence ends first, then at word boundaries, and
+ * the time is apportioned by character count. That last part is an approximation
+ * — nobody speaks at a uniform rate — but it is within a fraction of a second on
+ * pieces this short, and the alternative is word-level timings that not every
+ * provider returns.
+ */
+export function chunkCues(cues, opts = {}) {
+  const maxChars = opts.maxChars ?? 84;
+  const maxSeconds = opts.maxSeconds ?? 6;
+  const out = [];
+
+  for (const cue of cues) {
+    const pieces = splitText(cue.text, maxChars);
+    const span = cue.end - cue.start;
+    const total = pieces.reduce((n, p) => n + p.length, 0) || 1;
+
+    // Over-long in TIME but not in text still splits: a short line held for
+    // fifteen seconds reads as a stuck caption.
+    const parts = pieces.length === 1 && span > maxSeconds
+      ? splitText(cue.text, Math.max(1, Math.ceil(cue.text.length / Math.ceil(span / maxSeconds))))
+      : pieces;
+    const chars = parts.reduce((n, p) => n + p.length, 0) || total;
+
+    let at = cue.start;
+    for (const part of parts) {
+      const end = Math.min(cue.end, at + (span * part.length) / chars);
+      if (end - at >= CUE_MIN_SECONDS || parts.length === 1) {
+        out.push({ id: `t${String(out.length + 1).padStart(2, '0')}`, start: at, end, text: part });
+      }
+      at = end;
+    }
+  }
+  return out;
+}
+
+/** A piece this far under the limit is not worth its own cue. */
+const RUNT_RATIO = 0.35;
+
+/**
+ * Wrap into balanced pieces, preferring sentence ends.
+ *
+ * Balanced, NOT greedy. Filling each piece to the limit and starting a new one
+ * when it overflows leaves the remainder as the last piece, which is regularly a
+ * single word — and since chunkCues apportions time by character count, a
+ * one-word piece becomes a caption held for a quarter of a second. Real output
+ * from a real transcript, before this was balanced:
+ *
+ *   2  00:00:04,644 --> 00:00:04,920  entry
+ *
+ * Choosing the piece COUNT first and dividing evenly avoids that by
+ * construction; the merge pass at the end catches what the sentence-break
+ * preference can still leave behind.
+ */
+function splitText(text, maxChars) {
+  if (text.length <= maxChars) return [text];
+  const words = text.split(/\s+/).filter(Boolean);
+  const pieces = Math.ceil(text.length / maxChars);
+  const target = Math.ceil(text.length / pieces);
+
+  const out = [];
+  let cur = '';
+  for (const word of words) {
+    const next = cur ? `${cur} ${word}` : word;
+    const onLast = out.length === pieces - 1;
+    // The last piece takes whatever is left, up to the hard limit — breaking it
+    // to hit the target is what manufactures a runt.
+    if (cur && next.length > (onLast ? maxChars : target)) {
+      out.push(cur);
+      cur = word;
+      continue;
+    }
+    cur = next;
+    // A full stop is the least disruptive place to break — a caption that ends
+    // on one reads as complete — but only once the piece has earned it.
+    if (!onLast && /[.!?]["')\]]?$/.test(word) && cur.length >= target * 0.6) {
+      out.push(cur);
+      cur = '';
+    }
+  }
+  if (cur) out.push(cur);
+
+  // Backwards, so a merge can cascade: fold any remaining runt into its
+  // predecessor whenever the result still fits.
+  for (let i = out.length - 1; i > 0; i--) {
+    if (out[i].length < maxChars * RUNT_RATIO
+        && out[i - 1].length + out[i].length + 1 <= maxChars) {
+      out[i - 1] = `${out[i - 1]} ${out[i]}`;
+      out.splice(i, 1);
+    }
+  }
+  return out;
+}
+
 /** SRT is 1-indexed, blank-line delimited, and wants CRLF-tolerant plain text. */
 export function toSrt(cues) {
   if (cues.length === 0) return '';
