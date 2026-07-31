@@ -43,6 +43,25 @@
       </div>
       <div id="status" class="status"></div>
       <pre id="log" class="log" aria-live="polite"></pre>
+
+      <!-- The narration take. Its own section rather than another button in the
+           pipeline row: it needs a person, it takes over the screen, and it is
+           the only stage with devices to choose before it runs. -->
+      <h2>Narration take</h2>
+      <div class="row wrap">
+        <label class="pick">Camera
+          <select id="camera" aria-label="Camera"><option>default</option></select>
+        </label>
+        <label class="pick">Microphone
+          <select id="mic" aria-label="Microphone"><option>default</option></select>
+        </label>
+        <button id="docheck" class="ghost">Check camera &amp; mic</button>
+        <button id="dopresent">Record a take</button>
+      </div>
+      <p id="devnote" class="muted small"></p>
+      <div id="checkout" class="checkout"></div>
+      <div id="takeout" class="status"></div>
+
       <h2>Preview</h2>
       <div id="preview" class="preview"></div>
     </section>

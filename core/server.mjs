@@ -12,7 +12,8 @@
  *   GET  /api/beats?dir=              the profile's beats
  *   PUT  /api/beats    {dir,spec}      overwrite them (validated)
  *   GET  /api/status?dir=             work/ + dist/ state
- *   POST /api/run      {dir,stage}    run a stage, streaming its log as SSE
+ *   GET  /api/devices                 cameras and microphones this machine has
+ *   POST /api/run      {dir,stage,args?}  run a stage, streaming its log as SSE
  *   GET  /dist/*?dir=                 the rendered video, Range-capable
  */
 
@@ -20,18 +21,17 @@ import { createServer } from 'node:http';
 import { readFileSync, writeFileSync, existsSync, statSync, createReadStream } from 'node:fs';
 import { join, resolve, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { spawn } from 'node:child_process';
 import { listApps, addApp } from './registry.mjs';
 import { loadProfile } from './profile.mjs';
 import { probeUrl } from './probe.mjs';
 import { scaffoldProfile } from './scaffold.mjs';
+import { statusFor } from './server-status.mjs';
+import { runStage } from './server-run.mjs';
+import { listDevices } from './present.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..');
 const WEB = join(ROOT, 'web');
-const CLI = join(ROOT, 'cli.mjs');
-
-const STAGES = ['doctor', 'capture', 'degap', 'overlay', 'narrate', 'render', 'build'];
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -95,79 +95,6 @@ async function startupFor(dir) {
   }
 }
 
-function statusFor(dir) {
-  const work = join(dir, 'work');
-  const tlPath = join(work, 'timeline.json');
-  let timeline = null;
-  if (existsSync(tlPath)) {
-    try {
-      const t = JSON.parse(readFileSync(tlPath, 'utf8'));
-      timeline = {
-        beats: t.beats?.length ?? 0,
-        duration: t.duration ?? null,
-        degapped: t.degapped === true,
-        gaps: (t.gaps || []).length,
-        deadAir: (t.gaps || []).reduce((a, g) => a + (g.to - g.from), 0),
-        failures: (t.failures || []).map((f) => f.id),
-      };
-    } catch (err) {
-      // Not fatal — a status call during a capture can catch a half-written
-      // file — but silence here reads as "this profile has no timeline".
-      console.error(`status: ${tlPath} is unreadable — ${err.message}`);
-    }
-  }
-  const has = (p) => existsSync(join(dir, p));
-  return {
-    dir,
-    timeline,
-    narration: narrationFor(work),
-    files: {
-      base: has('work/base.webm'),
-      cut: has('work/base.degapped.mp4'),
-      mp4: has('dist/hero.mp4'),
-      webm: has('dist/hero.webm'),
-      // The AV1 cut is optional (it needs libsvtav1) and the manifest is what
-      // tells a viewer which encodes exist at all — both are reported so the UI
-      // can play the smallest one instead of assuming webm is the best there is.
-      av1: has('dist/hero.av1.webm'),
-      manifest: has('dist/manifest.json'),
-      // Narration is opt-in, so all three are routinely absent. Reported rather
-      // than inferred from each other: `render --no-audio` leaves the track on
-      // disk beside a deliberately silent encode, and the subtitles are written
-      // even when the audio is not wanted.
-      narration: has('work/narration.m4a'),
-      srt: has('dist/hero.srt'),
-      vtt: has('dist/hero.vtt'),
-    },
-  };
-}
-
-/**
- * What `narrate` actually produced, from its own report.
- *
- * Which voice spoke a video is not derivable from the files — hero.mp4 carries
- * an AAC track whoever made it — so without this the browser can only say
- * "there is audio", not "it is Kokoro" or "two lines are running long".
- */
-function narrationFor(work) {
-  const path = join(work, 'narration.json');
-  if (!existsSync(path)) return null;
-  try {
-    const r = JSON.parse(readFileSync(path, 'utf8'));
-    return {
-      provider: r.provider ?? null,
-      voice: r.voice ?? null,
-      rate: r.rate ?? null,
-      duration: r.duration ?? null,
-      cues: (r.cues || []).length,
-      overruns: r.overruns || [],
-    };
-  } catch (err) {
-    console.error(`status: ${path} is unreadable — ${err.message}`);
-    return null;
-  }
-}
-
 /** Serve a file with Range support — video seeking needs 206s. */
 function sendFile(req, res, file) {
   const size = statSync(file).size;
@@ -190,37 +117,6 @@ function sendFile(req, res, file) {
   createReadStream(file).pipe(res);
 }
 
-/** Run a pipeline stage, streaming stdout/stderr to the browser as SSE. */
-function runStage(res, dir, stage) {
-  if (!STAGES.includes(stage)) return json(res, 400, { error: `unknown stage "${stage}"` });
-  res.writeHead(200, {
-    'content-type': 'text/event-stream',
-    'cache-control': 'no-cache',
-    connection: 'keep-alive',
-  });
-  const send = (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
-
-  const child = spawn(process.execPath, [CLI, stage, '--profile', dir], { cwd: dir });
-  let tail = '';
-  const pump = (buf) => {
-    tail += buf.toString();
-    const lines = tail.split('\n');
-    tail = lines.pop();
-    for (const line of lines) send('log', line);
-  };
-  child.stdout.on('data', pump);
-  child.stderr.on('data', pump);
-  child.on('error', (err) => { send('log', `failed to start: ${err.message}`); send('done', { code: -1 }); res.end(); });
-  child.on('close', (code) => {
-    if (tail) send('log', tail);
-    send('done', { code, status: statusFor(dir) });
-    res.end();
-  });
-  // A closed tab should not leave a capture running forever.
-  res.on('close', () => { if (!child.killed) child.kill('SIGTERM'); });
-  return undefined;
-}
-
 async function route(req, res, url) {
   const q = url.searchParams;
 
@@ -230,6 +126,18 @@ async function route(req, res, url) {
   if (req.method === 'GET' && url.pathname === '/api/status') {
     const dir = profileDir(q.get('dir'));
     return json(res, 200, { ...statusFor(dir), startup: await startupFor(dir) });
+  }
+  if (req.method === 'GET' && url.pathname === '/api/devices') {
+    // Profile-independent: what this machine can record from is a property of
+    // the machine. Reported as {video,audio,error} rather than failing the
+    // request, so a panel can say "no camera, and here is why" in place of the
+    // pickers instead of showing empty ones that look like a loading state.
+    try {
+      return json(res, 200, { ...listDevices(), error: null });
+    } catch (err) {
+      console.error(`devices: ${err.message}`);
+      return json(res, 200, { video: [], audio: [], error: err.message });
+    }
   }
   if (req.method === 'GET' && url.pathname === '/api/beats') {
     const dir = profileDir(q.get('dir'));
@@ -289,8 +197,8 @@ async function route(req, res, url) {
     return json(res, 200, { ...entry, notes: out.notes, beats: out.beats.length });
   }
   if (req.method === 'POST' && url.pathname === '/api/run') {
-    const { dir, stage } = await readBody(req);
-    return runStage(res, profileDir(dir), stage);
+    const { dir, stage, args } = await readBody(req);
+    return runStage(res, profileDir(dir), stage, args, json);
   }
 
   // The rendered video, from the profile's dist.

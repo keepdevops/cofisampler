@@ -358,10 +358,36 @@ picks it up with no further configuration. The previous take is kept as
 Narrating to the **finished** cut rather than during `herocap capture` is what
 makes the words line up with the screen: you see exactly what a viewer sees, the
 timeline is already fixed, and a fluffed take costs one retry instead of a whole
-re-capture. `Esc` abandons a take; nothing is written until it finishes.
+re-capture.
+
+**During a take.** `R` starts over — the countdown returns, the video rewinds,
+and the abandoned attempt is discarded when the take is trimmed. Three runs at it
+per session by default (`--takes N`). `Esc` abandons the lot; nothing is written
+until a take finishes.
+
+Your captions appear along the bottom as a prompter, taken from the timeline so
+each line arrives on the beat it belongs to, with the next one dimmed underneath.
+`--no-prompter` hides it. None of this reaches the recording — the camera is
+pointed at you, not at the screen.
 
 No self-view, on purpose. Watching your own face is the quickest way to lose the
-thread — check your framing once with Photo Booth before you start.
+thread. Framing is checked once, before the take, by the pre-flight below.
+
+**The pre-flight check.** Before every take, herocap samples the real devices for
+a couple of seconds and reports what it got — the last frame the camera
+delivered, and the level the microphone heard:
+
+```
+herocap present --check           # check and stop, without recording anything
+herocap present --no-check        # skip it and go straight to the countdown
+```
+
+A microphone that is muted, on the wrong input, or held by another application
+records perfect silence and exits successfully, so without this the first sign of
+it is a finished take with no voice on it. A dead input therefore refuses to
+start a take; a merely quiet or clipping one warns and carries on. The frame
+lands at `work/preflight.jpg` and the reading at `work/preflight.json` — the web
+UI shows both.
 
 **Sync.** AVFoundation takes an unpredictable moment to start delivering frames,
 so the wall clock cannot say precisely where in the recording playback began. The
@@ -375,7 +401,13 @@ herocap present --devices                # what this machine can record from
 herocap present --camera "studio"        # by name fragment, or an index
 herocap present --mic 1 --countdown 5
 herocap present --camera-size 1920x1080
+herocap present --takes 5                # more runs at it before R runs out
 ```
+
+Or from the web UI: **Narration take** in `herocap web` has the same device
+pickers, a **Check camera & mic** button that shows the frame and a level meter,
+and a **Record a take** button. Afterwards the panel reports the take's length
+and whether it was aligned by the beep or by the wall clock.
 
 Nothing here opens FaceTime or any other app — "FaceTime HD Camera" is simply
 macOS's name for the built-in webcam, and ffmpeg reads it through AVFoundation

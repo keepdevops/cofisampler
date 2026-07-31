@@ -1,0 +1,96 @@
+/**
+ * Running a pipeline stage from the browser, and streaming its log back.
+ *
+ * Split out of app.js so the present panel can start a stage too. EventSource
+ * cannot POST — a stage needs a profile directory and, for the camera-facing
+ * ones, a device — so the log is streamed by reading the response body rather
+ * than by opening an event source.
+ *
+ * One stage at a time, globally: they all write into the same work/ directory,
+ * and two of them running at once is a corrupted timeline rather than a race
+ * anyone would notice while it happened.
+ */
+
+import { $, say, state } from './shared.js';
+
+const after = [];
+
+/** Register something to run when any stage finishes — app.js refreshes status. */
+export function onAfterRun(fn) {
+  after.push(fn);
+}
+
+function handleFrame(frame) {
+  const ev = /event: (\w+)/.exec(frame);
+  const dataLine = frame.split('\n').find((l) => l.startsWith('data: '));
+  if (!ev || !dataLine) return;
+  let data;
+  try {
+    data = JSON.parse(dataLine.slice(6));
+  } catch (err) {
+    console.error(`runner: unparseable frame — ${err.message}`);
+    return;
+  }
+  if (ev[1] === 'log') say(data);
+  if (ev[1] === 'done') say(data.code === 0 ? '✓ done' : `✗ exited ${data.code}`);
+}
+
+/**
+ * Start a stage and stream its output into the log pane.
+ *
+ * @param stage  a key of the server's STAGES table
+ * @param btn    the button that started it, marked while it runs
+ * @param args   extra, server-validated arguments (camera/mic for present)
+ * @returns a promise that settles when the stage exits — never rejects, because
+ *          every failure has already been reported into the log, and a caller
+ *          re-reporting it would print it twice.
+ */
+export function runStage(stage, btn, args) {
+  if (state.running) {
+    say('⚠ a stage is already running — wait for it to finish');
+    return Promise.resolve();
+  }
+  if (state.dirty && ['capture', 'build', 'overlay'].includes(stage)) {
+    say('⚠ unsaved beat changes — save first, or this runs the beats on disk');
+  }
+  state.running = true;
+  if (btn) btn.classList.add('running');
+  say(`▸ ${stage}`);
+
+  return fetch('/api/run', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ dir: state.dir, stage, args }),
+  }).then(async (res) => {
+    if (!res.ok) {
+      throw new Error((await res.json().catch(() => ({}))).error || `${res.status}`);
+    }
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = '';
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      const frames = buf.split('\n\n');
+      buf = frames.pop();
+      for (const f of frames) handleFrame(f);
+    }
+  }).catch((err) => {
+    say(`✗ ${err.message}`);
+  }).finally(() => {
+    state.running = false;
+    if (btn) btn.classList.remove('running');
+    for (const fn of after) {
+      Promise.resolve(fn()).catch((e) => say(`✗ ${e.message}`));
+    }
+  });
+}
+
+/** Wire every button in the pipeline row to its stage. */
+export function wireStages() {
+  for (const b of document.querySelectorAll('#stages button')) {
+    b.onclick = () => runStage(b.dataset.stage, b);
+  }
+  return $('#stages');
+}

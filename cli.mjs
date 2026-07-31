@@ -31,7 +31,7 @@ import { runCapture } from './core/capture.mjs';
 import { runDegap } from './core/degap.mjs';
 import { runOverlay } from './core/overlay.mjs';
 import { runNarrate } from './core/narrate.mjs';
-import { runPresent, listDevices } from './core/present.mjs';
+import { presentCommand } from './core/present-command.mjs';
 import { writeManifest } from './core/manifest.mjs';
 import { probeUrl } from './core/probe.mjs';
 import { scaffoldProfile } from './core/scaffold.mjs';
@@ -238,32 +238,7 @@ async function main() {
   // Never part of `build`: it needs a person, and a pipeline that silently waited
   // three seconds and then recorded whoever was at the desk would be a surprise.
   if (command === 'present') {
-    if (flags.devices) {
-      const d = listDevices();
-      for (const [kind, list] of [['video', d.video], ['audio', d.audio]]) {
-        log(`${kind}:`);
-        for (const dev of list) log(`  [${dev.index}] ${dev.name}`);
-      }
-      return;
-    }
-    const dist = flags.dist ? resolve(flags.dist) : profile.dist;
-    const size = /^(\d+)x(\d+)$/.exec(flags['camera-size'] || '');
-    if (flags['camera-size'] && !size) {
-      throw new Error(`--camera-size wants WxH, e.g. 1280x720 (got "${flags['camera-size']}")`);
-    }
-    await runPresent({
-      video: flags.video ? resolve(flags.video) : join(dist, 'hero.mp4'),
-      // Defaults to the profile's own presenter clip, so the take lands exactly
-      // where overlay and narrate already look for it.
-      out: flags.out
-        ? resolve(flags.out)
-        : (profile.presenter.source || join(profile.dir, 'capture', 'presenter.mp4')),
-      camera: flags.camera,
-      mic: flags.mic,
-      countdown: flags.countdown,
-      ...(size ? { width: Number(size[1]), height: Number(size[2]) } : {}),
-      log,
-    });
+    await presentCommand({ profile, flags, work, log });
     return;
   }
 

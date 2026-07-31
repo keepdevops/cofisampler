@@ -8,6 +8,8 @@
 import { $, el, api, say, state } from './shared.js';
 import { renderBeats, wireSave } from './beats.js';
 import { wireConnect } from './connect.js';
+import { renderPresent, wirePresent } from './present.js';
+import { wireStages, onAfterRun } from './runner.js';
 
 // ── Apps ────────────────────────────────────────────────────────────────────
 async function loadApps(preferDir) {
@@ -83,6 +85,7 @@ async function refreshStatus() {
   }
   renderNarration(s, add);
   renderStartup(s.startup);
+  renderPresent(s);
   // The stale-cut trap render.sh refuses on, surfaced before you hit it.
   if (s.files.cut && t && !t.degapped) {
     add('⚠', 'a stale degapped cut is present — render will refuse', 'bad');
@@ -195,60 +198,11 @@ function source(src, type) {
   return s;
 }
 
-// ── Running a stage ─────────────────────────────────────────────────────────
-// EventSource cannot POST, so the log is streamed by reading the response body.
-function runStage(stage, btn) {
-  if (state.running) return;
-  if (state.dirty && ['capture', 'build', 'overlay'].includes(stage)) {
-    say('⚠ unsaved beat changes — save first, or this runs the beats on disk');
-  }
-  state.running = true;
-  btn.classList.add('running');
-  say(`▸ ${stage}`);
-
-  fetch('/api/run', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ dir: state.dir, stage }),
-  }).then(async (res) => {
-    if (!res.ok) {
-      throw new Error((await res.json().catch(() => ({}))).error || `${res.status}`);
-    }
-    const reader = res.body.getReader();
-    const dec = new TextDecoder();
-    let buf = '';
-    for (;;) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buf += dec.decode(value, { stream: true });
-      const frames = buf.split('\n\n');
-      buf = frames.pop();
-      for (const f of frames) handleFrame(f);
-    }
-  }).catch((err) => {
-    say(`✗ ${err.message}`);
-  }).finally(() => {
-    state.running = false;
-    btn.classList.remove('running');
-    refreshStatus().catch((e) => say(`✗ ${e.message}`));
-  });
-}
-
-function handleFrame(frame) {
-  const ev = /event: (\w+)/.exec(frame);
-  const dataLine = frame.split('\n').find((l) => l.startsWith('data: '));
-  if (!ev || !dataLine) return;
-  let data;
-  try { data = JSON.parse(dataLine.slice(6)); } catch { return; }
-  if (ev[1] === 'log') say(data);
-  if (ev[1] === 'done') say(data.code === 0 ? '✓ done' : `✗ exited ${data.code}`);
-}
-
 // ── Wiring ──────────────────────────────────────────────────────────────────
 $('#apps').onchange = (e) => selectApp(e.target.value);
-for (const b of document.querySelectorAll('#stages button')) {
-  b.onclick = () => runStage(b.dataset.stage, b);
-}
+wireStages();
+onAfterRun(refreshStatus);
+wirePresent();
 wireSave();
 wireConnect(loadApps);
 window.addEventListener('beforeunload', (e) => {

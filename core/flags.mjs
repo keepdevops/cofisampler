@@ -95,8 +95,14 @@ export const COMMANDS = {
       camera: { arg: 'N|NAME', doc: 'capture device index or name fragment' },
       mic: { arg: 'N|NAME', doc: 'audio device index or name fragment' },
       countdown: { type: 'number', arg: 'N', doc: 'seconds before playback starts (default 3)' },
+      takes: { type: 'number', arg: 'N', doc: 'runs at it R allows in one session (default 3)' },
       'camera-size': { arg: 'WxH', doc: 'capture resolution (default 1280x720)' },
       devices: { type: 'boolean', doc: 'list capture devices and exit' },
+      // The check runs before every take by default; a muted mic records perfect
+      // silence and exits zero, so the only sign of it is a take you have to give again.
+      check: { type: 'boolean', doc: 'sample the camera and mic, report, and exit' },
+      'no-check': { type: 'boolean', doc: 'record without checking the camera and mic first' },
+      'no-prompter': { type: 'boolean', doc: 'hide the on-screen script during the take' },
     },
   },
   render: {

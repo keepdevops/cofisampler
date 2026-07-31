@@ -155,6 +155,45 @@ label input { margin-top: var(--space-xs); }
 }
 .log:empty { display: none; }
 
+/* ── Narration take ──────────────────────────────────────────────────────── */
+.pick { display: inline-flex; align-items: center; gap: var(--space-sm); font-size: 12px; color: var(--muted); }
+.pick select { max-width: 220px; }
+
+.checkout { margin-top: var(--space-md); }
+/* Deliberately small. It answers "am I in shot?", which needs a glance, not a
+   monitor — a large self-view here would invite the framing fiddling the
+   present page refuses to allow during a take. */
+.checkframe {
+  display: block;
+  width: 100%;
+  max-width: 320px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+}
+.levelrow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  margin-top: var(--space-sm);
+  font-size: 12px;
+  font-family: var(--mono);
+}
+.levelrow .muted { color: var(--muted); }
+.levelrow .good { color: var(--accent); }
+.levelrow .warn { color: var(--warn); }
+.levelrow .bad { color: var(--danger); }
+.level {
+  flex: 0 0 140px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.level__fill { display: block; height: 100%; background: var(--muted); transition: width .2s; }
+.level__fill.good { background: var(--accent); }
+.level__fill.warn { background: var(--warn); }
+.level__fill.bad { background: var(--danger); }
+
 /* ── Preview ─────────────────────────────────────────────────────────────── */
 .preview video { width: 100%; border-radius: var(--radius); border: 1px solid var(--border); display: block; }
 
