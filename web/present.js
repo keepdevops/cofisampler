@@ -42,7 +42,13 @@ async function loadDevices() {
   }
   const fill = (sel, list, skipScreens) => {
     sel.innerHTML = '';
-    sel.append(el('option', null, 'default'));
+    // An explicit empty value, not just the word. An option with no value
+    // attribute reports its text, so "default" was being sent as a device NAME
+    // and refused as an unknown device — the one selection that should always
+    // work was the one that never did.
+    const first = el('option', null, 'default');
+    first.value = '';
+    sel.append(first);
     for (const d of list) {
       // The screen shows up in the camera list, and recording the screen as the
       // presenter would film the video being played back — a hall of mirrors.
@@ -56,11 +62,47 @@ async function loadDevices() {
   fill(mic, devices.audio, false);
 }
 
-/** What the panel will pass to the stage. Empty means "let herocap choose". */
-function chosen() {
+/**
+ * Read a number field, or complain about it here rather than at the server.
+ *
+ * The server refuses an out-of-range value too, but it does so after the button
+ * has been pressed and the log has scrolled — and a countdown is spent standing
+ * in front of a camera, so being told before the take starts is the difference
+ * between a corrected setting and a wasted run.
+ */
+function intField(sel, label, min, max) {
+  const raw = $(sel).value.trim();
+  if (raw === '') return null;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < min || n > max) {
+    say(`⚠ ${label} wants a whole number between ${min} and ${max} — using the default`);
+    return null;
+  }
+  return n;
+}
+
+/**
+ * What the panel will pass to the stage. Absent means "let herocap choose".
+ *
+ * The check takes only the three settings that change what it samples: a
+ * countdown or a retry budget means nothing to a run that never asks anyone to
+ * perform, and the server refuses them for that stage.
+ */
+function chosen(stage) {
   const args = {};
   if ($('#camera').value) args.camera = $('#camera').value;
   if ($('#mic').value) args.mic = $('#mic').value;
+  if ($('#camsize').value) args['camera-size'] = $('#camsize').value;
+  if (stage === 'check') return args;
+
+  const countdown = intField('#countdown', 'countdown', 0, 30);
+  const takes = intField('#takes', 'runs at it', 1, 10);
+  if (countdown != null) args.countdown = countdown;
+  if (takes != null) args.takes = takes;
+  // Only sent when on: the flags are the non-default, and an absent one is the
+  // pipeline's own default rather than a decision this panel made.
+  if ($('#noprompter').checked) args['no-prompter'] = true;
+  if ($('#nocheck').checked) args['no-check'] = true;
   return args;
 }
 
@@ -144,14 +186,41 @@ export function renderPresent(status) {
 }
 
 export function wirePresent() {
-  $('#docheck').onclick = (e) => runStage('check', e.target, chosen());
+  $('#docheck').onclick = (e) => runStage('check', e.target, chosen('check'));
   $('#dopresent').onclick = (e) => {
     if (!state.dir) return say('✗ no application selected');
+    const args = chosen('present');
     // Said before the screen is taken over, because once it is, this pane is not
     // visible to explain what just happened.
-    say('▸ present — a fullscreen window is opening. Talk over the video; '
-      + 'R starts the take over, Esc abandons it.');
-    runStage('present', e.target, chosen());
+    say(`▸ present — a fullscreen window is opening in ${args.countdown ?? 3}s. `
+      + 'Talk over the video; R starts the take over, Esc abandons it.');
+    // The one setting worth repeating at the moment it costs something: a take
+    // recorded past a muted microphone is silent, exits zero, and is not
+    // discovered until it is played back.
+    if (args['no-check']) say('  ⚠ recording without the pre-flight — the microphone is unproven.');
+    runStage('present', e.target, args);
   };
+  // A setting that was changed and then forgotten is a take recorded under it.
+  // The summary carries the non-defaults so the panel says what it will do even
+  // while it is collapsed.
+  for (const sel of ['#countdown', '#takes', '#camsize', '#noprompter', '#nocheck']) {
+    $(sel).onchange = summariseOpts;
+  }
+  summariseOpts();
   loadDevices().catch((err) => say(`✗ ${err.message}`));
+}
+
+/** Put the non-default take settings on the collapsed summary. */
+function summariseOpts() {
+  const bits = [];
+  const countdown = intField('#countdown', 'countdown', 0, 30);
+  const takes = intField('#takes', 'runs at it', 1, 10);
+  if (countdown != null && countdown !== 3) bits.push(`${countdown}s countdown`);
+  if (takes != null && takes !== 3) bits.push(`${takes} runs`);
+  if ($('#camsize').value) bits.push($('#camsize').value);
+  if ($('#noprompter').checked) bits.push('no prompter');
+  if ($('#nocheck').checked) bits.push('no pre-flight');
+  const note = $('#optsum');
+  note.textContent = bits.length ? ` — ${bits.join(', ')}` : '';
+  note.className = $('#nocheck').checked ? 'warn small' : 'muted small';
 }

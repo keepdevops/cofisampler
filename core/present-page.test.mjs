@@ -60,9 +60,9 @@ test('the page is navigated to as a file, never injected into about:blank', () =
   // refuses to let about:blank load a file:// video: every take aborted with
   // "the video could not be decoded" before a word was said. The page is
   // written to disk and opened, with file-to-file access granted at launch.
-  const src = readFileSync(new URL('./present.mjs', import.meta.url), 'utf8');
-  assert.equal(src.includes('page.setContent('), false);
-  assert.match(src, /page\.goto\(pathToFileURL\(pagePath\)/);
+  const src = readFileSync(new URL('./present-take.mjs', import.meta.url), 'utf8');
+  assert.equal(src.includes('setContent('), false);
+  assert.match(src, /\.goto\(pathToFileURL\(/);
   assert.match(src, /--allow-file-access-from-files/);
 });
 

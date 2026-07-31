@@ -13,7 +13,7 @@
  */
 
 import { readFileSync, existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 
 /** Read a stage's JSON report, or null. Never throws. */
 function readReport(path) {
@@ -83,7 +83,11 @@ function preflightFor(work) {
   const r = readReport(join(work, 'preflight.json'));
   if (!r) return null;
   let frame = null;
-  if (r.frame) {
+  // basename, not the recorded string. The report is written by herocap itself,
+  // but this route turns a path in a file into bytes in an HTTP response, and
+  // "work/../../.ssh/id_rsa" should not be one edited report away from being
+  // inlined. The frame always sits beside the report that names it.
+  if (r.frame && basename(r.frame) === r.frame) {
     const path = join(work, r.frame);
     try {
       if (existsSync(path)) frame = `data:image/jpeg;base64,${readFileSync(path).toString('base64')}`;

@@ -50,14 +50,43 @@
       <h2>Narration take</h2>
       <div class="row wrap">
         <label class="pick">Camera
-          <select id="camera" aria-label="Camera"><option>default</option></select>
+          <select id="camera" aria-label="Camera"><option value="">default</option></select>
         </label>
         <label class="pick">Microphone
-          <select id="mic" aria-label="Microphone"><option>default</option></select>
+          <select id="mic" aria-label="Microphone"><option value="">default</option></select>
         </label>
         <button id="docheck" class="ghost">Check camera &amp; mic</button>
         <button id="dopresent">Record a take</button>
       </div>
+      <!-- The settings the take runs under. Collapsed by default: the defaults
+           are right for nearly every take, and four more controls between the
+           device pickers and the Record button would read as four more decisions
+           to make before anyone can start. -->
+      <details id="takeopts" class="opts">
+        <summary>Take settings<span id="optsum" class="muted small"></span></summary>
+        <div class="row wrap">
+          <label class="pick">Countdown
+            <input id="countdown" type="number" min="0" max="30" step="1" value="3">
+          </label>
+          <label class="pick">Runs at it
+            <input id="takes" type="number" min="1" max="10" step="1" value="3">
+          </label>
+          <label class="pick">Capture size
+            <select id="camsize" aria-label="Capture size">
+              <option value="">1280x720 (default)</option>
+              <option value="1920x1080">1920x1080</option>
+              <option value="1280x720">1280x720</option>
+              <option value="640x480">640x480</option>
+            </select>
+          </label>
+          <label class="pick check"><input id="noprompter" type="checkbox"> Hide the prompter</label>
+          <label class="pick check"><input id="nocheck" type="checkbox"> Skip the pre-flight</label>
+        </div>
+        <p class="muted small">Each run at it is a whole pass at the video —
+          <b>R</b> starts over, <b>Esc</b> abandons the lot. Skipping the
+          pre-flight records without proving the microphone is live, which is the
+          one failure that looks like a success.</p>
+      </details>
       <p id="devnote" class="muted small"></p>
       <div id="checkout" class="checkout"></div>
       <div id="takeout" class="status"></div>

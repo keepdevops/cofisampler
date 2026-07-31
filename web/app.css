@@ -156,8 +156,48 @@ label input { margin-top: var(--space-xs); }
 .log:empty { display: none; }
 
 /* ── Narration take ──────────────────────────────────────────────────────── */
-.pick { display: inline-flex; align-items: center; gap: var(--space-sm); font-size: 12px; color: var(--muted); }
+.pick {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  font-size: 12px;
+  color: var(--muted);
+  /* The label and its control are one thing. Letting the words wrap around a
+     select puts half a caption under the wrong field. */
+  white-space: nowrap;
+}
 .pick select { max-width: 220px; }
+.pick input[type="number"] { width: 68px; }
+.pick.check { gap: var(--space-sm); cursor: pointer; }
+/* The base rule gives every input width:100%, which stretches a checkbox across
+   its own label and leaves the box and its words at opposite ends. */
+.pick.check input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--primary);
+}
+
+/* Take settings, collapsed. The summary keeps its own line so the non-default
+   note beside it never wraps under the disclosure triangle. */
+.opts {
+  margin-top: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.opts > summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--muted);
+  list-style-position: outside;
+}
+.opts > summary:hover { color: var(--text); }
+.opts[open] > summary { margin-bottom: var(--space-md); }
+.opts .warn { color: var(--warn); }
 
 .checkout { margin-top: var(--space-md); }
 /* Deliberately small. It answers "am I in shot?", which needs a glance, not a

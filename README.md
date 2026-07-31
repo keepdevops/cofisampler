@@ -409,6 +409,14 @@ pickers, a **Check camera & mic** button that shows the frame and a level meter,
 and a **Record a take** button. Afterwards the panel reports the take's length
 and whether it was aligned by the beep or by the wall clock.
 
+Every flag above has a control there too, under **Take settings** — countdown,
+runs at it, capture size, hide the prompter, skip the pre-flight. It stays
+collapsed, because the defaults are right for nearly every take, and the summary
+beside it carries whatever has been changed so a setting cannot be altered and
+then forgotten; skipping the pre-flight colours that summary as the warning it
+is. Out-of-range values are refused in the panel rather than at the server, since
+a countdown is spent standing in front of a camera.
+
 Nothing here opens FaceTime or any other app — "FaceTime HD Camera" is simply
 macOS's name for the built-in webcam, and ffmpeg reads it through AVFoundation
 directly. An external USB camera, or an iPhone over Continuity Camera, shows up

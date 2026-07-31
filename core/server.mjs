@@ -27,7 +27,7 @@ import { probeUrl } from './probe.mjs';
 import { scaffoldProfile } from './scaffold.mjs';
 import { statusFor } from './server-status.mjs';
 import { runStage } from './server-run.mjs';
-import { listDevices } from './present.mjs';
+import { listDevices } from './present-devices.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..');

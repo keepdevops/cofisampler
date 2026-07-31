@@ -10,7 +10,8 @@
 
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { runPresent, listDevices, resolveDevices } from './present.mjs';
+import { runPresent } from './present.mjs';
+import { listDevices, resolveDevices } from './present-devices.mjs';
 import { runCheck } from './preflight.mjs';
 import { cuesFromTimeline } from './subtitles.mjs';
 
@@ -35,8 +36,18 @@ export function prompterCues(work, log) {
   }
 }
 
+/**
+ * The real implementations, named in one place so a test can stand in for them.
+ *
+ * Every one of these needs a camera, a microphone or a person; the routing
+ * between them needs none of the three, and is where the mistakes that waste a
+ * take live — recording when --check was asked for, or sampling a size the take
+ * will not record at.
+ */
+const REAL = { runPresent, listDevices, resolveDevices, runCheck };
+
 /** `--camera-size WxH`, or undefined. Rejects anything else rather than ignoring it. */
-function cameraSize(flags) {
+export function cameraSize(flags) {
   const raw = flags['camera-size'];
   if (!raw) return undefined;
   const m = /^(\d+)x(\d+)$/.exec(raw);
@@ -45,8 +56,8 @@ function cameraSize(flags) {
 }
 
 /** `--devices`: print what this machine can record from, and stop. */
-function printDevices(log) {
-  const d = listDevices();
+function printDevices(log, deps) {
+  const d = deps.listDevices();
   for (const [kind, list] of [['video', d.video], ['audio', d.audio]]) {
     log(`${kind}:`);
     for (const dev of list) log(`  [${dev.index}] ${dev.name}`);
@@ -61,11 +72,11 @@ function printDevices(log) {
  * the frame and the level reads that file, and a check that fails without
  * leaving evidence tells you nothing about what to fix.
  */
-function check(profile, flags, work, log) {
-  const { cam, mic } = resolveDevices(flags.camera, flags.mic);
+function check(flags, work, log, deps) {
+  const { cam, mic } = deps.resolveDevices(flags.camera, flags.mic);
   const size = cameraSize(flags);
   log('▸ checking the camera and microphone…');
-  const report = runCheck(cam, mic, {
+  const report = deps.runCheck(cam, mic, {
     framePath: join(work, 'preflight.jpg'),
     reportPath: join(work, 'preflight.json'),
     ...(size || {}),
@@ -82,16 +93,17 @@ function check(profile, flags, work, log) {
 /**
  * Run the command.
  *
- * @param opts { profile, flags, work, log }
+ * @param opts { profile, flags, work, log, deps }
  */
 export async function presentCommand(opts) {
   const { profile, flags, work, log } = opts;
-  if (flags.devices) return printDevices(log);
-  if (flags.check) return check(profile, flags, work, log);
+  const deps = { ...REAL, ...(opts.deps || {}) };
+  if (flags.devices) return printDevices(log, deps);
+  if (flags.check) return check(flags, work, log, deps);
 
   const dist = flags.dist ? resolve(flags.dist) : profile.dist;
   const size = cameraSize(flags);
-  await runPresent({
+  return deps.runPresent({
     video: flags.video ? resolve(flags.video) : join(dist, 'hero.mp4'),
     // Defaults to the profile's own presenter clip, so the take lands exactly
     // where overlay and narrate already look for it.

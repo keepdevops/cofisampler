@@ -32,28 +32,67 @@ export const STAGES = {
   build: { argv: ['build'] },
   // The camera-facing pair. `present` takes over the screen with a fullscreen
   // browser, which is why it is not part of `build` and gets its own button.
-  check: { argv: ['present', '--check'], devices: true },
-  present: { argv: ['present'], devices: true },
+  //
+  // They accept different options on purpose: a countdown or a retry budget
+  // means nothing to a check that never asks anyone to perform, and accepting a
+  // flag that does nothing is how a panel comes to promise a setting it does not
+  // have.
+  check: { argv: ['present', '--check'], opts: ['camera', 'mic', 'camera-size'] },
+  present: {
+    argv: ['present'],
+    opts: ['camera', 'mic', 'camera-size', 'countdown', 'takes', 'no-check', 'no-prompter'],
+  },
 };
 
 /**
- * The device flags a stage may be given from the browser.
+ * How each option is validated on the way to argv.
  *
- * An allowlist rather than a pass-through: these become argv for a spawned
- * process, and "whatever the client sent" is not a thing to put there. Values
- * are device indices or name fragments, so anything that could read as a flag is
- * refused outright instead of being quietly dropped — a camera silently ignored
- * is a take recorded on the wrong one.
+ * An allowlist with a validator apiece, rather than a pass-through: these become
+ * argv for a spawned process, and "whatever the client sent" is not a thing to
+ * put there. Every one refuses rather than clamping or dropping — a camera
+ * silently ignored is a take recorded on the wrong one, and a countdown quietly
+ * reset to 3 is a presenter still finding their mark when the video starts.
  */
-function deviceArgs(args = {}) {
+const OPTIONS = {
+  // Device indices or name fragments. Anything that could read as a flag of its
+  // own is refused outright.
+  camera: (v) => (typeof v === 'string' && !v.startsWith('-')
+    ? ['--camera', v] : `must be a device index or name (got "${v}")`),
+  mic: (v) => (typeof v === 'string' && !v.startsWith('-')
+    ? ['--mic', v] : `must be a device index or name (got "${v}")`),
+  'camera-size': (v) => (typeof v === 'string' && /^\d{3,4}x\d{3,4}$/.test(v)
+    ? ['--camera-size', v] : `wants WxH, e.g. 1280x720 (got "${v}")`),
+  // Bounded, not because a longer countdown would break anything, but because
+  // the value is spent waiting in front of a camera and a typo costs a take.
+  countdown: (v) => (Number.isInteger(v) && v >= 0 && v <= 30
+    ? ['--countdown', String(v)] : `wants a whole number of seconds, 0–30 (got "${v}")`),
+  takes: (v) => (Number.isInteger(v) && v >= 1 && v <= 10
+    ? ['--takes', String(v)] : `wants a whole number of runs, 1–10 (got "${v}")`),
+  // Booleans carry no value: present-and-true is the flag, anything else is not
+  // a truthy string to be coerced.
+  'no-check': (v) => (typeof v === 'boolean'
+    ? (v ? ['--no-check'] : []) : `must be true or false (got "${v}")`),
+  'no-prompter': (v) => (typeof v === 'boolean'
+    ? (v ? ['--no-prompter'] : []) : `must be true or false (got "${v}")`),
+};
+
+/**
+ * Turn the panel's choices into argv for one stage.
+ *
+ * Unknown keys are refused rather than ignored: a UI sending an option this
+ * server does not implement has a bug worth hearing about, and silence would let
+ * it ship looking like it worked.
+ */
+export function stageArgs(allowed = [], args = {}) {
   const out = [];
-  for (const name of ['camera', 'mic']) {
-    const v = args[name];
-    if (v == null || v === '') continue;
-    if (typeof v !== 'string' || v.startsWith('-')) {
-      throw new Error(`${name} must be a device index or name (got "${v}")`);
+  for (const [name, value] of Object.entries(args)) {
+    if (value == null || value === '') continue;
+    if (!allowed.includes(name)) {
+      throw new Error(`${name} is not an option for this stage`);
     }
-    out.push(`--${name}`, v);
+    const result = OPTIONS[name](value);
+    if (typeof result === 'string') throw new Error(`${name} ${result}`);
+    out.push(...result);
   }
   return out;
 }
@@ -69,7 +108,7 @@ export function runStage(res, dir, stage, args, json) {
   if (!spec) return json(res, 400, { error: `unknown stage "${stage}"` });
   let argv;
   try {
-    argv = [...spec.argv, '--profile', dir, ...(spec.devices ? deviceArgs(args) : [])];
+    argv = [...spec.argv, '--profile', dir, ...stageArgs(spec.opts, args)];
   } catch (err) {
     return json(res, 400, { error: err.message });
   }
