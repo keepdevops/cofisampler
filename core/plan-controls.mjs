@@ -78,8 +78,8 @@ const PLACEHOLDER = /^(\s*[-—–]\s*$|none\b|no\s|select\b|choose\b|pick\b|ple
  * An option, as a caption.
  *
  * Dropdowns in real applications hold absolute paths and vendor model ids.
- * Agent Smith's model picker offers
- * "/Users/Shared/llama/models/medium/qwen2.5-coder-7b-instruct-q4_k_m.gguf" —
+ * A local-model picker offers
+ * "/opt/models/library/medium/example-coder-7b-instruct-q4_k_m.gguf" —
  * the last segment says what was chosen and the sixty characters of directory
  * in front of it do not.
  */

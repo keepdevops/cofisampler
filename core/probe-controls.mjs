@@ -216,7 +216,7 @@ export function collectControls(maxPerKind) {
     selects: take([...q('select'), ...q('[role="combobox"]'), ...q('[role="listbox"]')], (el) => ({
       // NOT run through clean(): an option is a VALUE to select by, not display
       // text. clean() caps at 60 characters, and selecting by a truncated label
-      // matches nothing — Agent Smith's model paths are 70+ characters, so
+      // matches nothing — a model picker's paths are 70+ characters, so
       // every one of them timed out. Shortening for a caption happens later,
       // in plan-controls.mjs, where it cannot break the selection.
       options: Array.from(el.options || []).slice(0, 12)

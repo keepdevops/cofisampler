@@ -156,11 +156,11 @@ test('a control the route already presses is not filmed twice', () => {
 });
 
 test('an option is shortened to the part that carries the meaning', () => {
-  // Agent Smith's model picker offers absolute paths 71 characters long. The
+  // A local-model picker offers absolute paths 60+ characters long. The
   // last segment says what was chosen; the directory in front of it does not.
   assert.equal(
-    shortOption('/Users/Shared/llama/models/medium/qwen2.5-coder-7b-instruct-q4_k_m.gguf'),
-    'qwen2.5-coder-7b-instruct-q4_k_m.gguf');
+    shortOption('/opt/models/library/medium/example-coder-7b-instruct-q4_k_m.gguf'),
+    'example-coder-7b-instruct-q4_k_m.gguf');
   assert.equal(shortOption('Small'), 'Small');
   assert.equal(shortOption(''), '');
   // still capped, for a long name with no path to strip
@@ -172,7 +172,7 @@ test('a shortened caption never changes what gets selected', () => {
   // The bug: the probe capped option text at 60 chars, selectOption then tried
   // to select by the truncated string and timed out. Shortening is for display
   // only — the beat carries the full option.
-  const full = '/Users/Shared/llama/models/medium/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf';
+  const full = '/opt/models/library/medium/example-chat-8b-instruct-q4_k_m.gguf';
   const beats = controlBeats({
     selects: [{ selector: '#m', text: 'Model', options: ['Use default', full], value: 'Use default', disabled: false }],
   });
