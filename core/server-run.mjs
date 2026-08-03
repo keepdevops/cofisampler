@@ -22,14 +22,39 @@ const CLI = join(resolve(dirname(fileURLToPath(import.meta.url)), '..'), 'cli.mj
  * flags the panel picks. Anything absent here is refused — this route spawns
  * processes, so the set of things it can spawn is stated, not derived.
  */
+// The same parser the CLI uses, so a length the UI accepts is one `fit` accepts.
+import { parseTarget } from './duration.mjs';
+
 export const STAGES = {
   doctor: { argv: ['doctor'] },
-  capture: { argv: ['capture'] },
-  degap: { argv: ['degap'] },
-  overlay: { argv: ['overlay'] },
-  narrate: { argv: ['narrate'] },
-  render: { argv: ['render'] },
-  build: { argv: ['build'] },
+  capture: { argv: ['capture'], opts: ['only', 'keep-open'] },
+  degap: { argv: ['degap'], opts: ['dry-run'] },
+  overlay: { argv: ['overlay'], opts: ['presenter', 'presenter-corner', 'no-presenter'] },
+  narrate: {
+    argv: ['narrate'],
+    opts: ['provider', 'voice', 'rate', 'max-tempo', 'asr', 'asr-model', 'dry-run'],
+  },
+  render: {
+    argv: ['render'],
+    opts: ['no-audio', 'offset', 'loop', 'no-av1', 'av1-crf', 'av1-preset'],
+  },
+  // build runs the stages, so it takes their union — the same rule flags.mjs
+  // applies to the CLI, for the same reason: a setting the panel offers for a
+  // stage must survive being reached through `build`.
+  build: {
+    argv: ['build'],
+    opts: ['only', 'keep-open', 'presenter', 'presenter-corner', 'no-presenter',
+      'provider', 'voice', 'rate', 'max-tempo', 'asr', 'asr-model',
+      'no-audio', 'offset', 'loop', 'no-av1', 'av1-crf', 'av1-preset'],
+  },
+  // Signing in needs a real browser and a real person; the server can only
+  // start it. Localhost-only, like everything else this server spawns.
+  login: { argv: ['login'] },
+  // Re-read the app and rewrite the dialogue, and re-length an existing cut.
+  // Both rewrite beats.json (keeping a .bak), which is why neither is part of
+  // `build` — see cli.mjs.
+  script: { argv: ['script'], opts: ['writer', 'llm', 'settle', 'dry-run'] },
+  fit: { argv: ['fit'], opts: ['target', 'dry-run'] },
   // The camera-facing pair. `present` takes over the screen with a fullscreen
   // browser, which is why it is not part of `build` and gets its own button.
   //
@@ -53,7 +78,81 @@ export const STAGES = {
  * silently ignored is a take recorded on the wrong one, and a countdown quietly
  * reset to 3 is a presenter still finding their mark when the video starts.
  */
-const OPTIONS = {
+/** A value that could be read as a flag of its own never reaches argv. */
+const plain = (v) => typeof v === 'string' && v.length > 0 && !v.startsWith('-');
+
+/** One of a fixed set, or a message naming the set. */
+const oneOf = (name, allowed) => (v) => (allowed.includes(v)
+  ? [`--${name}`, v] : `must be one of ${allowed.join(', ')} (got "${v}")`);
+
+/** A whole number in a range, refused rather than clamped. */
+const intIn = (name, lo, hi) => (v) => (Number.isInteger(v) && v >= lo && v <= hi
+  ? [`--${name}`, String(v)] : `wants a whole number ${lo}–${hi} (got "${v}")`);
+
+/** A number in a range, decimals allowed. */
+const numIn = (name, lo, hi) => (v) => (Number.isFinite(v) && v >= lo && v <= hi
+  ? [`--${name}`, String(v)] : `wants a number ${lo}–${hi} (got "${v}")`);
+
+/** Present-and-true is the flag; a truthy string is not a boolean. */
+const bool = (name) => (v) => (typeof v === 'boolean'
+  ? (v ? [`--${name}`] : []) : `must be true or false (got "${v}")`);
+
+/** A filesystem path the CLI will resolve. Never a flag, never empty. */
+const path = (name) => (v) => (plain(v) ? [`--${name}`, v] : `wants a file path (got "${v}")`);
+
+// Exported so a test can assert every option a stage declares has a validator —
+// an opt with no entry here is one that reaches spawn unchecked.
+export const OPTIONS = {
+  // ── capture / degap ──────────────────────────────────────────────────────
+  // Beat ids, comma separated. Anything else could smuggle argv through.
+  // Each id must START with a word character. With `-` inside the class and no
+  // such anchor, "--profile" is a valid "beat id" and walks straight into argv.
+  only: (v) => (typeof v === 'string' && /^\w[\w-]*(,\w[\w-]*)*$/.test(v)
+    ? ['--only', v] : `wants beat ids like "01-open,90-do" (got "${v}")`),
+  'keep-open': bool('keep-open'),
+
+  // ── overlay ──────────────────────────────────────────────────────────────
+  presenter: path('presenter'),
+  'presenter-corner': oneOf('presenter-corner',
+    ['top-left', 'top-right', 'bottom-left', 'bottom-right']),
+  'no-presenter': bool('no-presenter'),
+
+  // ── narrate ──────────────────────────────────────────────────────────────
+  provider: oneOf('provider', ['say', 'local', 'cloud', 'auto']),
+  // A voice name belongs to an engine and is otherwise free text, so the only
+  // check that can be made is that it is not a flag.
+  voice: (v) => (plain(v) ? ['--voice', v] : `wants a voice name (got "${v}")`),
+  rate: intIn('rate', 60, 400),
+  'max-tempo': numIn('max-tempo', 1, 2),
+  asr: oneOf('asr', ['local', 'cloud', 'auto', 'none']),
+  'asr-model': path('asr-model'),
+
+  // ── script ───────────────────────────────────────────────────────────────
+  llm: oneOf('llm', ['compatible', 'anthropic', 'openai', 'auto']),
+  settle: numIn('settle', 0, 60),
+
+  // ── render ───────────────────────────────────────────────────────────────
+  'no-audio': bool('no-audio'),
+  loop: bool('loop'),
+  'no-av1': bool('no-av1'),
+  // Seconds, either direction: a caption can need pulling earlier as well as later.
+  offset: numIn('offset', -10, 10),
+  'av1-crf': intIn('av1-crf', 0, 63),
+  'av1-preset': intIn('av1-preset', 0, 13),
+
+  // A writer name, not free text: this becomes argv.
+  writer: (v) => (['auto', 'heuristic', 'cloud'].includes(v)
+    ? ['--writer', v] : `must be auto, heuristic or cloud (got "${v}")`),
+  // Parsed the same way the CLI parses it, so the UI cannot ask for a length
+  // the command would reject.
+  target: (v) => {
+    try {
+      const secs = parseTarget(v);
+      return secs && secs > 0 ? ['--target', String(v)] : `not a length (got "${v}")`;
+    } catch (err) { return err.message; }
+  },
+  'dry-run': (v) => (typeof v === 'boolean'
+    ? (v ? ['--dry-run'] : []) : `must be true or false (got "${v}")`),
   // Device indices or name fragments. Anything that could read as a flag of its
   // own is refused outright.
   camera: (v) => (typeof v === 'string' && !v.startsWith('-')

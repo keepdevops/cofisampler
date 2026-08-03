@@ -1,0 +1,200 @@
+/**
+ * The two ways of walking forward through an application.
+ *
+ * `followForward` discovers the next step — the advancing control, or a model's
+ * choice. `walkRoute` is told the steps outright. Both produce screens in the
+ * shape explore.mjs records, each carrying the clicks a capture must replay to
+ * arrive there.
+ *
+ * Split from explore.mjs so that module stays about opening a browser and
+ * deciding what is worth visiting, and these stay about the walking itself.
+ */
+
+import { probePage } from './probe.mjs';
+import { digestEvidence } from './evidence.mjs';
+import { signature } from './explore.mjs';
+import { isAdvance, FORBIDDEN } from './explore-nav.mjs';
+
+/**
+ * Press the advance control, if the screen has one.
+ *
+ * @returns the step taken ({ selector, text }) or null
+ */
+export async function pressAdvance(page, settleMs, allow = []) {
+  const candidates = await page.evaluate(() => {
+    const visible = (el) => {
+      const r = el.getBoundingClientRect();
+      if (r.width < 4 || r.height < 4) return false;
+      const s = getComputedStyle(el);
+      return s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) > 0.05;
+    };
+    return Array.from(document.querySelectorAll('button, [role="button"], a'))
+      .filter((el) => visible(el) && !el.disabled)
+      .map((el) => ({
+        text: (el.innerText || '').split('\n')[0].replace(/\s+/g, ' ').trim(),
+        tag: el.tagName.toLowerCase(),
+      }))
+      .filter((c) => c.text);
+  });
+
+  const hit = candidates.find((c) => isAdvance(c.text, allow));
+  if (!hit) return null;
+
+  // Scoped to things that are actually clickable. A bare getByText matches ANY
+  // node containing the string — including a <style> rule in <head> whose CSS
+  // mentions it, which is what this hit on the first attempt.
+  const CLICKABLE = 'button, [role="button"], a';
+  try {
+    await page.locator(CLICKABLE).filter({ hasText: hit.text }).first().click({ timeout: 8000 });
+  } catch {
+    return null;   // it moved or is covered; not worth failing the tour over
+  }
+  await page.waitForTimeout(settleMs);
+  return { selector: hit.tag, text: hit.text };
+}
+
+
+/**
+ * Keep going forward from here.
+ *
+ * The star-shaped walk — home, one step in, back to home — shows an application's
+ * BREADTH. Plenty of the interesting parts are only reachable through DEPTH: a
+ * wizard's third page, the screen you land on after choosing something twice.
+ * Cofiswarm is the case in point: Choose Coordinator → Configure Agents →
+ * Workspace Prompt is three screens deep and none of it is linked from the front.
+ *
+ * At each step it asks, in order:
+ *   1. is there an advancing control? (the vocabulary, plus any --allow labels)
+ *   2. failing that, does a model know? (only when one is configured)
+ *
+ * Step 2 is what handles a forward control named for its DESTINATION rather than
+ * the act of going there — "Workspace Prompt" is not a verb and no list of verbs
+ * was ever going to contain it.
+ *
+ * @returns the screens found, each carrying every step needed to reach it
+ */
+export async function followForward(page, base, opts) {
+  const { settleMs, allow, seen, log, budget } = opts;
+  const found = [];
+  const steps = [...base.steps];
+  let room = budget;
+
+  while (room > 0) {
+    let step = await pressAdvance(page, settleMs, allow);
+
+    if (!step && opts.useLLM) {
+      const here = await probePage(page, { url: page.url(), settleMs: 0, log: () => {} });
+      const { chooseNext } = await import('./navigate.mjs');
+      const { collectControls, performDecision } = await import('./explore-llm.mjs');
+      const decision = await chooseNext({
+        digest: digestEvidence(here),
+        controls: await page.evaluate(collectControls),
+        tried: steps.map((s) => s.text),
+        allow,
+        llm: opts.llm,
+        config: opts.llmConfig,
+        engines: opts.engines,
+        log,
+      });
+      if (decision.ok) {
+        try {
+          step = await performDecision(page, decision, settleMs);
+        } catch { step = null; }
+      }
+    }
+
+    if (!step) break;
+
+    const probe = await probePage(page, { url: page.url(), settleMs: 0, log: () => {} });
+    const sig = signature(probe);
+    if (seen.has(sig)) break;      // going in circles; stop this branch
+    seen.add(sig);
+
+    steps.push(step);
+    found.push({
+      name: probe.copy?.h1?.[0] || step.text,
+      kind: 'deep',
+      url: page.url(),
+      selector: step.selector,
+      text: step.text,
+      steps: [...steps],
+      probe,
+      digest: digestEvidence(probe),
+    });
+    log(`  + deeper: ${step.text}`);
+    room -= 1;
+  }
+  return found;
+}
+
+
+/**
+ * Walk a route you named, in order.
+ *
+ * Discovery — patterns or a model — finds *a* way through an application. When
+ * you already know the way, that is the wrong tool: a 7B will pick a defensible
+ * next step that is not the one your demo needs, and no prompt reliably fixes
+ * that. `--path "Orchestrator,Configure Agents,Workspace Prompt"` says it
+ * outright, and the walk becomes deterministic.
+ *
+ * Labels are matched leniently (case, decoration, partial) because nobody
+ * should have to copy "🚀 Launch Agent Swarm" glyph-perfect from a screenshot.
+ * The refusal rules still apply: a step naming something consequential needs it
+ * in --allow too, so a route cannot quietly become a way around them.
+ */
+export async function walkRoute(page, route, opts) {
+  const { settleMs, allow, seen, log } = opts;
+  const CLICKABLE = 'button, [role="button"], a, [role="tab"]';
+  const found = [];
+  const steps = [];
+  // Steps at the end of a route that opened no new screen. "Launch" is the
+  // example: pressing it starts work in place, so there is no screen to hang it
+  // on — but it is the whole point of the route and must still be filmed.
+  let tail = [];
+
+  for (const wanted of route) {
+    const label = String(wanted).trim();
+    if (!label) continue;
+
+    if (!isAdvance(label, allow) && FORBIDDEN.test(label)) {
+      log(`  ⚠ route step "${label}" is destructive — refused, and the route stops here`);
+      break;
+    }
+
+    const target = page.locator(CLICKABLE).filter({ hasText: label }).first();
+    try {
+      await target.click({ timeout: 8000 });
+    } catch {
+      log(`  ⚠ route step "${label}" was not on the screen — the route stops here`);
+      break;
+    }
+    await page.waitForTimeout(settleMs);
+
+    const probe = await probePage(page, { url: page.url(), settleMs: 0, log: () => {} });
+    steps.push({ selector: 'button', text: label });
+
+    const sig = signature(probe);
+    if (seen.has(sig)) {
+      // A step that changes nothing is part of the route, not a screen: a card
+      // that only selects still has to be pressed to reach what follows it.
+      log(`  · route: "${label}" (no new screen, kept as a step)`);
+      tail.push({ selector: 'button', text: label });
+      continue;
+    }
+    seen.add(sig);
+    tail = [];   // a new screen absorbs the steps before it
+    found.push({
+      name: probe.copy?.h1?.[0] || label,
+      kind: 'route',
+      url: page.url(),
+      selector: 'button',
+      text: label,
+      steps: [...steps],
+      probe,
+      digest: digestEvidence(probe),
+    });
+    log(`  + route: ${label}`);
+  }
+  return { found, tail };
+}
+

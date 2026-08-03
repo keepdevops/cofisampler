@@ -22,6 +22,7 @@ export REPO_ROOT SCRIPT_DIR
 # shellcheck disable=SC1091
 source "$SCRIPT_DIR/herocap-core.sh"
 source "$SCRIPT_DIR/herocap-ux.sh"
+source "$SCRIPT_DIR/herocap-servers.sh"
 
 cmd="${1:-help}"
 shift || true
@@ -36,6 +37,13 @@ case "$cmd" in
   probe)          hc_require; node "$REPO_ROOT/cli.mjs" probe "$@"; exit 0 ;;
   apps|list)      hc_require; node "$REPO_ROOT/cli.mjs" apps "$@"; exit 0 ;;
   web|gui)        hc_require; hc_web "$@"; exit 0 ;;
+  # Long-running servers. `up web`, `stop` and `servers` need no profile;
+  # `up serve` does, so it falls through to the resolver below.
+  stop|down)      hc_stop "$@"; exit 0 ;;
+  servers|ps)     hc_servers_status; exit 0 ;;
+  up|start)
+    if [ "${1:-web}" != "serve" ]; then hc_require; hc_up "$@"; exit 0; fi
+    ;;
 esac
 
 hc_require
@@ -52,6 +60,7 @@ case "$cmd" in
   build|all)         hc_build   "$@" ;;
   loop)              hc_loop    "$@" ;;
   serve|preview)     hc_serve   "$@" ;;
+  up|start)          hc_up      "$@" ;;
   status)            hc_status ;;
   clean)             hc_clean   "$@" ;;
   *)                 echo "Unknown: $cmd" >&2; hc_help; exit 1 ;;

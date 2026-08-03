@@ -23,7 +23,7 @@
 /** Seconds an action costs beyond hold and settle. Measured, see above. */
 export const ACTION_COST = {
   hold: 0.02,
-  goto: 1.20,     // a navigation and a fresh paint
+  goto: 0.12,     // the navigation itself; see SKIPS_SETTLE below
   click: 0.56,
   tabTo: 0.60,
   hover: 0.86,
@@ -34,6 +34,16 @@ export const ACTION_COST = {
 
 /** An action herocap does not know is assumed to behave like a click. */
 const DEFAULT_COST = 0.56;
+
+/**
+ * Actions that do NOT pause for `pacing.settle`.
+ *
+ * `goto` navigates and waits for its own selector rather than sleeping, so
+ * charging it a settle over-predicts every navigation beat. Measured on a real
+ * 15-beat tour: a goto with hold 1.71 ran 1.83s, not the 3.36s the settle model
+ * gave it — and three of them accounted for the whole 4.7s error in that video.
+ */
+const SKIPS_SETTLE = new Set(['goto']);
 
 /**
  * The lead-in before the first beat: browser start and first paint. Measured
@@ -59,7 +69,7 @@ export const HOLD_CEILING = 6.0;
  * @returns seconds, never negative
  */
 export function beatSeconds(beat = {}, pacing = {}) {
-  const settle = Number(pacing.settle ?? 0.45);
+  const settle = SKIPS_SETTLE.has(beat.action) ? 0 : Number(pacing.settle ?? 0.45);
   const hold = Number.isFinite(Number(beat.hold)) ? Number(beat.hold) : 0;
 
   let action = ACTION_COST[beat.action];

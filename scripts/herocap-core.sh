@@ -279,6 +279,11 @@ Other:
   login               open a browser, sign in by hand, save the session so
                       captures of an app behind auth are filmed logged-in
   serve | preview     preview server on :4173 (Range-aware, so seeking works)
+
+  Long-running servers (these outlive the terminal you start them from):
+  up [web|serve]      start one detached, and say where it landed
+  stop [web|serve]    stop it — all of them if you name none
+  servers | ps        what is running
   loop                render a seamless silent loop (trims the outro)
   status              what is in work/ and dist/, and whether it is consistent
   profile [DIR]       show or remember the default profile

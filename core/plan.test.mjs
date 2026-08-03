@@ -172,3 +172,31 @@ test('a longer target keeps screens a shorter one dropped', () => {
 test('planning nothing is an error, not an empty video', () => {
   assert.throws(() => planTour({ screens: [], name: 'x' }), /no screens/);
 });
+
+test('every card branch replays its own card, not just the shared last step', () => {
+  // The bug: screens 2..4 are siblings off the front door, each [its card,
+  // "Configure Agents"]. Trimming to "new" steps dropped each card click and
+  // left the capture pressing a button the app keeps disabled until one is
+  // picked. Three beats failed in a real run.
+  const branch = (card) => ({
+    ...screen(card),
+    kind: 'card',
+    url: 'http://app.test/',
+    steps: [{ selector: 'button.card', text: card }, { selector: 'button', text: 'Configure' }],
+  });
+  const { beats } = planTour({
+    screens: [home(), branch('Orchestrator'), branch('Hierarchical'), branch('Router')],
+    name: 'x',
+  });
+  for (const card of ['Orchestrator', 'Hierarchical', 'Router']) {
+    assert.ok(
+      beats.some((b) => b.action === 'click' && b.text === card),
+      `${card} is never clicked — its screen is unreachable`);
+  }
+  // and the shared step is pressed once per branch, after its own card
+  const order = beats.filter((b) => b.action === 'click').map((b) => b.text);
+  for (const card of ['Orchestrator', 'Hierarchical', 'Router']) {
+    assert.ok(order.indexOf(card) < order.indexOf('Configure', order.indexOf(card)),
+      `${card} must be clicked before Configure`);
+  }
+});

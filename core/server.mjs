@@ -21,10 +21,10 @@ import { createServer } from 'node:http';
 import { readFileSync, writeFileSync, existsSync, statSync, createReadStream } from 'node:fs';
 import { join, resolve, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { listApps, addApp } from './registry.mjs';
+import { appsRoute } from './server-apps.mjs';
 import { loadProfile } from './profile.mjs';
 import { probeUrl } from './probe.mjs';
-import { scaffoldProfile } from './scaffold.mjs';
+
 import { statusFor } from './server-status.mjs';
 import { runStage } from './server-run.mjs';
 import { listDevices } from './present-devices.mjs';
@@ -121,9 +121,9 @@ function sendFile(req, res, file) {
 async function route(req, res, url) {
   const q = url.searchParams;
 
-  if (req.method === 'GET' && url.pathname === '/api/apps') {
-    return json(res, 200, listApps());
-  }
+  // Registry: the app list, the lengths on offer, and managing both.
+  if (await appsRoute(req, url, { res, json, readBody, q, root: ROOT })) return undefined;
+
   if (req.method === 'GET' && url.pathname === '/api/status') {
     const dir = profileDir(q.get('dir'));
     return json(res, 200, { ...statusFor(dir), startup: await startupFor(dir) });
@@ -173,29 +173,6 @@ async function route(req, res, url) {
     return json(res, 200, await probeUrl(target, {
       withShot: true, width, height, settleMs: ms,
     }));
-  }
-  if (req.method === 'POST' && url.pathname === '/api/connect') {
-    const body = await readBody(req);
-    if (!body.url) throw new Error('url is required');
-    const name = body.name || new URL(body.url).hostname.replace(/[^a-z0-9]+/gi, '-');
-    const dir = resolve(body.dir || join(ROOT, 'profiles', name));
-    // Answered as structured data, not just a message, because the UI can
-    // offer the only two useful next moves — open what is there, or overwrite
-    // it — and both need the directory. scaffoldProfile still refuses on its
-    // own; this is so the refusal arrives with somewhere to go.
-    if (!body.force) {
-      const clash = ['profile.mjs', 'beats.json'].filter((f) => existsSync(join(dir, f)));
-      if (clash.length > 0) {
-        return json(res, 409, {
-          error: `${name} already exists — ${clash.join(' and ')} in ${dir}`,
-          exists: true, dir, name, clash,
-        });
-      }
-    }
-    const probe = body.probe || await probeUrl(body.url, {});
-    const out = scaffoldProfile({ dir, name, probe, force: !!body.force });
-    const entry = addApp(out.dir, name);
-    return json(res, 200, { ...entry, notes: out.notes, beats: out.beats.length });
   }
   if (req.method === 'POST' && url.pathname === '/api/run') {
     const { dir, stage, args } = await readBody(req);

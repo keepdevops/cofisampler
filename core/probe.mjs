@@ -19,6 +19,7 @@
 import { chromium } from 'playwright-core';
 import { resolveExecutable } from './browser.mjs';
 import { collectCopy } from './evidence.mjs';
+import { collectControls } from './probe-controls.mjs';
 
 // Candidates for "the app has booted", in descending order of specificity.
 const READY_CANDIDATES = ['#root', '#app', '[role="main"]', 'main', 'body'];
@@ -188,6 +189,11 @@ export async function probePage(page, opts = {}) {
     // rarely what the page is about.
     const copy = await page.evaluate(collectCopy);
 
+    // The controls that are not buttons: checkboxes, radios, selects, and the
+    // ports of a node graph. An application is operated with these, so a
+    // walkthrough that cannot see them can only ever film navigation.
+    const controls = await page.evaluate(collectControls, MAX_PER_KIND);
+
     // Iframes are separate documents: nothing above sees inside them. Walk the
     // child frames too, tagging each element with the frame selector a beat needs
     // in order to reach it.
@@ -233,8 +239,11 @@ export async function probePage(page, opts = {}) {
       shot = `data:image/jpeg;base64,${buf.toString('base64')}`;
     }
     const settled = (opts.settleMs ?? DEFAULT_SETTLE_MS) / 1000;
-    const counts = ['buttons', 'tabs', 'inputs', 'scrollables', 'landmarks']
-      .map((k) => `${found[k].length} ${k}`).join(', ');
+    const all = { ...found, ...controls };
+    const counts = ['buttons', 'tabs', 'inputs', 'scrollables', 'landmarks',
+      'checkboxes', 'radios', 'selects', 'ports']
+      .filter((k) => (all[k] || []).length > 0)
+      .map((k) => `${all[k].length} ${k}`).join(', ');
     log(`  probed ${url} after ${settled}s — ${counts}`);
     const off = found.buttons.filter((b) => b.disabled).length;
     if (off > 0) log(`  · ${off} of those button(s) are disabled and cannot be clicked`);
@@ -251,6 +260,7 @@ export async function probePage(page, opts = {}) {
       shot,
       copy,
       ...found,
+      ...controls,
     };
   }
 }

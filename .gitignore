@@ -25,3 +25,8 @@ __pycache__/
 
 # beats.json.bak — the undo `herocap script` leaves behind before a rewrite
 *.bak
+
+# Screenshots the run-herocap driver takes. These capture whatever profile
+# is selected — including the live webcam preview in the narration panel — so
+# they are machine output, never something to commit.
+.claude/skills/run-herocap/out/

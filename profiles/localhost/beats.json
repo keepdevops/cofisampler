@@ -6,8 +6,8 @@
     "fps": 30,
     "theme": "dark",
     "url": "http://localhost:3000",
-    "title": "localhost",
-    "tagline": "localhost — a walkthrough"
+    "title": "Cofiswarm",
+    "tagline": "Cofiswarm — a walkthrough"
   },
   "pacing": {
     "settle": 0.45,
@@ -17,45 +17,236 @@
   "beats": [
     {
       "id": "01-open",
-      "chapter": "localhost",
-      "caption": "Cofiswarm — Local Multi-Agent LLM Workbench",
+      "chapter": "Cofiswarm",
+      "caption": "Local Multi-Agent LLM Workbench",
       "action": "hold",
       "selector": "#root",
       "hold": 3,
       "position": "center",
-      "narration": "Cofiswarm. Sixteen specialised coding agents, running locally in parallel. No cloud, no API keys."
+      "weight": 100,
+      "pinned": true,
+      "narration": "Cofiswarm."
     },
     {
-      "id": "99-outro",
-      "chapter": "localhost",
-      "caption": "localhost.",
-      "action": "hold",
-      "selector": "#root",
-      "hold": 3,
-      "position": "center"
-    },
-    {
-      "id": "02-look",
-      "chapter": "A look around",
+      "id": "10-see-0",
+      "chapter": "Choose Coordinator",
       "caption": "Choose Coordinator",
       "action": "hover",
       "hold": 3,
       "position": "bottom",
+      "weight": 50,
       "selector": "header.cf-header",
-      "highlight": "header.cf-header",
-      "narration": "This is Choose Coordinator, the heart of Cofiswarm."
+      "highlight": "header.cf-header"
     },
     {
-      "id": "90-do",
-      "chapter": "Do something",
-      "caption": "One click: Fan-Out / Map-Reduce.",
-      "action": "click",
-      "hold": 3,
-      "position": "bottom",
+      "id": "10-choose",
+      "chapter": "Choose Coordinator",
+      "caption": "Fan-Out / Map-Reduce",
+      "action": "choose",
       "selector": "button.cf-pattern-card",
       "text": "Fan-Out / Map-Reduce",
       "label": "Fan-Out / Map-Reduce",
-      "narration": "Fan-Out / Map-Reduce — one click, and it is done."
+      "hold": 2.5,
+      "position": "bottom",
+      "weight": 48
+    },
+    {
+      "id": "20-back-1",
+      "chapter": "Configure Agents Orchestrator",
+      "caption": "Back to the start.",
+      "action": "goto",
+      "url": "http://localhost:3000",
+      "hold": 1.6,
+      "position": "bottom",
+      "weight": 47
+    },
+    {
+      "id": "20-to-1-1",
+      "chapter": "Configure Agents Orchestrator",
+      "caption": "One click: Orchestrator.",
+      "action": "click",
+      "selector": "button.cf-pattern-card",
+      "text": "Orchestrator",
+      "label": "Orchestrator",
+      "hold": 1.6,
+      "position": "bottom",
+      "weight": 46,
+      "narration": "Orchestrator — one click, and…"
+    },
+    {
+      "id": "20-to-1-2",
+      "chapter": "Configure Agents Orchestrator",
+      "caption": "One click: Configure Agents.",
+      "action": "click",
+      "selector": "button",
+      "text": "Configure Agents",
+      "label": "Configure Agents",
+      "hold": 2.5,
+      "position": "bottom",
+      "weight": 46,
+      "narration": "Configure Agents — one click, and it is…"
+    },
+    {
+      "id": "20-see-1",
+      "chapter": "Configure Agents Orchestrator",
+      "caption": "Agents in Workspace",
+      "action": "scroll",
+      "selector": "div.cf-screen",
+      "scrollSeconds": 6,
+      "hold": 2,
+      "position": "top",
+      "weight": 44,
+      "narration": "Agents in Workspace, end to end."
+    },
+    {
+      "id": "30-back-2",
+      "chapter": "Configure Agents Hierarchical",
+      "caption": "Back to the start.",
+      "action": "goto",
+      "url": "http://localhost:3000",
+      "hold": 1.6,
+      "position": "bottom",
+      "weight": 41
+    },
+    {
+      "id": "30-to-2-1",
+      "chapter": "Configure Agents Hierarchical",
+      "caption": "One click: Hierarchical.",
+      "action": "click",
+      "selector": "button.cf-pattern-card",
+      "text": "Hierarchical",
+      "label": "Hierarchical",
+      "hold": 1.6,
+      "position": "bottom",
+      "weight": 40,
+      "narration": "Hierarchical — one click, and…"
+    },
+    {
+      "id": "30-to-2-2",
+      "chapter": "Configure Agents Hierarchical",
+      "caption": "One click: Configure Agents.",
+      "action": "click",
+      "selector": "button",
+      "text": "Configure Agents",
+      "label": "Configure Agents",
+      "hold": 2.5,
+      "position": "bottom",
+      "weight": 40
+    },
+    {
+      "id": "30-see-2",
+      "chapter": "Configure Agents Hierarchical",
+      "caption": "Agents in Workspace",
+      "action": "scroll",
+      "selector": "div.cf-screen",
+      "scrollSeconds": 6,
+      "hold": 2,
+      "position": "top",
+      "weight": 38
+    },
+    {
+      "id": "40-back-3",
+      "chapter": "Configure Agents Router",
+      "caption": "Back to the start.",
+      "action": "goto",
+      "url": "http://localhost:3000",
+      "hold": 1.6,
+      "position": "bottom",
+      "weight": 35
+    },
+    {
+      "id": "40-to-3-1",
+      "chapter": "Configure Agents Router",
+      "caption": "One click: Router.",
+      "action": "click",
+      "selector": "button.cf-pattern-card",
+      "text": "Router",
+      "label": "Router",
+      "hold": 1.6,
+      "position": "bottom",
+      "weight": 34,
+      "narration": "Router — one click, and…"
+    },
+    {
+      "id": "40-to-3-2",
+      "chapter": "Configure Agents Router",
+      "caption": "One click: Configure Agents.",
+      "action": "click",
+      "selector": "button",
+      "text": "Configure Agents",
+      "label": "Configure Agents",
+      "hold": 2.5,
+      "position": "bottom",
+      "weight": 34
+    },
+    {
+      "id": "40-see-3",
+      "chapter": "Configure Agents Router",
+      "caption": "Agents in Workspace",
+      "action": "scroll",
+      "selector": "div.cf-screen",
+      "scrollSeconds": 6,
+      "hold": 2,
+      "position": "top",
+      "weight": 32
+    },
+    {
+      "id": "50-back-4",
+      "chapter": "Configure Agents Debate / Adversarial",
+      "caption": "Back to the start.",
+      "action": "goto",
+      "url": "http://localhost:3000",
+      "hold": 1.6,
+      "position": "bottom",
+      "weight": 29
+    },
+    {
+      "id": "50-to-4-1",
+      "chapter": "Configure Agents Debate / Adversarial",
+      "caption": "One click: Debate / Adversarial.",
+      "action": "click",
+      "selector": "button.cf-pattern-card",
+      "text": "Debate / Adversarial",
+      "label": "Debate / Adversarial",
+      "hold": 1.6,
+      "position": "bottom",
+      "weight": 28,
+      "narration": "Debate / Adversarial — one…"
+    },
+    {
+      "id": "50-to-4-2",
+      "chapter": "Configure Agents Debate / Adversarial",
+      "caption": "One click: Configure Agents.",
+      "action": "click",
+      "selector": "button",
+      "text": "Configure Agents",
+      "label": "Configure Agents",
+      "hold": 2.5,
+      "position": "bottom",
+      "weight": 28
+    },
+    {
+      "id": "50-see-4",
+      "chapter": "Configure Agents Debate / Adversarial",
+      "caption": "Agents in Workspace",
+      "action": "scroll",
+      "selector": "div.cf-screen",
+      "scrollSeconds": 6,
+      "hold": 2,
+      "position": "top",
+      "weight": 26
+    },
+    {
+      "id": "99-outro",
+      "chapter": "Cofiswarm",
+      "caption": "Local Multi-Agent LLM Workbench",
+      "action": "hold",
+      "selector": "#root",
+      "hold": 3,
+      "position": "center",
+      "weight": 100,
+      "pinned": true,
+      "narration": false
     }
   ]
 }

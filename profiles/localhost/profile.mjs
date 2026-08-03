@@ -8,6 +8,12 @@
  *   herocap build  --profile .
  *
  * To make it good, edit beats.json — captions, order and hold times live there.
+ * Or have herocap write the dialogue for you from what the app says about
+ * itself, as often as you like — it re-reads the live page each time:
+ *
+ *   herocap script --profile . --dry-run     see what it would say
+ *   herocap script --profile .               write it (keeps a .bak)
+ *
  * For anything the built-ins cannot express (a login, a streamed response, a
  * drag gesture), add an `actions` object here; see herocap/README.md.
  */

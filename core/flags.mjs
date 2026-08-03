@@ -90,6 +90,7 @@ export const COMMANDS = {
       profile: PROFILE,
       url: { arg: 'URL', doc: "override the profile's video.url" },
       writer: { arg: 'W', doc: 'dialogue writer: heuristic, cloud, or auto' },
+      llm: { arg: 'E', doc: 'LLM engine: compatible (local/any OpenAI API), anthropic, openai, auto' },
       settle: { type: 'number', arg: 'N', doc: 'seconds to let the app render first (default 1.5)' },
       'dry-run': { type: 'boolean', doc: 'print the rewrite without saving it' },
     },
@@ -191,6 +192,12 @@ export const COMMANDS = {
       // Off by default too, and for a stronger reason: exploring by pressing
       // buttons runs whatever those buttons do, in someone's live application.
       'follow-buttons': { type: 'boolean', doc: 'explore card pickers (grids of buttons) as navigation' },
+      llm: { arg: 'E', doc: 'LLM engine: compatible (local/any OpenAI API), anthropic, openai, auto' },
+      'llm-explore': { type: 'boolean', doc: 'let the model find screens the patterns missed' },
+      deep: { type: 'boolean', doc: "follow the app's flow forward, not just out from the home screen" },
+      allow: { arg: 'A,B', doc: 'labels herocap may press despite the refusal rules, e.g. "Launch Agent Swarm"' },
+      path: { arg: 'A,B,C', doc: 'walk this exact route of control labels, in order' },
+      'path-only': { type: 'boolean', doc: 'film only the --path route, skipping discovery' },
       force: { type: 'boolean', doc: 'overwrite an existing profile' },
       settle: { type: 'number', arg: 'N', doc: 'seconds to let each screen render (default 1.5)' },
       'theme-tokens': { arg: 'FILE', doc: 'CSS/JSON design tokens to style captions from' },

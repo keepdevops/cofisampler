@@ -1,0 +1,158 @@
+/**
+ * The registry endpoints: what applications exist, and managing that list.
+ *
+ * Split from server.mjs so that module stays the router and this stays the one
+ * place the browser's app list is assembled. It is also where `herocap apps`
+ * and the picker are held to the same story: both read the same registry, and
+ * both must agree that forgetting an app never touches its files.
+ */
+
+import { existsSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { listApps, addApp, removeApp, pruneApps } from './registry.mjs';
+import { summariseApp, PRESET_LENGTHS, currentPreset } from './app-summary.mjs';
+import { probeUrl } from './probe.mjs';
+import { scaffoldProfile } from './scaffold.mjs';
+import { tourCommand } from './tour-command.mjs';
+
+/**
+ * Every registered application, with what its video amounts to.
+ *
+ * The summary is what turns a list of names into something you can manage: two
+ * entries called "localhost" and "cofiswarm" say nothing about which is a
+ * thirty-second teaser and which is a two-minute walkthrough. It is all read
+ * from files already on disk, so this costs no capture and no network, and is
+ * therefore safe on every page load.
+ */
+export function appList() {
+  return listApps().map((a) => {
+    const summary = summariseApp(a.dir);
+    return { ...a, ...summary, preset: currentPreset(summary.seconds) };
+  });
+}
+
+/**
+ * Handle a registry request, or decline it.
+ *
+ * @param ctx { res, json, readBody, q }
+ * @returns true when it answered — the router stays a flat chain and this is
+ *          one ordinary branch of it.
+ */
+export async function appsRoute(req, url, ctx) {
+  const {
+    res, json, readBody, q,
+  } = ctx;
+
+  if (req.method === 'GET' && url.pathname === '/api/apps') {
+    json(res, 200, appList());
+    return true;
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/presets') {
+    json(res, 200, PRESET_LENGTHS);
+    return true;
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/apps') {
+    const body = await readBody(req);
+    if (!body.dir) throw new Error('dir is required');
+    const dir = resolve(body.dir);
+    // Refused rather than registered-and-broken: an entry pointing at something
+    // that is not a profile is a row in the picker that fails on every click.
+    if (!existsSync(join(dir, 'profile.mjs'))) {
+      json(res, 400, { error: `no profile.mjs in ${dir} — that is not a herocap profile` });
+      return true;
+    }
+    json(res, 200, addApp(dir, body.name || null));
+    return true;
+  }
+
+  if (req.method === 'DELETE' && url.pathname === '/api/apps') {
+    const name = q.get('name');
+    if (!name) throw new Error('name is required');
+    // Forgetting an app never touches its files. The registry is a list of
+    // where things are; removing an entry must not delete someone's work, and
+    // the reply says so, because a delete button is frightening without it.
+    removeApp(name);
+    json(res, 200, { removed: name, filesKept: true });
+    return true;
+  }
+
+  // Connecting an application CREATES one, so it belongs with the registry.
+  if (req.method === 'POST' && url.pathname === '/api/connect') {
+    const body = await readBody(req);
+    if (!body.url) throw new Error('url is required');
+    const name = body.name || new URL(body.url).hostname.replace(/[^a-z0-9]+/gi, '-');
+    const dir = resolve(body.dir || join(ctx.root, 'profiles', name));
+
+    // Answered as structured data, not just a message, because the UI can offer
+    // the only two useful next moves — open what is there, or overwrite it —
+    // and both need the directory. scaffoldProfile still refuses on its own;
+    // this is so the refusal arrives with somewhere to go.
+    if (!body.force) {
+      const clash = ['profile.mjs', 'beats.json'].filter((f) => existsSync(join(dir, f)));
+      if (clash.length > 0) {
+        json(res, 409, {
+          error: `${name} already exists — ${clash.join(' and ')} in ${dir}`,
+          exists: true, dir, name, clash,
+        });
+        return true;
+      }
+    }
+
+    // Two ways to connect. `tour` walks the whole application and can fit the
+    // result to a length and write its dialogue; without it this stays the
+    // original single-screen scaffold, which is still the right answer for a
+    // one-page app and costs one page load.
+    if (body.tour) {
+      const toured = await tourCommand({
+        flags: {
+          url: body.url,
+          name,
+          target: body.target || undefined,
+          writer: body.writer || undefined,
+          'max-screens': body.maxScreens || undefined,
+          'follow-buttons': !!body.followButtons,
+          deep: !!body.deep,
+          'allow-click': !!body.allowClick,
+          allow: body.allow || undefined,
+          path: body.path || undefined,
+          'path-only': !!body.pathOnly,
+          'llm-explore': !!body.llmExplore,
+          llm: body.llm || undefined,
+          settle: body.settle || undefined,
+        },
+        log: () => {},
+      });
+      const scaffolded = scaffoldProfile({
+        dir,
+        name,
+        title: toured.title,
+        probe: toured.screens[0].probe,
+        proposal: { beats: toured.beats, notes: toured.notes },
+        force: !!body.force,
+      });
+      json(res, 200, {
+        ...addApp(scaffolded.dir, name),
+        notes: toured.notes,
+        beats: toured.beats.length,
+        screens: toured.screens.map((sc) => sc.name),
+        seconds: Math.round(toured.seconds),
+      });
+      return true;
+    }
+
+    const probe = body.probe || await probeUrl(body.url, {});
+    const out = scaffoldProfile({ dir, name, probe, force: !!body.force });
+    json(res, 200, { ...addApp(out.dir, name), notes: out.notes, beats: out.beats.length });
+    return true;
+  }
+
+
+  if (req.method === 'POST' && url.pathname === '/api/apps/prune') {
+    json(res, 200, { pruned: pruneApps() });
+    return true;
+  }
+
+  return false;
+}

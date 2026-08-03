@@ -1,45 +1,37 @@
 /**
- * The good writer: Claude, over plain `fetch`.
+ * The good writer: whatever LLM you have, through the shared engine seam.
  *
- * Dependency-free, for the same reason core/tts/cloud.mjs is: herocap has
- * exactly one npm dependency (playwright-core), and this is one POST returning
- * JSON. The vendor SDK would be a larger install than the whole tool.
+ * This module used to contain its own vendor plumbing — an Anthropic branch, an
+ * OpenAI branch, and an if/else on which key happened to be set. That made "the
+ * LLM" a private detail of the dialogue writer, so a local model could not be
+ * used for it and no other vendor could be added without editing this file.
  *
- * Which vendor follows the key that is set, so switching is an env var:
+ * Everything vendor-shaped now lives in core/llm/. This module's job is what it
+ * should always have been: the prompt, and the shape of the answer.
  *
- *   ANTHROPIC_API_KEY  → claude-opus-5   (HEROCAP_SCRIPT_MODEL to override)
- *   OPENAI_API_KEY     → gpt-4o
- *
- * Both are asked for a JSON object matching SCHEMA, using each vendor's own
- * structured-output support rather than "reply with JSON and nothing else" —
- * the model cannot then return prose that fails to parse at the end of a run.
+ *   herocap script --writer cloud --llm compatible     # a local model
+ *   HEROCAP_LLM_URL=http://localhost:11434/v1 herocap script --writer cloud
  *
  * What comes back is still not trusted: core/script/apply.mjs whitelists four
  * fields and drops the rest, so the worst a bad generation can do is write a
  * poor caption, never a broken selector.
  */
 
+import { resolveLLM, anyLLM, modelOf } from '../llm/index.mjs';
+
 export const name = 'cloud';
 
-const ANTHROPIC_MODEL = 'claude-opus-5';
-const OPENAI_MODEL = 'gpt-4o';
-
-/** Vendor is decided by which key exists — checked at call time, not import. */
-function vendor() {
-  if (process.env.ANTHROPIC_API_KEY) return 'anthropic';
-  if (process.env.OPENAI_API_KEY) return 'openai';
-  return null;
+export function available(config = {}) {
+  return anyLLM(config.llm || {}, config.engines || []);
 }
 
-export function available() {
-  return vendor() !== null;
-}
-
-export function unavailableReason() {
-  return 'the "cloud" writer needs an API key. Set one and re-run:\n'
-    + '    export ANTHROPIC_API_KEY=sk-ant-…     (Claude, recommended)\n'
-    + '    export OPENAI_API_KEY=sk-…\n'
-    + '  Or write offline with no key:  --writer heuristic';
+export function unavailableReason(config = {}) {
+  try {
+    resolveLLM('auto', config.llm || {}, config.engines || []);
+    return 'available';
+  } catch (err) {
+    return err.message.replace(/^llm: /, '');
+  }
 }
 
 /** The shape the model must return. Kept flat so every field is required. */
@@ -109,78 +101,6 @@ Rules, in order of importance:
 6. typeText is "" unless the beat's action is "type". When it is, write a short
    realistic query for this specific application.`;
 
-/** POST and return the parsed JSON body, with the vendor's own error text. */
-async function post(url, headers, body, which) {
-  let res;
-  try {
-    res = await fetch(url, {
-      method: 'POST', headers: { 'content-type': 'application/json', ...headers },
-      body: JSON.stringify(body),
-    });
-  } catch (err) {
-    throw new Error(
-      `script(${which}): request failed — ${err.message}\n`
-      + '  To write offline instead: herocap script --writer heuristic');
-  }
-  if (!res.ok) {
-    const detail = (await res.text().catch(() => '')).slice(0, 300);
-    throw new Error(`script(${which}): HTTP ${res.status} ${res.statusText} — ${detail}`);
-  }
-  return res.json();
-}
-
-/** Claude. Structured outputs, so the reply is a JSON object or an error. */
-async function writeAnthropic(prompt) {
-  const data = await post('https://api.anthropic.com/v1/messages', {
-    'x-api-key': process.env.ANTHROPIC_API_KEY,
-    'anthropic-version': '2023-06-01',
-  }, {
-    model: process.env.HEROCAP_SCRIPT_MODEL || ANTHROPIC_MODEL,
-    // Generous, because max_tokens bounds thinking and the reply together and
-    // a script for a dozen beats plus reasoning does not fit in a small budget.
-    max_tokens: 8000,
-    system: SYSTEM,
-    output_config: { effort: 'medium', format: { type: 'json_schema', schema: SCHEMA } },
-    messages: [{ role: 'user', content: prompt }],
-  }, 'anthropic');
-
-  // A safety decline is a 200 with an empty content array — reading content[0]
-  // without this check turns a refusal into a confusing undefined.
-  if (data.stop_reason === 'refusal') {
-    throw new Error('script(anthropic): the request was declined by the model\'s safety classifiers.\n'
-      + '  Write offline instead:  herocap script --writer heuristic');
-  }
-  if (data.stop_reason === 'max_tokens') {
-    throw new Error('script(anthropic): the reply was cut off before it was complete.\n'
-      + '  Try again, or write offline:  herocap script --writer heuristic');
-  }
-  const text = (data.content || []).find((b) => b.type === 'text')?.text;
-  if (!text) throw new Error('script(anthropic): the reply contained no text block');
-  return JSON.parse(text);
-}
-
-/** OpenAI, through the same structured-output door. */
-async function writeOpenai(prompt) {
-  const data = await post('https://api.openai.com/v1/chat/completions', {
-    authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
-  }, {
-    model: process.env.HEROCAP_SCRIPT_MODEL || OPENAI_MODEL,
-    messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: prompt }],
-    response_format: {
-      type: 'json_schema',
-      json_schema: { name: 'herocap_script', strict: true, schema: SCHEMA },
-    },
-  }, 'openai');
-
-  const choice = data.choices?.[0];
-  if (choice?.finish_reason === 'length') {
-    throw new Error('script(openai): the reply was cut off before it was complete');
-  }
-  const text = choice?.message?.content;
-  if (!text) throw new Error('script(openai): the reply contained no content');
-  return JSON.parse(text);
-}
-
 /**
  * Both vendors are asked for "" rather than a missing field, because a required
  * field is what makes the schema strict. Translate that back into the shape
@@ -209,9 +129,9 @@ function normalize(raw) {
  *         blip should not leave someone without a way to finish the video.
  */
 export async function write(opts = {}) {
-  const which = vendor();
-  if (!which) throw new Error(`script: ${unavailableReason()}`);
   const log = opts.log || (() => {});
+  const llmConfig = opts.config?.llm || opts.llm || {};
+  const engine = resolveLLM(opts.engine ?? 'auto', llmConfig, opts.engines || []);
 
   const prompt = [
     `APPLICATION: ${opts.name || opts.digest?.title || 'this application'}`,
@@ -231,20 +151,10 @@ export async function write(opts = {}) {
     'Write one line for every beat in the plan, using each beat\'s id exactly.',
   ].join('\n');
 
-  const model = process.env.HEROCAP_SCRIPT_MODEL
-    || (which === 'anthropic' ? ANTHROPIC_MODEL : OPENAI_MODEL);
-  log(`  asking ${which}/${model} for ${opts.plan?.length ?? 0} line(s)`);
+  log(`  asking ${engine.name}/${modelOf(engine, llmConfig)} for ${opts.plan?.length ?? 0} line(s)`);
 
-  let raw;
-  try {
-    raw = which === 'anthropic' ? await writeAnthropic(prompt) : await writeOpenai(prompt);
-  } catch (err) {
-    // A JSON.parse failure here means structured output did not hold, which is
-    // worth saying plainly rather than surfacing as "Unexpected token".
-    if (err instanceof SyntaxError) {
-      throw new Error(`script(${which}): the reply was not valid JSON — ${err.message}`);
-    }
-    throw err;
-  }
+  const raw = await engine.complete({
+    system: SYSTEM, prompt, schema: SCHEMA, maxTokens: 8000, config: llmConfig,
+  });
   return normalize(raw);
 }

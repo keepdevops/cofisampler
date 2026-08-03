@@ -12,7 +12,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { STAGES, stageArgs } from './server-run.mjs';
+import { STAGES, stageArgs, OPTIONS } from './server-run.mjs';
 
 const PRESENT = STAGES.present.opts;
 const CHECK = STAGES.check.opts;
@@ -132,7 +132,64 @@ test('every stage the browser can run is a herocap command, not a shell string',
   }
 });
 
-test('the camera-facing stages are the only ones that take options', () => {
-  const withOpts = Object.entries(STAGES).filter(([, s]) => s.opts).map(([n]) => n);
-  assert.deepEqual(withOpts.sort(), ['check', 'present']);
+test('every option a stage declares has a validator', () => {
+  // This is the invariant that matters once most stages take options: an opt
+  // listed with no entry in OPTIONS is one whose value reaches spawn unchecked.
+  for (const [stage, spec] of Object.entries(STAGES)) {
+    for (const opt of spec.opts || []) {
+      assert.ok(OPTIONS[opt], `${stage} declares "${opt}" but nothing validates it`);
+    }
+  }
+});
+
+test('every validator refuses a value that could read as a flag', () => {
+  // Not every option takes a string, so this only asserts the string ones —
+  // but those are the ones that could carry "--profile /etc" into argv.
+  const stringy = ['voice', 'presenter', 'asr-model', 'only'];
+  for (const opt of stringy) {
+    assert.throws(() => stageArgs([opt], { [opt]: '--profile' }),
+      /wants|must be/, `${opt} accepted a flag-shaped value`);
+  }
+});
+
+test('doctor takes nothing — there is nothing to configure about a check', () => {
+  assert.equal(STAGES.doctor.opts, undefined);
+  assert.throws(() => stageArgs(STAGES.doctor.opts, { rate: 180 }), /not an option/);
+});
+
+test('build takes the union of the stages it runs', () => {
+  // The same rule flags.mjs applies to the CLI: a setting offered for `narrate`
+  // must survive being reached through `build`, or the panel silently drops it.
+  // `dry-run` is the exception and deliberately so: it means "print the cut"
+  // to degap and "synthesise nothing" to narrate, and cli.mjs scopes it to the
+  // standalone commands rather than guessing which one a build meant.
+  const perStage = ['dry-run'];
+  for (const opt of [...STAGES.narrate.opts, ...STAGES.render.opts, ...STAGES.capture.opts]) {
+    if (perStage.includes(opt)) continue;
+    assert.ok(STAGES.build.opts.includes(opt), `build cannot pass "${opt}" through`);
+  }
+});
+
+test('a rate or tempo outside what a voice can do is refused', () => {
+  assert.deepEqual(stageArgs(['rate'], { rate: 180 }), ['--rate', '180']);
+  assert.throws(() => stageArgs(['rate'], { rate: 5000 }), /60–400/);
+  assert.throws(() => stageArgs(['max-tempo'], { 'max-tempo': 9 }), /1–2/);
+});
+
+test('a caption offset may be negative — captions can need pulling earlier', () => {
+  assert.deepEqual(stageArgs(['offset'], { offset: -1.5 }), ['--offset', '-1.5']);
+  assert.throws(() => stageArgs(['offset'], { offset: 999 }), /-10–10/);
+});
+
+test('a writer must be one herocap has, not free text bound for argv', () => {
+  assert.deepEqual(stageArgs(['writer'], { writer: 'cloud' }), ['--writer', 'cloud']);
+  assert.throws(() => stageArgs(['writer'], { writer: '--exec' }), /must be auto, heuristic or cloud/);
+  assert.throws(() => stageArgs(['writer'], { writer: 'gpt' }), /must be auto/);
+});
+
+test('a length the UI offers is one fit would accept', () => {
+  assert.deepEqual(stageArgs(['target'], { target: '1:30' }), ['--target', '1:30']);
+  assert.deepEqual(stageArgs(['target'], { target: '45s' }), ['--target', '45s']);
+  assert.throws(() => stageArgs(['target'], { target: 'soon' }), /not a length/);
+  assert.throws(() => stageArgs(['target'], { target: '0' }), /not a length/);
 });

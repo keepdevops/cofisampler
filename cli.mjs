@@ -157,6 +157,7 @@ async function main() {
     const scaffolded = scaffoldProfile({
       dir,
       name: out.name,
+      title: out.title,
       probe: out.screens[0].probe,
       proposal: { beats: out.beats, notes: out.notes },
       themeTokens: flags['theme-tokens'] || null,

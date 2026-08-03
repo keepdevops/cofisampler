@@ -8,6 +8,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
+import { resolveActions } from '../actions/builtin.mjs';
 import { resolveProvider } from './tts/index.mjs';
 import { resolveProvider as resolveAsr } from './asr/index.mjs';
 
@@ -112,10 +113,12 @@ export function doctor(profile, flags = {}, log = (m) => process.stdout.write(`$
   }
   // Actions are resolved inside runCapture, but an unknown one should surface
   // here too — doctor exists so a typo costs a second, not a whole recording.
-  const known = new Set([
-    'hold', 'goto', 'click', 'hover', 'type', 'waitFor', 'scroll', 'tabTo',
-    ...Object.keys(profile.actions),
-  ]);
+  //
+  // Read from the action set itself rather than a list written out again here.
+  // The hand-written copy went stale the moment `check`/`choose`/`connect` were
+  // added: capture ran them happily while doctor called them unknown, which is
+  // the worst of both — a check that fails on working profiles.
+  const known = new Set(Object.keys(resolveActions(profile.actions)));
   const unknown = [...new Set(profile.spec.beats.map((b) => b.action))]
     .filter((a) => !known.has(a));
   if (unknown.length > 0) problems.push(`unknown action(s): ${unknown.join(', ')}`);

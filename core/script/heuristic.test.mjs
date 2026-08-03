@@ -126,17 +126,25 @@ test('clipping falls on a word boundary', async () => {
   assert.equal(lines[0].caption.endsWith(' '), false);
 });
 
-test('the registry falls back to the offline writer with no key set', () => {
-  const anthropic = process.env.ANTHROPIC_API_KEY;
-  const openai = process.env.OPENAI_API_KEY;
-  delete process.env.ANTHROPIC_API_KEY;
-  delete process.env.OPENAI_API_KEY;
+test('the registry falls back to the offline writer with no engine configured', () => {
+  const saved = {};
+  for (const k of ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'HEROCAP_LLM_URL', 'HEROCAP_LLM_MODEL']) {
+    saved[k] = process.env[k];
+    delete process.env[k];
+  }
   try {
     assert.equal(resolveWriter('auto').name, 'heuristic');
-    assert.throws(() => resolveWriter('cloud'), /needs an API key/);
+    // The refusal must name every way to fix it, local engines included — a
+    // message that only mentions API keys is useless to someone running Ollama.
+    assert.throws(() => resolveWriter('cloud'), (err) => {
+      assert.match(err.message, /no engine is configured/);
+      assert.match(err.message, /HEROCAP_LLM_URL/);
+      assert.match(err.message, /ANTHROPIC_API_KEY/);
+      assert.match(err.message, /OPENAI_API_KEY/);
+      return true;
+    });
   } finally {
-    if (anthropic) process.env.ANTHROPIC_API_KEY = anthropic;
-    if (openai) process.env.OPENAI_API_KEY = openai;
+    for (const [k, v] of Object.entries(saved)) if (v !== undefined) process.env[k] = v;
   }
 });
 

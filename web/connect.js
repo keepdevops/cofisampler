@@ -1,4 +1,43 @@
 /**
+ * The tour half of the connect form.
+ *
+ * Returns {} when the box is unticked, which is what keeps the original
+ * behaviour byte-identical: no tour key, no tour on the server.
+ */
+function wireTourToggle() {
+  const box = $('#dotour');
+  if (!box) return;
+  const sync = () => {
+    const on = box.checked;
+    const opts = $('#touropts');
+    if (opts) opts.hidden = !on;
+    // The button names the action rather than staying "Scaffold": a tour opens
+    // several screens of a live application and the button is the last place to
+    // say so before it happens.
+    const go = $('#doconnect');
+    if (go) go.textContent = on ? 'Tour this app and build a profile' : 'Scaffold this profile';
+  };
+  box.onchange = sync;
+  sync();
+}
+
+function tourBody() {
+  if (!$('#dotour')?.checked) return {};
+  const val = (id) => ($(id)?.value || '').trim() || undefined;
+  return {
+    tour: true,
+    target: val('#target'),
+    writer: val('#writer'),
+    maxScreens: Number($('#maxscreens')?.value) || undefined,
+    followButtons: !!$('#followbuttons')?.checked,
+    deep: !!$('#deep')?.checked,
+    path: val('#path'),
+    pathOnly: Boolean(val('#path')),
+    allow: val('#allow'),
+  };
+}
+
+/**
  * Connecting a new application: probe a URL, show what herocap found as
  * hotspots over a screenshot, then scaffold a profile from it.
  *
@@ -13,6 +52,7 @@ import { $, el, api, say, state } from './shared.js';
 const KINDS = ['buttons', 'inputs', 'tabs', 'scrollables', 'landmarks'];
 
 export function wireConnect(onConnected) {
+  wireTourToggle();
   $('#connect').onclick = () => {
     $('#probeout').hidden = true;
     $('#probeform').hidden = false;
@@ -119,6 +159,9 @@ async function doConnect(onConnected, force = false) {
         url: state.probe.url,
         name: $('#name').value.trim() || undefined,
         probe: state.probe,
+        // The tour options. Sent only when the tour is asked for, so the plain
+        // path stays exactly the one-page-load scaffold it always was.
+        ...(tourBody()),
         force,
       }),
     });

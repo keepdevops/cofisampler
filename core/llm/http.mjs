@@ -1,0 +1,87 @@
+/**
+ * The parts every engine shares: one POST, and getting an object back out.
+ *
+ * Kept apart from the engines so that adding one is a matter of describing a
+ * vendor's request and response shape, not re-implementing error handling and
+ * JSON recovery for the fourth time.
+ */
+
+/**
+ * POST JSON, get JSON, or throw something a person can act on.
+ *
+ * @throws with the vendor's own error text included — an LLM call that fails
+ *         because a model name is wrong should say so, not "HTTP 400".
+ */
+export async function postJson(url, headers, body, who) {
+  let res;
+  try {
+    res = await fetch(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...headers },
+      body: JSON.stringify(body),
+    });
+  } catch (err) {
+    throw new Error(
+      `llm(${who}): cannot reach ${url} — ${err.message}\n`
+      + '  Is the engine running? For a local one, check HEROCAP_LLM_URL.');
+  }
+  if (!res.ok) {
+    const detail = (await res.text().catch(() => '')).slice(0, 300);
+    throw new Error(`llm(${who}): HTTP ${res.status} ${res.statusText} — ${detail}`);
+  }
+  return res.json();
+}
+
+/**
+ * Text → object, forgivingly.
+ *
+ * A vendor with strict schema support returns exactly the object asked for and
+ * this is a plain JSON.parse. A local model asked for "JSON only" regularly
+ * returns it wrapped in a ```json fence, or with a sentence of preamble, and
+ * refusing that would make every small model unusable for no good reason.
+ *
+ * What it will NOT do is guess at malformed JSON. Recovering a fence is
+ * unambiguous; repairing broken syntax is inventing content.
+ *
+ * @throws naming what came back, so a model that ignored the instruction is
+ *         identifiable rather than a mystery parse error.
+ */
+export function toObject(text, who) {
+  if (typeof text !== 'string' || !text.trim()) {
+    throw new Error(`llm(${who}): the reply was empty`);
+  }
+
+  const attempts = [text];
+
+  // ```json … ``` or bare ``` … ```
+  const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fenced) attempts.push(fenced[1]);
+
+  // The outermost {...}, for a reply with prose either side of it.
+  const first = text.indexOf('{');
+  const last = text.lastIndexOf('}');
+  if (first !== -1 && last > first) attempts.push(text.slice(first, last + 1));
+
+  for (const candidate of attempts) {
+    try {
+      const value = JSON.parse(candidate);
+      if (value && typeof value === 'object') return value;
+    } catch { /* try the next shape */ }
+  }
+
+  throw new Error(
+    `llm(${who}): the reply was not JSON. It began:\n  ${text.slice(0, 160).replace(/\n/g, ' ')}`);
+}
+
+/**
+ * A JSON Schema, rendered into the prompt.
+ *
+ * For engines with no structured-output mode — most local ones — this is the
+ * only way the shape gets communicated. Belt and braces for the ones that do
+ * support it costs a few tokens and makes small models markedly more reliable.
+ */
+export function schemaHint(schema) {
+  if (!schema) return '';
+  return '\n\nReply with JSON only — no prose, no code fence — matching this schema:\n'
+    + `${JSON.stringify(schema)}\n`;
+}

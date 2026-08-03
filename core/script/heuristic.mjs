@@ -92,8 +92,11 @@ function writeBeat(beat, d, ctx) {
   const { product, headings, isFirst, isLast } = ctx;
 
   if (beat.action === 'hold' && (isFirst || isLast)) {
-    const caption = product || beat.currentCaption;
     const what = pitch(d);
+    // The caption is left alone when the beat already has one: on a title plate
+    // the headline is the chapter and the caption is the tagline beneath it, and
+    // replacing that with the product name prints the same word twice.
+    const caption = beat.currentCaption ? null : product;
     return {
       ...(caption ? { caption: clip(caption, 52) } : {}),
       // The opening card carries the pitch; the closing one stays silent, so
@@ -144,10 +147,14 @@ function writeBeat(beat, d, ctx) {
     // literally the input its authors expect it to handle. The verb and the
     // trailing ellipsis belong to the placeholder, though, not to the query —
     // "Search invoices…" is an instruction; "invoices" is what a person types.
-    const query = prompt
-      .replace(/^(search|type|ask|enter|find)\b[\s.…:]*/i, '')
-      .replace(/[\s.…]+$/, '')
-      .trim();
+    // "Search invoices by client" → "invoices by client" reads as a query.
+    // "Ask the coordinator team anything" → "the coordinator team anything"
+    // does not: a determiner after the verb means the rest is a sentence
+    // fragment, not something a person would type into a box.
+    const stripped = prompt.replace(/^(search|type|ask|enter|find)\b[\s.…:]*/i, '').trim();
+    const query = /^(the|a|an|your|our|it|me|us)\b/i.test(stripped)
+      ? prompt.replace(/[\s.…]+$/, '').trim()
+      : stripped.replace(/[\s.…]+$/, '').trim();
     return {
       typeText: clip(query || prompt, 60),
       caption: clip(prompt, 52),

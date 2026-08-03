@@ -202,6 +202,91 @@ Per-beat keys the engine reads: `id`, `action`, `chapter`, `caption`,
 ringed in the overlay, measured *after* the action runs), `hold` (seconds to
 dwell once the action finishes), and `narration` (see below).
 
+## Starting and stopping the servers
+
+Two commands do not finish: `web` (the browser UI) and `serve` (the preview
+player). `up` starts one detached so it outlives the terminal, and `stop` puts
+it down again:
+
+```bash
+./scripts/herocap up web                 # browser UI, detached
+./scripts/herocap up serve               # preview player for the current profile
+./scripts/herocap servers                # what is running, and where it landed
+./scripts/herocap stop web               # or: stop serve, stop all
+```
+
+`up` waits for the server to actually answer before reporting a URL, and says
+so when one dies on startup instead of claiming success. It reports where the
+server **landed** rather than where it was aimed: a busy default port is moved
+off (`4180` → `4181`), while a port you asked for with `--port` fails loudly,
+because that one was a decision.
+
+**`stop` will not kill a process that is not herocap's.** A pidfile is not
+enough on its own — PIDs are reused and a stale file outlives a crash — so every
+signal is gated on the process still existing *and* its command line still
+matching the server the pidfile claims. Servers started some other way have no
+pidfile and are found by their port instead, with the same check. `stop` sends
+`TERM` first, since these hold open sockets and a streaming response, and only
+escalates to `KILL` for something that ignores it.
+
+## Adding applications
+
+The picker in the browser UI lists everything in your registry (`~/.herocap`).
+An application appears there the moment it is registered, which happens three
+ways:
+
+```bash
+herocap tour --url http://localhost:5173 --target 1:00 --writer auto   # walk it and register
+herocap init --url http://localhost:5173                               # one screen, register
+herocap apps --add ./some/existing/profile                             # register one you have
+herocap apps            # what is registered
+herocap apps --prune    # drop entries whose directory is gone
+```
+
+Or from the browser: **+ connect an application** → look at it → tick **Walk the
+whole app** for the full tour, with the length, the dialogue writer, the screen
+budget and the safety opt-ins all on the same dialog. Leave the box unticked and
+you get the original single-screen scaffold, unchanged.
+
+The registry holds absolute paths to *your* applications, so it lives outside
+the repository — a clone of herocap starts with an empty picker.
+
+### The picker shows what each video is
+
+Every entry carries its length and how many screens it shows — read from
+`beats.json` and `dist/manifest.json`, so listing them costs no capture:
+
+```
+cofiswarm  ·  1:10, 6 screens        Re-cut to: [0:30] [1:00] [2:00]   rendered: 1:16
+demo-app   ·  0:36, 5 screens
+```
+
+The **re-cut** chips re-length that app in one click. Re-fitting re-times
+`beats.json` and needs nothing running, so it is a click rather than a stage —
+and the length an app already is shows as selected rather than as an offer to
+change nothing. The previous `beats.json` is kept as `beats.json.bak`.
+
+### The browser has the same powers as the CLI
+
+Every stage is runnable from the UI with the settings the command takes:
+
+| Stage | Settings the panel can set |
+|---|---|
+| `capture` | which beats (`only`), keep the browser open |
+| `degap` | dry run |
+| `overlay` | presenter clip, corner, or none |
+| `narrate` | voice engine, voice, rate, max tempo, transcriber, model, dry run |
+| `script` | writer, LLM engine, settle, dry run |
+| `fit` | target length, dry run |
+| `render` | mute, caption offset, loop, AV1 on/off and quality |
+| `build` | the union of those, exactly as the CLI's `build` takes them |
+| `login` | opens a browser to sign in, and saves the session |
+
+Every value is validated before it becomes `argv` — a writer must be one that
+exists, a length must be one `fit` would accept, a beat id list must look like
+beat ids. Values are refused rather than clamped or dropped: a camera silently
+ignored is a take recorded on the wrong one.
+
 ## Touring the whole app, at a length you pick
 
 `init` probes one screen. `tour` walks the application — following its own nav
@@ -267,6 +352,80 @@ Two opt-ins when you know your app:
 
 Ports are never assumed: an app on `:8899` tours exactly like one on `:3000`,
 and a link to the same host on a different port counts as the same application.
+
+## The LLM is a plug, not a wire
+
+Everything that talks to a model goes through one seam, `core/llm/`. No part of
+herocap names a vendor.
+
+An engine is a module exporting `name`, `available`, `unavailableReason` and
+`complete({system, prompt, schema})` — which returns a **parsed object**, so
+callers never write a parser or see a vendor's response shape.
+
+### Using your own model
+
+Most engines speak the OpenAI chat API, so there is nothing to write:
+
+```bash
+export HEROCAP_LLM_URL=http://localhost:11434/v1   # Ollama
+export HEROCAP_LLM_MODEL=llama3.1
+herocap tour --url http://localhost:3000 --writer cloud --llm-explore
+```
+
+That works for Ollama, LM Studio, vLLM, llama.cpp, LiteLLM, Groq, OpenRouter,
+Azure — anything with an OpenAI-shaped `/chat/completions`.
+
+| Engine | Configure with |
+|---|---|
+| `compatible` | `HEROCAP_LLM_URL` + `HEROCAP_LLM_MODEL` (+ `HEROCAP_LLM_KEY` if it wants one) |
+| `anthropic` | `ANTHROPIC_API_KEY` |
+| `openai` | `OPENAI_API_KEY` |
+| `auto` | the first of those that is configured |
+
+**`compatible` is tried first on purpose.** Setting a base URL is deliberate; an
+exported `ANTHROPIC_API_KEY` often is not. Someone running a model on their own
+machine should not have their application's screens sent to a vendor because a
+key happened to be in the shell. `--llm anthropic` names another explicitly.
+
+Small models are handled rather than assumed away: the schema goes in the prompt
+as well as the request (many servers ignore `response_format`), replies wrapped
+in a ```` ```json ```` fence or in prose are recovered, and a model that answers
+`"navigate"` instead of `"click"` is understood rather than refused.
+
+### An engine herocap has never heard of
+
+A profile supplies one the same way it supplies custom actions:
+
+```js
+export default {
+  name: 'my-app',
+  beats: './beats.json',
+  llm: {
+    name: 'mine',
+    available: () => true,
+    unavailableReason: () => 'always',
+    complete: async ({ system, prompt, schema }) => ({ /* a parsed object */ }),
+  },
+};
+```
+
+### Letting the model find screens
+
+`--llm-explore` runs a model-guided pass *after* the pattern-based walk, spending
+whatever screen budget is left. It is strictly additive: delete the file and
+herocap still tours applications, it just sees fewer of them.
+
+**The model proposes; code disposes.** Its answer is matched back against the
+controls actually on the page and re-checked against the refusal rules, so:
+
+- a control it invented is refused — no hallucinated clicks
+- destructive labels (delete, log out, reset) are refused
+- labels that commit real work (deploy, run, submit, send, pay, publish) are
+  refused, since a nicer video is not worth running your deployment
+- a control already tried is not tried again
+
+The LLM widens what herocap **notices**. It changes nothing about what herocap is
+willing to **do**.
 
 ## Writing the dialogue
 
@@ -814,6 +973,11 @@ herocap/
     duration.mjs       how long a beat list will run (calibrated, no capture)
     fit.mjs            extend/shorten to a target: holds first, then scenes
     tour-command.mjs   herocap tour + herocap fit
+    explore-llm.mjs    the model-guided half of the walk (strictly additive)
+    navigate.mjs       "what next?" — proposes via LLM, disposes in code
+    llm/               index.mjs picks an engine; compatible.mjs any OpenAI-
+                       compatible server (local or hosted), anthropic.mjs,
+                       openai.mjs, http.mjs the shared POST + JSON recovery
     listen.mjs         bind a port that is free, rather than dying on EADDRINUSE
     scaffold.mjs       turn a probe into a runnable profile
     script-command.mjs re-read the app and rewrite the dialogue in place

@@ -9,11 +9,13 @@ import { $, el, api, say, state } from './shared.js';
 import { renderBeats, wireSave } from './beats.js';
 import { wireConnect } from './connect.js';
 import { renderPresent, wirePresent } from './present.js';
-import { wireStages, onAfterRun } from './runner.js';
+import { wireStages, onAfterRun, runStage } from './runner.js';
 
 // ── Apps ────────────────────────────────────────────────────────────────────
 async function loadApps(preferDir) {
   state.apps = await api('/api/apps');
+  // Fetched once: the offered lengths are a property of herocap, not of an app.
+  if (!state.presets) state.presets = await api('/api/presets');
   const sel = $('#apps');
   sel.innerHTML = '';
   if (state.apps.length === 0) {
@@ -24,7 +26,10 @@ async function loadApps(preferDir) {
   }
   sel.disabled = false;
   for (const a of state.apps) {
-    const o = el('option', null, `${a.name}${a.exists ? '' : '  (missing)'}`);
+    // Each option says what the video IS, not just what it is called. Two
+    // entries named "localhost" and "cofiswarm" tell you nothing about which is
+    // a teaser and which is a walkthrough.
+    const o = el('option', null, `${a.name}${appShape(a)}${a.exists ? '' : '  (missing)'}`);
     o.value = a.dir;
     sel.append(o);
   }
@@ -34,12 +39,68 @@ async function loadApps(preferDir) {
   await selectApp(pick);
 }
 
+/** "  ·  1:15, 5 screens" — the shape of an app's video, for the picker. */
+function appShape(a) {
+  if (!a.exists || a.error) return '';
+  const bits = [];
+  if (a.length) bits.push(a.length);
+  if (a.screens) bits.push(`${a.screens} screen${a.screens === 1 ? '' : 's'}`);
+  return bits.length ? `  ·  ${bits.join(', ')}` : '';
+}
+
+/**
+ * The one-click re-cuts, and what the app currently is.
+ *
+ * Re-fitting needs no capture — it re-times beats.json — so offering it per app
+ * is offering the thing you would otherwise run a command for. The current
+ * length is shown as selected rather than as another button, because asking for
+ * the length you already have should not look like an action.
+ */
+async function renderLengths(app) {
+  const box = $('#lengths');
+  if (!box) return;
+  box.innerHTML = '';
+  if (!app?.exists || app.error) return;
+
+  box.append(el('span', 'muted small', 'Re-cut to:'));
+  for (const p of state.presets || []) {
+    const isNow = app.preset === p.target;
+    const b = el('button', isNow ? 'chip chip-on' : 'chip', p.label);
+    b.title = isNow ? `already about ${p.label}` : `re-time this video to ${p.label}`;
+    b.disabled = isNow;
+    b.onclick = () => refit(app.dir, p.target, p.label);
+    box.append(b);
+  }
+  if (app.renderedLength) {
+    box.append(el('span', 'muted small', `rendered: ${app.renderedLength}`));
+  }
+}
+
+/**
+ * Re-length one app, then reload so the picker shows the new shape.
+ *
+ * `fit` keeps a .bak of beats.json, which is the only reason this is safe to
+ * put behind a single click.
+ */
+async function refit(dir, target, label) {
+  // runStage, not a bare fetch: /api/run answers with an SSE stream, and it
+  // already owns the running-lock, the button state and streaming the stage's
+  // output into the log. A second implementation here would reimplement all
+  // three and get the stream wrong.
+  if (dir !== state.dir) await selectApp(dir);
+  await runStage('fit', null, { target });
+  await loadApps(dir);
+  say(`Re-cut to ${label}. The previous beats.json is kept as beats.json.bak.`);
+}
+
 async function selectApp(dir) {
   state.dir = dir;
   state.dirty = false;
   $('#save').disabled = true;
   $('#savenote').textContent = '';
-  $('#appurl').textContent = state.apps.find((a) => a.dir === dir)?.url || '';
+  const app = state.apps.find((a) => a.dir === dir);
+  $('#appurl').textContent = app?.url || '';
+  await renderLengths(app);
   $('#log').textContent = '';
   try {
     state.spec = await api(`/api/beats?dir=${encodeURIComponent(dir)}`);

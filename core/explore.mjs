@@ -26,220 +26,24 @@ import { chromium } from 'playwright-core';
 import { resolveExecutable } from './browser.mjs';
 import { probePage, DEFAULT_SETTLE_MS } from './probe.mjs';
 import { digestEvidence } from './evidence.mjs';
+import { collectNav, judgeTarget, isAdvance, FORBIDDEN } from './explore-nav.mjs';
+import { followForward, walkRoute, pressAdvance } from './explore-walk.mjs';
 
-/** Never visited, whatever kind of control it is. */
-const FORBIDDEN = /(log ?out|sign ?out|delete|remove|destroy|revoke|cancel subscription|danger|reset|uninstall|deactivate)/i;
-
-/** Visited last if at all: real, but nobody's product tour opens on them. */
-const LOW_VALUE = /(settings|preferences|profile|account|billing|admin|help|support|docs|documentation|about|legal|privacy|terms|changelog)/i;
+// Re-exported: these were this module's surface before the rules moved into
+// their own file, and a split should not break anyone's import.
+export { judgeTarget, isAdvance };
 
 export const DEFAULT_MAX_SCREENS = 6;
 
 /**
- * "Now go on" — the second half of a select-then-advance screen.
- *
- * Plenty of applications are wizards: the cards on a "Choose a coordinator"
- * screen SELECT, and a separate control ADVANCES. Pressing a card alone leaves
- * the page exactly as it was, so an explorer that stops there concludes the app
- * has one screen when it has five.
- *
- * Deliberately narrow, and it is a list of navigational verbs only. "Deploy",
- * "Run", "Launch", "Submit", "Confirm", "Pay" are the ones that make something
- * happen in the world rather than move you along, and none of them are here —
- * advancing a wizard must not be a way to smuggle in the button press the
- * default refuses to make.
+ * A screen's identity, so two routes to the same view are not toured twice.
+ * Exported so the LLM walk dedupes against exactly the same screens.
  */
-const ADVANCE = /^(continue|next|proceed|configure|review|get started|start|choose|select)\b|→\s*$/i;
-
-/**
- * Navigation targets, in the page's own order.
- *
- * Runs in the browser, so it is self-contained — every constant it needs is
- * declared inside it. (A module-level regex here is a ReferenceError at
- * evaluate time; see core/evidence.mjs for the same rule and the same reason.)
- */
-/* c8 ignore start — executes in the page, not under the test runner */
-function collectNav() {
-  // A card is a heading plus a paragraph of explanation. Its NAME is the first
-  // line; taking the whole innerText gives "Router Intelligently classifies
-  // requests…", which is not what anyone calls that screen. Same rule the
-  // handle collector in probe.mjs uses.
-  const clean = (s) => (s || '').split('\n')[0].replace(/\s+/g, ' ').trim();
-  const visible = (el) => {
-    const r = el.getBoundingClientRect();
-    if (r.width < 4 || r.height < 4) return false;
-    const s = getComputedStyle(el);
-    return s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) > 0.05;
-  };
-  const sel = (el) => {
-    if (el.id && !/^[0-9]/.test(el.id)) return `#${el.id}`;
-    const testid = el.getAttribute('data-testid') || el.getAttribute('data-test-id');
-    if (testid) return `[data-testid="${testid}"]`;
-    const aria = el.getAttribute('aria-label');
-    if (aria && aria.length < 40) return `[aria-label="${aria}"]`;
-    return null;
-  };
-
-  const out = [];
-  const seen = new Set();
-
-  // Links first: a link names a destination, which is the strongest signal an
-  // application gives about what its screens are.
-  for (const a of document.querySelectorAll(
-    'nav a[href], [role="navigation"] a[href], aside a[href], header a[href], [class*="sidebar"] a[href]')) {
-    if (!visible(a)) continue;
-    const text = clean(a.innerText || a.getAttribute('aria-label'));
-    const href = a.href;
-    if (!text || !href) continue;
-    if (seen.has(href)) continue;
-    seen.add(href);
-    out.push({ kind: 'goto', text: text.slice(0, 40), href, selector: sel(a) });
-  }
-
-  for (const t of document.querySelectorAll('[role="tab"], .tab, [class*="tab-item"]')) {
-    if (!visible(t)) continue;
-    const text = clean(t.innerText || t.getAttribute('aria-label'));
-    if (!text || seen.has(`tab:${text}`)) continue;
-    seen.add(`tab:${text}`);
-    out.push({ kind: 'tab', text: text.slice(0, 40), selector: sel(t) || '[role="tab"]' });
-  }
-
-  // Card pickers. Plenty of applications navigate with neither links nor tabs:
-  // a "Choose a template" screen is a grid of buttons that all share a class,
-  // and each one opens a different view. Three or more visible siblings with
-  // the same class and different labels is that shape and almost nothing else —
-  // a row of verbs does not come in sixes with a shared class and distinct
-  // nouns. They are still BUTTONS, so exploring them is opt-in; see the header.
-  const groups = new Map();
-  for (const b of document.querySelectorAll('button, [role="button"]')) {
-    if (!visible(b)) continue;
-    const cls = (b.className || '').toString().trim().split(/\s+/)
-      .filter((c) => c && !/^(is-|has-)/.test(c) && !/\d{3,}/.test(c))[0];
-    const text = clean(b.innerText);
-    if (!cls || !text || text.length < 3) continue;
-    if (!groups.has(cls)) groups.set(cls, []);
-    groups.get(cls).push({ text: text.slice(0, 40), cls, tag: b.tagName.toLowerCase() });
-  }
-  for (const [cls, members] of groups) {
-    const labels = new Set(members.map((m) => m.text));
-    if (members.length < 3 || labels.size !== members.length) continue;
-    for (const m of members) {
-      if (seen.has(`card:${m.text}`)) continue;
-      seen.add(`card:${m.text}`);
-      out.push({ kind: 'card', text: m.text, selector: `${m.tag}.${cls}` });
-    }
-  }
-
-  return out;
-}
-/* c8 ignore stop */
-
-/**
- * Is this worth visiting, and is it safe to?
- *
- * Exported because the rules are the interesting part of this module and
- * deserve to be testable without a browser.
- *
- * @returns { ok, rank, reason } — rank orders the survivors, lower first
- */
-export function judgeTarget(target, startUrl, opts = {}) {
-  const text = target?.text || '';
-  if (!text) return { ok: false, rank: 99, reason: 'no label' };
-  if (FORBIDDEN.test(text)) {
-    return { ok: false, rank: 99, reason: 'destructive or terminal — not pressed' };
-  }
-
-  // A card is a button, and pressing someone's buttons is opt-in. See the
-  // module header for why this is the one default worth being timid about.
-  if (target.kind === 'card' && !opts.followButtons) {
-    return { ok: false, rank: 99, reason: 'a button — pass --follow-buttons to include it' };
-  }
-
-  if (target.kind === 'goto') {
-    let here;
-    let there;
-    try {
-      here = new URL(startUrl);
-      there = new URL(target.href, startUrl);
-    } catch {
-      return { ok: false, rank: 99, reason: 'unreadable href' };
-    }
-    if (!/^https?:$/.test(there.protocol)) {
-      return { ok: false, rank: 99, reason: `not a page (${there.protocol})` };
-    }
-    // Same HOST, not same origin. An application is regularly split across
-    // ports in development — a UI on :3000 linking to a console on :3001 is one
-    // application, and refusing that as "leaves the application" would make the
-    // tour depend on which port things happened to be started on. Comparing
-    // hostnames keeps it off other people's sites without caring about ports.
-    if (there.hostname !== here.hostname) {
-      return { ok: false, rank: 99, reason: 'leaves the application' };
-    }
-    // A bare fragment is the same screen with the scrollbar moved.
-    if (there.href.split('#')[0] === here.href.split('#')[0] && there.hash) {
-      return { ok: false, rank: 99, reason: 'same page, different anchor' };
-    }
-  }
-
-  return { ok: true, rank: LOW_VALUE.test(text) ? 2 : 1, reason: null };
-}
-
-/**
- * Is this the "go on" control of a select-then-advance screen?
- *
- * Exported for the same reason judgeTarget is: deciding what herocap is willing
- * to press is the interesting part, and it should be checkable without a browser.
- */
-export function isAdvance(label) {
-  const text = String(label || '').replace(/\s+/g, ' ').trim();
-  if (!text || text.length > 40) return false;
-  if (FORBIDDEN.test(text)) return false;
-  return ADVANCE.test(text);
-}
-
-/**
- * Press the advance control, if the screen has one.
- *
- * @returns the step taken ({ selector, text }) or null
- */
-async function pressAdvance(page, settleMs) {
-  const candidates = await page.evaluate(() => {
-    const visible = (el) => {
-      const r = el.getBoundingClientRect();
-      if (r.width < 4 || r.height < 4) return false;
-      const s = getComputedStyle(el);
-      return s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) > 0.05;
-    };
-    return Array.from(document.querySelectorAll('button, [role="button"], a'))
-      .filter((el) => visible(el) && !el.disabled)
-      .map((el) => ({
-        text: (el.innerText || '').split('\n')[0].replace(/\s+/g, ' ').trim(),
-        tag: el.tagName.toLowerCase(),
-      }))
-      .filter((c) => c.text);
-  });
-
-  const hit = candidates.find((c) => isAdvance(c.text));
-  if (!hit) return null;
-
-  // Scoped to things that are actually clickable. A bare getByText matches ANY
-  // node containing the string — including a <style> rule in <head> whose CSS
-  // mentions it, which is what this hit on the first attempt.
-  const CLICKABLE = 'button, [role="button"], a';
-  try {
-    await page.locator(CLICKABLE).filter({ hasText: hit.text }).first().click({ timeout: 8000 });
-  } catch {
-    return null;   // it moved or is covered; not worth failing the tour over
-  }
-  await page.waitForTimeout(settleMs);
-  return { selector: hit.tag, text: hit.text };
-}
-
-/** A screen's identity, so two routes to the same view are not toured twice. */
-function signature(probe) {
+export function signature(probe) {
   const copy = probe.copy || {};
   return [copy.title, copy.h1?.[0], copy.h2?.[0], (probe.buttons || []).length].join('|');
 }
+
 
 /**
  * Tour the application.
@@ -256,11 +60,16 @@ export async function exploreApp(url, opts = {}) {
   const log = opts.log || (() => {});
   const maxScreens = Math.max(1, Number(opts.maxScreens ?? DEFAULT_MAX_SCREENS));
   const settleMs = opts.settleMs ?? DEFAULT_SETTLE_MS;
+  // Labels the person running this has explicitly permitted despite the refusal
+  // rules. Never inferred: only the owner of an application knows that pressing
+  // "Launch Agent Swarm" is acceptable today.
+  const allow = (opts.allow || []).map((a) => String(a).trim()).filter(Boolean);
 
   const exe = resolveExecutable();
   const browser = await chromium.launch({ executablePath: exe.path, headless: true });
   const screens = [];
   const skipped = [];
+  let tail = [];
 
   try {
     const ctxOpts = { viewport: { width: opts.width || 1600, height: opts.height || 900 } };
@@ -281,6 +90,19 @@ export async function exploreApp(url, opts = {}) {
       kind: 'home', url, selector: null, probe: home, digest: digestEvidence(home),
     });
     const seen = new Set([signature(home)]);
+
+    // A named route runs first and unconditionally: it is the one thing the
+    // person running this has actually told us about their application.
+    if (opts.route?.length) {
+      const routed = await walkRoute(page, opts.route, { settleMs, allow, seen, log });
+      screens.push(...routed.found);
+      tail = routed.tail;
+      if (opts.routeOnly) return { screens, skipped, tail };
+      try {
+        await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20000 });
+        await page.waitForTimeout(settleMs);
+      } catch { return { screens, skipped }; }
+    }
 
     const targets = await page.evaluate(collectNav);
     const judged = targets
@@ -357,7 +179,7 @@ export async function exploreApp(url, opts = {}) {
       }
       seen.add(sig);
 
-      screens.push({
+      const arrived = {
         name: probe.copy?.h1?.[0] || t.text,
         kind: t.kind,
         url: page.url(),
@@ -366,11 +188,52 @@ export async function exploreApp(url, opts = {}) {
         steps,
         probe,
         digest: digestEvidence(probe),
-      });
+      };
+      screens.push(arrived);
       log(`  + ${t.kind === 'tab' ? 'tab' : 'screen'}: ${t.text}`);
+
+      // Then keep going forward from here rather than straight back to the
+      // front door. Breadth is what the loop above finds; this is depth.
+      if (opts.deep && screens.length < maxScreens) {
+        screens.push(...await followForward(page, arrived, {
+          settleMs,
+          allow,
+          seen,
+          log,
+          budget: maxScreens - screens.length,
+          useLLM: opts.useLLM,
+          llm: opts.llm,
+          llmConfig: opts.llmConfig,
+          engines: opts.engines,
+        }));
+      }
     }
 
-    return { screens, skipped };
+    // ── And then, if a model is available, whatever the patterns missed ──────
+    // Strictly additive: the pattern pass has already produced a usable tour,
+    // and this only spends the screen budget it left over.
+    if (opts.useLLM && screens.length < maxScreens) {
+      const { walkWithLLM } = await import('./explore-llm.mjs');
+      const more = await walkWithLLM(page, {
+        startUrl: url,
+        budget: maxScreens - screens.length,
+        // Everything the pattern pass already pressed. Without this the model
+        // spends its whole budget re-suggesting controls that have been tried,
+        // and every one comes back "led somewhere already toured".
+        tried: targets.map((t) => t.text).filter(Boolean),
+        allow,
+        settleMs,
+        seen,
+        llm: opts.llm,
+        config: opts.llmConfig,
+        engines: opts.engines,
+        log,
+      });
+      screens.push(...more.screens);
+      skipped.push(...more.skipped);
+    }
+
+    return { screens, skipped, tail };
   } finally {
     await browser.close();
   }

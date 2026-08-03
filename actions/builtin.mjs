@@ -18,6 +18,7 @@
  */
 
 import { glideClick, glideTo, showCursor, centerOf } from '../core/cursor.mjs';
+import { interactActions } from './interact.mjs';
 
 const settle = (page, pacing) => page.waitForTimeout(Math.round((pacing?.settle ?? 0.45) * 1000));
 
@@ -199,6 +200,12 @@ export const builtinActions = {
  * Built-ins plus a profile's custom actions, with the profile winning on a name
  * clash so an app can override a built-in it needs to special-case.
  */
+// Form controls, graph connections and result-waiting live in their own module
+// — builtin.mjs is at its size budget, and those are a different kind of thing:
+// navigation and text versus operating an application. Merged here so a profile
+// sees one flat action set and `capture` needs no special case.
+Object.assign(builtinActions, interactActions);
+
 export function resolveActions(profileActions = {}) {
   return { ...builtinActions, ...profileActions };
 }

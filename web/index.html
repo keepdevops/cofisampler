@@ -15,6 +15,10 @@
     <button id="connect" class="ghost">+ connect an application</button>
     <span class="spacer"></span>
     <span id="appurl" class="muted"></span>
+    <!-- One-click re-cuts for the selected app. Re-fitting re-times beats.json
+         and needs no capture, so it belongs next to the picker rather than
+         buried in the stage list. -->
+    <span id="lengths" class="lengths"></span>
   </header>
 
   <main id="main">
@@ -117,6 +121,46 @@
     <div id="probeout" hidden>
       <p id="probesum" class="muted"></p>
       <div id="shotwrap" class="shotwrap"></div>
+      <!-- Two ways to turn a probe into a profile. The plain scaffold films the
+           one screen that was probed; the tour walks the application. Off by
+           default because a tour visits more of someone's live app, and that
+           should be a choice rather than something that happens to you. -->
+      <fieldset id="tourbox" class="tourbox">
+        <label class="check">
+          <input id="dotour" type="checkbox">
+          Walk the whole app, not just this screen
+        </label>
+        <div id="touropts" hidden>
+          <label>How long should the video be?
+            <input id="target" type="text" placeholder="1:00, 45s, 2m — blank for as long as it takes">
+          </label>
+          <label>Write the captions and narration
+            <select id="writer">
+              <option value="">no — leave the generic ones</option>
+              <option value="heuristic" selected>from the app's own words (offline)</option>
+              <option value="auto">with an LLM if one is configured</option>
+            </select>
+          </label>
+          <label>How many screens at most
+            <input id="maxscreens" type="number" min="1" max="20" value="6">
+          </label>
+          <label class="check">
+            <input id="followbuttons" type="checkbox">
+            Treat button grids as navigation
+            <span class="muted small">— presses buttons in your app</span>
+          </label>
+          <label class="check">
+            <input id="deep" type="checkbox">
+            Follow the flow forward, not just out from the home screen
+          </label>
+          <label>Or walk an exact route
+            <input id="path" type="text" placeholder="Orchestrator, Configure Agents, Workspace Prompt">
+          </label>
+          <label>Labels herocap may press despite its refusal rules
+            <input id="allow" type="text" placeholder="Launch Agent Swarm">
+          </label>
+        </div>
+      </fieldset>
       <div class="row">
         <button id="doconnect" class="primary">Scaffold this profile</button>
         <button id="probeclose" class="ghost">Close</button>

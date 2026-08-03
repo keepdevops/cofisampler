@@ -49,17 +49,32 @@ export async function tourCommand(opts = {}) {
   const target = parseTarget(flags.target);
 
   log(`▸ touring "${name}" at ${flags.url}`);
-  const { screens, skipped } = await exploreApp(flags.url, {
+  const { screens, skipped, tail } = await exploreApp(flags.url, {
     maxScreens: Number(flags['max-screens'] ?? DEFAULT_MAX_SCREENS),
     settleMs: flags.settle == null ? undefined : Math.round(Number(flags.settle) * 1000),
     storageState: flags['storage-state'],
     followButtons: !!flags['follow-buttons'],
+    // The model widens what gets NOTICED; core/navigate.mjs still decides what
+    // may be done, so this does not loosen any of the refusal rules.
+    useLLM: flags.llm != null || !!flags['llm-explore'],
+    deep: !!flags.deep,
+    allow: flags.allow ? String(flags.allow).split(',') : [],
+    route: flags.path ? String(flags.path).split(',').map((x) => x.trim()).filter(Boolean) : [],
+    routeOnly: !!flags['path-only'],
+    llm: flags.llm,
+    llmConfig: {},
     log,
   });
   for (const s of skipped) log(`  · skipped ${s}`);
 
+  const home0 = screens[0].digest || {};
+  const productTitle = home0.brand
+    || String(home0.title || '').split(/\s+[|·—–-]\s+/).map((x) => x.trim())
+      .filter(Boolean).sort((a, b) => a.length - b.length)[0]
+    || name;
+
   const planned = planTour({
-    screens, name, allowClick: !!flags['allow-click'],
+    screens, name, tail, title: productTitle, allowClick: !!flags['allow-click'],
   });
   const pacing = { settle: 0.45, captionFade: 0.35, typeDelay: 45 };
 
@@ -96,7 +111,12 @@ export async function tourCommand(opts = {}) {
     notes.push('no dialogue written — pass --writer auto, or run herocap script later');
   }
 
-  return { beats, notes, screens, pacing, name, seconds: estimate(beats, pacing).seconds };
+  // What the video should call this product on its title card — the app's own
+  // name, taken from the same evidence the dialogue is written from.
+  return {
+    beats, notes, screens, pacing, name, title: productTitle,
+    seconds: estimate(beats, pacing).seconds,
+  };
 }
 
 /**

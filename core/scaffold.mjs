@@ -283,7 +283,7 @@ ${theme}
 /**
  * Write a profile directory.
  *
- * @param opts { dir, name, probe, themeTokens, force, log, proposal }
+ * @param opts { dir, name, probe, themeTokens, force, log, proposal, title }
  *   proposal  an already-built { beats, notes }, so a caller that has run the
  *             dialogue writer over the proposed beats can scaffold the written
  *             version instead of the plain one. Omitted, the beats are proposed
@@ -316,8 +316,15 @@ export function scaffoldProfile(opts) {
     $comment: `Scaffolded by herocap init from ${probe.url}. Edit captions and timings here.`,
     // title/tagline are what the preview player calls this app. Seeded from the
     // profile name so a fresh profile previews under its own name; edit freely.
+    // The product's name, not the profile directory's. `name` is a slug someone
+    // typed at the command line ("cofi-flow"); putting it on the title card
+    // puts an internal identifier in the picture. Falls back to the slug only
+    // when nothing better was observed.
     video: {
-      ...VIDEO, url: probe.url, title: name, tagline: `${name} — a walkthrough`,
+      ...VIDEO,
+      url: probe.url,
+      title: opts.title || name,
+      tagline: opts.tagline || `${opts.title || name} — a walkthrough`,
     },
     pacing: PACING,
     beats,

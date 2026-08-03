@@ -18,10 +18,12 @@
     "./browser": "./core/browser.mjs",
     "./actions": "./actions/builtin.mjs",
     "./evidence": "./core/evidence.mjs",
-    "./script": "./core/script/index.mjs"
+    "./script": "./core/script/index.mjs",
+    "./llm": "./core/llm/index.mjs",
+    "./navigate": "./core/navigate.mjs"
   },
   "scripts": {
-    "test": "node --test core/*.test.mjs core/tts/*.test.mjs core/asr/*.test.mjs core/script/*.test.mjs"
+    "test": "node --test core/*.test.mjs core/tts/*.test.mjs core/asr/*.test.mjs core/script/*.test.mjs core/llm/*.test.mjs"
   },
   "dependencies": {
     "playwright-core": "^1.49.0"

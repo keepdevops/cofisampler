@@ -1,0 +1,189 @@
+/**
+ * What counts as navigation, and what herocap refuses to press.
+ *
+ * Split out of explore.mjs because these are RULES, not browser driving. They
+ * decide which controls are worth visiting and which are refused outright — and
+ * a rule you can only exercise by launching Chromium is a rule nobody tests.
+ * explore.mjs drives the page; this decides where driving it is worthwhile.
+ */
+/** Never visited, whatever kind of control it is. */
+export const FORBIDDEN = /(log ?out|sign ?out|delete|remove|destroy|revoke|cancel subscription|danger|reset|uninstall|deactivate)/i;
+
+/** Visited last if at all: real, but nobody's product tour opens on them. */
+const LOW_VALUE = /(settings|preferences|profile|account|billing|admin|help|support|docs|documentation|about|legal|privacy|terms|changelog)/i;
+
+
+/**
+ * "Now go on" — the second half of a select-then-advance screen.
+ *
+ * Plenty of applications are wizards: the cards on a "Choose a coordinator"
+ * screen SELECT, and a separate control ADVANCES. Pressing a card alone leaves
+ * the page exactly as it was, so an explorer that stops there concludes the app
+ * has one screen when it has five.
+ *
+ * Deliberately narrow, and it is a list of navigational verbs only. "Deploy",
+ * "Run", "Launch", "Submit", "Confirm", "Pay" are the ones that make something
+ * happen in the world rather than move you along, and none of them are here —
+ * advancing a wizard must not be a way to smuggle in the button press the
+ * default refuses to make.
+ */
+const ADVANCE = /^(continue|next|proceed|configure|review|get started|start|choose|select)\b|→\s*$/i;
+
+/**
+ * Navigation targets, in the page's own order.
+ *
+ * Runs in the browser, so it is self-contained — every constant it needs is
+ * declared inside it. (A module-level regex here is a ReferenceError at
+ * evaluate time; see core/evidence.mjs for the same rule and the same reason.)
+ */
+/* c8 ignore start — executes in the page, not under the test runner */
+export function collectNav() {
+  // A card is a heading plus a paragraph of explanation. Its NAME is the first
+  // line; taking the whole innerText gives "Router Intelligently classifies
+  // requests…", which is not what anyone calls that screen. Same rule the
+  // handle collector in probe.mjs uses.
+  const clean = (s) => (s || '').split('\n')[0].replace(/\s+/g, ' ').trim();
+  const visible = (el) => {
+    const r = el.getBoundingClientRect();
+    if (r.width < 4 || r.height < 4) return false;
+    const s = getComputedStyle(el);
+    return s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) > 0.05;
+  };
+  const sel = (el) => {
+    if (el.id && !/^[0-9]/.test(el.id)) return `#${el.id}`;
+    const testid = el.getAttribute('data-testid') || el.getAttribute('data-test-id');
+    if (testid) return `[data-testid="${testid}"]`;
+    const aria = el.getAttribute('aria-label');
+    if (aria && aria.length < 40) return `[aria-label="${aria}"]`;
+    return null;
+  };
+
+  const out = [];
+  const seen = new Set();
+
+  // Links first: a link names a destination, which is the strongest signal an
+  // application gives about what its screens are.
+  for (const a of document.querySelectorAll(
+    'nav a[href], [role="navigation"] a[href], aside a[href], header a[href], [class*="sidebar"] a[href]')) {
+    if (!visible(a)) continue;
+    const text = clean(a.innerText || a.getAttribute('aria-label'));
+    const href = a.href;
+    if (!text || !href) continue;
+    if (seen.has(href)) continue;
+    seen.add(href);
+    out.push({ kind: 'goto', text: text.slice(0, 40), href, selector: sel(a) });
+  }
+
+  for (const t of document.querySelectorAll('[role="tab"], .tab, [class*="tab-item"]')) {
+    if (!visible(t)) continue;
+    const text = clean(t.innerText || t.getAttribute('aria-label'));
+    if (!text || seen.has(`tab:${text}`)) continue;
+    seen.add(`tab:${text}`);
+    out.push({ kind: 'tab', text: text.slice(0, 40), selector: sel(t) || '[role="tab"]' });
+  }
+
+  // Card pickers. Plenty of applications navigate with neither links nor tabs:
+  // a "Choose a template" screen is a grid of buttons that all share a class,
+  // and each one opens a different view. Three or more visible siblings with
+  // the same class and different labels is that shape and almost nothing else —
+  // a row of verbs does not come in sixes with a shared class and distinct
+  // nouns. They are still BUTTONS, so exploring them is opt-in; see the header.
+  const groups = new Map();
+  for (const b of document.querySelectorAll('button, [role="button"]')) {
+    if (!visible(b)) continue;
+    const cls = (b.className || '').toString().trim().split(/\s+/)
+      .filter((c) => c && !/^(is-|has-)/.test(c) && !/\d{3,}/.test(c))[0];
+    const text = clean(b.innerText);
+    if (!cls || !text || text.length < 3) continue;
+    if (!groups.has(cls)) groups.set(cls, []);
+    groups.get(cls).push({ text: text.slice(0, 40), cls, tag: b.tagName.toLowerCase() });
+  }
+  for (const [cls, members] of groups) {
+    const labels = new Set(members.map((m) => m.text));
+    if (members.length < 3 || labels.size !== members.length) continue;
+    for (const m of members) {
+      if (seen.has(`card:${m.text}`)) continue;
+      seen.add(`card:${m.text}`);
+      out.push({ kind: 'card', text: m.text, selector: `${m.tag}.${cls}` });
+    }
+  }
+
+  return out;
+}
+/* c8 ignore stop */
+/**
+ * Is this worth visiting, and is it safe to?
+ *
+ * Exported because the rules are the interesting part of this module and
+ * deserve to be testable without a browser.
+ *
+ * @returns { ok, rank, reason } — rank orders the survivors, lower first
+ */
+export function judgeTarget(target, startUrl, opts = {}) {
+  const text = target?.text || '';
+  if (!text) return { ok: false, rank: 99, reason: 'no label' };
+  if (FORBIDDEN.test(text)) {
+    return { ok: false, rank: 99, reason: 'destructive or terminal — not pressed' };
+  }
+
+  // A card is a button, and pressing someone's buttons is opt-in. See the
+  // module header for why this is the one default worth being timid about.
+  if (target.kind === 'card' && !opts.followButtons) {
+    return { ok: false, rank: 99, reason: 'a button — pass --follow-buttons to include it' };
+  }
+
+  if (target.kind === 'goto') {
+    let here;
+    let there;
+    try {
+      here = new URL(startUrl);
+      there = new URL(target.href, startUrl);
+    } catch {
+      return { ok: false, rank: 99, reason: 'unreadable href' };
+    }
+    if (!/^https?:$/.test(there.protocol)) {
+      return { ok: false, rank: 99, reason: `not a page (${there.protocol})` };
+    }
+    // Same HOST, not same origin. An application is regularly split across
+    // ports in development — a UI on :3000 linking to a console on :3001 is one
+    // application, and refusing that as "leaves the application" would make the
+    // tour depend on which port things happened to be started on. Comparing
+    // hostnames keeps it off other people's sites without caring about ports.
+    if (there.hostname !== here.hostname) {
+      return { ok: false, rank: 99, reason: 'leaves the application' };
+    }
+    // A bare fragment is the same screen with the scrollbar moved.
+    if (there.href.split('#')[0] === here.href.split('#')[0] && there.hash) {
+      return { ok: false, rank: 99, reason: 'same page, different anchor' };
+    }
+  }
+
+  return { ok: true, rank: LOW_VALUE.test(text) ? 2 : 1, reason: null };
+}
+
+/**
+ * Is this the "go on" control of a select-then-advance screen?
+ *
+ * Exported for the same reason judgeTarget is: deciding what herocap is willing
+ * to press is the interesting part, and it should be checkable without a browser.
+ */
+export function isAdvance(label, allow = []) {
+  const raw = String(label || '').replace(/\s+/g, ' ').trim();
+  // Decoration off before matching: a leading glyph must not be able to sneak a
+  // label past a refusal. See bareLabel in core/navigate.mjs for the bug this is.
+  const text = raw.replace(/^[^\p{L}\p{N}]+/u, '').trim();
+  if (!text || raw.length > 40) return false;
+
+  // An explicit allow-list wins over every rule below it. This is how someone
+  // says "yes, I know what Launch Agent Swarm does, film it anyway" — a
+  // decision only the person who owns the application can make, so it is never
+  // inferred and never a default.
+  if (allow.some((a) => {
+    const want = a.toLowerCase();
+    return want === raw.toLowerCase() || want === text.toLowerCase();
+  })) return true;
+
+  if (FORBIDDEN.test(text)) return false;
+  return ADVANCE.test(text);
+}
+
