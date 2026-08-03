@@ -101,7 +101,10 @@ test('a card screen is reached by returning home and pressing the card', () => {
   const card = { ...screen('Router'), kind: 'card', text: 'Router', selector: 'button.cf-card' };
   const { beats } = planTour({ screens: [home(), card], name: 'cofi' });
   const back = beats.find((b) => b.id.includes('-back-'));
-  const press = beats.find((b) => b.action === 'click');
+  // The click that REACHES the card screen — the first one after the return leg.
+  // Not simply the first click in the video: every screen now contributes a
+  // press of its own, and the home screen's lands before this one.
+  const press = beats.slice(beats.indexOf(back)).find((b) => b.action === 'click');
   assert.equal(back.action, 'goto');
   assert.equal(back.url, 'http://app.test/');
   assert.equal(press.selector, 'button.cf-card');

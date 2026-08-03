@@ -246,6 +246,7 @@ export function awaitBeat(opts = {}) {
     action: 'awaitResult',
     ...(opts.selector ? { selector: opts.selector } : {}),
     ...(opts.text ? { text: opts.text } : {}),
+    ...(opts.needs ? { needs: opts.needs } : {}),
     timeout: opts.timeout ?? 30,
     quiet: opts.quiet ?? 1.5,
     hold: opts.hold ?? 4,

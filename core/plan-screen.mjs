@@ -85,8 +85,9 @@ export function screenBeats(screen, index, weight, opts) {
       }
       opts.replayed = all.length;
       steps.forEach((step, s) => {
+        const id = steps.length > 1 ? `${n}-to-${index}-${s + 1}` : `${n}-to-${index}`;
         out.push({
-          id: steps.length > 1 ? `${n}-to-${index}-${s + 1}` : `${n}-to-${index}`,
+          id,
           chapter: screen.name,
           caption: step.text,
           action: 'click',
@@ -97,6 +98,11 @@ export function screenBeats(screen, index, weight, opts) {
           hold: s === steps.length - 1 ? 2.5 : 1.6,
           position: 'bottom',
           weight: weight + 2,
+          // Each step of a route only works because the one before it ran. A
+          // wizard's "Configure Agents" is disabled until a card is chosen, so
+          // dropping the card click to save four seconds leaves a beat that can
+          // never succeed. fit.mjs drops the dependants with it.
+          ...(s > 0 ? { needs: `${n}-to-${index}-${s}` } : {}),
         });
       });
     } else if (screen.kind === 'tab') {

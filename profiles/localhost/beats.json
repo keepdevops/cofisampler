@@ -21,7 +21,7 @@
       "caption": "Local Multi-Agent LLM Workbench",
       "action": "hold",
       "selector": "#root",
-      "hold": 3,
+      "hold": 1.96,
       "position": "center",
       "weight": 100,
       "pinned": true,
@@ -32,23 +32,48 @@
       "chapter": "Choose Coordinator",
       "caption": "Choose Coordinator",
       "action": "hover",
-      "hold": 3,
+      "hold": 1.96,
       "position": "bottom",
       "weight": 50,
       "selector": "header.cf-header",
       "highlight": "header.cf-header"
     },
     {
-      "id": "10-choose",
+      "id": "10-choose-0",
       "chapter": "Choose Coordinator",
       "caption": "Fan-Out / Map-Reduce",
       "action": "choose",
+      "selector": "#root > div:nth-child(1) > div:nth-child(2) > div:nth-child(3) > button:nth-child(2)",
+      "text": "Fan-Out / Map-Reduce",
+      "label": "Fan-Out / Map-Reduce",
+      "hold": 1.93,
+      "position": "bottom",
+      "weight": 48
+    },
+    {
+      "id": "80-do",
+      "chapter": "Choose Coordinator",
+      "caption": "One click: Fan-Out / Map-Reduce.",
+      "action": "click",
+      "hold": 1.93,
+      "position": "bottom",
+      "weight": 45,
       "selector": "button.cf-pattern-card",
       "text": "Fan-Out / Map-Reduce",
       "label": "Fan-Out / Map-Reduce",
-      "hold": 2.5,
+      "narration": "Fan-Out / Map-Reduce — one click…"
+    },
+    {
+      "id": "80-result",
+      "chapter": "Choose Coordinator",
+      "caption": "And here is the result.",
+      "action": "awaitResult",
+      "needs": "80-do",
+      "timeout": 30,
+      "quiet": 1.5,
+      "hold": 2.61,
       "position": "bottom",
-      "weight": 48
+      "weight": 46
     },
     {
       "id": "20-back-1",
@@ -56,7 +81,7 @@
       "caption": "Back to the start.",
       "action": "goto",
       "url": "http://localhost:3000",
-      "hold": 1.6,
+      "hold": 1.93,
       "position": "bottom",
       "weight": 47
     },
@@ -68,10 +93,10 @@
       "selector": "button.cf-pattern-card",
       "text": "Orchestrator",
       "label": "Orchestrator",
-      "hold": 1.6,
+      "hold": 1.93,
       "position": "bottom",
       "weight": 46,
-      "narration": "Orchestrator — one click, and…"
+      "narration": "Orchestrator — one click, and it…"
     },
     {
       "id": "20-to-1-2",
@@ -81,10 +106,11 @@
       "selector": "button",
       "text": "Configure Agents",
       "label": "Configure Agents",
-      "hold": 2.5,
+      "hold": 1.93,
       "position": "bottom",
       "weight": 46,
-      "narration": "Configure Agents — one click, and it is…"
+      "needs": "20-to-1-1",
+      "narration": "Configure Agents — one click, and…"
     },
     {
       "id": "20-see-1",
@@ -93,10 +119,36 @@
       "action": "scroll",
       "selector": "div.cf-screen",
       "scrollSeconds": 6,
-      "hold": 2,
+      "hold": 1.93,
       "position": "top",
       "weight": 44,
       "narration": "Agents in Workspace, end to end."
+    },
+    {
+      "id": "81-do",
+      "chapter": "Configure Agents Orchestrator",
+      "caption": "One click: Workspace Prompt.",
+      "action": "click",
+      "hold": 1.93,
+      "position": "bottom",
+      "weight": 44,
+      "selector": "button.cf-btn",
+      "text": "Workspace Prompt",
+      "label": "Workspace Prompt",
+      "needs": "20-to-1-2",
+      "narration": "Workspace Prompt — one click, and…"
+    },
+    {
+      "id": "81-result",
+      "chapter": "Configure Agents Orchestrator",
+      "caption": "And here is the result.",
+      "action": "awaitResult",
+      "needs": "81-do",
+      "timeout": 30,
+      "quiet": 1.5,
+      "hold": 2.61,
+      "position": "bottom",
+      "weight": 45
     },
     {
       "id": "30-back-2",
@@ -104,7 +156,7 @@
       "caption": "Back to the start.",
       "action": "goto",
       "url": "http://localhost:3000",
-      "hold": 1.6,
+      "hold": 1.93,
       "position": "bottom",
       "weight": 41
     },
@@ -116,10 +168,10 @@
       "selector": "button.cf-pattern-card",
       "text": "Hierarchical",
       "label": "Hierarchical",
-      "hold": 1.6,
+      "hold": 1.93,
       "position": "bottom",
       "weight": 40,
-      "narration": "Hierarchical — one click, and…"
+      "narration": "Hierarchical — one click, and it…"
     },
     {
       "id": "30-to-2-2",
@@ -129,9 +181,10 @@
       "selector": "button",
       "text": "Configure Agents",
       "label": "Configure Agents",
-      "hold": 2.5,
+      "hold": 1.93,
       "position": "bottom",
-      "weight": 40
+      "weight": 40,
+      "needs": "30-to-2-1"
     },
     {
       "id": "30-see-2",
@@ -140,9 +193,35 @@
       "action": "scroll",
       "selector": "div.cf-screen",
       "scrollSeconds": 6,
-      "hold": 2,
+      "hold": 1.93,
       "position": "top",
       "weight": 38
+    },
+    {
+      "id": "82-do",
+      "chapter": "Configure Agents Hierarchical",
+      "caption": "One click: ⚡ Auto-tune to fit budget.",
+      "action": "click",
+      "hold": 1.93,
+      "position": "bottom",
+      "weight": 43,
+      "selector": "button.cf-btn",
+      "text": "⚡ Auto-tune to fit budget",
+      "label": "⚡ Auto-tune to fit budget",
+      "needs": "30-to-2-2",
+      "narration": "⚡ Auto-tune to fit budget —…"
+    },
+    {
+      "id": "82-result",
+      "chapter": "Configure Agents Hierarchical",
+      "caption": "And here is the result.",
+      "action": "awaitResult",
+      "needs": "82-do",
+      "timeout": 30,
+      "quiet": 1.5,
+      "hold": 2.61,
+      "position": "bottom",
+      "weight": 44
     },
     {
       "id": "40-back-3",
@@ -150,7 +229,7 @@
       "caption": "Back to the start.",
       "action": "goto",
       "url": "http://localhost:3000",
-      "hold": 1.6,
+      "hold": 1.93,
       "position": "bottom",
       "weight": 35
     },
@@ -162,10 +241,10 @@
       "selector": "button.cf-pattern-card",
       "text": "Router",
       "label": "Router",
-      "hold": 1.6,
+      "hold": 1.93,
       "position": "bottom",
       "weight": 34,
-      "narration": "Router — one click, and…"
+      "narration": "Router — one click, and it…"
     },
     {
       "id": "40-to-3-2",
@@ -175,9 +254,10 @@
       "selector": "button",
       "text": "Configure Agents",
       "label": "Configure Agents",
-      "hold": 2.5,
+      "hold": 1.93,
       "position": "bottom",
-      "weight": 34
+      "weight": 34,
+      "needs": "40-to-3-1"
     },
     {
       "id": "40-see-3",
@@ -186,9 +266,35 @@
       "action": "scroll",
       "selector": "div.cf-screen",
       "scrollSeconds": 6,
-      "hold": 2,
+      "hold": 1.93,
       "position": "top",
       "weight": 32
+    },
+    {
+      "id": "83-do",
+      "chapter": "Configure Agents Router",
+      "caption": "One click: + Add Agent.",
+      "action": "click",
+      "hold": 1.93,
+      "position": "bottom",
+      "weight": 42,
+      "selector": "button.cf-btn",
+      "text": "+ Add Agent",
+      "label": "+ Add Agent",
+      "needs": "40-to-3-2",
+      "narration": "+ Add Agent — one click…"
+    },
+    {
+      "id": "83-result",
+      "chapter": "Configure Agents Router",
+      "caption": "And here is the result.",
+      "action": "awaitResult",
+      "needs": "83-do",
+      "timeout": 30,
+      "quiet": 1.5,
+      "hold": 2.61,
+      "position": "bottom",
+      "weight": 43
     },
     {
       "id": "50-back-4",
@@ -196,45 +302,9 @@
       "caption": "Back to the start.",
       "action": "goto",
       "url": "http://localhost:3000",
-      "hold": 1.6,
+      "hold": 1.93,
       "position": "bottom",
       "weight": 29
-    },
-    {
-      "id": "50-to-4-1",
-      "chapter": "Configure Agents Debate / Adversarial",
-      "caption": "One click: Debate / Adversarial.",
-      "action": "click",
-      "selector": "button.cf-pattern-card",
-      "text": "Debate / Adversarial",
-      "label": "Debate / Adversarial",
-      "hold": 1.6,
-      "position": "bottom",
-      "weight": 28,
-      "narration": "Debate / Adversarial — one…"
-    },
-    {
-      "id": "50-to-4-2",
-      "chapter": "Configure Agents Debate / Adversarial",
-      "caption": "One click: Configure Agents.",
-      "action": "click",
-      "selector": "button",
-      "text": "Configure Agents",
-      "label": "Configure Agents",
-      "hold": 2.5,
-      "position": "bottom",
-      "weight": 28
-    },
-    {
-      "id": "50-see-4",
-      "chapter": "Configure Agents Debate / Adversarial",
-      "caption": "Agents in Workspace",
-      "action": "scroll",
-      "selector": "div.cf-screen",
-      "scrollSeconds": 6,
-      "hold": 2,
-      "position": "top",
-      "weight": 26
     },
     {
       "id": "99-outro",
@@ -242,7 +312,7 @@
       "caption": "Local Multi-Agent LLM Workbench",
       "action": "hold",
       "selector": "#root",
-      "hold": 3,
+      "hold": 1.96,
       "position": "center",
       "weight": 100,
       "pinned": true,

@@ -113,13 +113,28 @@ export function fitToTarget(opts = {}) {
     const order = droppableOrder(current, pacing);
     for (const entry of order) {
       if (over <= TOLERANCE) break;
-      const without = current.filter((b) => b.id !== entry.beat.id);
+      // A beat and everything that depends on it go together. A route step's
+      // `needs` names the step before it: "Configure Agents" is disabled until a
+      // card is chosen, so dropping the card click to save four seconds leaves a
+      // beat that can only fail. Transitive, because routes are chains.
+      const doomed = new Set([entry.beat.id]);
+      let grew = true;
+      while (grew) {
+        grew = false;
+        for (const b of current) {
+          if (b.needs && doomed.has(b.needs) && !doomed.has(b.id)) {
+            doomed.add(b.id);
+            grew = true;
+          }
+        }
+      }
+      const without = current.filter((b) => !doomed.has(b.id));
       // Never drop below a video: an opening, one thing happening, and an end.
       if (without.length < 3) {
         notes.push('stopped dropping at 3 beats — below that it is not a walkthrough');
         break;
       }
-      dropped.push(entry.beat.id);
+      dropped.push(...[...doomed].filter((id) => current.some((b) => b.id === id)));
       current = without;
       over = estimate(current, pacing).seconds - target;
     }

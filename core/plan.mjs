@@ -141,6 +141,59 @@ export function planTour(opts = {}) {
     // so --refuse covers a checkbox as well as a button.
     refuse: opts.refuse || [],
   };
+  // A press must happen while ITS screen is on screen. Emitting every press at
+  // the END of the video is what the first version did, and three of four beats
+  // then failed on a real application: each was anchored to a different screen's
+  // probe, and by the time they ran the browser was wherever the last navigation
+  // beat left it. Only a global nav button survived. So the press goes inside the
+  // screen's own block, last — observation before mutation, exactly the ordering
+  // rule scaffold.mjs follows — and the next screen re-navigates from home.
+  const pressLabels = new Set(state.filmedLabels.map((l) => String(l).toLowerCase().trim()));
+  let pressed = 0;
+
+  const pressBeatsFor = (screen, i, made = []) => {
+    if (opts.press === false) return [];
+    const fresh = (screen.probe?.buttons || [])
+      .filter((b) => !pressLabels.has(String(b.text || '').toLowerCase().trim()));
+    const { button, refused } = pickButton(fresh, opts.refuse);
+    // Say what was held back. A silent absence is indistinguishable from a screen
+    // with no buttons, and the difference decides whether --refuse needs changing.
+    for (const reason of refused) notes.push(`not pressed: ${reason}`);
+    if (!button) return [];
+    const n = 80 + i;
+    const click = anchored(button, {
+      id: `${n}-do`,
+      chapter: screen.name || 'Do something',
+      caption: button.text ? `${button.text}` : 'One click does the work.',
+      action: 'click',
+      hold: 2.5,
+      position: 'bottom',
+      // Below the result it produces, above ordinary screen furniture.
+      weight: 45 - i,
+    });
+    if (!click) return [];
+    click.label = button.text || click.selector;
+    // The press only works if the navigation that REACHES this screen survived
+    // the cut. fit.mjs dropped a screen's route to hit 1:30 and left its press
+    // behind, which then clicked at whatever screen the browser was on.
+    const arrival = [...made].reverse()
+      .find((b) => b.action === 'click' || b.action === 'goto' || b.action === 'tabTo');
+    if (arrival) click.needs = arrival.id;
+    // A button in a persistent sidebar is on every screen. Pressing it once per
+    // screen produces four identical beats, which is the video stuttering rather
+    // than the product doing four things.
+    pressLabels.add(String(button.text || '').toLowerCase().trim());
+    pressed += 1;
+    return [click, awaitBeat({
+      id: `${n}-result`,
+      chapter: screen.name || 'The result',
+      caption: 'And here is the result.',
+      weight: 46 - i,
+      // A result with no press to produce it is a beat waiting for nothing.
+      needs: `${n}-do`,
+    })];
+  };
+
   screens.forEach((screen, i) => {
     const weight = SCREEN_WEIGHT - i * SCREEN_STEP;
     const made = screenBeats(screen, i, weight, state);
@@ -148,60 +201,11 @@ export function planTour(opts = {}) {
       notes.push(`${screen.name}: nothing worth filming on it — skipped`);
       return;
     }
-    beats.push(...made);
+    beats.push(...made, ...pressBeatsFor(screen, i, made));
   });
 
-  // Pressing things is the demonstration, so a tour presses the best button on
-  // EVERY screen, not one button once on the home screen. Each press is paired
-  // with an awaitResult, because filming the trigger without filming what it
-  // produced shows a cursor moving and nothing else.
-  if (opts.press !== false) {
-    let pressed = 0;
-    // A button in a persistent sidebar is on every screen. Pressing it once per
-    // screen produces four identical beats reading "Workspace Prompt", which is
-    // the video stuttering rather than the product doing four things. Shares the
-    // label set with the control planner, so a control is demonstrated once
-    // however it is reached.
-    const already = new Set([
-      ...state.seenLabels,
-      ...state.filmedLabels.map((l) => String(l).toLowerCase().trim()),
-    ]);
-    screens.forEach((screen, i) => {
-      const fresh = (screen.probe?.buttons || [])
-        .filter((b) => !already.has(String(b.text || '').toLowerCase().trim()));
-      const { button, refused } = pickButton(fresh, opts.refuse);
-      // Say what was held back. A silent absence is indistinguishable from a
-      // screen with no buttons, and the difference decides whether --refuse
-      // needs adjusting.
-      for (const reason of refused) notes.push(`not pressed: ${reason}`);
-      if (!button) return;
-      const n = 80 + i;
-      const click = anchored(button, {
-        id: `${n}-do`,
-        chapter: screen.name || 'Do something',
-        caption: button.text ? `${button.text}` : 'One click does the work.',
-        action: 'click',
-        hold: 2.5,
-        position: 'bottom',
-        // Below the result it produces, above ordinary screen furniture.
-        weight: 45 - i,
-      });
-      if (!click) return;
-      click.label = button.text || click.selector;
-      already.add(String(button.text || '').toLowerCase().trim());
-      beats.push(click);
-      beats.push(awaitBeat({
-        id: `${n}-result`,
-        chapter: screen.name || 'The result',
-        caption: 'And here is the result.',
-        weight: 46 - i,
-      }));
-      pressed += 1;
-    });
-    if (pressed === 0) notes.push('no button meaningful enough to press on any screen');
-  } else {
-    notes.push('buttons left alone (--no-press)');
-  }
+  if (opts.press === false) notes.push('buttons left alone (--no-press)');
+  else if (pressed === 0) notes.push('no button meaningful enough to press on any screen');
 
   // Trailing route steps that opened no screen — the "Launch" at the end of a
   // flow. Filmed just before the outro, which is where they happen.
