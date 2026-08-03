@@ -132,6 +132,10 @@ inside `page.evaluate` — that is what the driver is for.
 - **`$?` after a pipe is the pipe's status.** `driver.mjs … | tail` reports
   `tail`'s exit code, which is always 0. Redirect to a file if you need the
   driver's.
+- **A control's label is rarely inside the control.** A checkbox in a table is
+  labelled by its ROW; one in a flex `<label>` renders the input as line 0 and
+  the words as line 1; a native radio contains no text at all — the words are in
+  the wrapping label. Every one of these was a real app reporting `null`.
 - **Ports move under you.** A busy default is moved off (`4180` → `4181`) and
   the real URL is printed; a port passed with `--port` fails loudly instead.
   `./scripts/herocap servers` reports where things actually landed.

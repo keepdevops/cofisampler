@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { controlBeats, awaitBeat } from './plan-controls.mjs';
+import { controlBeats, awaitBeat, shortOption } from './plan-controls.mjs';
 import { pickConnection } from './probe-controls.mjs';
 
 const box = (over = {}) => ({
@@ -153,4 +153,30 @@ test('a control the route already presses is not filmed twice', () => {
   assert.equal(
     controlBeats({ radios }, { filmed: ['Orchestrator'] }).length, 0,
     'the route clicks it; a choose beat would be the same action captioned twice');
+});
+
+test('an option is shortened to the part that carries the meaning', () => {
+  // Agent Smith's model picker offers absolute paths 71 characters long. The
+  // last segment says what was chosen; the directory in front of it does not.
+  assert.equal(
+    shortOption('/Users/Shared/llama/models/medium/qwen2.5-coder-7b-instruct-q4_k_m.gguf'),
+    'qwen2.5-coder-7b-instruct-q4_k_m.gguf');
+  assert.equal(shortOption('Small'), 'Small');
+  assert.equal(shortOption(''), '');
+  // still capped, for a long name with no path to strip
+  assert.ok(shortOption('x'.repeat(80)).length <= 52);
+  assert.match(shortOption('x'.repeat(80)), /…$/);
+});
+
+test('a shortened caption never changes what gets selected', () => {
+  // The bug: the probe capped option text at 60 chars, selectOption then tried
+  // to select by the truncated string and timed out. Shortening is for display
+  // only — the beat carries the full option.
+  const full = '/Users/Shared/llama/models/medium/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf';
+  const beats = controlBeats({
+    selects: [{ selector: '#m', text: 'Model', options: ['Use default', full], value: 'Use default', disabled: false }],
+  });
+  const b = beats.find((x) => x.action === 'selectOption');
+  assert.equal(b.option, full, 'the beat must carry the FULL option');
+  assert.ok(b.caption.length < full.length, 'the caption is the short one');
 });

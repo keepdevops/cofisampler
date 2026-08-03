@@ -93,9 +93,18 @@ export const interactActions = {
     const scope = scopeFor(page, beat);
     // `text` disambiguates within a group, which is how a person describes it:
     // "choose Weekly", not "choose the third radio".
-    const loc = beat.text
-      ? scope.locator(sel).filter({ hasText: beat.text }).first()
-      : scope.locator(sel).first();
+    //
+    // But a native <input type="radio"> CONTAINS no text — the words belong to
+    // the wrapping <label>. hasText on the input therefore matches nothing, and
+    // the beat times out on a radio that is plainly right there. So: try the
+    // control, then the label around it, then the bare selector.
+    let loc = scope.locator(sel).first();
+    if (beat.text) {
+      const direct = scope.locator(sel).filter({ hasText: beat.text });
+      const viaLabel = scope.locator('label').filter({ hasText: beat.text }).locator(sel);
+      if (await direct.count() > 0) loc = direct.first();
+      else if (await viaLabel.count() > 0) loc = viaLabel.first();
+    }
     try {
       await loc.waitFor({ state: 'visible', timeout: 20000 });
     } catch (err) {
