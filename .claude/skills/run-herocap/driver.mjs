@@ -41,6 +41,7 @@ const OUT = join(SKILL_DIR, 'out');
 const PROFILE = join(UNIT, 'profiles', 'demo-app');
 
 const DEMO_PORT = 5170;      // profiles/demo-app/beats.json points here
+const CONTROLS_PORT = 5171;  // fixtures/controls.html — see controls() below
 const PLAYER_PORT = 4173;
 const UI_PORT = 4180;
 
@@ -121,6 +122,10 @@ function stopAll() {
   // The preview and web servers are herocap's own; stop any that outlived us.
   spawnSync('pkill', ['-f', 'player/serve.mjs'], { stdio: 'ignore' });
   spawnSync('pkill', ['-f', 'cli.mjs web'], { stdio: 'ignore' });
+  // `tour` registers what it scaffolds, so the controls run would otherwise
+  // leave a fixture profile in the user's app picker after every smoke.
+  spawnSync(process.execPath, [join(UNIT, 'cli.mjs'), 'apps', '--rm', 'hc-controls'],
+    { cwd: UNIT, stdio: 'ignore' });
 }
 
 // ── steps ────────────────────────────────────────────────────────────────────
@@ -173,6 +178,81 @@ function pipeline() {
     existsSync(join(PROFILE, 'dist', f)) ? ok(`dist/${f}`) : bad(`dist/${f} missing`);
   }
   return failed === 0;
+}
+
+/**
+ * The controls a walkthrough drives that are not buttons.
+ *
+ * profiles/demo-app is buttons and text, so `smoke` never executes the control
+ * probe, the control planner, or check/choose/selectOption/connect — the entire
+ * path from probe-controls.mjs through actions/interact.mjs. Two collapse bugs
+ * shipped behind exactly that gap.
+ *
+ * fixtures/controls.html carries one of each control in the shape real apps use
+ * them: a flex <label> (the input renders as line 0, the words as line 1), a
+ * role matrix of bare <td> checkboxes with no id/name/class, a native radio
+ * group (no text inside the input), a <select> whose option is longer than the
+ * probe's old 60-char cap, and React-Flow-shaped graph handles.
+ *
+ * The counts below are ground truth from that file. They are asserted, not
+ * printed, because "5 checkboxes" looks fine until you know there are 8.
+ */
+async function controls() {
+  const EXPECT = { checkboxes: 6, radios: 3, selects: 1, ports: 2 };  // minimums
+  const url = `http://localhost:${CONTROLS_PORT}/controls.html`;
+
+  if (!await waitFor(url, 1)) {
+    bg('python3', ['-m', 'http.server', String(CONTROLS_PORT),
+      '--directory', join(SKILL_DIR, 'fixtures')], 'controls-fixture');
+    if (!await waitFor(url)) { bad(`controls fixture never answered on :${CONTROLS_PORT}`); return false; }
+  }
+  ok(`controls fixture on :${CONTROLS_PORT}`);
+
+  const probed = hc(['probe', '--url', url]);
+  if (probed.code !== 0) { bad(`probe: ${probed.out.trim().split('\n').pop()}`); return false; }
+  let found;
+  try {
+    found = JSON.parse(probed.out.slice(probed.out.indexOf('{')));
+  } catch (err) {
+    bad(`probe did not emit JSON: ${err.message}`); return false;
+  }
+  for (const [kind, min] of Object.entries(EXPECT)) {
+    const n = (found[kind] || []).length;
+    // A control the probe never reports cannot be planned, so this is the
+    // earliest place the pipeline can be caught losing one.
+    if (n >= min) ok(`probe: ${n} ${kind}`);
+    else bad(`probe: ${n} ${kind}, expected >= ${min} — controls are collapsing into each other`);
+  }
+
+  const dir = join(OUT, 'controls-profile');
+  rmSync(dir, { recursive: true, force: true });
+  const toured = hc(['tour', '--url', url, '--dir', dir,
+    '--name', 'hc-controls', '--target', '40', '--writer', 'heuristic']);
+  if (toured.code !== 0) { bad(`tour: ${toured.out.trim().split('\n').pop()}`); return false; }
+
+  const beats = JSON.parse(readFileSync(join(dir, 'beats.json'), 'utf8'));
+  const list = Array.isArray(beats) ? beats : beats.beats;
+  const planned = new Set(list.map((b) => b.action));
+  for (const action of ['check', 'choose', 'selectOption', 'connect']) {
+    if (planned.has(action)) ok(`tour planned a ${action} beat`);
+    else bad(`tour planned no ${action} beat — the probe gave the planner nothing to anchor it to`);
+  }
+
+  const cap = hc(['capture', '--profile', dir]);
+  if (cap.code !== 0) { bad(`capture: ${cap.out.trim().split('\n').slice(-3).join(' ')}`); return false; }
+  const tl = JSON.parse(readFileSync(join(dir, 'work', 'timeline.json'), 'utf8'));
+  if (tl.failures.length) bad(`capture: ${tl.failures.length} beat(s) failed: ${tl.failures.join(', ')}`);
+  else ok(`capture drove ${tl.beats.length} beats, none failed`);
+
+  // The per-beat log has claimed the no-op branch while the picture changed, so
+  // the recording is the authority on whether anything was actually driven.
+  const frame = join(OUT, 'controls-final.png');
+  spawnSync('ffmpeg', ['-v', 'error', '-sseof', '-1', '-i', join(dir, 'work', 'base.webm'),
+    '-frames:v', '1', '-y', frame], { stdio: 'ignore' });
+  existsSync(frame)
+    ? ok('out/controls-final.png — read it: the page prints its own state as JSON')
+    : bad('could not extract a final frame from the capture');
+  return true;
 }
 
 /** The preview player, and proof it actually plays. */
@@ -245,7 +325,9 @@ try {
     case 'smoke':
       log('herocap smoke');
       if (await serveDemo()) { pipeline(); await player(); await ui(); }
+      await controls();
       break;
+    case 'controls': await controls(); break;
     case 'serve-demo':
       await serveDemo();
       log('  (leave this running; ctrl-c to stop)');
@@ -267,7 +349,7 @@ try {
       break;
     }
     default:
-      log(`unknown: ${cmd}\n  one of: smoke, serve-demo, pipeline, player, ui, shoot`);
+      log(`unknown: ${cmd}\n  one of: smoke, serve-demo, pipeline, player, ui, controls, shoot`);
       process.exit(2);
   }
 } finally {
