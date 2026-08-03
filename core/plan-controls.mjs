@@ -139,15 +139,22 @@ export function controlBeats(probe = {}, opts = {}) {
   const n = opts.id || '50';
 
   const key = (c) => String(c?.text || c?.selector || '').toLowerCase().trim();
-  const fresh = (list = []) => (list || [])
-    .filter((c) => !alreadyFilmed(c, filmed) && key(c) && !seen.has(key(c)));
+  // `seen` is consulted per ITEM, not once per list. Two cells in a role-matrix
+  // row share their row's label, so filtering the list up front let both through
+  // and the video ticked "Read documents" twice with the same caption. Adding to
+  // `seen` here rather than at the push site keeps the two in step.
+  const fresh = (list = []) => (list || []).filter((c) => {
+    const k = key(c);
+    if (!k || seen.has(k) || alreadyFilmed(c, filmed)) return false;
+    seen.add(k);
+    return true;
+  });
 
   // Descending within the screen: fit.mjs cuts the least interesting first.
   let step = 0;
   const weightNow = () => base - step++;
 
   for (const box of pickCheckboxes(fresh(probe.checkboxes), refuse)) {
-    seen.add(key(box));
     out.push({
       id: `${n}-check-${step}`,
       chapter,
@@ -165,7 +172,6 @@ export function controlBeats(probe = {}, opts = {}) {
   }
 
   for (const r of pickRadios(fresh(probe.radios), refuse)) {
-    seen.add(key(r));
     out.push({
       id: `${n}-choose-${step}`,
       chapter,
@@ -181,7 +187,6 @@ export function controlBeats(probe = {}, opts = {}) {
   }
 
   for (const picked of pickSelects(fresh(probe.selects), refuse)) {
-    seen.add(key(picked.control));
     out.push({
       id: `${n}-select-${step}`,
       chapter,

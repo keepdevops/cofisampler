@@ -142,12 +142,17 @@
             </select>
           </label>
           <label>How many screens at most
-            <input id="maxscreens" type="number" min="1" max="20" value="6">
+            <input id="maxscreens" type="number" min="1" max="20" value="12">
           </label>
           <label class="check">
-            <input id="followbuttons" type="checkbox">
-            Treat button grids as navigation
-            <span class="muted small">— presses buttons in your app</span>
+            <input id="nofollowbuttons" type="checkbox">
+            Do not treat button grids as navigation
+            <span class="muted small">— on by default; many apps have no nav links</span>
+          </label>
+          <label class="check">
+            <input id="nopress" type="checkbox">
+            Do not press any button
+            <span class="muted small">— films navigation only; herocap presses by default</span>
           </label>
           <label class="check">
             <input id="deep" type="checkbox">
@@ -156,8 +161,9 @@
           <label>Or walk an exact route
             <input id="path" type="text" placeholder="Orchestrator, Configure Agents, Workspace Prompt">
           </label>
-          <label>Labels herocap may press despite its refusal rules
-            <input id="allow" type="text" placeholder="Launch Agent Swarm">
+          <label>Labels to leave alone
+            <input id="refuse" type="text" placeholder="Reindex everything">
+            <span class="muted small">herocap already skips log out, delete and pay</span>
           </label>
         </div>
       </fieldset>

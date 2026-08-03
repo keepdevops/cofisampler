@@ -29,11 +29,12 @@ function tourBody() {
     target: val('#target'),
     writer: val('#writer'),
     maxScreens: Number($('#maxscreens')?.value) || undefined,
-    followButtons: !!$('#followbuttons')?.checked,
+    noFollowButtons: !!$('#nofollowbuttons')?.checked,
+    noPress: !!$('#nopress')?.checked,
     deep: !!$('#deep')?.checked,
     path: val('#path'),
     pathOnly: Boolean(val('#path')),
-    allow: val('#allow'),
+    refuse: val('#refuse'),
   };
 }
 

@@ -77,6 +77,19 @@ test('weights descend, so a shorter cut drops the twelfth toggle before the firs
   assert.deepEqual(w, [...w].sort((a, b) => b - a), 'weights must be descending');
 });
 
+test('two controls sharing a row label are not both filmed', () => {
+  // A role matrix labels both its Reader and Writer checkbox by the row they sit
+  // in, so they arrive with identical text. Filtering the list once up front let
+  // both through and the video ticked "Read documents" twice, same caption.
+  const beats = controlBeats({
+    checkboxes: [
+      { text: 'Read documents', selector: '#r1', disabled: false, checked: false },
+      { text: 'Read documents', selector: '#w1', disabled: false, checked: false },
+    ],
+  });
+  assert.equal(beats.filter((b) => b.action === 'check').length, 1);
+});
+
 test('the same control on six screens is filmed once', () => {
   const seen = new Set();
   const sidebar = { checkboxes: [box({ text: 'Compact view' })] };
