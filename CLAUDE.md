@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Commands
 
 ```bash
-npm test                              # the whole suite (~450 tests, node:test)
+npm test                              # the whole suite (~460 tests, node:test)
 node --test core/fit.test.mjs         # one file
 node --test --test-name-pattern "shortening" core/fit.test.mjs   # one test
 
@@ -170,6 +170,15 @@ it, and note that `goto` skips the settle pause.
 once holds are at their floor, ordered by each beat's `weight`. In a tour,
 `plan.mjs` weights screens in descending order, so a shorter cut degrades the way
 a person would shorten it.
+
+**A beat is never dropped alone.** `needs` names a prerequisite, and fit removes
+dependants transitively. This is not tidiness — fit dropped a card click to
+reach 1:30 and kept the "Configure Agents" step after it, which is *disabled*
+until a card is chosen, so the surviving beat could only ever fail and it took
+the beat after it down too. Three chains carry it today: route step → previous
+route step, a press → the beat that arrives at its screen, and an `awaitResult`
+→ the press that produces the result. Any new beat that assumes an earlier one
+must say so, because dropping is coarse and will eventually reach it.
 
 **Order matters: explore → plan → fit → *then* write dialogue.** Fitting first is
 what lets the length reach the words: each beat gets a word budget from its final

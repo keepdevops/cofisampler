@@ -75,7 +75,7 @@ herocap smoke
   ✓ tour planned a choose beat
   ✓ tour planned a selectOption beat
   ✓ tour planned a connect beat
-  ✓ capture drove 6 beats, none failed
+  ✓ capture drove 9 beats, none failed
   ✓ out/controls-final.png — read it: the page prints its own state as JSON
 
 OK
@@ -141,10 +141,16 @@ a special case per library, and falls back to an nth-child `path()` that is
 unique by construction. If you add a strategy there, check it the same way —
 returning a merely-plausible selector is what caused this.
 
-**Watch `roles:0` in the final frame and do not "fix" it.** The planner emits
-one beat per control *kind* (`done` in `plan-controls.mjs`), so a page with
-eight checkboxes gets one `check` beat. That is deliberate — a video that ticks
-eight boxes in a row shows nothing.
+**Read the state line in the final frame — it is the assertion.** The fixture
+prints its own state as JSON, so `{"cache":true,…,"roles":4,"wires":1}` says
+what herocap actually drove without trusting a log line. Expect the "Delete
+documents" row to stay **unticked in both columns**: that is the refusal in
+`core/refusals.mjs` working, and it is the one thing in the frame that proves
+the refusals are live rather than merely tested.
+
+Every usable control gets a beat now — a page with eight checkboxes yields
+eight `check` beats, and `core/fit.mjs` decides which survive `--target`. If
+you see one beat per *kind*, you are on an old build.
 
 Screenshots land in `.claude/skills/run-herocap/out/` (gitignored — they capture
 whatever profile is selected, **including the live webcam preview** in the
@@ -167,7 +173,7 @@ narration panel). **Look at them.** A render that produced a blank frame exits 0
 ## Test
 
 ```bash
-npm test                                # 450 tests, ~1s, no browser or API key
+npm test                                # ~460 tests, ~1s, no browser or API key
 node --test core/fit.test.mjs           # one file
 ```
 

@@ -68,8 +68,10 @@ ux_connect() {
   fi
 
   echo
-  hc_warn "  Note: a scaffolded click beat really does click your app."
-  echo    "  Read $dir/beats.json before capturing if that matters."
+  hc_warn "  Note: a scaffolded click beat really does click your app, and this"
+  hc_warn "  single-screen scaffold does NOT apply herocap's refusal list — it"
+  hc_warn "  picks the best-scoring button, which can be a destructive one."
+  echo    "  Read $dir/beats.json before capturing. Every beat is editable."
   echo
   local go
   go="$(ux_ask 'build the video now? (y/N)' 'N')" || return 0

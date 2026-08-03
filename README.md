@@ -68,8 +68,12 @@ and reported.
 
 Two things worth knowing about a scaffold:
 
-- **A click beat really clicks your app.** Read the generated `beats.json`
-  before capturing if that has consequences. The `type` beat deliberately does
+- **A click beat really clicks your app, and `init` does not apply the refusal
+  list.** `tour` refuses to press log out, delete and pay (see [what it will and
+  will not press](#what-it-will-and-will-not-press)); the single-screen scaffold
+  in `core/scaffold.mjs` picks its button on score alone, so on a screen whose
+  best-scoring button is "Delete workspace", that is the beat you get. **Read the
+  generated `beats.json` before capturing.** The `type` beat deliberately does
   not submit (`submit: false`) for the same reason.
 - The probe sees the page in **one** state, so state-changing beats are placed
   last, where they cannot invalidate the handles the other beats were built
@@ -202,6 +206,22 @@ Per-beat keys the engine reads: `id`, `action`, `chapter`, `caption`,
 ringed in the overlay, measured *after* the action runs), `hold` (seconds to
 dwell once the action finishes), and `narration` (see below).
 
+Three more govern what happens when a video has to get shorter:
+
+| Key | Means |
+|---|---|
+| `weight` | how much this beat is worth keeping; `fit` drops the lightest first |
+| `pinned` | never dropped, whatever the target |
+| `needs` | the id of a beat this one cannot work without |
+
+`needs` is the one that is easy to leave out and expensive to miss. A route's
+second step only works because the first one ran — "Configure Agents" is
+disabled until a card is chosen — so dropping the card click to save four
+seconds leaves a beat that can only fail. `fit` drops dependants along with
+their prerequisite, transitively. A tour sets it automatically on route steps,
+on a press, and on the `awaitResult` that follows a press; set it by hand when
+you write a beat that assumes an earlier one.
+
 ## Starting and stopping the servers
 
 Two commands do not finish: `web` (the browser UI) and `serve` (the preview
@@ -302,6 +322,14 @@ herocap fit  --profile . --target 30                      # re-cut one you have
 `--target` reads the way you would write a length: `45`, `45s`, `1:30`, `2m`,
 `1m30s`.
 
+| Flag | Does |
+|---|---|
+| `--max-screens N` | how far to explore (default 12) |
+| `--deep` | follow the app's flow forward, not just out from the home screen |
+| `--path "A,B,C"` | walk this exact route of control labels, in order |
+| `--path-only` | film only that route, skipping discovery |
+| `--llm-explore` | let a model find screens the patterns missed |
+
 ### How it gets to the right length
 
 herocap predicts a video's duration *before* recording it, from the beats and
@@ -315,7 +343,9 @@ To hit a target it pulls two levers, in this order:
    1.6s–6s. Half a second off six beats is invisible; losing a scene is not.
 2. **Scenes** — only once holds are at their floor. What goes is decided by each
    beat's `weight`, and `tour` weights screens in descending order, so a shorter
-   cut degrades the way a person would shorten it:
+   cut degrades the way a person would shorten it. A beat never goes alone:
+   anything naming it in `needs` goes with it, so a cut cannot leave behind a
+   step whose prerequisite has been removed:
 
 | `--target` | What you get |
 |---|---|
