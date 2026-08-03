@@ -1,7 +1,7 @@
 /**
  * herocap profile: localhost
  *
- * Scaffolded by `herocap init` from a live probe of http://localhost:5173.
+ * Scaffolded by `herocap init` from a live probe of http://localhost:3000.
  * Every beat uses a built-in action, so this runs as-is:
  *
  *   herocap doctor --profile .
@@ -19,7 +19,7 @@ export default {
   // How a person brings this app up before a capture. herocap films a LIVE UI,
   // so fill this in — doctor, the wizard and the web UI all show it.
   startup: [
-    'start localhost and wait for http://localhost:5173 to answer',
+    'start localhost and wait for http://localhost:3000 to answer',
   ],
 
   // No design tokens given, so captions use herocap's neutral palette.
@@ -44,6 +44,17 @@ export default {
   // `pip install kokoro-onnx soundfile` plus ~300MB of models; 'cloud' is
   // OpenAI/ElevenLabs and needs an API key. 'auto' picks the best available.
   // narration: { enabled: true, provider: 'say', voice: 'Samantha', rate: 170 },
+
+  // A webcam clip composited into a corner. Each beat may set its own corner
+  // with `"presenter": "top-left"`, or hide it with `"presenter": false` —
+  // worth doing on a full-frame title beat.
+  //
+  // audio: 'narration' makes the recording the voice INSTEAD of a synthesised
+  // one, and the caption sidecars are then transcribed from it rather than
+  // written from the beat text (needs whisper.cpp, or an OPENAI_API_KEY).
+  // presenter: { enabled: true, source: './capture/me.mp4',
+  //              corner: 'bottom-right', size: 0.22, shape: 'circle',
+  //              audio: 'none' },
 
   // Optional hooks:
   // async preflight({ url, log }) { /* throw to abort before recording */ },

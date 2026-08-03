@@ -1,0 +1,174 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { planTour } from './plan.mjs';
+import { judgeTarget } from './explore.mjs';
+import { fitToTarget } from './fit.mjs';
+
+const screen = (name, over = {}) => ({
+  name,
+  kind: 'goto',
+  url: `http://app.test/${name.toLowerCase()}`,
+  digest: { title: name },
+  probe: {
+    ready: '#root',
+    landmarks: [{ selector: 'main', tag: 'main', text: name }],
+    buttons: [{ text: 'New invoice', selector: '#new', disabled: false }],
+    inputs: [],
+    scrollables: [],
+    ...over,
+  },
+});
+
+const home = () => ({ ...screen('Home'), kind: 'home', url: 'http://app.test/' });
+
+// ── what the explorer will and will not visit ──────────────────────────────
+
+test('a link inside the app is visited', () => {
+  const j = judgeTarget({ kind: 'goto', text: 'Invoices', href: 'http://app.test/invoices' },
+    'http://app.test/');
+  assert.equal(j.ok, true);
+});
+
+test('the same host on another port is still the same application', () => {
+  // A UI on :3000 linking to a console on :3001 is one app. Which ports things
+  // were started on must not decide what the tour can see.
+  const j = judgeTarget({ kind: 'goto', text: 'Console', href: 'http://app.test:3001/console' },
+    'http://app.test:3000/');
+  assert.equal(j.ok, true);
+});
+
+test('a link off the application is not followed', () => {
+  const j = judgeTarget({ kind: 'goto', text: 'Docs', href: 'https://elsewhere.test/docs' },
+    'http://app.test/');
+  assert.equal(j.ok, false);
+  assert.match(j.reason, /leaves the application/);
+});
+
+test('logging out is never pressed — it would end the tour', () => {
+  for (const text of ['Log out', 'Sign Out', 'Delete project', 'Reset everything']) {
+    const j = judgeTarget({ kind: 'goto', text, href: 'http://app.test/x' }, 'http://app.test/');
+    assert.equal(j.ok, false, `${text} should not be visited`);
+    assert.match(j.reason, /destructive or terminal/);
+  }
+});
+
+test('mailto and javascript hrefs are not pages', () => {
+  for (const href of ['mailto:a@b.test', 'javascript:void(0)']) {
+    assert.equal(judgeTarget({ kind: 'goto', text: 'Contact', href }, 'http://app.test/').ok, false);
+  }
+});
+
+test('an anchor on the same page is not another screen', () => {
+  const j = judgeTarget({ kind: 'goto', text: 'Top', href: 'http://app.test/#top' },
+    'http://app.test/');
+  assert.equal(j.ok, false);
+  assert.match(j.reason, /anchor/);
+});
+
+test('settings and billing rank below the real screens', () => {
+  const real = judgeTarget({ kind: 'goto', text: 'Invoices', href: 'http://app.test/i' }, 'http://app.test/');
+  const chrome = judgeTarget({ kind: 'goto', text: 'Billing', href: 'http://app.test/b' }, 'http://app.test/');
+  assert.ok(real.rank < chrome.rank);
+});
+
+test('a card is refused by default and allowed only when asked', () => {
+  const card = { kind: 'card', text: 'Router', selector: 'button.card' };
+  assert.equal(judgeTarget(card, 'http://app.test/').ok, false);
+  assert.match(judgeTarget(card, 'http://app.test/').reason, /--follow-buttons/);
+  assert.equal(judgeTarget(card, 'http://app.test/', { followButtons: true }).ok, true);
+});
+
+test('a destructive card stays refused even with --follow-buttons', () => {
+  const card = { kind: 'card', text: 'Delete workspace', selector: 'button.card' };
+  assert.equal(judgeTarget(card, 'http://app.test/', { followButtons: true }).ok, false);
+});
+
+// ── the plan ───────────────────────────────────────────────────────────────
+
+test('a tour opens on the product and closes on it', () => {
+  const { beats } = planTour({ screens: [home(), screen('Invoices')], name: 'ledgerly' });
+  assert.equal(beats[0].id, '01-open');
+  assert.equal(beats.at(-1).id, '99-outro');
+});
+
+test('each later screen gets a beat that navigates to it', () => {
+  const { beats } = planTour({ screens: [home(), screen('Invoices')], name: 'ledgerly' });
+  const nav = beats.find((b) => b.action === 'goto');
+  assert.equal(nav.url, 'http://app.test/invoices');
+});
+
+test('a card screen is reached by returning home and pressing the card', () => {
+  const card = { ...screen('Router'), kind: 'card', text: 'Router', selector: 'button.cf-card' };
+  const { beats } = planTour({ screens: [home(), card], name: 'cofi' });
+  const back = beats.find((b) => b.id.includes('-back-'));
+  const press = beats.find((b) => b.action === 'click');
+  assert.equal(back.action, 'goto');
+  assert.equal(back.url, 'http://app.test/');
+  assert.equal(press.selector, 'button.cf-card');
+  assert.equal(press.text, 'Router');
+  // The return leg must come first, or the click has nothing to press.
+  assert.ok(beats.indexOf(back) < beats.indexOf(press));
+});
+
+test('a tour presses no buttons unless asked', () => {
+  const { beats, notes } = planTour({ screens: [home()], name: 'ledgerly' });
+  assert.equal(beats.some((b) => b.action === 'click'), false);
+  assert.match(notes.join('\n'), /--allow-click/);
+});
+
+test('--allow-click adds exactly one click, and it goes last', () => {
+  const { beats } = planTour({ screens: [home()], name: 'ledgerly', allowClick: true });
+  const clicks = beats.filter((b) => b.action === 'click');
+  assert.equal(clicks.length, 1);
+  assert.ok(beats.indexOf(clicks[0]) > beats.findIndex((b) => b.action === 'hover'));
+});
+
+test('a destructive button is never the one clicked', () => {
+  const h = home();
+  h.probe.buttons = [{ text: 'Delete everything', selector: '#rm', disabled: false }];
+  const { beats, notes } = planTour({ screens: [h], name: 'x', allowClick: true });
+  assert.equal(beats.some((b) => b.action === 'click'), false);
+  assert.match(notes.join('\n'), /no button safe and meaningful enough/);
+});
+
+test('only one screen gets a typing beat, however many have inputs', () => {
+  const withInput = (n) => ({
+    ...screen(n),
+    probe: { ...screen(n).probe, inputs: [{ selector: 'input', tag: 'input', disabled: false }] },
+  });
+  const { beats } = planTour({ screens: [home(), withInput('A'), withInput('B')], name: 'x' });
+  assert.equal(beats.filter((b) => b.action === 'type').length, 1);
+});
+
+test('a scrollable screen is filmed by scrolling it, not holding on it', () => {
+  const s = screen('Long');
+  s.probe.scrollables = [{ selector: '.list', tag: 'div' }];
+  const { beats } = planTour({ screens: [home(), s], name: 'x' });
+  assert.ok(beats.some((b) => b.action === 'scroll' && b.selector === '.list'));
+});
+
+// ── the two halves together ────────────────────────────────────────────────
+
+test('shortening a tour drops the last screens first, keeping the first', () => {
+  const screens = [home(), screen('Two'), screen('Three'), screen('Four'), screen('Five')];
+  const { beats } = planTour({ screens, name: 'x' });
+  const pacing = { settle: 0.45, typeDelay: 45 };
+
+  const short = fitToTarget({ beats, pacing, target: 20 });
+  const survives = (name) => short.beats.some((b) => b.chapter === name);
+  assert.equal(survives('Home'), true, 'the home screen must survive a short cut');
+  assert.equal(survives('Five'), false, 'the last screen should be the first to go');
+});
+
+test('a longer target keeps screens a shorter one dropped', () => {
+  const screens = [home(), screen('Two'), screen('Three'), screen('Four'), screen('Five')];
+  const { beats } = planTour({ screens, name: 'x' });
+  const pacing = { settle: 0.45, typeDelay: 45 };
+  const short = fitToTarget({ beats, pacing, target: 20 }).beats.length;
+  const long = fitToTarget({ beats, pacing, target: 90 }).beats.length;
+  assert.ok(long > short, `90s kept ${long} beats, 20s kept ${short}`);
+});
+
+test('planning nothing is an error, not an empty video', () => {
+  assert.throws(() => planTour({ screens: [], name: 'x' }), /no screens/);
+});

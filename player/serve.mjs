@@ -13,6 +13,7 @@
 
 import { createReadStream, statSync, existsSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { listenOnFreePort } from '../core/listen.mjs';
 import { join, normalize, extname, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -43,7 +44,7 @@ const TYPES = {
 
 const HOME = '/player/index.html';
 
-createServer((req, res) => {
+const server = createServer((req, res) => {
   const url = decodeURIComponent((req.url || '/').split('?')[0]);
 
   // REDIRECT rather than serve the page at "/". index.html references its
@@ -110,8 +111,20 @@ createServer((req, res) => {
     'cache-control': 'no-store',
   });
   createReadStream(file).pipe(res);
-}).listen(PORT, () => {
-  console.log(`herocap preview → http://localhost:${PORT}/player/index.html`);
+});
+
+// A preview port is an implementation detail, so a busy one moves rather than
+// killing the command with a raw EADDRINUSE trace. A port given on the command
+// line is a decision, and is not moved off.
+listenOnFreePort(server, {
+  port: PORT,
+  explicit: process.argv[2] != null,
+  log: (m) => console.log(m),
+}).then((actual) => {
+  console.log(`herocap preview → http://localhost:${actual}/player/index.html`);
   console.log(`  serving video from ${DIST}`);
   console.log('(Range requests supported, so scrubbing and chapter jumps work.)');
+}).catch((err) => {
+  console.error(`\nherocap: ${err.message}`);
+  process.exit(2);
 });

@@ -176,9 +176,10 @@ ux_preview() {
     return 0
   fi
   echo
-  hc_info "▸ serving on http://localhost:4173/player/index.html  (ctrl-c to stop)"
-  command -v open >/dev/null 2>&1 && \
-    ( sleep 1; open "http://localhost:4173/player/index.html" >/dev/null 2>&1 & )
+  # The port is NOT announced here: 4173 is only a preference, and the server
+  # moves off it when something else already holds it. Printing a URL that is
+  # wrong is worse than printing none — the server prints the real one.
+  hc_info "▸ starting the preview server  (ctrl-c to stop)"
   hc_serve || true
   echo
   ux_ask 'press enter' >/dev/null || true

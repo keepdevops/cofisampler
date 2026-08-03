@@ -1,0 +1,160 @@
+/**
+ * `herocap tour` and `herocap fit` — the two length-aware commands.
+ *
+ *   herocap tour --url http://localhost:3000 --target 1:00
+ *   herocap fit  --profile . --target 30
+ *
+ * `tour` walks the application, plans a video across every screen it found,
+ * fits that to the length you asked for, writes the dialogue to the per-beat
+ * word budget the fit produced, and scaffolds a runnable profile.
+ *
+ * `fit` re-lengths a profile you already have. That is the "give me a
+ * thirty-second version of this" case, and it is deliberately a separate
+ * command: it must not need the app running, so you can re-cut on a train.
+ *
+ * The order inside `tour` matters and is the whole design:
+ *
+ *     explore → plan → FIT → write dialogue
+ *
+ * Fitting before writing is what makes the length reach the words. Fit
+ * afterwards and you have a 30-second video carrying narration written for two
+ * minutes, which narrate.mjs can only paper over by speeding every line up.
+ */
+
+import { copyFileSync, existsSync, writeFileSync } from 'node:fs';
+import { exploreApp, DEFAULT_MAX_SCREENS } from './explore.mjs';
+import { planTour } from './plan.mjs';
+import { fitToTarget, budgets } from './fit.mjs';
+import { estimate, parseTarget, clock } from './duration.mjs';
+import { composeScript } from './script-command.mjs';
+import { BACKUP_SUFFIX } from './script-command.mjs';
+
+/** Report a fit the way a person checks one: what it was, what it is now. */
+function reportFit(out, log) {
+  log(`▸ ${clock(out.before)} → ${clock(out.after)}  (asked for ${clock(out.target)})`);
+  for (const n of out.notes) log(`  · ${n}`);
+}
+
+/**
+ * Tour an application and scaffold a profile for the video.
+ *
+ * @param opts { flags, log, scaffold } — scaffold is injected so cli.mjs owns
+ *        the writing and this stays testable without a filesystem.
+ * @returns { beats, notes, screens, seconds }
+ */
+export async function tourCommand(opts = {}) {
+  const log = opts.log || ((m) => process.stdout.write(`${m}\n`));
+  const flags = opts.flags || {};
+  const name = flags.name || new URL(flags.url).hostname.replace(/[^a-z0-9]+/gi, '-');
+  const target = parseTarget(flags.target);
+
+  log(`▸ touring "${name}" at ${flags.url}`);
+  const { screens, skipped } = await exploreApp(flags.url, {
+    maxScreens: Number(flags['max-screens'] ?? DEFAULT_MAX_SCREENS),
+    settleMs: flags.settle == null ? undefined : Math.round(Number(flags.settle) * 1000),
+    storageState: flags['storage-state'],
+    followButtons: !!flags['follow-buttons'],
+    log,
+  });
+  for (const s of skipped) log(`  · skipped ${s}`);
+
+  const planned = planTour({
+    screens, name, allowClick: !!flags['allow-click'],
+  });
+  const pacing = { settle: 0.45, captionFade: 0.35, typeDelay: 45 };
+
+  let beats = planned.beats;
+  const notes = [...planned.notes];
+  const before = estimate(beats, pacing).seconds;
+
+  if (target !== null) {
+    const fitted = fitToTarget({ beats, pacing, target, log });
+    beats = fitted.beats;
+    notes.push(...fitted.notes);
+    reportFit(fitted, log);
+  } else {
+    log(`▸ ${clock(before)} of video across ${screens.length} screen(s)`);
+    log('  · no --target given, so nothing was cut or stretched');
+  }
+
+  // Dialogue LAST, and to the budgets the fit produced.
+  if (flags.writer) {
+    const written = await composeScript({
+      probe: screens[0].probe,
+      beats,
+      name,
+      writer: flags.writer,
+      budgets: budgets(beats, pacing),
+      // Each screen's own words, so a beat is described by the screen it is
+      // actually on. Keyed by name, which planTour used as the chapter.
+      digests: Object.fromEntries(screens.map((s) => [s.name, s.digest])),
+      log,
+    });
+    beats = written.beats;
+    notes.push(...written.notes);
+  } else {
+    notes.push('no dialogue written — pass --writer auto, or run herocap script later');
+  }
+
+  return { beats, notes, screens, pacing, name, seconds: estimate(beats, pacing).seconds };
+}
+
+/**
+ * Re-length a profile that already exists.
+ *
+ * @param opts { profile, flags, log }
+ * @returns { changed, before, after, path }
+ * @throws if no target was given — `fit` with nothing to fit to is a typo, and
+ *         quietly doing nothing would hide it.
+ */
+export async function fitCommand(opts = {}) {
+  const log = opts.log || ((m) => process.stdout.write(`${m}\n`));
+  const { profile, flags = {} } = opts;
+  if (!profile) throw new Error('fit: no profile given');
+
+  const target = parseTarget(flags.target);
+  if (target === null) {
+    throw new Error('fit: how long? Pass --target, e.g. --target 30 or --target 1:30');
+  }
+
+  const pacing = profile.spec.pacing || {};
+  const out = fitToTarget({ beats: profile.spec.beats, pacing, target, log });
+  reportFit(out, log);
+
+  for (const b of out.beats) {
+    const was = profile.spec.beats.find((x) => x.id === b.id);
+    if (was && was.hold !== b.hold) {
+      log(`  ${String(b.id).padEnd(12)} hold ${was.hold}s → ${b.hold}s`);
+    }
+  }
+
+  // A shorter cut gives every line less room. Saying which lines no longer fit
+  // is the difference between a re-cut that works and one that gets silently
+  // sped up to 1.35x at narrate time.
+  const room = budgets(out.beats, pacing);
+  const tight = out.beats.filter((b) => {
+    const spoken = typeof b.narration === 'string' ? b.narration : b.caption;
+    return typeof spoken === 'string'
+      && spoken.split(/\s+/).filter(Boolean).length > (room[b.id] ?? Infinity);
+  });
+  if (tight.length > 0) {
+    log(`  ⚠ ${tight.length} line(s) no longer fit their beat: ${tight.map((b) => b.id).join(', ')}`);
+    log('    rewrite them to the new length:  herocap script --profile . --writer auto');
+  }
+
+  if (flags['dry-run']) {
+    log('▸ --dry-run: nothing written');
+    return { changed: out.dropped.length, before: out.before, after: out.after, path: null };
+  }
+
+  const backup = `${profile.beatsPath}${BACKUP_SUFFIX}`;
+  if (existsSync(profile.beatsPath)) copyFileSync(profile.beatsPath, backup);
+  writeFileSync(profile.beatsPath,
+    `${JSON.stringify({ ...profile.spec, beats: out.beats }, null, 2)}\n`);
+
+  log(`✓ wrote ${profile.beatsPath}  (previous kept as ${backup})`);
+  log('  next:  herocap build --profile .');
+  return {
+    changed: out.dropped.length, before: out.before, after: out.after, path: profile.beatsPath,
+  };
+}

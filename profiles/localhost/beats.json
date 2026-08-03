@@ -1,11 +1,11 @@
 {
-  "$comment": "Scaffolded by herocap init from http://localhost:5173. Edit captions and timings here.",
+  "$comment": "Scaffolded by herocap init from http://localhost:3000. Edit captions and timings here.",
   "video": {
     "width": 1600,
     "height": 900,
     "fps": 30,
     "theme": "dark",
-    "url": "http://localhost:5173",
+    "url": "http://localhost:3000",
     "title": "localhost",
     "tagline": "localhost — a walkthrough"
   },
@@ -18,43 +18,12 @@
     {
       "id": "01-open",
       "chapter": "localhost",
-      "caption": "matrix-safe",
+      "caption": "Cofiswarm — Local Multi-Agent LLM Workbench",
       "action": "hold",
       "selector": "#root",
       "hold": 3,
-      "position": "center"
-    },
-    {
-      "id": "02-look",
-      "chapter": "A look around",
-      "caption": "This is the part that matters.",
-      "action": "hover",
-      "hold": 3,
-      "position": "bottom",
-      "selector": "header.toolbar",
-      "highlight": "header.toolbar"
-    },
-    {
-      "id": "05-type",
-      "chapter": "Ask it something",
-      "caption": "Type, and it responds.",
-      "action": "type",
-      "text": "Hello from herocap",
-      "submit": false,
-      "hold": 3,
-      "position": "top",
-      "selector": "div.cm-content"
-    },
-    {
-      "id": "90-do",
-      "chapter": "Do something",
-      "caption": "One click: Run ⌘↩.",
-      "action": "click",
-      "hold": 3,
-      "position": "bottom",
-      "selector": "button.btn",
-      "text": "Run ⌘↩",
-      "label": "Run ⌘↩"
+      "position": "center",
+      "narration": "Cofiswarm. Sixteen specialised coding agents, running locally in parallel. No cloud, no API keys."
     },
     {
       "id": "99-outro",
@@ -64,6 +33,29 @@
       "selector": "#root",
       "hold": 3,
       "position": "center"
+    },
+    {
+      "id": "02-look",
+      "chapter": "A look around",
+      "caption": "Choose Coordinator",
+      "action": "hover",
+      "hold": 3,
+      "position": "bottom",
+      "selector": "header.cf-header",
+      "highlight": "header.cf-header",
+      "narration": "This is Choose Coordinator, the heart of Cofiswarm."
+    },
+    {
+      "id": "90-do",
+      "chapter": "Do something",
+      "caption": "One click: Fan-Out / Map-Reduce.",
+      "action": "click",
+      "hold": 3,
+      "position": "bottom",
+      "selector": "button.cf-pattern-card",
+      "text": "Fan-Out / Map-Reduce",
+      "label": "Fan-Out / Map-Reduce",
+      "narration": "Fan-Out / Map-Reduce — one click, and it is done."
     }
   ]
 }

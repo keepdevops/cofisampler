@@ -22,3 +22,6 @@ profiles/*/dist/
 # Python bytecode from tools/ helpers
 __pycache__/
 *.pyc
+
+# beats.json.bak — the undo `herocap script` leaves behind before a rewrite
+*.bak

@@ -28,6 +28,7 @@ import { scaffoldProfile } from './scaffold.mjs';
 import { statusFor } from './server-status.mjs';
 import { runStage } from './server-run.mjs';
 import { listDevices } from './present-devices.mjs';
+import { listenOnFreePort } from './listen.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..');
@@ -222,11 +223,18 @@ async function route(req, res, url) {
   return sendFile(req, res, file);
 }
 
-export function startServer({ port = 4180, log = console.log } = {}) {
+/**
+ * @param opts.explicit  the port came from --port, so do not move off it
+ * @returns the server; `server.ready` resolves with the port actually bound
+ */
+export function startServer({ port = 4180, log = console.log, explicit = false } = {}) {
+  // The port is not known until the bind succeeds, so anything that needs it
+  // reads `bound` rather than closing over the requested value.
+  let bound = port;
   const server = createServer((req, res) => {
     let url;
     try {
-      url = new URL(req.url, `http://localhost:${port}`);
+      url = new URL(req.url, `http://localhost:${bound}`);
     } catch {
       res.writeHead(400).end('bad request');
       return;
@@ -239,8 +247,11 @@ export function startServer({ port = 4180, log = console.log } = {}) {
     });
   });
   // Localhost only: this API runs processes and writes files.
-  server.listen(port, '127.0.0.1', () => {
-    log(`herocap web → http://localhost:${port}`);
-  });
+  server.ready = listenOnFreePort(server, { port, host: '127.0.0.1', explicit, log })
+    .then((actual) => {
+      bound = actual;
+      log(`herocap web → http://localhost:${actual}`);
+      return actual;
+    });
   return server;
 }

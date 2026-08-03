@@ -83,6 +83,26 @@ export const COMMANDS = {
       'dry-run': { type: 'boolean', doc: 'print the lines and their room, synthesise nothing' },
     },
   },
+  script: {
+    group: 'pipeline',
+    summary: "re-read the app and rewrite each beat's caption and narration",
+    flags: {
+      profile: PROFILE,
+      url: { arg: 'URL', doc: "override the profile's video.url" },
+      writer: { arg: 'W', doc: 'dialogue writer: heuristic, cloud, or auto' },
+      settle: { type: 'number', arg: 'N', doc: 'seconds to let the app render first (default 1.5)' },
+      'dry-run': { type: 'boolean', doc: 'print the rewrite without saving it' },
+    },
+  },
+  fit: {
+    group: 'pipeline',
+    summary: 'make an existing video longer or shorter, without re-recording',
+    flags: {
+      profile: PROFILE,
+      target: { required: true, arg: 'LEN', doc: 'how long it should be: 45, 1:30, 2m' },
+      'dry-run': { type: 'boolean', doc: 'print the re-cut without saving it' },
+    },
+  },
   present: {
     group: 'pipeline',
     summary: 'play the finished cut fullscreen and record you narrating it',
@@ -148,6 +168,31 @@ export const COMMANDS = {
       dir: { arg: 'D', doc: 'where to write it (default: profiles/<name>)' },
       force: { type: 'boolean', doc: 'overwrite an existing profile' },
       settle: { type: 'number', arg: 'N', doc: 'seconds to let the app render first (default 1.5)' },
+      // Reuses the probe init already ran, so writing the dialogue costs no
+      // second visit to the app.
+      writer: { arg: 'W', doc: 'write the dialogue too: heuristic, cloud, or auto' },
+      'theme-tokens': { arg: 'FILE', doc: 'CSS/JSON design tokens to style captions from' },
+      'storage-state': { arg: 'FILE', doc: 'a session saved by login, for apps behind auth' },
+    },
+  },
+  tour: {
+    group: 'connect',
+    summary: 'walk the whole app and scaffold a video of it, at a length you pick',
+    flags: {
+      url: { required: true, arg: 'URL', doc: 'the running app, e.g. http://localhost:3000' },
+      target: { arg: 'LEN', doc: 'how long the video should be: 45, 1:30, 2m' },
+      name: { arg: 'N', doc: "profile name (default: the url's hostname)" },
+      dir: { arg: 'D', doc: 'where to write it (default: profiles/<name>)' },
+      writer: { arg: 'W', doc: 'write the dialogue too: heuristic, cloud, or auto' },
+      'max-screens': { type: 'number', arg: 'N', doc: 'how many screens to visit (default 6)' },
+      // Off by default: a tour follows links and tabs, and a button is where
+      // an application keeps its verbs. See core/explore.mjs.
+      'allow-click': { type: 'boolean', doc: 'let the video click one button on the home screen' },
+      // Off by default too, and for a stronger reason: exploring by pressing
+      // buttons runs whatever those buttons do, in someone's live application.
+      'follow-buttons': { type: 'boolean', doc: 'explore card pickers (grids of buttons) as navigation' },
+      force: { type: 'boolean', doc: 'overwrite an existing profile' },
+      settle: { type: 'number', arg: 'N', doc: 'seconds to let each screen render (default 1.5)' },
       'theme-tokens': { arg: 'FILE', doc: 'CSS/JSON design tokens to style captions from' },
       'storage-state': { arg: 'FILE', doc: 'a session saved by login, for apps behind auth' },
     },

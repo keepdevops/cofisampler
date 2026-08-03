@@ -7,6 +7,7 @@
  *
  * Commands:
  *   capture   record the app, writing work/base.webm + work/timeline.json
+ *   script    re-read the app and rewrite each beat's caption and narration
  *   degap     cut recorded dead air and re-time every beat onto the shorter cut
  *   overlay   render caption/ring layers + the ffmpeg filter script
  *   narrate   speak the captions + emit hero.srt/hero.vtt (opt-in per profile)
@@ -34,7 +35,9 @@ import { runNarrate } from './core/narrate.mjs';
 import { presentCommand } from './core/present-command.mjs';
 import { writeManifest } from './core/manifest.mjs';
 import { probeUrl } from './core/probe.mjs';
-import { scaffoldProfile } from './core/scaffold.mjs';
+import { scaffoldProfile, proposeBeats } from './core/scaffold.mjs';
+import { composeScript, scriptCommand } from './core/script-command.mjs';
+import { tourCommand, fitCommand } from './core/tour-command.mjs';
 import { listApps, addApp, removeApp, pruneApps } from './core/registry.mjs';
 import { startServer } from './core/server.mjs';
 import { captureLogin } from './core/login.mjs';
@@ -122,8 +125,19 @@ async function main() {
     const found = await probeUrl(flags.url, {
       log, settleMs: settleMs(flags), storageState: flags['storage-state'],
     });
+    // Beats first, dialogue second. The writer needs to know what each beat
+    // DOES before it can say anything about it, and doing both from the one
+    // probe means connecting an app costs a single visit to it.
+    const proposal = proposeBeats(found, name);
+    if (flags.writer) {
+      const written = await composeScript({
+        probe: found, beats: proposal.beats, name, writer: flags.writer, log,
+      });
+      proposal.beats = written.beats;
+      proposal.notes.push(...written.notes);
+    }
     const out = scaffoldProfile({
-      dir, name, probe: found, themeTokens: flags['theme-tokens'] || null,
+      dir, name, probe: found, proposal, themeTokens: flags['theme-tokens'] || null,
       force: !!flags.force, log,
     });
     const entry = addApp(out.dir, name);
@@ -132,6 +146,29 @@ async function main() {
     log('  next:');
     log(`    herocap doctor --profile ${out.dir}`);
     log(`    herocap build  --profile ${out.dir}`);
+    return;
+  }
+
+  if (command === 'tour') {
+    const out = await tourCommand({ flags, log });
+    const dir = resolve(flags.dir || join(HERE, 'profiles', out.name));
+    // The tour already probed every screen; scaffold writes the profile around
+    // the beats it planned rather than proposing its own from one screen.
+    const scaffolded = scaffoldProfile({
+      dir,
+      name: out.name,
+      probe: out.screens[0].probe,
+      proposal: { beats: out.beats, notes: out.notes },
+      themeTokens: flags['theme-tokens'] || null,
+      force: !!flags.force,
+      log,
+    });
+    const entry = addApp(scaffolded.dir, out.name);
+    log(`✓ registered "${entry.name}" — ${entry.dir}`);
+    log('');
+    log('  next:');
+    log(`    herocap doctor --profile ${scaffolded.dir}`);
+    log(`    herocap build  --profile ${scaffolded.dir}`);
     return;
   }
 
@@ -172,7 +209,12 @@ async function main() {
   }
 
   if (command === 'web') {
-    startServer({ port: Number(flags.port) || 4180, log });
+    startServer({
+      port: Number(flags.port) || 4180,
+      // --port is a decision; the default is not. See core/listen.mjs.
+      explicit: flags.port != null,
+      log,
+    });
     return;   // the server keeps the process alive
   }
 
@@ -214,6 +256,21 @@ async function main() {
 
   if (command === 'doctor') {
     doctor(profile, flags);
+    return;
+  }
+
+  // Never part of `build`: it re-reads the live app and rewrites beats.json, and
+  // a pipeline that quietly reworded someone's captions on the way to a render
+  // would be a surprise of the worst kind.
+  if (command === 'script') {
+    await scriptCommand({ profile, flags, log });
+    return;
+  }
+
+  // Also never part of `build`, and for the same reason: it rewrites beats.json.
+  // Unlike `script` it needs nothing running, so a re-cut costs no app.
+  if (command === 'fit') {
+    await fitCommand({ profile, flags, log });
     return;
   }
 

@@ -18,6 +18,7 @@
 
 import { chromium } from 'playwright-core';
 import { resolveExecutable } from './browser.mjs';
+import { collectCopy } from './evidence.mjs';
 
 // Candidates for "the app has booted", in descending order of specificity.
 const READY_CANDIDATES = ['#root', '#app', '[role="main"]', 'main', 'body'];
@@ -127,7 +128,6 @@ function collect(maxPerKind) {
  *         scaffold a profile against.
  */
 export async function probeUrl(url, opts = {}) {
-  const log = opts.log || (() => {});
   const exe = resolveExecutable();
   const browser = await chromium.launch({ executablePath: exe.path, headless: true });
   try {
@@ -149,6 +149,26 @@ export async function probeUrl(url, opts = {}) {
         `probe: cannot reach ${url} — ${err.message}\n` +
         '  Is the app running? herocap films a live UI; there is nothing to probe otherwise.');
     }
+    return await probePage(page, { ...opts, url });
+  } finally {
+    await browser.close();
+  }
+}
+
+/**
+ * Probe a page that is already open and already at the state you want.
+ *
+ * Split out of probeUrl so a caller touring several screens pays for ONE
+ * browser rather than one per screen — and so a screen reached by clicking a
+ * tab, which has no URL of its own to navigate to, can be probed at all.
+ *
+ * @param page  a Playwright page, sitting on the state to look at
+ * @param opts  as probeUrl, plus `url` for the record it returns
+ */
+export async function probePage(page, opts = {}) {
+  const log = opts.log || (() => {});
+  {
+    const url = opts.url || page.url();
     // Let the app paint before looking: a React root is empty at
     // domcontentloaded, and an app that restores its layout from localStorage or
     // fetches a config can take noticeably longer than a first paint. Tunable
@@ -161,6 +181,12 @@ export async function probeUrl(url, opts = {}) {
     }
 
     const found = await page.evaluate(collect, MAX_PER_KIND);
+
+    // The words on the page, which is a different question from the handles on
+    // it: this is what `herocap script` writes dialogue from. Main frame only —
+    // a cross-origin frame's copy is unreadable, and a same-origin one's is
+    // rarely what the page is about.
+    const copy = await page.evaluate(collectCopy);
 
     // Iframes are separate documents: nothing above sees inside them. Walk the
     // child frames too, tagging each element with the frame selector a beat needs
@@ -223,9 +249,8 @@ export async function probeUrl(url, opts = {}) {
       viewport: { width: opts.width || 1600, height: opts.height || 900 },
       settleMs: opts.settleMs ?? DEFAULT_SETTLE_MS,
       shot,
+      copy,
       ...found,
     };
-  } finally {
-    await browser.close();
   }
 }

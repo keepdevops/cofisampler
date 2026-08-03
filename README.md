@@ -42,9 +42,15 @@ and scaffolds a profile from what it actually finds:
 
 ```bash
 ./scripts/herocap init --url http://localhost:5173
+./scripts/herocap init --url http://localhost:5173 --writer auto   # …and write the dialogue
 ./scripts/herocap apps                    # everything you have connected
 ./scripts/herocap probe --url http://...  # just show me the handles you'd use
 ```
+
+A scaffolded profile runs immediately but says generic things. `--writer` reads
+what the app says about itself and writes captions and narration from that —
+see [Writing the dialogue](#writing-the-dialogue). You can also run it later,
+as often as you like, with `herocap script`.
 
 If a probe comes back nearly empty, the app had not finished rendering. Give it
 longer — `--settle` is in seconds, default 1.5, and the browser UI has the same
@@ -195,6 +201,122 @@ Per-beat keys the engine reads: `id`, `action`, `chapter`, `caption`,
 `position` (`top`/`bottom`/`left`/`right`/`center`), `highlight` (a selector
 ringed in the overlay, measured *after* the action runs), `hold` (seconds to
 dwell once the action finishes), and `narration` (see below).
+
+## Touring the whole app, at a length you pick
+
+`init` probes one screen. `tour` walks the application — following its own nav
+links and tabs — and builds a video across every screen it finds, cut to a
+length you name.
+
+```bash
+herocap tour --url http://localhost:3000 --target 1:00 --writer auto
+herocap tour --url http://localhost:3000 --target 30      # the short version
+herocap fit  --profile . --target 30                      # re-cut one you have
+```
+
+`--target` reads the way you would write a length: `45`, `45s`, `1:30`, `2m`,
+`1m30s`.
+
+### How it gets to the right length
+
+herocap predicts a video's duration *before* recording it, from the beats and
+the pacing. The model is calibrated against real captures and is exact to about
+a hundredth of a second per beat, which is what makes fitting a fast local loop
+rather than a record-and-measure cycle.
+
+To hit a target it pulls two levers, in this order:
+
+1. **Holds** — every beat's dwell time scales toward the target, bounded to
+   1.6s–6s. Half a second off six beats is invisible; losing a scene is not.
+2. **Scenes** — only once holds are at their floor. What goes is decided by each
+   beat's `weight`, and `tour` weights screens in descending order, so a shorter
+   cut degrades the way a person would shorten it:
+
+| `--target` | What you get |
+|---|---|
+| `2:00` | every screen it found |
+| `1:00` | the main screens |
+| `0:30` | home, one more, and out |
+
+The opening and closing cards are `pinned` and survive any cut. Set `"weight"`
+higher on a beat to protect it, or `"pinned": true` to make it uncuttable.
+
+**The order matters: explore → plan → fit → *then* write the dialogue.** Fitting
+first is what lets the length reach the words — each beat gets a word budget
+from its final on-screen time, so a 30-second cut and a 2-minute cut carry
+genuinely different narration instead of the same lines sped up to 1.35× at
+narrate time. `fit` on its own tells you which existing lines no longer fit.
+
+`fit` needs nothing running, so re-cutting costs no app.
+
+### What it will and will not press
+
+A tour follows **links and tabs**. It does not press buttons, and that default
+is deliberate: this is your running application, and a button is where the verbs
+live — "Delete", "Deploy", "Run" are all one click from a nav bar. Links and
+tabs are how an app says *here is another view*; buttons are how it says *do
+something*. Anything labelled destructively (log out, delete, reset) is skipped
+whatever kind of control it is, and a link that leaves the host is not followed.
+
+Two opt-ins when you know your app:
+
+| Flag | Does |
+|---|---|
+| `--follow-buttons` | Treats **card pickers** — three or more sibling buttons sharing a class, like a "Choose a template" grid — as navigation. Many apps have no nav links at all and work this way. |
+| `--allow-click` | Adds one click beat, on the home screen's best non-utility button, placed last so it cannot invalidate earlier beats. |
+
+Ports are never assumed: an app on `:8899` tours exactly like one on `:3000`,
+and a link to the same host on a different port counts as the same application.
+
+## Writing the dialogue
+
+A scaffolded profile can only say generic things — `herocap init` has seen your
+app's *handles*, not its *words*. `herocap script` fixes that: it re-reads the
+live page for what it says about itself and rewrites each beat's caption and
+narration from that evidence.
+
+```bash
+herocap script --profile . --dry-run    # see the rewrite, change nothing
+herocap script --profile .              # apply it (keeps beats.json.bak)
+herocap init --url http://… --writer auto   # or write it while connecting
+```
+
+The evidence is the page's own copy: `<title>`, the meta description, headings,
+the lede paragraph, nav labels, input placeholders, empty-state text and the
+labels on every enabled control. So instead of *"This is the part that
+matters."* you get *"Everything lives under Projects."* — because the app says
+Projects.
+
+Each beat gets **two tracks**, because they are read differently:
+
+| | |
+|---|---|
+| `caption`   | burned into the picture, ≤52 characters. Carries the message on its own, since most feeds autoplay muted. |
+| `narration` | spoken over the same beat, one or two sentences. The detail the caption had no room for. `false` keeps the beat silent. |
+
+That split is the point: a caption written to be read at a glance is too terse
+to speak, so a video with narration on used to say the same four words aloud
+that were already on screen.
+
+Two writers, picked the way the voice providers are:
+
+| `--writer` | Needs | Notes |
+|---|---|---|
+| `heuristic` | nothing | Offline, free, deterministic. Quotes the app's own words; says nothing a template cannot ground in the evidence. The default. |
+| `cloud` | `ANTHROPIC_API_KEY` (Claude) or `OPENAI_API_KEY` | Writes real prose. `HEROCAP_SCRIPT_MODEL` overrides the model. |
+| `auto` | — | `cloud` if a key is set, else `heuristic`. |
+
+**A writer only ever writes words.** `caption`, `narration`, `chapter` and (on
+a `type` beat) the typed text are the *only* fields it can set — selectors,
+actions, hold times, frames and ordering are refused and reported. That is what
+makes it safe to run against a profile you have already edited by hand: the
+worst a bad generation can do is write a poor caption, never a beat that fails
+to capture.
+
+It also refuses to write at all when the page yielded almost no text — a probe
+that caught the app mid-render would otherwise produce confident sentences
+about a screen nobody saw. If that happens, pass a longer `--settle`, or
+`--storage-state` for an app behind a login.
 
 ## Narration and subtitles
 
@@ -686,7 +808,18 @@ herocap/
     render.sh          ffmpeg encode
     manifest.mjs       the viewer contract  (manifest.test.mjs covers it)
     probe.mjs          look at any URL, report drivable handles
+    evidence.mjs       …and what the page SAYS about itself, for the writers
+    explore.mjs        walk the app's own navigation, probing each screen
+    plan.mjs           screens → a beat list with an arc, and per-screen weights
+    duration.mjs       how long a beat list will run (calibrated, no capture)
+    fit.mjs            extend/shorten to a target: holds first, then scenes
+    tour-command.mjs   herocap tour + herocap fit
+    listen.mjs         bind a port that is free, rather than dying on EADDRINUSE
     scaffold.mjs       turn a probe into a runnable profile
+    script-command.mjs re-read the app and rewrite the dialogue in place
+    script/            index.mjs picks a writer; heuristic.mjs offline,
+                       cloud.mjs Claude/OpenAI, apply.mjs the whitelist that
+                       lets a writer set words and nothing else
     registry.mjs       the list of connected applications (~/.herocap)
   actions/builtin.mjs  the generic actions
     server.mjs         JSON API for the browser UI (localhost only)

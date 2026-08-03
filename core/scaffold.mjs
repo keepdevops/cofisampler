@@ -221,6 +221,12 @@ function profileSource(name, url, ready, themeTokens) {
  *   herocap build  --profile .
  *
  * To make it good, edit beats.json — captions, order and hold times live there.
+ * Or have herocap write the dialogue for you from what the app says about
+ * itself, as often as you like — it re-reads the live page each time:
+ *
+ *   herocap script --profile . --dry-run     see what it would say
+ *   herocap script --profile .               write it (keeps a .bak)
+ *
  * For anything the built-ins cannot express (a login, a streamed response, a
  * drag gesture), add an \`actions\` object here; see herocap/README.md.
  */
@@ -277,7 +283,11 @@ ${theme}
 /**
  * Write a profile directory.
  *
- * @param opts { dir, name, probe, themeTokens, force, log }
+ * @param opts { dir, name, probe, themeTokens, force, log, proposal }
+ *   proposal  an already-built { beats, notes }, so a caller that has run the
+ *             dialogue writer over the proposed beats can scaffold the written
+ *             version instead of the plain one. Omitted, the beats are proposed
+ *             here exactly as before.
  * @returns { dir, files, notes }
  * @throws if the target already holds a profile and force is not set — silently
  *         overwriting someone's edited beats would be unforgivable.
@@ -298,7 +308,7 @@ export function scaffoldProfile(opts) {
   }
 
   const ready = probe.ready || 'body';
-  const { beats, notes } = proposeBeats(probe, name);
+  const { beats, notes } = opts.proposal || proposeBeats(probe, name);
 
   mkdirSync(dir, { recursive: true });
   writeFileSync(profilePath, profileSource(name, probe.url, ready, themeTokens));
