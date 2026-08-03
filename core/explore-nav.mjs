@@ -6,8 +6,10 @@
  * a rule you can only exercise by launching Chromium is a rule nobody tests.
  * explore.mjs drives the page; this decides where driving it is worthwhile.
  */
-/** Never visited, whatever kind of control it is. */
-export const FORBIDDEN = /(log ?out|sign ?out|delete|remove|destroy|revoke|cancel subscription|danger|reset|uninstall|deactivate)/i;
+// Shared with every other path — see core/refusals.mjs. Kept exported under the
+// old name because explore-walk.mjs and the tests import it from here.
+export { mayOperate } from './refusals.mjs';
+export const FORBIDDEN = /^(log ?out|sign ?out|exit|quit|delete|destroy|remove|uninstall|revoke|wipe|purge|reset|deactivate|cancel subscription|close account|pay|purchase|buy|checkout|subscribe)\b/i;
 
 /** Visited last if at all: real, but nobody's product tour opens on them. */
 const LOW_VALUE = /(settings|preferences|profile|account|billing|admin|help|support|docs|documentation|about|legal|privacy|terms|changelog)/i;
@@ -21,13 +23,14 @@ const LOW_VALUE = /(settings|preferences|profile|account|billing|admin|help|supp
  * the page exactly as it was, so an explorer that stops there concludes the app
  * has one screen when it has five.
  *
- * Deliberately narrow, and it is a list of navigational verbs only. "Deploy",
- * "Run", "Launch", "Submit", "Confirm", "Pay" are the ones that make something
- * happen in the world rather than move you along, and none of them are here —
- * advancing a wizard must not be a way to smuggle in the button press the
- * default refuses to make.
+ * Widened deliberately. This used to be navigational verbs ONLY, with a comment
+ * explaining that "Deploy", "Run", "Launch" and "Submit" must not be reachable
+ * this way. That was the right call when a tour was not supposed to press
+ * things; it is the wrong one now. Those verbs are what the product DOES, and a
+ * wizard whose last step is "Generate" has its payoff behind exactly that
+ * button. What must not be reachable is in core/refusals.mjs, and it is short.
  */
-const ADVANCE = /^(continue|next|proceed|configure|review|get started|start|choose|select)\b|→\s*$/i;
+const ADVANCE = /^(continue|next|proceed|configure|review|get started|start|choose|select|deploy|run|launch|execute|submit|generate|build|create|analyse|analyze|apply|save|send|publish|import|upgrade|confirm)\b|→\s*$/i;
 
 /**
  * Navigation targets, in the page's own order.

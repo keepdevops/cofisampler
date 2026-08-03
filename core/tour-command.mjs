@@ -53,12 +53,14 @@ export async function tourCommand(opts = {}) {
     maxScreens: Number(flags['max-screens'] ?? DEFAULT_MAX_SCREENS),
     settleMs: flags.settle == null ? undefined : Math.round(Number(flags.settle) * 1000),
     storageState: flags['storage-state'],
-    followButtons: !!flags['follow-buttons'],
+    // Button grids are navigation by default now: plenty of applications have
+    // no nav links at all and are driven entirely by cards.
+    followButtons: !flags['no-follow-buttons'],
     // The model widens what gets NOTICED; core/navigate.mjs still decides what
     // may be done, so this does not loosen any of the refusal rules.
     useLLM: flags.llm != null || !!flags['llm-explore'],
     deep: !!flags.deep,
-    allow: flags.allow ? String(flags.allow).split(',') : [],
+    refuse: flags.refuse ? String(flags.refuse).split(',').map((x) => x.trim()).filter(Boolean) : [],
     route: flags.path ? String(flags.path).split(',').map((x) => x.trim()).filter(Boolean) : [],
     routeOnly: !!flags['path-only'],
     llm: flags.llm,
@@ -74,7 +76,10 @@ export async function tourCommand(opts = {}) {
     || name;
 
   const planned = planTour({
-    screens, name, tail, title: productTitle, allowClick: !!flags['allow-click'],
+    screens, name, tail, title: productTitle,
+    // Pressing is the demonstration; --no-press opts out.
+    press: !flags['no-press'],
+    refuse: flags.refuse ? String(flags.refuse).split(',').map((x) => x.trim()).filter(Boolean) : [],
   });
   const pacing = { settle: 0.45, captionFade: 0.35, typeDelay: 45 };
 

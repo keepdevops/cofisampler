@@ -22,10 +22,14 @@ test('checking states the end state, so a re-run is idempotent', () => {
 });
 
 test('a destructive or noisy control is never ticked', () => {
-  for (const text of ['Delete my account', 'Reset everything', 'Dark mode', 'Accept cookies']) {
+  for (const text of ['Delete my account', 'Reset everything', 'Accept cookies', 'Send me the newsletter']) {
     const beats = controlBeats({ checkboxes: [box({ text })] });
     assert.equal(beats.some((b) => b.action === 'check'), false, text);
   }
+  // "Dark mode" USED to be filtered as noise. It is a real feature a product
+  // demo would show, and the job here is showing what the product does.
+  assert.equal(controlBeats({ checkboxes: [box({ text: 'Dark mode' })] })
+    .some((b) => b.action === 'check'), true);
 });
 
 test('a disabled control is never chosen', () => {
@@ -59,13 +63,27 @@ test('a select is skipped when its only option is the current value', () => {
   assert.equal(s.option, 'Pro');
 });
 
-test('each kind of control is demonstrated once across the whole video', () => {
-  const done = new Set();
-  const screen = { checkboxes: [box()] };
-  const first = controlBeats(screen, { done });
-  const second = controlBeats(screen, { done });
+test('every control gets a beat — a product with twelve toggles has twelve things to say', () => {
+  const boxes = ['Cache results', 'Verbose logging', 'Retry on failure', 'Stream output']
+    .map((text, i) => box({ text, selector: `#c${i}` }));
+  const beats = controlBeats({ checkboxes: boxes });
+  assert.equal(beats.filter((b) => b.action === 'check').length, 4,
+    'one beat per control, not one per KIND — fit.mjs decides what survives');
+});
+
+test('weights descend, so a shorter cut drops the twelfth toggle before the first', () => {
+  const boxes = ['A', 'B', 'C'].map((text, i) => box({ text, selector: `#c${i}` }));
+  const w = controlBeats({ checkboxes: boxes }).map((b) => b.weight);
+  assert.deepEqual(w, [...w].sort((a, b) => b - a), 'weights must be descending');
+});
+
+test('the same control on six screens is filmed once', () => {
+  const seen = new Set();
+  const sidebar = { checkboxes: [box({ text: 'Compact view' })] };
+  const first = controlBeats(sidebar, { seen });
+  const second = controlBeats(sidebar, { seen });
   assert.equal(first.length, 1);
-  assert.equal(second.length, 0, 'the second screen with a checkbox adds nothing');
+  assert.equal(second.length, 0, 'a sidebar toggle is not a new beat on every screen');
 });
 
 // ── graph connections ──────────────────────────────────────────────────────

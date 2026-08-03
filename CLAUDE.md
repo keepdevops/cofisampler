@@ -96,27 +96,52 @@ asserts this. A `-`-leading value must never survive; a regex like
 
 ## What herocap will and will not press
 
-Autonomous exploration is deliberately conservative, and the rules live in three
-files that mirror each other — keep them in step:
+Autonomous exploration is deliberately *permissive*, and the rules live in four
+files. Only the first owns a list — the others import it:
 
-- `core/explore-nav.mjs` — what counts as navigation; links and tabs by default,
-  button grids only behind `--follow-buttons`
+- `core/refusals.mjs` — the whole refusal list; the other three import it
+- `core/explore-nav.mjs` — what counts as navigation; links, tabs and card grids
 - `core/navigate.mjs` — vets an LLM's chosen control against the page and the
   refusal lists. **The model proposes; code disposes.** It widens what herocap
   *notices*, never what it *does*
-- `core/plan-controls.mjs` — which checkbox/radio/select is worth a beat
+- `core/plan-controls.mjs` — a beat for every checkbox/radio/select/connection
 
-Destructive labels (delete, log out, reset) and consequential ones (deploy, run,
-submit, pay, add, create) are refused unless named in `--allow`. Match against
-`bareLabel()` — an anchored `/^launch/` does not match `"🚀 Launch Agent Swarm"`,
-and that gap once let the most consequential control on a screen through.
+**herocap presses things — that is the product.** A hero video of an agent
+platform that never clicks "Launch Agent Swarm" is a tour of a settings page, so
+Deploy, Run, Generate, Submit and Create are all pressed by default. Exploration
+follows links, tabs *and* card grids, and every screen contributes a press.
 
-Note the asymmetry: `plan-controls.mjs` refuses a control for being
-**destructive**, but not for being **consequential** — its `FORBIDDEN` list has
-no `deploy`/`run`/`submit`, so a checkbox labelled "Deploy to production" is
-filmed where a button with that label would not be. Deliberate for now (a
-checkbox is a setting, a button is a verb), and documented in the README so a
-user can catch it in `beats.json`. If you widen it, widen the README with it.
+`core/refusals.mjs` holds the entire refusal list, and every path that can
+operate a control imports it — `navigate.mjs` (LLM), `plan.mjs` (the per-screen
+press), `plan-controls.mjs` (ticking), `explore-nav.mjs` (navigation). Three
+copies used to exist and had drifted: only the navigate copy had the
+consequential verbs, so a `--allow-click` tour pressed "Deploy to production"
+while the docs promised it would not. One module is what makes "herocap refuses
+X" a statement about herocap rather than about one code path.
+
+Three things are refused, each because it breaks the **recording**, not because
+it is momentous:
+
+| Refused | Why |
+|---|---|
+| log out, sign out, exit | session ends; every later beat films a login screen |
+| delete, destroy, reset, deactivate | what later beats were anchored to stops existing |
+| pay, purchase, buy, checkout | money leaves an account; no re-run recovers it |
+
+Two properties are load-bearing. **Anchored** — `^delete\b` refuses "Delete
+workspace" and permits "Deleted items", which is a destination. And matched
+against **`bareLabel()`**, because `/^delete/` never matches `"🗑 Delete"`; that
+gap once let the most consequential control on a screen through.
+
+`restore defaults` / `revert to defaults` sit under DESTROYS for a reason worth
+keeping: they destroy nothing *named*, so they read harmless, and they undo every
+configuration beat filmed before them. A real tour pressed one fourth of five and
+the closing beat then demonstrated adding an agent to an empty workspace. Kept
+narrow — "Restore from backup" and "Restore session" still get pressed.
+
+Resist widening this further. Every entry costs a capability the video was
+supposed to show, and the pressure is always toward caution. Reach for `--refuse`
+at the call site before adding a fourth pattern here.
 
 Nothing invents a selector. A beat that cannot be anchored to something a probe
 actually saw is skipped and reported.

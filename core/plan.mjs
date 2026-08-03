@@ -21,11 +21,7 @@
 import { awaitBeat } from './plan-controls.mjs';
 import { screenBeats } from './plan-screen.mjs';
 
-/** Chrome and utility controls make a poor headline action. Mirrors scaffold. */
-const UTILITY = /(theme|dark mode|light mode|close|dismiss|menu|settings|toggle|expand|collapse|help|search|sign in|log ?in)/i;
-
-/** Never clicked, even when it scores well. Mirrors explore's refusal list. */
-const FORBIDDEN = /(log ?out|sign ?out|delete|remove|destroy|revoke|reset|deactivate)/i;
+import { mayOperate, UTILITY } from './refusals.mjs';
 
 /** An id/testid/aria selector already identifies one element; see scaffold.mjs. */
 const isSpecific = (sel) => /^#|^\[data-testid|^\[aria-label/.test(sel || '');
@@ -37,12 +33,26 @@ const SCREEN_STEP = 6;
 /**
  * The button most worth filming on a screen, or null.
  *
- * Same scoring as scaffold.mjs's pickButton, plus the refusal list: a tour
- * ranges further than a single-screen scaffold, so it meets more buttons and
- * has more chances to press a bad one.
+ * Same scoring as scaffold.mjs's pickButton, plus the short refusal check in
+ * core/refusals.mjs — which holds back only what would end the session, destroy
+ * the subject of the video, or spend money. Deploy, Run and Launch are pressed:
+ * they are what the product does.
+ *
+ * A refused button is FILTERED, not merely penalised. It used to score -100 and
+ * survive on the "> 0" test at the end, which happened to work — but a refusal
+ * expressed as a preference is one scoring tweak away from being outvoted.
+ *
+ * @returns { button, refused } — refusals are returned so the caller can say
+ *   why there is no click beat, rather than leaving the user to guess.
  */
-function pickButton(buttons = []) {
-  const scored = buttons.filter((b) => !b.disabled).map((b, i) => {
+function pickButton(buttons = [], refuse = []) {
+  const refused = [];
+  const candidates = buttons.filter((b) => !b.disabled).filter((b) => {
+    const verdict = mayOperate(b.text || '', refuse);
+    if (!verdict.ok) refused.push(verdict.reason);
+    return verdict.ok;
+  });
+  const scored = candidates.map((b, i) => {
     const t = (b.text || '').trim();
     let score = -i * 0.1;
     if (t.length >= 3) score += 3;
@@ -50,11 +60,13 @@ function pickButton(buttons = []) {
     if (!t) score -= 5;
     if (t.length > 0 && t.length <= 2) score -= 4;
     if (UTILITY.test(t) || UTILITY.test(b.selector || '')) score -= 6;
-    if (FORBIDDEN.test(t)) score -= 100;
     return { b, score };
   });
   scored.sort((x, y) => y.score - x.score);
-  return scored.length > 0 && scored[0].score > 0 ? scored[0].b : null;
+  return {
+    button: scored.length > 0 && scored[0].score > 0 ? scored[0].b : null,
+    refused,
+  };
 }
 
 /** A beat anchored to a probed element, or null when nothing is usable. */
@@ -71,7 +83,7 @@ function anchored(el, beat, { matchByText = true } = {}) {
 /**
  * Plan a video.
  *
- * @param opts { screens, name, tail, title, allowClick }
+ * @param opts { screens, name, tail, title, press, refuse }
  * @returns { beats, notes }
  */
 export function planTour(opts = {}) {
@@ -118,13 +130,16 @@ export function planTour(opts = {}) {
   const sequential = screens.slice(1).every((s) => s.kind === 'route' || s.kind === 'deep');
   const state = {
     homeUrl: home.url, sequential, replayed: 0,
-    // One beat per KIND of control across the whole video.
-    doneKinds: new Set(),
+    // Labels already filmed, so a sidebar control is shown once not six times.
+    seenLabels: new Set(),
     // Every label the route or the tail already presses.
     filmedLabels: [
       ...screens.flatMap((sc) => (sc.steps || []).map((st) => st.text)),
       ...(opts.tail || []).map((t) => t.text),
     ].filter(Boolean),
+    // Labels the user asked to leave alone. Reaches the control planner too,
+    // so --refuse covers a checkbox as well as a button.
+    refuse: opts.refuse || [],
   };
   screens.forEach((screen, i) => {
     const weight = SCREEN_WEIGHT - i * SCREEN_STEP;
@@ -136,28 +151,56 @@ export function planTour(opts = {}) {
     beats.push(...made);
   });
 
-  // One click, at the end, on the home screen's best button. Last because it
-  // changes state, and every beat before it was planned against the state as
-  // it was — the same ordering rule scaffold.mjs follows, for the same reason.
-  if (opts.allowClick) {
-    const button = pickButton(home.probe?.buttons);
-    const click = anchored(button, {
-      id: '90-do',
-      chapter: 'Do something',
-      caption: button?.text ? `One click: ${button.text}.` : 'One click does the work.',
-      action: 'click',
-      hold: 3,
-      position: 'bottom',
-      weight: 20,
-    });
-    if (click) {
+  // Pressing things is the demonstration, so a tour presses the best button on
+  // EVERY screen, not one button once on the home screen. Each press is paired
+  // with an awaitResult, because filming the trigger without filming what it
+  // produced shows a cursor moving and nothing else.
+  if (opts.press !== false) {
+    let pressed = 0;
+    // A button in a persistent sidebar is on every screen. Pressing it once per
+    // screen produces four identical beats reading "Workspace Prompt", which is
+    // the video stuttering rather than the product doing four things. Shares the
+    // label set with the control planner, so a control is demonstrated once
+    // however it is reached.
+    const already = new Set([
+      ...state.seenLabels,
+      ...state.filmedLabels.map((l) => String(l).toLowerCase().trim()),
+    ]);
+    screens.forEach((screen, i) => {
+      const fresh = (screen.probe?.buttons || [])
+        .filter((b) => !already.has(String(b.text || '').toLowerCase().trim()));
+      const { button, refused } = pickButton(fresh, opts.refuse);
+      // Say what was held back. A silent absence is indistinguishable from a
+      // screen with no buttons, and the difference decides whether --refuse
+      // needs adjusting.
+      for (const reason of refused) notes.push(`not pressed: ${reason}`);
+      if (!button) return;
+      const n = 80 + i;
+      const click = anchored(button, {
+        id: `${n}-do`,
+        chapter: screen.name || 'Do something',
+        caption: button.text ? `${button.text}` : 'One click does the work.',
+        action: 'click',
+        hold: 2.5,
+        position: 'bottom',
+        // Below the result it produces, above ordinary screen furniture.
+        weight: 45 - i,
+      });
+      if (!click) return;
       click.label = button.text || click.selector;
+      already.add(String(button.text || '').toLowerCase().trim());
       beats.push(click);
-    } else {
-      notes.push('no button safe and meaningful enough to click — no click beat');
-    }
+      beats.push(awaitBeat({
+        id: `${n}-result`,
+        chapter: screen.name || 'The result',
+        caption: 'And here is the result.',
+        weight: 46 - i,
+      }));
+      pressed += 1;
+    });
+    if (pressed === 0) notes.push('no button meaningful enough to press on any screen');
   } else {
-    notes.push('no click beat: a tour does not press buttons unless asked (--allow-click)');
+    notes.push('buttons left alone (--no-press)');
   }
 
   // Trailing route steps that opened no screen — the "Launch" at the end of a

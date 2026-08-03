@@ -112,7 +112,7 @@ export async function walkWithLLM(page, opts = {}) {
       digest: digestEvidence(here),
       controls,
       tried,
-      allow: opts.allow || [],
+      refuse: opts.refuse || [],
       llm: opts.llm,
       config: opts.config,
       engines: opts.engines,

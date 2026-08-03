@@ -6,21 +6,26 @@
  * that has things to operate: boxes to tick, options to choose, a list to pick
  * from, ports to wire together, and a result to wait for.
  *
- * One rule runs through all of it: film the smallest number of interactions
- * that show the control works. A walkthrough that ticks every checkbox on a
- * settings page is a stress test, not a demonstration — so each kind gets one
- * beat, chosen for the one most likely to mean something.
+ * One rule runs through all of it: film everything the product can be operated
+ * with, and let `core/fit.mjs` decide what survives to the target length. The
+ * opposite rule lived here first — one beat per KIND of control for the whole
+ * video — and it meant an application with twelve meaningful toggles showed
+ * exactly one, which demonstrates a checkbox rather than a product.
  */
 
 import { pickConnection } from './probe-controls.mjs';
 
-/** Chrome that means nothing to a viewer. Mirrors the other refusal lists. */
-const NOISE = /(theme|dark mode|light mode|cookie|analytics|newsletter|terms|privacy|remember me)/i;
+import { mayOperate, NOISE } from './refusals.mjs';
 
-/** Anything whose label reads destructive is never ticked or chosen. */
-const FORBIDDEN = /(delete|remove|destroy|revoke|reset|deactivate|disable account|unsubscribe)/i;
-
-const usable = (c) => c && !c.disabled && c.selector && !FORBIDDEN.test(c.text || '');
+/**
+ * Never ticked, chosen or selected — a short list, shared with every other path
+ * in `core/refusals.mjs`. Deploying, running and generating are the point of the
+ * video; only what ends the session, destroys the subject, or spends money is
+ * held back.
+ */
+const usable = (c, refuse = []) => Boolean(
+  c && !c.disabled && c.selector && mayOperate(c.text || '', refuse).ok,
+);
 
 /**
  * Is this control already filmed elsewhere in the video?
@@ -33,13 +38,16 @@ const alreadyFilmed = (c, labels) => labels.some((l) =>
   l && c.text && l.toLowerCase().trim() === c.text.toLowerCase().trim());
 
 /**
- * The checkbox worth filming: one that is currently OFF, so the video shows it
- * being turned on. Ticking something already ticked is a beat where nothing
- * visibly happens.
+ * Every checkbox worth filming, the ones currently OFF first.
+ *
+ * All of them, not one: a product with twelve toggles has twelve things to say,
+ * and picking one shows the viewer a checkbox rather than the feature. Ticking
+ * something already ticked is a beat where nothing visibly happens, so those
+ * sort last and are the first thing `fit` drops.
  */
-function pickCheckbox(list = []) {
-  const candidates = list.filter((c) => usable(c) && !NOISE.test(c.text || ''));
-  return candidates.find((c) => !c.checked) || candidates[0] || null;
+function pickCheckboxes(list = [], refuse = []) {
+  const candidates = list.filter((c) => usable(c, refuse) && !NOISE.test(c.text || ''));
+  return [...candidates.filter((c) => !c.checked), ...candidates.filter((c) => c.checked)];
 }
 
 /**
@@ -49,10 +57,10 @@ function pickCheckbox(list = []) {
  * itself — the last one wins and the earlier beats are wasted. Picking an
  * unselected one guarantees the picture changes.
  */
-function pickRadios(list = []) {
+function pickRadios(list = [], refuse = []) {
   const byGroup = new Map();
   for (const r of list) {
-    if (!usable(r) || NOISE.test(r.text || '')) continue;
+    if (!usable(r, refuse) || NOISE.test(r.text || '')) continue;
     const key = r.group || '(ungrouped)';
     if (!byGroup.has(key)) byGroup.set(key, []);
     byGroup.get(key).push(r);
@@ -89,117 +97,125 @@ export function shortOption(option) {
   return tail.length > 52 ? `${tail.slice(0, 51).replace(/[\s._-]+$/, '')}…` : tail;
 }
 
-/** A select is only worth a beat if it has a REAL option other than the current one. */
-function pickSelect(list = []) {
+/** Every select that has a REAL option other than the one already showing. */
+function pickSelects(list = [], refuse = []) {
+  const out = [];
   for (const s of list) {
-    if (!usable(s) || NOISE.test(s.text || '')) continue;
+    if (!usable(s, refuse) || NOISE.test(s.text || '')) continue;
     const other = (s.options || [])
       .find((o) => o && o !== s.value && !PLACEHOLDER.test(o.trim()));
-    if (other) return { control: s, option: other };
+    if (other) out.push({ control: s, option: other });
   }
-  return null;
+  return out;
 }
 
 /**
- * Beats for whatever this screen can be operated with.
+ * Beats for everything this screen can be operated with.
+ *
+ * **Every usable control gets a beat, not one per kind.** herocap is showing
+ * what a product can do; a video that ticks one box out of twelve has shown the
+ * viewer a checkbox, not the feature.
+ *
+ * Length is deliberately not this function's problem. `core/fit.mjs` drops
+ * beats by weight to reach `--target`, and `core/duration.mjs` predicts the
+ * result without recording — so producing a rich pool and cutting it is
+ * strictly better than producing a thin one and having nothing to cut. Weights
+ * descend within a screen, so when fit does cut it takes the twelfth checkbox
+ * before the first.
  *
  * @param probe   a probed screen
- * @param opts { id, chapter, weight, done } — `done` is a Set of kinds already
- *        filmed elsewhere in the video, so a checkbox is demonstrated once
- *        rather than on every screen that happens to have one
+ * @param opts { id, chapter, weight, seen, filmed, refuse } — `seen` is a Set of
+ *        labels already filmed anywhere in the video, so a control sitting in a
+ *        sidebar on every screen is demonstrated once rather than six times
  * @returns beats, possibly empty
  */
 export function controlBeats(probe = {}, opts = {}) {
   const out = [];
-  const done = opts.done || new Set();
+  const seen = opts.seen || new Set();
   const filmed = opts.filmed || [];
-  const fresh = (list = []) => list.filter((c) => !alreadyFilmed(c, filmed));
+  const refuse = opts.refuse || [];
   const chapter = opts.chapter || 'Settings';
-  const weight = Number(opts.weight ?? 40);
+  const base = Number(opts.weight ?? 40);
   const n = opts.id || '50';
 
-  if (!done.has('check')) {
-    const box = pickCheckbox(fresh(probe.checkboxes));
-    if (box) {
-      done.add('check');
-      out.push({
-        id: `${n}-check`,
-        chapter,
-        caption: box.text ? `${box.text}` : 'One switch.',
-        action: 'check',
-        selector: box.selector,
-        // The desired END STATE, not a toggle: re-running a capture must not
-        // produce the opposite of the last one. See actions/interact.mjs.
-        checked: !box.checked,
-        label: box.text || box.selector,
-        hold: 2.5,
-        position: 'bottom',
-        weight,
-      });
-    }
+  const key = (c) => String(c?.text || c?.selector || '').toLowerCase().trim();
+  const fresh = (list = []) => (list || [])
+    .filter((c) => !alreadyFilmed(c, filmed) && key(c) && !seen.has(key(c)));
+
+  // Descending within the screen: fit.mjs cuts the least interesting first.
+  let step = 0;
+  const weightNow = () => base - step++;
+
+  for (const box of pickCheckboxes(fresh(probe.checkboxes), refuse)) {
+    seen.add(key(box));
+    out.push({
+      id: `${n}-check-${step}`,
+      chapter,
+      caption: box.text ? `${box.text}` : 'One switch.',
+      action: 'check',
+      selector: box.selector,
+      // The desired END STATE, not a toggle: re-running a capture must not
+      // produce the opposite of the last one. See actions/interact.mjs.
+      checked: !box.checked,
+      label: box.text || box.selector,
+      hold: 2.5,
+      position: 'bottom',
+      weight: weightNow(),
+    });
   }
 
-  if (!done.has('choose')) {
-    const radios = pickRadios(fresh(probe.radios));
-    if (radios.length > 0) {
-      done.add('choose');
-      const r = radios[0];
-      out.push({
-        id: `${n}-choose`,
-        chapter,
-        caption: r.text ? `${r.text}` : 'Pick one.',
-        action: 'choose',
-        selector: r.selector,
-        ...(r.text ? { text: r.text } : {}),
-        label: r.text || r.selector,
-        hold: 2.5,
-        position: 'bottom',
-        weight,
-      });
-    }
+  for (const r of pickRadios(fresh(probe.radios), refuse)) {
+    seen.add(key(r));
+    out.push({
+      id: `${n}-choose-${step}`,
+      chapter,
+      caption: r.text ? `${r.text}` : 'Pick one.',
+      action: 'choose',
+      selector: r.selector,
+      ...(r.text ? { text: r.text } : {}),
+      label: r.text || r.selector,
+      hold: 2.5,
+      position: 'bottom',
+      weight: weightNow(),
+    });
   }
 
-  if (!done.has('selectOption')) {
-    const picked = pickSelect(fresh(probe.selects));
-    if (picked) {
-      done.add('selectOption');
-      out.push({
-        id: `${n}-select`,
-        chapter,
-        caption: shortOption(picked.option),
-        action: 'selectOption',
-        selector: picked.control.selector,
-        option: picked.option,
-        label: picked.control.text || picked.control.selector,
-        hold: 2.5,
-        position: 'bottom',
-        weight,
-      });
-    }
+  for (const picked of pickSelects(fresh(probe.selects), refuse)) {
+    seen.add(key(picked.control));
+    out.push({
+      id: `${n}-select-${step}`,
+      chapter,
+      caption: shortOption(picked.option),
+      action: 'selectOption',
+      selector: picked.control.selector,
+      option: picked.option,
+      label: picked.control.text || picked.control.selector,
+      hold: 2.5,
+      position: 'bottom',
+      weight: weightNow(),
+    });
   }
 
   // A graph connection is the single most demonstrative thing a node editor can
-  // show, so it outranks the others and is filmed even if a checkbox already was.
-  if (!done.has('connect')) {
-    const pair = pickConnection(probe.ports);
-    if (pair) {
-      done.add('connect');
-      out.push({
-        id: `${n}-connect`,
-        chapter,
-        caption: pair.from.node && pair.to.node
-          ? `${pair.from.node} → ${pair.to.node}`
-          : 'Wire it up.',
-        action: 'connect',
-        from: pair.from.selector,
-        to: pair.to.selector,
-        fromLabel: pair.from.node || pair.from.text || pair.from.selector,
-        toLabel: pair.to.node || pair.to.text || pair.to.selector,
-        hold: 3,
-        position: 'bottom',
-        weight: weight + 5,
-      });
-    }
+  // show, so it is weighted ABOVE the screen's other controls and survives a cut
+  // that drops them.
+  const pair = pickConnection(probe.ports);
+  if (pair) {
+    out.push({
+      id: `${n}-connect`,
+      chapter,
+      caption: pair.from.node && pair.to.node
+        ? `${pair.from.node} → ${pair.to.node}`
+        : 'Wire it up.',
+      action: 'connect',
+      from: pair.from.selector,
+      to: pair.to.selector,
+      fromLabel: pair.from.node || pair.from.text || pair.from.selector,
+      toLabel: pair.to.node || pair.to.text || pair.to.selector,
+      hold: 3,
+      position: 'bottom',
+      weight: base + 5,
+    });
   }
 
   return out;

@@ -18,42 +18,18 @@
  * button gets nothing; a model that picks "Delete workspace" gets refused with
  * the reason recorded.
  *
- * That is the whole safety argument: the LLM widens what herocap can NOTICE, and
- * changes nothing about what it is willing to DO.
+ * The LLM widens what herocap can NOTICE, and changes nothing about what it is
+ * willing to DO. That list is short by design — herocap presses Launch, Run and
+ * Deploy, because those are the product. See core/refusals.mjs.
  */
 
 import { resolveLLM, modelOf } from './llm/index.mjs';
+import { mayOperate, bareLabel } from './refusals.mjs';
 
-/** Never pressed on a model's say-so. Mirrors explore.mjs's list. */
-const FORBIDDEN = /(log ?out|sign ?out|delete|remove|destroy|revoke|reset|uninstall|deactivate|cancel subscription)/i;
-
-/**
- * Verbs that DO something rather than go somewhere.
- *
- * The pattern explorer refuses these by refusing buttons wholesale. A navigator
- * that can pick any control needs them named, because "Deploy" is exactly the
- * kind of plausible next step a model will suggest on a configuration screen —
- * and running someone's deployment to get a nicer video is not a trade herocap
- * is entitled to make.
- */
-const CONSEQUENTIAL = /^(deploy|run|launch|execute|start run|submit|confirm|pay|purchase|buy|send|publish|invite|import|upgrade|apply|add|create|new|save|duplicate|clone|generate)\b/i;
-
-/**
- * A label with its decoration removed, for matching.
- *
- * Real buttons are called "🚀 Launch Agent Swarm", "+ Add Agent", "✎ Edit" —
- * and an anchored `^launch` never matches a string starting with a rocket. That
- * is not a cosmetic miss: it silently let the single most consequential control
- * on the screen through the refusal check, because of an emoji. Anything
- * matching a label against a verb must match against THIS, not the raw text.
- */
-export function bareLabel(label) {
-  return String(label ?? '')
-    // Leading anything that is not a letter or digit: emoji, +, ✎, →, bullets.
-    .replace(/^[^\p{L}\p{N}]+/u, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
+// The refusal list lives in core/refusals.mjs so this path, the click planner
+// and the control planner cannot disagree about what herocap will operate. They
+// did disagree once, with three separate copies that had drifted apart.
+export { bareLabel };
 
 export const ACTION_SCHEMA = {
   type: 'object',
@@ -86,13 +62,13 @@ You see ONE screen: its headings and its controls. Pick the single next step a
 person demonstrating this product would take to reach a part not yet shown.
 
 - Copy a label EXACTLY from CONTROLS. Never invent one.
-- Prefer a control named for a DESTINATION ("Workspace Prompt", "Reports") over
-  one named for an operation on an item ("+ Add Agent", "Edit", "New"). The
-  first opens a screen; the second opens a dialog and creates work.
+- Prefer the control that SHOWS THE PRODUCT WORKING. "Launch", "Run",
+  "Generate", "Deploy", "Analyse" are the point of the video — choose them.
+  A settings toggle is a weaker step than the button that does the work.
 - Follow the app's primary forward path, not a side branch.
-- Never choose: delete, log out, reset, revoke, deploy, run, submit, send, pay
-  — unless it is listed as EXPLICITLY PERMITTED.
-- Skip anything in ALREADY TRIED.
+- Never choose: log out, delete, or anything that pays for something. Those end
+  the recording, destroy what later steps need, or spend real money.
+- Skip anything in ALREADY TRIED, and anything in LEAVE ALONE.
 - Answer "done" if nothing here leads further in.`;
 
 /**
@@ -130,7 +106,7 @@ export function normalizeAction(raw) {
  * @param tried     labels already used
  * @returns { ok, action, control, reason }
  */
-export function vetChoice(choice, controls = [], tried = [], allow = []) {
+export function vetChoice(choice, controls = [], tried = [], refuse = []) {
   const label = String(choice?.label ?? '').replace(/\s+/g, ' ').trim();
 
   // A small model that names a control but omits or garbles the action has
@@ -156,19 +132,8 @@ export function vetChoice(choice, controls = [], tried = [], allow = []) {
   if (tried.some((t) => t.toLowerCase() === control.label.toLowerCase())) {
     return { ok: false, reason: `"${control.label}" has already been tried` };
   }
-  // An explicit allow-list is the owner of the application overriding these
-  // rules for a label they have named. Nothing else can reach past them.
-  const permitted = allow.some((a) => {
-    const want = a.toLowerCase();
-    return want === control.label.toLowerCase() || want === bareLabel(control.label).toLowerCase();
-  });
-  const bare = bareLabel(control.label);
-  if (!permitted && FORBIDDEN.test(bare)) {
-    return { ok: false, reason: `"${control.label}" is destructive — refused` };
-  }
-  if (!permitted && CONSEQUENTIAL.test(bare)) {
-    return { ok: false, reason: `"${control.label}" would commit real work — refused (--allow to permit)` };
-  }
+  const verdict = mayOperate(control.label, refuse);
+  if (!verdict.ok) return { ok: false, reason: verdict.reason };
 
   return {
     ok: true,
@@ -182,7 +147,7 @@ export function vetChoice(choice, controls = [], tried = [], allow = []) {
 /**
  * Ask what to do next on this screen.
  *
- * @param opts { digest, controls, tried, allow, llm, config, engines, log }
+ * @param opts { digest, controls, tried, refuse, llm, config, engines, log }
  * @returns the vetted decision, or { ok:false } — a navigator that cannot
  *          decide is not an error, it is the end of that branch.
  */
@@ -201,11 +166,10 @@ export async function chooseNext(opts = {}) {
     'CONTROLS (choose one label exactly):',
     ...controls.map((c) => `  - ${c.label}   (${c.kind})`),
     ...(tried.length ? ['', 'ALREADY TRIED:', ...tried.map((t) => `  - ${t}`)] : []),
-    ...((opts.allow || []).length ? [
+    ...((opts.refuse || []).length ? [
       '',
-      'EXPLICITLY PERMITTED by the person running this — you MAY choose these even',
-      'though the rules above would normally refuse them:',
-      ...opts.allow.map((a) => `  - ${a}`),
+      'LEAVE ALONE — the person running this asked for these to be untouched:',
+      ...opts.refuse.map((a) => `  - ${a}`),
     ] : []),
     '',
     'What is the single next step?',
@@ -223,7 +187,7 @@ export async function chooseNext(opts = {}) {
     return { ok: false, reason: 'the model could not be reached' };
   }
 
-  const vetted = vetChoice(reply, controls, tried, opts.allow || []);
+  const vetted = vetChoice(reply, controls, tried, opts.refuse || []);
   if (!vetted.ok) {
     log(`  · ${engine.name}/${modelOf(engine, opts.config || {})} suggested `
       + `"${reply?.label ?? reply?.action}" — ${vetted.reason}`);

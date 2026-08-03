@@ -336,19 +336,33 @@ narrate time. `fit` on its own tells you which existing lines no longer fit.
 
 ### What it will and will not press
 
-A tour follows **links and tabs**. It does not press buttons, and that default
-is deliberate: this is your running application, and a button is where the verbs
-live — "Delete", "Deploy", "Run" are all one click from a nav bar. Links and
-tabs are how an app says *here is another view*; buttons are how it says *do
-something*. Anything labelled destructively (log out, delete, reset) is skipped
-whatever kind of control it is, and a link that leaves the host is not followed.
+**herocap presses things, because that is what a hero video is.** A tour of an
+agent platform that never clicks "Launch" has filmed a settings page. So it
+follows links, tabs and grids of cards, and it presses the most meaningful
+button on each screen — Deploy, Run, Generate, Analyse — then waits for what
+that produced and films the result.
 
-Two opt-ins when you know your app:
+Three things are held back, and each because it breaks the *recording*:
+
+| Held back | Why |
+|---|---|
+| log out, sign out, exit | the session ends and every later beat films a login screen |
+| delete, destroy, reset, deactivate, restore defaults | the thing later beats were anchored to stops existing |
+| pay, purchase, buy, checkout | money leaves an account, which no re-run recovers |
+
+Matched against the label with its decoration stripped, so `🗑 Delete` is
+recognised, and **anchored** — "Delete workspace" is refused, "Deleted items" is
+a destination and gets visited.
+
+That is the whole list. It lives in `core/refusals.mjs` and every path that can
+operate a control imports it, so there is one answer to "will herocap press
+this" rather than one per code path.
 
 | Flag | Does |
 |---|---|
-| `--follow-buttons` | Treats **card pickers** — three or more sibling buttons sharing a class, like a "Choose a template" grid — as navigation. Many apps have no nav links at all and work this way. |
-| `--allow-click` | Adds one click beat, on the home screen's best non-utility button, placed last so it cannot invalidate earlier beats. |
+| `--refuse "A,B"` | Leave these labels alone as well, e.g. `--refuse "Reindex everything"` |
+| `--no-press` | Film navigation only — no buttons pressed at all |
+| `--no-follow-buttons` | Stop treating grids of cards as navigation |
 
 Ports are never assumed: an app on `:8899` tours exactly like one on `:3000`,
 and a link to the same host on a different port counts as the same application.
@@ -360,11 +374,16 @@ someone *using* the application is the ticking, choosing and wiring — so a tou
 also finds checkboxes, switches, radio groups, `<select>`s and listboxes, and
 the ports of a node graph, and writes a beat for each.
 
-It writes **one beat per kind**, not per control. A page with eight checkboxes
-gets one `check` beat: a video that ticks eight boxes in a row shows nothing,
-and a viewer learns the same thing from the first one. Placeholder options
-(`Select a tier…`) are skipped, disabled controls are skipped, and a control
-already covered by a click beat is not filmed twice.
+It writes a beat for **every** control it can operate, not one per kind. A
+product with twelve toggles has twelve things to say, and length is not the
+planner's problem — `fit` drops beats by weight to reach `--target`, so a rich
+pool cut down beats a thin one padded out. Weights descend within a screen, so
+a shorter cut loses the twelfth toggle before the first.
+
+The same control is still only filmed once: a toggle living in a sidebar on six
+screens gets one beat, not six. Placeholder options (`Select a tier…`) are
+skipped, disabled controls are skipped, and a control already covered by a click
+beat is not filmed twice.
 
 Graph ports are recognised by the libraries most node editors are built on —
 React Flow, Rete, LiteGraph, jsPlumb, Drawflow, Cytoscape — plus the generic
@@ -387,12 +406,14 @@ refuses a control whose label reads destructive — `delete`, `remove`,
 `destroy`, `revoke`, `reset`, `deactivate`, `unsubscribe`. Chrome that means
 nothing to a viewer (theme, cookie, newsletter, terms) is skipped too.
 
-**That list is narrower than the one gating buttons.** A tour will not press a
-button labelled "Deploy" without `--allow`, but nothing stops it ticking a
-*checkbox* labelled "Deploy to production" — controls are refused for being
-destructive, not for being consequential. If your app puts a consequential
-switch on a screen you are touring, check the scaffolded `beats.json` before
-you capture. It is the source of truth: delete the beat and it is never filmed.
+Controls obey the same short list as buttons — a checkbox labelled "Delete all
+data" is left alone, one labelled "Deploy to production" is ticked, because
+deploying is what the product does and the video exists to show it.
+
+A tour therefore operates your running application: it ticks, chooses, wires
+and presses. Read the scaffolded `beats.json` before you capture — it is the
+source of truth, and deleting a beat means it is never filmed. `doctor` will not
+save you here; it validates that a beat *can* run, not that it *should*.
 
 ## The LLM is a plug, not a wire
 
@@ -1045,7 +1066,9 @@ herocap/
     explore.mjs        walk the app's own navigation, probing each screen
     explore-nav.mjs    what counts as navigation (links and tabs by default)
     plan.mjs           screens → a beat list with an arc, and per-screen weights
-    plan-controls.mjs  which checkbox/radio/select/connection is worth a beat
+    plan-controls.mjs  a beat for every checkbox/radio/select/connection
+    refusals.mjs       the short list of what herocap will not press, shared by
+                       every path that can operate a control
     duration.mjs       how long a beat list will run (calibrated, no capture)
     fit.mjs            extend/shorten to a target: holds first, then scenes
     tour-command.mjs   herocap tour + herocap fit

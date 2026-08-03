@@ -25,26 +25,62 @@ test('a control that does not exist is refused — no hallucinated clicks', () =
 test('destructive choices are refused however confidently suggested', () => {
   const v = vetChoice({ action: 'click', label: 'Delete workspace', why: 'to show cleanup' }, controls);
   assert.equal(v.ok, false);
-  assert.match(v.reason, /destructive/);
+  assert.match(v.reason, /destroys/);
 });
 
-test('choices that commit real work are refused', () => {
-  // The pattern explorer refuses these by refusing buttons wholesale; a
-  // navigator that can pick anything needs them named explicitly.
-  for (const label of ['Deploy']) {
-    const v = vetChoice({ action: 'click', label }, controls);
-    assert.equal(v.ok, false, `${label} should be refused`);
-    assert.match(v.reason, /commit real work/);
-  }
-});
-
-test('every consequential verb is covered, not just the ones we met', () => {
-  const verbs = ['Run', 'Launch', 'Submit', 'Confirm', 'Pay', 'Publish', 'Send', 'Buy', 'Invite'];
+test('the verbs that DEMONSTRATE the product are chosen, not refused', () => {
+  // This is the whole point of a hero video. These were all refused once, and a
+  // tour of an agent platform that never presses "Launch" films a settings page.
+  const verbs = ['Deploy', 'Run', 'Launch', 'Execute', 'Submit',
+    'Generate', 'Publish', 'Send', 'Invite', 'Create project', 'Save'];
   for (const label of verbs) {
     const v = vetChoice({ action: 'click', label }, [{ label, kind: 'button' }]);
-    assert.equal(v.ok, false, `${label} should be refused`);
-    assert.match(v.reason, /commit real work/);
+    assert.equal(v.ok, true, `${label} should be pressed — it is what the product does`);
   }
+});
+
+test('only three things are held back, and each for a filmable reason', () => {
+  const cases = [
+    ['Log out', /end the session/],        // every later beat films a login screen
+    ['Delete workspace', /destroys/],      // later beats were anchored to it
+    ['Pay now', /real money/],             // not recoverable by re-running
+  ];
+  for (const [label, reason] of cases) {
+    const v = vetChoice({ action: 'click', label }, [{ label, kind: 'button' }]);
+    assert.equal(v.ok, false, `${label} should be refused`);
+    assert.match(v.reason, reason);
+  }
+});
+
+test('"Restore defaults" is a reset by another name', () => {
+  // Found in a real tour: pressed fourth of five, it undid every configuration
+  // beat before it, and the closing beat then added an agent to an empty
+  // workspace. It destroys nothing NAMED, which is why it reads harmless.
+  for (const label of ['↺ Restore defaults', 'Restore default', 'Revert to defaults']) {
+    const v = vetChoice({ action: 'click', label }, [{ label, kind: 'button' }]);
+    assert.equal(v.ok, false, `${label} should be refused`);
+    assert.match(v.reason, /destroys/);
+  }
+  // Narrow on purpose — these restore something INTO existence and are worth
+  // filming. Widening `restore` wholesale would cost them.
+  for (const label of ['Restore from backup', 'Restore session']) {
+    assert.equal(vetChoice({ action: 'click', label }, [{ label, kind: 'button' }]).ok, true, label);
+  }
+});
+
+test('a destructive WORD inside a label is not a destructive control', () => {
+  // "Deleted items" is a view. Anchoring is what separates it from "Delete all",
+  // and an unanchored list would have refused the whole screen.
+  for (const label of ['Deleted items', 'Payment history', 'Deployment log']) {
+    const v = vetChoice({ action: 'click', label }, [{ label, kind: 'link' }]);
+    assert.equal(v.ok, true, `${label} is a destination, not a verb`);
+  }
+  // Where anchoring is not enough: "Reset password help" leads with a verb that
+  // usually is destructive, so it is refused. Losing a help page is the cheap
+  // side of that trade — noted here so the behaviour is deliberate, not a bug
+  // someone re-discovers.
+  assert.equal(vetChoice({ action: 'click', label: 'Reset password help' },
+    [{ label: 'Reset password help', kind: 'link' }]).ok, false);
 });
 
 test('a control already tried is not tried again', () => {
@@ -117,7 +153,7 @@ test('a model choosing something destructive is overruled by code', async () => 
   };
   const out = await chooseNext({ controls, llm: engine, engines: [engine] });
   assert.equal(out.ok, false);
-  assert.match(out.reason, /destructive/);
+  assert.match(out.reason, /destroys/);
 });
 
 test('no controls means nothing to decide', async () => {
@@ -155,25 +191,26 @@ test('a forgiving verb still cannot widen what gets done', () => {
   // "navigate" is accepted as click — but the control is vetted exactly as before.
   const v = vetChoice({ action: 'navigate', label: 'Delete workspace' }, controls);
   assert.equal(v.ok, false);
-  assert.match(v.reason, /destructive/);
+  assert.match(v.reason, /destroys/);
 });
 
 test('a leading emoji cannot sneak a label past the refusal rules', () => {
-  // The bug this exists for: /^launch/ never matches "🚀 Launch Agent Swarm",
-  // so the single most consequential control on the screen was clickable.
+  // The anchored patterns never match a string starting with a wastebasket, so
+  // decoration is stripped before matching. Now that the list is short, this is
+  // what stops "🗑 Delete" — and only that.
   const real = [
     { label: '🚀 Launch Agent Swarm', kind: 'button' },
     { label: '+ Add Agent', kind: 'button' },
     { label: '🗑 Delete', kind: 'button' },
-    { label: '✎ Edit', kind: 'button' },
+    { label: '⏻ Log out', kind: 'button' },
   ];
-  for (const label of ['🚀 Launch Agent Swarm', '+ Add Agent', '🗑 Delete']) {
-    const v = vetChoice({ action: 'click', label }, real);
-    assert.equal(v.ok, false, `${label} must be refused`);
+  for (const label of ['🗑 Delete', '⏻ Log out']) {
+    assert.equal(vetChoice({ action: 'click', label }, real).ok, false, `${label} must be refused`);
   }
-  // "✎ Edit" is deliberately NOT refused: opening an editor changes nothing.
-  // Committing the edit is what matters, and "Save" is on the consequential list.
-  assert.equal(vetChoice({ action: 'click', label: '✎ Edit' }, real).ok, true);
+  // The two that make the video: pressed, decoration and all.
+  for (const label of ['🚀 Launch Agent Swarm', '+ Add Agent']) {
+    assert.equal(vetChoice({ action: 'click', label }, real).ok, true, `${label} must be pressed`);
+  }
 });
 
 test('decoration is stripped for matching, not for identity', () => {
@@ -183,30 +220,30 @@ test('decoration is stripped for matching, not for identity', () => {
   assert.equal(bareLabel('Workspace Prompt'), 'Workspace Prompt');
 });
 
-test('creating records is consequential — a tour shows a product', () => {
+test('creating records is what a product DOES — those are pressed', () => {
   for (const label of ['Add Agent', 'Create project', 'New workspace', 'Save changes']) {
     const v = vetChoice({ action: 'click', label }, [{ label, kind: 'button' }]);
-    assert.equal(v.ok, false, `${label} should be refused`);
+    assert.equal(v.ok, true, `${label} should be pressed`);
   }
 });
 
-test('--allow reaches past the rules, by decorated or bare name', () => {
+test('--refuse holds back a control, by decorated or bare name', () => {
   const real = [{ label: '🚀 Launch Agent Swarm', kind: 'button' }];
-  for (const permitted of ['Launch Agent Swarm', '🚀 Launch Agent Swarm']) {
-    const v = vetChoice({ action: 'click', label: '🚀 Launch Agent Swarm' }, real, [], [permitted]);
-    assert.equal(v.ok, true, `--allow "${permitted}" should permit it`);
+  for (const named of ['Launch Agent Swarm', '🚀 Launch Agent Swarm']) {
+    const v = vetChoice({ action: 'click', label: '🚀 Launch Agent Swarm' }, real, [], [named]);
+    assert.equal(v.ok, false, `--refuse "${named}" should hold it back`);
+    assert.match(v.reason, /left alone/);
   }
 });
 
-test('--allow permits only what it names, not everything like it', () => {
+test('--refuse holds back only what it names, not everything like it', () => {
   const real = [
     { label: '🚀 Launch Agent Swarm', kind: 'button' },
     { label: '⏹ Shutdown Agent Swarm', kind: 'button' },
-    { label: '🗑 Delete', kind: 'button' },
   ];
-  const allow = ['Launch Agent Swarm'];
-  assert.equal(vetChoice({ action: 'click', label: '🚀 Launch Agent Swarm' }, real, [], allow).ok, true);
-  assert.equal(vetChoice({ action: 'click', label: '🗑 Delete' }, real, [], allow).ok, false);
+  const refuse = ['Launch Agent Swarm'];
+  assert.equal(vetChoice({ action: 'click', label: '🚀 Launch Agent Swarm' }, real, [], refuse).ok, false);
+  assert.equal(vetChoice({ action: 'click', label: '⏹ Shutdown Agent Swarm' }, real, [], refuse).ok, true);
 });
 
 test('a destination-named control is fine — those are just navigation', () => {

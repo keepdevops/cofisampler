@@ -20,7 +20,7 @@ import { isAdvance, FORBIDDEN } from './explore-nav.mjs';
  *
  * @returns the step taken ({ selector, text }) or null
  */
-export async function pressAdvance(page, settleMs, allow = []) {
+export async function pressAdvance(page, settleMs, refuse = []) {
   const candidates = await page.evaluate(() => {
     const visible = (el) => {
       const r = el.getBoundingClientRect();
@@ -37,7 +37,7 @@ export async function pressAdvance(page, settleMs, allow = []) {
       .filter((c) => c.text);
   });
 
-  const hit = candidates.find((c) => isAdvance(c.text, allow));
+  const hit = candidates.find((c) => isAdvance(c.text, refuse));
   if (!hit) return null;
 
   // Scoped to things that are actually clickable. A bare getByText matches ANY
@@ -64,7 +64,7 @@ export async function pressAdvance(page, settleMs, allow = []) {
  * Workspace Prompt is three screens deep and none of it is linked from the front.
  *
  * At each step it asks, in order:
- *   1. is there an advancing control? (the vocabulary, plus any --allow labels)
+ *   1. is there an advancing control? (the vocabulary, plus any --refuse labels)
  *   2. failing that, does a model know? (only when one is configured)
  *
  * Step 2 is what handles a forward control named for its DESTINATION rather than
@@ -74,13 +74,13 @@ export async function pressAdvance(page, settleMs, allow = []) {
  * @returns the screens found, each carrying every step needed to reach it
  */
 export async function followForward(page, base, opts) {
-  const { settleMs, allow, seen, log, budget } = opts;
+  const { settleMs, refuse, seen, log, budget } = opts;
   const found = [];
   const steps = [...base.steps];
   let room = budget;
 
   while (room > 0) {
-    let step = await pressAdvance(page, settleMs, allow);
+    let step = await pressAdvance(page, settleMs, refuse);
 
     if (!step && opts.useLLM) {
       const here = await probePage(page, { url: page.url(), settleMs: 0, log: () => {} });
@@ -90,7 +90,7 @@ export async function followForward(page, base, opts) {
         digest: digestEvidence(here),
         controls: await page.evaluate(collectControls),
         tried: steps.map((s) => s.text),
-        allow,
+        refuse,
         llm: opts.llm,
         config: opts.llmConfig,
         engines: opts.engines,
@@ -140,10 +140,10 @@ export async function followForward(page, base, opts) {
  * Labels are matched leniently (case, decoration, partial) because nobody
  * should have to copy "🚀 Launch Agent Swarm" glyph-perfect from a screenshot.
  * The refusal rules still apply: a step naming something consequential needs it
- * in --allow too, so a route cannot quietly become a way around them.
+ * in --refuse too, so a route cannot quietly become a way around them.
  */
 export async function walkRoute(page, route, opts) {
-  const { settleMs, allow, seen, log } = opts;
+  const { settleMs, refuse, seen, log } = opts;
   const CLICKABLE = 'button, [role="button"], a, [role="tab"]';
   const found = [];
   const steps = [];
@@ -156,7 +156,7 @@ export async function walkRoute(page, route, opts) {
     const label = String(wanted).trim();
     if (!label) continue;
 
-    if (!isAdvance(label, allow) && FORBIDDEN.test(label)) {
+    if (!isAdvance(label, refuse) && FORBIDDEN.test(label)) {
       log(`  ⚠ route step "${label}" is destructive — refused, and the route stops here`);
       break;
     }

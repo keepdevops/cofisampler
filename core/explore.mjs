@@ -33,7 +33,7 @@ import { followForward, walkRoute, pressAdvance } from './explore-walk.mjs';
 // their own file, and a split should not break anyone's import.
 export { judgeTarget, isAdvance };
 
-export const DEFAULT_MAX_SCREENS = 6;
+export const DEFAULT_MAX_SCREENS = 12;
 
 /**
  * A screen's identity, so two routes to the same view are not toured twice.
@@ -63,7 +63,7 @@ export async function exploreApp(url, opts = {}) {
   // Labels the person running this has explicitly permitted despite the refusal
   // rules. Never inferred: only the owner of an application knows that pressing
   // "Launch Agent Swarm" is acceptable today.
-  const allow = (opts.allow || []).map((a) => String(a).trim()).filter(Boolean);
+  const refuse = (opts.refuse || []).map((a) => String(a).trim()).filter(Boolean);
 
   const exe = resolveExecutable();
   const browser = await chromium.launch({ executablePath: exe.path, headless: true });
@@ -94,7 +94,7 @@ export async function exploreApp(url, opts = {}) {
     // A named route runs first and unconditionally: it is the one thing the
     // person running this has actually told us about their application.
     if (opts.route?.length) {
-      const routed = await walkRoute(page, opts.route, { settleMs, allow, seen, log });
+      const routed = await walkRoute(page, opts.route, { settleMs, refuse, seen, log });
       screens.push(...routed.found);
       tail = routed.tail;
       if (opts.routeOnly) return { screens, skipped, tail };
@@ -197,7 +197,7 @@ export async function exploreApp(url, opts = {}) {
       if (opts.deep && screens.length < maxScreens) {
         screens.push(...await followForward(page, arrived, {
           settleMs,
-          allow,
+          refuse,
           seen,
           log,
           budget: maxScreens - screens.length,
@@ -221,7 +221,7 @@ export async function exploreApp(url, opts = {}) {
         // spends its whole budget re-suggesting controls that have been tried,
         // and every one comes back "led somewhere already toured".
         tried: targets.map((t) => t.text).filter(Boolean),
-        allow,
+        refuse,
         settleMs,
         seen,
         llm: opts.llm,

@@ -166,9 +166,10 @@ export function screenBeats(screen, index, weight, opts) {
     id: n,
     chapter: screen.name,
     weight: weight - 2,
-    done: opts.doneKinds,
+    seen: opts.seenLabels,
     // Controls the route already presses are not filmed twice.
     filmed: opts.filmedLabels || [],
+    refuse: opts.refuse || [],
   }));
 
   // Typing is only worth a beat on the screen built for it.

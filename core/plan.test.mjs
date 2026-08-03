@@ -110,25 +110,66 @@ test('a card screen is reached by returning home and pressing the card', () => {
   assert.ok(beats.indexOf(back) < beats.indexOf(press));
 });
 
-test('a tour presses no buttons unless asked', () => {
-  const { beats, notes } = planTour({ screens: [home()], name: 'ledgerly' });
-  assert.equal(beats.some((b) => b.action === 'click'), false);
-  assert.match(notes.join('\n'), /--allow-click/);
+test('a tour presses buttons by default — that is the demonstration', () => {
+  const { beats } = planTour({ screens: [home()], name: 'ledgerly' });
+  assert.equal(beats.some((b) => b.action === 'click'), true);
 });
 
-test('--allow-click adds exactly one click, and it goes last', () => {
-  const { beats } = planTour({ screens: [home()], name: 'ledgerly', allowClick: true });
-  const clicks = beats.filter((b) => b.action === 'click');
-  assert.equal(clicks.length, 1);
-  assert.ok(beats.indexOf(clicks[0]) > beats.findIndex((b) => b.action === 'hover'));
+test('--no-press films navigation only', () => {
+  const { beats, notes } = planTour({ screens: [home()], name: 'ledgerly', press: false });
+  assert.equal(beats.some((b) => b.action === 'click'), false);
+  assert.match(notes.join('\n'), /--no-press/);
+});
+
+test('every press is followed by a beat that films what it produced', () => {
+  // A click with no awaitResult films a cursor moving and a spinner. The result
+  // IS the demonstration, so the two are planned as a pair.
+  const { beats } = planTour({ screens: [home()], name: 'ledgerly' });
+  const i = beats.findIndex((b) => b.action === 'click');
+  assert.ok(i >= 0, 'expected a click beat');
+  assert.equal(beats[i + 1].action, 'awaitResult');
+});
+
+test('a press is planned per screen, not once for the whole video', () => {
+  const withButton = (n) => {
+    const s = screen(n);
+    return { ...s, probe: { ...s.probe, buttons: [{ text: `Run ${n}`, selector: `#r${n}`, disabled: false }] } };
+  };
+  const { beats } = planTour({ screens: [home(), withButton('A'), withButton('B')], name: 'x' });
+  assert.ok(beats.filter((b) => b.action === 'click').length >= 3,
+    'each screen with a button contributes a press');
 });
 
 test('a destructive button is never the one clicked', () => {
   const h = home();
   h.probe.buttons = [{ text: 'Delete everything', selector: '#rm', disabled: false }];
-  const { beats, notes } = planTour({ screens: [h], name: 'x', allowClick: true });
+  const { beats, notes } = planTour({ screens: [h], name: 'x' });
   assert.equal(beats.some((b) => b.action === 'click'), false);
-  assert.match(notes.join('\n'), /no button safe and meaningful enough/);
+  assert.match(notes.join('\n'), /destroys/);
+});
+
+test('a button that DOES the work is exactly what gets pressed', () => {
+  const h = home();
+  h.probe.buttons = [
+    { text: 'Settings', selector: '#s', disabled: false },
+    { text: 'Launch Agent Swarm', selector: '#go', disabled: false },
+  ];
+  const { beats } = planTour({ screens: [h], name: 'x' });
+  const click = beats.find((b) => b.action === 'click');
+  assert.equal(click.label, 'Launch Agent Swarm', 'the verb outranks the utility control');
+});
+
+test('--refuse holds back a named button without stopping the rest', () => {
+  const h = home();
+  h.probe.buttons = [
+    { text: 'Reindex everything', selector: '#ri', disabled: false },
+    { text: 'Run report', selector: '#rr', disabled: false },
+  ];
+  const { beats, notes } = planTour({ screens: [h], name: 'x', refuse: ['Reindex everything'] });
+  const clicks = beats.filter((b) => b.action === 'click');
+  assert.equal(clicks.length, 1);
+  assert.equal(clicks[0].label, 'Run report');
+  assert.match(notes.join('\n'), /left alone/);
 });
 
 test('only one screen gets a typing beat, however many have inputs', () => {
