@@ -111,8 +111,27 @@ submit, pay, add, create) are refused unless named in `--allow`. Match against
 `bareLabel()` — an anchored `/^launch/` does not match `"🚀 Launch Agent Swarm"`,
 and that gap once let the most consequential control on a screen through.
 
+Note the asymmetry: `plan-controls.mjs` refuses a control for being
+**destructive**, but not for being **consequential** — its `FORBIDDEN` list has
+no `deploy`/`run`/`submit`, so a checkbox labelled "Deploy to production" is
+filmed where a button with that label would not be. Deliberate for now (a
+checkbox is a setting, a button is a verb), and documented in the README so a
+user can catch it in `beats.json`. If you widen it, widen the README with it.
+
 Nothing invents a selector. A beat that cannot be anchored to something a probe
 actually saw is skipped and reported.
+
+**A selector must resolve to exactly one element, and `sel()` in
+`core/probe-controls.mjs` proves it before returning one** —
+`querySelectorAll(s).length === 1 && [0] === el`, then fall through to the next
+strategy. This reads like belt-and-braces and is not. When uniqueness was merely
+assumed, every strategy still *returned* something plausible: four React Flow
+handles all answered to `div.react-flow__handle`, produced the identical dedupe
+key `${selector}|${text}`, and collapsed to one port in `take()`. One port is
+below the two `pickConnection` needs, so **no connection could ever be filmed on
+a node editor** — no error, no warning, just a beat that was never planned. The
+same bug hid every column but the first of a role matrix. Add a strategy there
+and check it the same way; do not add a per-library special case.
 
 ## Length is predicted, not measured after the fact
 

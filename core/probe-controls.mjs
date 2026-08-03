@@ -42,49 +42,93 @@ export function collectControls(maxPerKind) {
     return s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) > 0.05;
   };
 
+  /**
+   * A structural path to `el`, from the nearest ancestor carrying an id.
+   *
+   * Always unique when it resolves, because every step is an nth-child. Ugly to
+   * read and brittle if the page reorders — both acceptable for a video, and
+   * far better than the alternative, which is not being able to name the
+   * element at all. Walks the real DOM, so the `<tbody>` browsers insert into
+   * every `<table>` is included; a hand-written `#t tr:nth-child(2)` is not.
+   */
+  const path = (el) => {
+    const parts = [];
+    let node = el;
+    while (node && node !== document.body && parts.length < 8) {
+      const parent = node.parentElement;
+      if (!parent) break;
+      const n = Array.from(parent.children).indexOf(node) + 1;
+      parts.unshift(`${node.tagName.toLowerCase()}:nth-child(${n})`);
+      if (parent.id && !/^[0-9]/.test(parent.id)) {
+        parts.unshift(`#${CSS.escape(parent.id)}`);
+        break;
+      }
+      node = parent;
+    }
+    return parts.length ? parts.join(' > ') : null;
+  };
+
+  /**
+   * A selector that resolves to THIS element and no other.
+   *
+   * Every strategy is checked against the document before it is returned. That
+   * check is the whole point: a selector which is *present* but not *unique*
+   * used to be treated as unique, and two different controls would then produce
+   * the same key and collapse into one in `take()`. Four graph handles sharing
+   * `.react-flow__handle` became one port — and one port is below the two that
+   * `pickConnection` needs, so no connection was ever filmed on a node editor.
+   * The same bug hid every column but the first of a role matrix.
+   */
   const sel = (el) => {
-    if (el.id && !/^[0-9]/.test(el.id)) return `#${CSS.escape(el.id)}`;
+    const uniq = (s) => {
+      if (!s) return null;
+      let m;
+      try { m = document.querySelectorAll(s); } catch { return null; }
+      return m.length === 1 && m[0] === el ? s : null;
+    };
+
+    if (el.id && !/^[0-9]/.test(el.id)) {
+      const s = uniq(`#${CSS.escape(el.id)}`);
+      if (s) return s;
+    }
     const testid = el.getAttribute('data-testid') || el.getAttribute('data-test-id');
-    if (testid) return `[data-testid="${testid}"]`;
+    if (testid) {
+      const s = uniq(`[data-testid="${testid}"]`);
+      if (s) return s;
+    }
     const aria = el.getAttribute('aria-label');
-    if (aria && aria.length < 40) return `[aria-label="${aria}"]`;
+    if (aria && aria.length < 40) {
+      const s = uniq(`[aria-label="${aria}"]`);
+      if (s) return s;
+    }
+    // Node editors identify a port by a data attribute and nothing else: every
+    // handle in the graph also carries the same class, so the class route below
+    // would yield one selector for the entire canvas.
+    for (const attr of ['data-handleid', 'data-handle-id', 'data-portid',
+      'data-port-id', 'data-socket', 'data-id']) {
+      const v = el.getAttribute(attr);
+      if (v) {
+        const s = uniq(`[${attr}="${v}"]`);
+        if (s) return s;
+      }
+    }
     // name alone is SHARED across a radio group — `input[name="freq"]` matches
     // all three options. The value attribute is what distinguishes them.
     if (el.name) {
       const v = el.getAttribute('value');
       const tag = el.tagName.toLowerCase();
-      return v ? `${tag}[name="${el.name}"][value="${v}"]` : `${tag}[name="${el.name}"]`;
+      const s = uniq(v ? `${tag}[name="${el.name}"][value="${v}"]` : `${tag}[name="${el.name}"]`);
+      if (s) return s;
     }
     const cls = (el.className || '').toString().trim().split(/\s+/)
       .filter((c) => c && !/^(is-|has-)/.test(c) && !/\d{3,}/.test(c))[0];
-    if (cls) return `${el.tagName.toLowerCase()}.${cls}`;
-
-    // Positional, as a last resort. A bare `<td><input type=checkbox></td>` in
-    // a role matrix has no id, name, class or label — nothing to select it by
-    // that distinguishes it from its fourteen siblings. Without this the probe
-    // reports it and the planner then silently refuses to film it, because a
-    // beat cannot be anchored to `null`.
-    //
-    // Positional selectors are brittle by nature: they break if the table
-    // reorders. That is an acceptable trade for a video, and better than being
-    // unable to film a whole class of application.
-    const row = el.closest('tr');
-    if (row && row.parentElement) {
-      const rows = Array.from(row.parentElement.children);
-      const n = rows.indexOf(row) + 1;
-      const scope = row.closest('table');
-      const scopeSel = scope && scope.id ? `#${CSS.escape(scope.id)} ` : '';
-      if (n > 0) {
-        // The type attribute only narrows an <input>. A <select> reports
-        // el.type === "select-one" as a DOM PROPERTY with no matching
-        // attribute, so `select[type="select-one"]` matches nothing at all.
-        const tag = el.tagName.toLowerCase();
-        const narrow = tag === 'input' && el.getAttribute('type')
-          ? `[type="${el.getAttribute('type')}"]` : '';
-        return `${scopeSel}tr:nth-child(${n}) ${tag}${narrow}`;
-      }
+    if (cls) {
+      const s = uniq(`${el.tagName.toLowerCase()}.${cls}`);
+      if (s) return s;
     }
-    return null;
+    // A bare `<td><input type=checkbox></td>` in a role matrix has no id, name,
+    // class or label to distinguish it from its fourteen siblings.
+    return uniq(path(el));
   };
 
   const rectOf = (el) => {

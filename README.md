@@ -353,6 +353,47 @@ Two opt-ins when you know your app:
 Ports are never assumed: an app on `:8899` tours exactly like one on `:3000`,
 and a link to the same host on a different port counts as the same application.
 
+### The controls that are not buttons
+
+Navigation is only how you get to a screen. What makes a walkthrough look like
+someone *using* the application is the ticking, choosing and wiring — so a tour
+also finds checkboxes, switches, radio groups, `<select>`s and listboxes, and
+the ports of a node graph, and writes a beat for each.
+
+It writes **one beat per kind**, not per control. A page with eight checkboxes
+gets one `check` beat: a video that ticks eight boxes in a row shows nothing,
+and a viewer learns the same thing from the first one. Placeholder options
+(`Select a tier…`) are skipped, disabled controls are skipped, and a control
+already covered by a click beat is not filmed twice.
+
+Graph ports are recognised by the libraries most node editors are built on —
+React Flow, Rete, LiteGraph, jsPlumb, Drawflow, Cytoscape — plus the generic
+attributes. That is pattern-matching, not understanding: an editor built from
+scratch will not be found, and for that a profile writes its own `connect`
+action. `connect` prefers two ports on **different** nodes, because wiring a
+node to itself is legal in most editors and demonstrates nothing.
+
+Nothing is invented. Every control herocap films must be reachable by a selector
+that resolves to **exactly one element** on the page — a selector that is
+present but not unique is rejected and the next strategy tried, ending at a
+structural nth-child path. This matters more than it sounds: when uniqueness
+was merely assumed, four graph handles sharing one class collapsed into a single
+port, and no connection could ever be filmed on a node editor — silently, with
+nothing reported.
+
+A ticked box is a change to your running application. herocap treats that as
+part of showing the app, the same way typing into a search field is, and it
+refuses a control whose label reads destructive — `delete`, `remove`,
+`destroy`, `revoke`, `reset`, `deactivate`, `unsubscribe`. Chrome that means
+nothing to a viewer (theme, cookie, newsletter, terms) is skipped too.
+
+**That list is narrower than the one gating buttons.** A tour will not press a
+button labelled "Deploy" without `--allow`, but nothing stops it ticking a
+*checkbox* labelled "Deploy to production" — controls are refused for being
+destructive, not for being consequential. If your app puts a consequential
+switch on a screen you are touring, check the scaffolded `beats.json` before
+you capture. It is the source of truth: delete the beat and it is never filmed.
+
 ## The LLM is a plug, not a wire
 
 Everything that talks to a model goes through one seam, `core/llm/`. No part of
@@ -847,6 +888,36 @@ Enough for most walkthroughs, with no app code at all:
 | `scroll` | `selector`, `scrollSeconds?` | ease a container top→bottom so long content is legible |
 | `tabTo` | `selector`, `text`, `expect?` | click a tab by its visible text |
 
+And the controls an application is actually *operated* by, which are mostly not
+buttons:
+
+| Action | Beat fields | Does |
+|---|---|---|
+| `check` | `selector`, `checked?`, `label?` | tick a checkbox or flip a switch |
+| `choose` | `selector`, `text?`, `label?` | pick one radio out of a group |
+| `selectOption` | `selector`, `option`, `label?` | choose from a `<select>` or listbox |
+| `connect` | `from`, `to`, `fromLabel?`, `toLabel?` | drag a wire between two graph ports |
+| `awaitResult` | `selector?`, `text?`, `quiet?`, `timeout?` | wait for the app to produce something, then film it |
+
+`checked` states the **desired end state**, not a toggle, so re-running a capture
+is idempotent — a toggle leaves the second run showing the opposite of the first
+and captions that no longer match the picture. `check` on an already-ticked box
+says so and does nothing.
+
+`connect` glides through ~24 intermediate points rather than jumping. Node
+editors listen for pointer events and validate the drag path, so a jump from A
+to B registers as no drag at all — and the glide is also what makes the wire
+readable on screen, drawn while the viewer watches.
+
+`awaitResult` is the one that earns its place. Every other action happens
+instantly; real applications do not. You press Launch and a swarm starts
+thinking. A beat that holds for a fixed three seconds films a spinner and calls
+it a demo. Given no `selector` or `text`, it waits for the page's text to stop
+changing (`quiet`, default 1.5s) — which is how it works on an application
+herocap knows nothing about, because whatever "done" looks like, it looks like
+the page settling. A `timeout` is **reported, not thrown**: a result that never
+came is a fact about the run worth seeing, not a reason to discard the capture.
+
 ### iframes
 
 An element inside an `<iframe>` is invisible to the page — a plain selector never
@@ -967,9 +1038,14 @@ herocap/
     render.sh          ffmpeg encode
     manifest.mjs       the viewer contract  (manifest.test.mjs covers it)
     probe.mjs          look at any URL, report drivable handles
+    probe-controls.mjs …and the ones that are not buttons: checkboxes, radios,
+                       selects, graph ports. Every selector it returns is
+                       proved unique before it is returned
     evidence.mjs       …and what the page SAYS about itself, for the writers
     explore.mjs        walk the app's own navigation, probing each screen
+    explore-nav.mjs    what counts as navigation (links and tabs by default)
     plan.mjs           screens → a beat list with an arc, and per-screen weights
+    plan-controls.mjs  which checkbox/radio/select/connection is worth a beat
     duration.mjs       how long a beat list will run (calibrated, no capture)
     fit.mjs            extend/shorten to a target: holds first, then scenes
     tour-command.mjs   herocap tour + herocap fit
@@ -986,6 +1062,7 @@ herocap/
                        lets a writer set words and nothing else
     registry.mjs       the list of connected applications (~/.herocap)
   actions/builtin.mjs  the generic actions
+  actions/interact.mjs check / choose / selectOption / connect / awaitResult
     server.mjs         JSON API for the browser UI (localhost only)
   scripts/
     herocap            single entrypoint (./scripts/herocap help)

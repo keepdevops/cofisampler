@@ -67,23 +67,19 @@ herocap smoke
   ✓ picker: cofiswarm  ·  2:01, 6 screens | demo-app  ·  0:36, 5 screens | localhost  ·  1:22, 5 screens
   ✓ out/web-ui.png
   ✓ controls fixture on :5171
-  ✗ probe: 5 checkboxes, expected >= 6 — controls are collapsing into each other
+  ✓ probe: 8 checkboxes
   ✓ probe: 3 radios
   ✓ probe: 1 selects
-  ✗ probe: 1 ports, expected >= 2 — controls are collapsing into each other
+  ✓ probe: 4 ports
   ✓ tour planned a check beat
   ✓ tour planned a choose beat
   ✓ tour planned a selectOption beat
-  ✗ tour planned no connect beat — the probe gave the planner nothing to anchor it to
-  ✓ capture drove 5 beats, none failed
+  ✓ tour planned a connect beat
+  ✓ capture drove 6 beats, none failed
   ✓ out/controls-final.png — read it: the page prints its own state as JSON
 
-3 check(s) failed
+OK
 ```
-
-**`smoke` exits 1 today, and those three `✗` are real product bugs, not
-harness rot** — see *Known-failing* below. The pipeline, player and UI half is
-green. Do not "fix" the driver to make them pass.
 
 The `picker:` line lists whatever profiles are registered on the machine, so it
 differs from run to run — `cofiswarm` and `localhost` above are local to this
@@ -124,23 +120,31 @@ it makes the recording self-verifying. `controls` extracts the last frame to
 `out/controls-final.png` — read it, and you can see what was actually driven
 without trusting a log line.
 
-### Known-failing (product bugs, found by this driver on its first run)
+### What it caught on its first run
 
-1. **`probe: 1 ports`** — the fixture has 4 handles. All share the class-derived
-   selector `div.react-flow__handle` with `text: null`, so the dedupe key
-   `${selector}|${text}` is identical and three are dropped. The positional
-   fallback in `sel()` only fires when there is *no* selector; here there is
-   one, just not a unique one.
-2. **`tour planned no connect beat`** — a direct consequence.
-   `pickConnection()` needs ≥2 usable ports and gets 1, so it returns null and
-   no connection is ever filmed on a node-graph app.
-3. **`probe: 5 checkboxes`** — the fixture has 8. Both cells in a matrix row get
-   the same row-scoped selector `#roles tr:nth-child(N) input[type="checkbox"]`
-   and the same row label, so each row collapses to one. `check` then resolves
-   `.first()` — the Reader column. Every other column is unreachable.
+All three failures were real, and all three were one bug in `sel()`: a selector
+that was **present but not unique** was returned as if it were unique, so two
+different controls produced the same `${selector}|${text}` key and collapsed
+into one in `take()`.
 
-`check`, `choose` and `selectOption` themselves are fine: they drive the real
-DOM, confirmed from the recorded frames.
+- 4 graph handles all shared `div.react-flow__handle` → **1 port**. That is
+  below the two `pickConnection()` needs, so **no connection could ever be
+  filmed on a node editor** — the beat was never planned, and nothing reported
+  a problem.
+- Both cells in a role-matrix row shared one row-scoped selector → **5 of 8
+  checkboxes**, and `check` resolving `.first()` meant every column but the
+  first was unreachable.
+
+The fix makes uniqueness a precondition of every strategy in `sel()`
+(`document.querySelectorAll(s).length === 1 && [0] === el`) rather than adding
+a special case per library, and falls back to an nth-child `path()` that is
+unique by construction. If you add a strategy there, check it the same way —
+returning a merely-plausible selector is what caused this.
+
+**Watch `roles:0` in the final frame and do not "fix" it.** The planner emits
+one beat per control *kind* (`done` in `plan-controls.mjs`), so a page with
+eight checkboxes gets one `check` beat. That is deliberate — a video that ticks
+eight boxes in a row shows nothing.
 
 Screenshots land in `.claude/skills/run-herocap/out/` (gitignored — they capture
 whatever profile is selected, **including the live webcam preview** in the
