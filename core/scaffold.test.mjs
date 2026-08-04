@@ -45,3 +45,38 @@ test('disabled tabs and inputs are skipped for their beats', () => {
   assert.equal(beats.find((b) => b.action === 'tabTo').text, 'Live');
   assert.equal(beats.find((b) => b.action === 'type').selector, '#search');
 });
+
+test('init does not scaffold a click on a destructive button', () => {
+  // This was the last path that picked its click by score alone, while tour,
+  // the LLM navigator and the control planner all refused the same label. On a
+  // screen whose best-scoring button was "Delete workspace", `init` wrote a beat
+  // that deleted the workspace.
+  const base = {
+    ready: '#app', inputs: [], scrollables: [],
+    landmarks: [{ selector: 'main', tag: 'main', text: 'Home' }],
+  };
+  const btn = (text, selector) => ({ text, selector, disabled: false });
+
+  const only = proposeBeats({ ...base, buttons: [btn('Delete workspace', '#rm')] }, 'x');
+  assert.equal(only.beats.some((b) => b.action === 'click'), false,
+    'no click beat at all rather than a destructive one');
+
+  const mixed = proposeBeats({
+    ...base, buttons: [btn('Delete workspace', '#rm'), btn('Run report', '#go')],
+  }, 'x');
+  const click = mixed.beats.find((b) => b.action === 'click');
+  assert.equal(click.selector, '#go', 'the survivable button is chosen');
+});
+
+test('a utility button loses to one that does something', () => {
+  // `settings` and `toggle` were dropped from UTILITY when the list moved into
+  // refusals.mjs, which quietly promoted a Settings button to headline action.
+  const probe = {
+    ready: '#app', inputs: [], scrollables: [],
+    landmarks: [{ selector: 'main', tag: 'main', text: 'Home' }],
+    buttons: [{ text: 'Settings', selector: '#s', disabled: false },
+      { text: 'Run report', selector: '#go', disabled: false }],
+  };
+  const { beats } = proposeBeats(probe, 'x');
+  assert.equal(beats.find((b) => b.action === 'click').selector, '#go');
+});

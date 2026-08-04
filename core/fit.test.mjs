@@ -118,3 +118,23 @@ test('a shorter video gives each beat a smaller word budget', () => {
   assert.ok(a['01-open'] > b['01-open'],
     `60s budget ${a['01-open']} should exceed 20s budget ${b['01-open']}`);
 });
+
+test('dropping a route step drops the steps that depend on it', () => {
+  // The failure this exists for: a card click was dropped to reach 1:30 and the
+  // "Configure Agents" step after it survived. That button is disabled until a
+  // card is chosen, so the beat could only ever fail — and it did, on a real
+  // application, taking the beat after it down with it.
+  const beats = [
+    { id: '01-open', action: 'hold', hold: 3, pinned: true },
+    // Filler, so the "never below three beats" floor does not mask the drop.
+    ...[1, 2, 3, 4].map((k) => ({ id: `1${k}-see`, action: 'hold', hold: 6, weight: 50 })),
+    { id: '50-to-4-1', action: 'click', selector: '#card', hold: 6, weight: 1 },
+    { id: '50-to-4-2', action: 'click', selector: '#cfg', hold: 6, weight: 90, needs: '50-to-4-1' },
+    { id: '99-outro', action: 'hold', hold: 3, pinned: true },
+  ];
+  const out = fitToTarget({ beats, pacing: {}, target: 20 });
+  const ids = out.beats.map((b) => b.id);
+  assert.equal(ids.includes('50-to-4-2'), false,
+    'the dependent step must not survive its prerequisite');
+  assert.equal(ids.includes('50-to-4-1'), false);
+});

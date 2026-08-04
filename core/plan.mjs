@@ -21,7 +21,7 @@
 import { awaitBeat } from './plan-controls.mjs';
 import { screenBeats } from './plan-screen.mjs';
 
-import { mayOperate, UTILITY } from './refusals.mjs';
+import { mayOperate, bareLabel, UTILITY, DOES_THE_WORK } from './refusals.mjs';
 
 /** An id/testid/aria selector already identifies one element; see scaffold.mjs. */
 const isSpecific = (sel) => /^#|^\[data-testid|^\[aria-label/.test(sel || '');
@@ -60,6 +60,10 @@ function pickButton(buttons = [], refuse = []) {
     if (!t) score -= 5;
     if (t.length > 0 && t.length <= 2) score -= 4;
     if (UTILITY.test(t) || UTILITY.test(b.selector || '')) score -= 6;
+    // The button that runs the product outranks everything else on the screen.
+    // Big enough to beat DOM order and the multi-word bonus together: given
+    // "Configure Agents" and "🚀 Launch Agent Swarm", the swarm is the shot.
+    if (DOES_THE_WORK.test(bareLabel(t))) score += 8;
     return { b, score };
   });
   scored.sort((x, y) => y.score - x.score);

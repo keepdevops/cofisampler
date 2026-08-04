@@ -22,7 +22,8 @@ const PACING = { settle: 0.45, captionFade: 0.35, typeDelay: 45 };
 const isSpecific = (sel) => /^#|^\[data-testid|^\[aria-label/.test(sel || '');
 
 // Chrome and utility controls make a poor headline action for a hero video.
-const UTILITY = /(theme|dark mode|light mode|close|dismiss|menu|settings|toggle|expand|collapse|help|search|sign in|log ?in)/i;
+// Scoring only — a utility button is still pressed when it is the only one.
+import { mayOperate, bareLabel, UTILITY, DOES_THE_WORK } from './refusals.mjs';
 
 /**
  * A beat referencing an element, or null when the probe found nothing usable.
@@ -56,10 +57,19 @@ function elementBeat(el, beat, opts = {}) {
  * icon or a theme switch. Returns null when nothing looks meaningful, so the
  * beat is skipped and reported instead of being scaffolded broken.
  */
-function pickButton(buttons = []) {
+function pickButton(buttons = [], refuse = []) {
   // A disabled button is not a candidate at any score: clicking it does not fail
   // fast, it burns the whole click timeout and leaves the beat's footage wrong.
-  const scored = buttons.filter((b) => !b.disabled).map((b, i) => {
+  //
+  // Neither is a refused one, and this was the last path in the codebase that
+  // did not check. `init` picked its click by score alone, so a screen whose
+  // best-scoring button was "Delete workspace" scaffolded a beat that deleted
+  // the workspace — while `tour`, the LLM navigator and the control planner all
+  // refused the same label. Filtered rather than penalised, for the reason in
+  // plan.mjs: a refusal expressed as a score is one tweak from being outvoted.
+  const scored = buttons
+    .filter((b) => !b.disabled && mayOperate(b.text || '', refuse).ok)
+    .map((b, i) => {
     const t = (b.text || '').trim();
     let score = -i * 0.1;                                  // gently prefer DOM order
     if (t.length >= 3) score += 3;                         // has actual words
@@ -67,6 +77,8 @@ function pickButton(buttons = []) {
     if (!t) score -= 5;                                    // unlabelled
     if (t.length > 0 && t.length <= 2) score -= 4;         // icon glyph
     if (UTILITY.test(t) || UTILITY.test(b.selector || '')) score -= 6;
+    // Same rule as plan.mjs: the button that runs the product wins.
+    if (DOES_THE_WORK.test(bareLabel(t))) score += 8;
     return { b, score };
   });
   scored.sort((x, y) => y.score - x.score);

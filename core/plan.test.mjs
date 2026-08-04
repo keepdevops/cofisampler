@@ -133,6 +133,26 @@ test('every press is followed by a beat that films what it produced', () => {
   assert.equal(beats[i + 1].action, 'awaitResult');
 });
 
+test('a press sits inside its own screen, not at the end of the video', () => {
+  // Three of four presses failed on a real application because every press was
+  // appended after all navigation: each was anchored to a different screen's
+  // probe, so by the time it ran the browser was on the last screen. A press
+  // must be adjacent to the beats of the screen it was planned from.
+  const withButton = (n) => {
+    const s = screen(n);
+    return { ...s, probe: { ...s.probe, buttons: [{ text: `Run ${n}`, selector: `#r${n}`, disabled: false }] } };
+  };
+  const { beats } = planTour({ screens: [home(), withButton('A'), withButton('B')], name: 'x' });
+  const at = (id) => beats.findIndex((b) => b.id === id);
+  const pressA = beats.findIndex((b) => b.label === 'Run A');
+  const pressB = beats.findIndex((b) => b.label === 'Run B');
+  assert.ok(pressA >= 0 && pressB >= 0, 'both screens contribute a press');
+  // Screen B's own beats all come after screen A's press.
+  assert.ok(pressA < pressB, 'presses follow screen order');
+  assert.ok(pressA < at('30-back-2') || at('30-back-2') === -1,
+    "screen A's press precedes the navigation away from it");
+});
+
 test('a press is planned per screen, not once for the whole video', () => {
   const withButton = (n) => {
     const s = screen(n);
@@ -243,4 +263,39 @@ test('every card branch replays its own card, not just the shared last step', ()
     assert.ok(order.indexOf(card) < order.indexOf('Configure', order.indexOf(card)),
       `${card} must be clicked before Configure`);
   }
+});
+
+test('the button that RUNS the product outranks the one that configures it', () => {
+  // The point of an application is to run it. herocap scored on length, word
+  // count and DOM order, so given "Configure Agents" first and "Launch Agent
+  // Swarm" second it filmed the configuration screen and never the swarm.
+  const h = home();
+  h.probe.buttons = [
+    { text: 'Configure Agents', selector: '#c', disabled: false },
+    { text: '🚀 Launch Agent Swarm', selector: '#go', disabled: false },
+  ];
+  const { beats } = planTour({ screens: [h], name: 'x' });
+  assert.equal(beats.find((b) => b.action === 'click').label, '🚀 Launch Agent Swarm');
+});
+
+test('the decoration on an action verb does not hide it', () => {
+  // Anchored patterns never match a string starting with a rocket, and this is
+  // the exact label that motivated bareLabel() in the first place.
+  const h = home();
+  h.probe.buttons = [
+    { text: 'Workspace Prompt', selector: '#w', disabled: false },
+    { text: '▶ Run pipeline', selector: '#r', disabled: false },
+  ];
+  const { beats } = planTour({ screens: [h], name: 'x' });
+  assert.equal(beats.find((b) => b.action === 'click').label, '▶ Run pipeline');
+});
+
+test('with no action verb, ordinary scoring still decides', () => {
+  const h = home();
+  h.probe.buttons = [
+    { text: 'Configure Agents', selector: '#c', disabled: false },
+    { text: 'Workspace Prompt', selector: '#w', disabled: false },
+  ];
+  const { beats } = planTour({ screens: [h], name: 'x' });
+  assert.equal(beats.find((b) => b.action === 'click').label, 'Configure Agents');
 });

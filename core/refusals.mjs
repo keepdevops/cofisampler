@@ -60,11 +60,36 @@ export const SPENDS = /^(pay|purchase|buy|checkout|subscribe|upgrade plan|place 
 export const NOISE = /(cookie|analytics|newsletter|remember me)/i;
 
 /**
- * Real controls that are not the point: chrome, navigation furniture, and the
- * theme switcher every app has. Used for *scoring*, never for refusing — a
- * button here still gets pressed if it is the only one on the screen.
+ * The button that makes the product DO ITS THING.
+ *
+ * The whole point of an application is to run it. "Launch Agent Swarm" is the
+ * shot the video exists for, and "Configure Agents" is the paperwork before it —
+ * so this is scored far above ordinary controls, high enough to beat both the
+ * multi-word bonus and DOM order. Without it herocap pressed whichever button
+ * came first in the markup, which on a real agent platform meant filming the
+ * configuration screen and never the swarm.
+ *
+ * Note what this list is: the same vocabulary that used to REFUSE these verbs,
+ * inverted. Deploy, Run, Launch and Generate went from the thing herocap would
+ * not touch to the thing it goes looking for, which is the correct reading of
+ * what a hero video is.
+ *
+ * Matched against `bareLabel()` — "🚀 Launch Agent Swarm" is the exact shape
+ * this has to catch.
  */
-export const UTILITY = /(theme|dark mode|light mode|close|dismiss|menu|expand|collapse|help|search|sign in|log ?in)/i;
+export const DOES_THE_WORK = /^(launch|run|deploy|execute|generate|build|compile|train|simulate|analyse|analyze|evaluate|process|submit|publish|render|send|start|go|play|invoke|trigger|apply)\b/i;
+
+/**
+ * Real controls that are not the point: chrome, navigation furniture, and the
+ * theme switcher every app has.
+ *
+ * Used for *scoring*, not refusing — but the difference is smaller than it
+ * sounds. A utility button is penalised more than an ordinary label earns, and
+ * `pickButton` drops anything scoring zero or less, so a screen whose ONLY
+ * button is "Settings" gets no press. Deliberate — a hero video opening on a
+ * settings dialog is not a demonstration — but it is a floor, not a preference.
+ */
+export const UTILITY = /(theme|dark mode|light mode|close|dismiss|menu|settings|toggle|expand|collapse|help|search|sign in|log ?in)/i;
 
 /**
  * A label with its decoration removed, for matching.
