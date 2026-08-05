@@ -111,6 +111,41 @@ export function collectNav() {
     }
   }
 
+  // A LONE button that names a place.
+  //
+  // Cards come in grids; plenty of applications advance through a single button
+  // instead. A tour of a real agent platform reached "Configure Agents" and
+  // stopped there every time, because the next step — "Workspace Prompt" — is
+  // one button with no siblings, so nothing above collected it and the walk
+  // dead-ended two screens short of the thing the video exists to show.
+  //
+  // The test is DESTINATION vs ACTION, and it is the whole reason this is safe
+  // to have on by default. "Workspace Prompt" and "Agent Graphs" name somewhere
+  // to be. "Launch", "Run", "+ Add Agent", "✎ Edit" name something to do — those
+  // are pressed by the press planner, on the screen they belong to, not followed
+  // as if they were a corridor. A leading verb is what separates the two.
+  const ACTS = /^(launch|run|deploy|execute|generate|build|compile|train|simulate|analyse|analyze|evaluate|process|submit|publish|render|send|start|go|play|invoke|trigger|apply|add|create|new|edit|save|update|import|export|upload|download|copy|duplicate|clone|share|invite|refresh|reload|retry|cancel|back|previous|close)\b/i;
+  for (const b of document.querySelectorAll('button, [role="button"]')) {
+    if (!visible(b)) continue;
+    const text = clean(b.innerText);
+    if (!text || text.length < 3 || text.length > 40) continue;
+    if (seen.has(`card:${text}`) || seen.has(`fwd:${text}`)) continue;
+    // Strip decoration the same way the refusal rules do, or "▶ Run" reads as a
+    // destination because the pattern is anchored and the label starts with ▶.
+    const bare = text.replace(/^[^\p{L}\p{N}]+/u, '').trim();
+    if (!bare || ACTS.test(bare)) continue;
+    // Two words or more, or a single capitalised noun. A one-word lowercase
+    // label is far more often a verb this list has not met than a place.
+    const words = bare.split(/\s+/);
+    if (words.length < 2 && !/^[A-Z]/.test(bare)) continue;
+    const cls = (b.className || '').toString().trim().split(/\s+/)
+      .filter((c) => c && !/^(is-|has-)/.test(c) && !/\d{3,}/.test(c))[0];
+    const id = b.id && !/^[0-9]/.test(b.id) ? `#${CSS.escape(b.id)}` : null;
+    const selector = id || (cls ? `${b.tagName.toLowerCase()}.${cls}` : b.tagName.toLowerCase());
+    seen.add(`fwd:${text}`);
+    out.push({ kind: 'forward', text, selector });
+  }
+
   return out;
 }
 /* c8 ignore stop */
@@ -129,10 +164,11 @@ export function judgeTarget(target, startUrl, opts = {}) {
     return { ok: false, rank: 99, reason: 'destructive or terminal — not pressed' };
   }
 
-  // A card is a button, and pressing someone's buttons is opt-in. See the
-  // module header for why this is the one default worth being timid about.
-  if (target.kind === 'card' && !opts.followButtons) {
-    return { ok: false, rank: 99, reason: 'a button — pass --follow-buttons to include it' };
+  // Cards and lone forward buttons are both BUTTONS, and following them is what
+  // --no-follow-buttons turns off. On by default: plenty of applications have no
+  // nav links at all, and a tour that refuses buttons films their front door.
+  if ((target.kind === 'card' || target.kind === 'forward') && !opts.followButtons) {
+    return { ok: false, rank: 99, reason: 'a button — following buttons is off' };
   }
 
   if (target.kind === 'goto') {
@@ -161,7 +197,11 @@ export function judgeTarget(target, startUrl, opts = {}) {
     }
   }
 
-  return { ok: true, rank: LOW_VALUE.test(text) ? 2 : 1, reason: null };
+  // A lone button ranks below links, tabs and cards: it is the loosest signal
+  // here, so it is tried once the surer routes are exhausted rather than
+  // competing with them for the screen budget.
+  const base = target.kind === 'forward' ? 3 : 1;
+  return { ok: true, rank: LOW_VALUE.test(text) ? base + 1 : base, reason: null };
 }
 
 /**

@@ -284,6 +284,10 @@ Other:
   up [web|serve]      start one detached, and say where it landed
   stop [web|serve]    stop it — all of them if you name none
   servers | ps        what is running
+  shutdown            stop everything this checkout left running — servers plus
+                      a killed capture's browser, a half-finished ffmpeg, a
+                      fixture server (--dry-run to look, --browsers to include
+                      orphaned recording windows)
   loop                render a seamless silent loop (trims the outro)
   status              what is in work/ and dist/, and whether it is consistent
   profile [DIR]       show or remember the default profile

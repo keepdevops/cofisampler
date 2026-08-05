@@ -23,6 +23,7 @@ export REPO_ROOT SCRIPT_DIR
 source "$SCRIPT_DIR/herocap-core.sh"
 source "$SCRIPT_DIR/herocap-ux.sh"
 source "$SCRIPT_DIR/herocap-servers.sh"
+source "$SCRIPT_DIR/herocap-shutdown.sh"
 
 cmd="${1:-help}"
 shift || true
@@ -40,6 +41,9 @@ case "$cmd" in
   # Long-running servers. `up web`, `stop` and `servers` need no profile;
   # `up serve` does, so it falls through to the resolver below.
   stop|down)      hc_stop "$@"; exit 0 ;;
+  # Shutdown goes further than stop and must work when no profile resolves —
+  # the usual reason to run it is that a run died and left things behind.
+  shutdown|halt)  hc_shutdown "$@"; exit 0 ;;
   servers|ps)     hc_servers_status; exit 0 ;;
   up|start)
     if [ "${1:-web}" != "serve" ]; then hc_require; hc_up "$@"; exit 0; fi

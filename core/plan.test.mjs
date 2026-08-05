@@ -71,11 +71,31 @@ test('settings and billing rank below the real screens', () => {
   assert.ok(real.rank < chrome.rank);
 });
 
-test('a card is refused by default and allowed only when asked', () => {
-  const card = { kind: 'card', text: 'Router', selector: 'button.card' };
-  assert.equal(judgeTarget(card, 'http://app.test/').ok, false);
-  assert.match(judgeTarget(card, 'http://app.test/').reason, /--follow-buttons/);
-  assert.equal(judgeTarget(card, 'http://app.test/', { followButtons: true }).ok, true);
+test('buttons are followed when asked, and --no-follow-buttons turns it off', () => {
+  // The CLI passes followButtons: !flags['no-follow-buttons'], so this is ON in
+  // every real run. The parameter still defaults off here because judgeTarget is
+  // a rule, and a rule that assumes its own caller is one refactor from a hole.
+  for (const kind of ['card', 'forward']) {
+    const t = { kind, text: 'Router', selector: 'button.card' };
+    assert.equal(judgeTarget(t, 'http://app.test/').ok, false, kind);
+    assert.equal(judgeTarget(t, 'http://app.test/', { followButtons: true }).ok, true, kind);
+  }
+});
+
+test('a lone forward button ranks below a link, so surer routes go first', () => {
+  const link = judgeTarget({ kind: 'goto', text: 'Invoices', href: 'http://app.test/i' },
+    'http://app.test/', { followButtons: true });
+  const card = judgeTarget({ kind: 'card', text: 'Router', selector: 'b.c' },
+    'http://app.test/', { followButtons: true });
+  const fwd = judgeTarget({ kind: 'forward', text: 'Workspace Prompt', selector: '#wp' },
+    'http://app.test/', { followButtons: true });
+  assert.ok(link.rank < fwd.rank && card.rank < fwd.rank,
+    'a lone button is the loosest signal and is tried last');
+});
+
+test('a destructive lone button is refused however it is reached', () => {
+  const t = { kind: 'forward', text: 'Delete workspace', selector: '#rm' };
+  assert.equal(judgeTarget(t, 'http://app.test/', { followButtons: true }).ok, false);
 });
 
 test('a destructive card stays refused even with --follow-buttons', () => {

@@ -13,7 +13,7 @@
 import { probePage } from './probe.mjs';
 import { digestEvidence } from './evidence.mjs';
 import { signature } from './explore.mjs';
-import { isAdvance, FORBIDDEN } from './explore-nav.mjs';
+import { isAdvance, FORBIDDEN, collectNav } from './explore-nav.mjs';
 
 /**
  * Press the advance control, if the screen has one.
@@ -55,6 +55,40 @@ export async function pressAdvance(page, settleMs, refuse = []) {
 
 
 /**
+ * Press a lone button that names a PLACE, if the screen has one.
+ *
+ * The fallback when no advancing verb is present. "Workspace Prompt" is the
+ * live example — a destination, not an act, so no vocabulary of verbs was ever
+ * going to contain it. collectNav's `forward` kind recognises it by the absence
+ * of a leading verb, which is the same test read from the other side.
+ *
+ * @returns the step taken ({ selector, text }) or null
+ */
+export async function pressForward(page, settleMs, refuse = [], tried = []) {
+  let targets = [];
+  try {
+    targets = await page.evaluate(collectNav);
+  } catch {
+    return null;   // a page mid-navigation; the caller simply stops here
+  }
+  const done = new Set(tried.map((t) => String(t).toLowerCase()));
+  const hit = targets.find((t) => t.kind === 'forward'
+    && !done.has(String(t.text).toLowerCase())
+    && !FORBIDDEN.test(t.text)
+    && !refuse.some((r) => String(t.text).toLowerCase().includes(String(r).toLowerCase())));
+  if (!hit) return null;
+
+  try {
+    await page.locator('button, [role="button"], a').filter({ hasText: hit.text })
+      .first().click({ timeout: 8000 });
+  } catch {
+    return null;
+  }
+  await page.waitForTimeout(settleMs);
+  return { selector: hit.selector, text: hit.text };
+}
+
+/**
  * Keep going forward from here.
  *
  * The star-shaped walk — home, one step in, back to home — shows an application's
@@ -81,6 +115,12 @@ export async function followForward(page, base, opts) {
 
   while (room > 0) {
     let step = await pressAdvance(page, settleMs, refuse);
+
+    // Then a lone button naming a destination. This used to be the LLM's job
+    // alone, which meant deep exploration did nothing at all on a machine with
+    // no model configured — and the application this was written for is exactly
+    // that shape: Configure Agents → Workspace Prompt, one button, no verb.
+    if (!step) step = await pressForward(page, settleMs, refuse, steps.map((x) => x.text));
 
     if (!step && opts.useLLM) {
       const here = await probePage(page, { url: page.url(), settleMs: 0, log: () => {} });
