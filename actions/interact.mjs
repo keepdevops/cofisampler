@@ -1,62 +1,56 @@
 /**
- * Driving the controls that are not buttons — and waiting for what they produce.
+ * Driving the controls that are not buttons.
  *
  * The built-ins in builtin.mjs cover navigation and text. These cover the rest
  * of how applications are actually operated:
  *
- *   check       tick a checkbox or flip a switch
- *   choose      pick one radio out of a group
+ *   check         tick a checkbox or flip a switch
+ *   choose        pick one radio out of a group
  *   selectOption  choose from a <select> or listbox
- *   connect     drag a wire from one graph port to another
- *   awaitResult wait for the application to produce something, then film it
+ *   connect       drag a wire from one graph port to another
  *
- * ── awaitResult is the important one ──────────────────────────────────────
- *
- * Every other action makes something happen instantly. Real applications do
- * not: you press Launch and a swarm starts thinking, you submit a query and
- * results stream in. A walkthrough that holds for a fixed three seconds after
- * the button press films a spinner and calls it a demo.
- *
- * This waits for the page to actually CHANGE — new matching elements, or text
- * that stopped growing — and only then lets the beat's hold begin. What gets
- * filmed is the result, not the wait for it.
+ * The fifth, `awaitResult`, lives in await-result.mjs and is re-exported from
+ * here so a profile still sees one set of actions. It is the important one:
+ * every action in THIS file makes something happen instantly, and real
+ * applications do not.
  *
  * Same contract as the built-ins: async (page, ctx), never swallow a failure,
  * name the beat and the field when a profile is wrong.
  */
 
 import { glideTo, centerOf } from '../core/cursor.mjs';
+import { settle, scopeFor, needSelector, visible, approach } from './dom.mjs';
+import { awaitResult } from './await-result.mjs';
 
-const settle = (page, pacing) => page.waitForTimeout(Math.round((pacing?.settle ?? 0.45) * 1000));
+/**
+ * Which option of a native <select> a beat means, as a value selectOption can
+ * act on. Exact label, then exact value, then a uniquely-contained label.
+ *
+ * The contained match is last and must be UNIQUE: a decorated label
+ * ("demo-app · 0:36, 5 screens") is the common case and a beat has to be able to
+ * say the name a person would say, but two matches means the beat is ambiguous
+ * and taking the first would quietly film the wrong one.
+ *
+ * Options are frequently populated by a fetch, so this waits for the list to
+ * exist before judging it — otherwise a slow registry reads as "no such option".
+ */
+export async function optionValue(loc, wanted, timeout) {
+  const started = Date.now();
+  let opts = [];
+  do {
+    opts = await loc.evaluate((el) => Array.from(el.options)
+      .map((o) => ({ value: o.value, label: (o.label || o.textContent || '').trim() })));
+    if (opts.length) break;
+    await loc.page().waitForTimeout(150);
+  } while (Date.now() - started < timeout);
 
-/** Where the beat's selector lives — mirrors builtin.mjs's frame handling. */
-function scopeFor(page, beat) {
-  if (!beat.frame) return page;
-  return [].concat(beat.frame).reduce((scope, sel) => scope.frameLocator(sel), page);
-}
+  const labels = opts.map((o) => o.label);
+  const exact = opts.find((o) => o.label === wanted) || opts.find((o) => o.value === wanted);
+  if (exact) return { value: exact.value, labels };
 
-function needSelector(beat, action) {
-  if (!beat.selector) {
-    throw new Error(`beat "${beat.id}": action "${action}" requires a "selector" field in beats.json`);
-  }
-  return beat.selector;
-}
-
-async function visible(page, sel, beat, timeout = 20000) {
-  const loc = scopeFor(page, beat).locator(sel).first();
-  try {
-    await loc.waitFor({ state: 'visible', timeout });
-  } catch (err) {
-    const where = beat.frame ? ` inside frame ${[].concat(beat.frame).join(' » ')}` : '';
-    throw new Error(`beat "${beat.id}": ${sel}${where} never became visible — ${err.message}`);
-  }
-  return loc;
-}
-
-/** Move the visible cursor onto a target before acting, so the video reads. */
-async function approach(page, cursor, loc, label) {
-  const at = await centerOf(loc, label);
-  await glideTo(page, cursor, at.x, at.y);
+  const near = opts.filter((o) => o.label.includes(wanted));
+  if (near.length === 1) return { value: near[0].value, labels };
+  return { value: null, labels, why: near.length ? `${near.length} options match` : 'no option matches' };
 }
 
 export const interactActions = {
@@ -135,11 +129,19 @@ export const interactActions = {
 
     const native = await loc.evaluate((el) => el.tagName === 'SELECT').catch(() => false);
     if (native) {
-      try {
-        await loc.selectOption({ label: String(wanted) });
-      } catch {
-        await loc.selectOption(String(wanted));   // fall back to matching by value
+      // Resolve the wanted option to a VALUE here rather than handing the string
+      // to Playwright and letting it retry: label and value matching are both
+      // EXACT, and each miss costs the beat a full 30s timeout while the camera
+      // is rolling. Two of those in a row recorded a minute of a select that
+      // never changed, and the run reported one failed beat rather than the real
+      // fault — the label was decorated ("demo-app · 0:36, 5 screens") and no
+      // beat could name it.
+      const found = await optionValue(loc, String(wanted), beat.timeout ?? 10000);
+      if (found.value == null) {
+        throw new Error(`beat "${beat.id}": ${found.why} in ${sel} for "${wanted}"`
+          + ` — options are: ${found.labels.map((l) => JSON.stringify(l)).join(', ') || '(none)'}`);
       }
+      await loc.selectOption(found.value);
     } else {
       await loc.click();
       await page.waitForTimeout(250);
@@ -199,74 +201,5 @@ export const interactActions = {
     await settle(page, pacing);
   },
 
-  /**
-   * Wait for the application to produce something.
-   *
-   * Three ways to know it arrived, tried together:
-   *   selector   something matching appeared (or more of it than before)
-   *   text       that string turned up anywhere on the page
-   *   quiet      the page's text stopped changing for `quiet` seconds
-   *
-   * The last is the general one, and the reason this works on an application
-   * herocap knows nothing about: whatever "done" looks like, it looks like the
-   * page settling down. `timeout` bounds it, and a timeout is REPORTED rather
-   * than thrown — a result that never came is a fact about the run worth
-   * seeing in the video, not a reason to throw the whole capture away.
-   */
-  async awaitResult(page, { beat, pacing, log }) {
-    const timeout = Number(beat.timeout ?? 30) * 1000;
-    const quietFor = Number(beat.quiet ?? 1.5) * 1000;
-    const scope = scopeFor(page, beat);
-    const started = Date.now();
-
-    const before = beat.selector ? await scope.locator(beat.selector).count() : 0;
-
-    if (beat.text) {
-      try {
-        await page.getByText(beat.text, { exact: false }).first()
-          .waitFor({ state: 'visible', timeout });
-        log(`  ${beat.id}: "${beat.text}" appeared after ${((Date.now() - started) / 1000).toFixed(1)}s`);
-        await settle(page, pacing);
-        return;
-      } catch {
-        log(`  ⚠ ${beat.id}: "${beat.text}" never appeared within ${timeout / 1000}s — filming what is there`);
-        return;
-      }
-    }
-
-    if (beat.selector) {
-      try {
-        await page.waitForFunction(
-          ({ sel, was }) => document.querySelectorAll(sel).length > was,
-          { sel: beat.selector, was: before },
-          { timeout },
-        );
-        log(`  ${beat.id}: ${beat.selector} grew past ${before} after `
-          + `${((Date.now() - started) / 1000).toFixed(1)}s`);
-        await settle(page, pacing);
-        return;
-      } catch {
-        log(`  ⚠ ${beat.id}: nothing new matched ${beat.selector} within ${timeout / 1000}s`);
-        return;
-      }
-    }
-
-    // The general case: wait for the page to stop changing.
-    let last = '';
-    let stableSince = Date.now();
-    while (Date.now() - started < timeout) {
-      /* eslint-disable no-await-in-loop */
-      const now = await page.evaluate(() => document.body.innerText.length).catch(() => 0);
-      if (String(now) !== last) {
-        last = String(now);
-        stableSince = Date.now();
-      } else if (Date.now() - stableSince >= quietFor) {
-        log(`  ${beat.id}: settled after ${((Date.now() - started) / 1000).toFixed(1)}s`);
-        return;
-      }
-      await page.waitForTimeout(250);
-      /* eslint-enable no-await-in-loop */
-    }
-    log(`  ⚠ ${beat.id}: still changing after ${timeout / 1000}s — filming it as it is`);
-  },
+  awaitResult,
 };

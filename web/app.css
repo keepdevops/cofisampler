@@ -30,6 +30,14 @@
 
 * { box-sizing: border-box; }
 
+/* An author `display` beats the UA sheet's [hidden] rule, so anything given a
+ * layout below — .row is display:flex — ignores its own `hidden` attribute. The
+ * clash offer in the connect dialog is a .row, and it sat there permanently:
+ * "Overwrite it", in danger red, under every probe anyone ever ran. Kept here at
+ * the top, and !important, because the point is that no later rule can turn a
+ * hidden element back on. */
+[hidden] { display: none !important; }
+
 body {
   margin: 0;
   background: var(--bg);

@@ -33,10 +33,26 @@ async function loadApps(preferDir) {
     o.value = a.dir;
     sel.append(o);
   }
-  const pick = preferDir && state.apps.some((a) => a.dir === preferDir)
-    ? preferDir : state.apps[0].dir;
+  const pick = resolvePick(preferDir);
   sel.value = pick;
   await selectApp(pick);
+}
+
+/**
+ * Which app the page opens on: a directory, or the short name from `?app=`.
+ *
+ * The name form exists because the UI is itself something you point a camera at,
+ * and "whichever app happens to be first in the registry" is not a thing anyone
+ * can film — the opening frame showed an unrelated project. A bad name is said
+ * out loud rather than silently ignored: landing on the wrong app looks exactly
+ * like landing on the right one.
+ */
+function resolvePick(want) {
+  if (!want) return state.apps[0].dir;
+  const hit = state.apps.find((a) => a.dir === want) || state.apps.find((a) => a.name === want);
+  if (hit) return hit.dir;
+  say(`⚠ no connected application called "${want}" — opening ${state.apps[0].name}`);
+  return state.apps[0].dir;
 }
 
 /** "  ·  1:15, 5 screens" — the shape of an app's video, for the picker. */
@@ -270,4 +286,7 @@ window.addEventListener('beforeunload', (e) => {
   if (state.dirty) { e.preventDefault(); e.returnValue = ''; }
 });
 
-loadApps().catch((err) => say(`✗ ${err.message}`));
+// `?app=demo-app` opens straight on one application, so a link (or a capture)
+// lands somewhere deterministic instead of on whatever is first in the registry.
+loadApps(new URLSearchParams(location.search).get('app'))
+  .catch((err) => say(`✗ ${err.message}`));
