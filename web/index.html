@@ -107,7 +107,6 @@
       <label>URL of the running app
         <input id="url" type="url" value="http://localhost:3000" required>
       </label>
-      <label>Short name <input id="name" type="text" placeholder="from the hostname"></label>
       <label>Seconds to let it render before looking
         <input id="settle" type="number" step="0.5" min="0" value="1.5">
       </label>
@@ -121,6 +120,12 @@
     <div id="probeout" hidden>
       <p id="probesum" class="muted"></p>
       <div id="shotwrap" class="shotwrap"></div>
+      <!-- The name belongs here, not up in the probe form: it names the profile
+           being scaffolded, not the thing being looked at. In the form it was
+           hidden the moment a probe succeeded, so anyone who had not thought of
+           a name before pressing "Look at it" had to close, reopen and probe the
+           application a second time to reach the field. -->
+      <label>Short name <input id="name" type="text" placeholder="from the hostname"></label>
       <!-- Two ways to turn a probe into a profile. The plain scaffold films the
            one screen that was probed; the tour walks the application. Off by
            default because a tour visits more of someone's live app, and that

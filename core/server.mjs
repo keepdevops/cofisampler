@@ -18,13 +18,16 @@
  */
 
 import { createServer } from 'node:http';
-import { readFileSync, writeFileSync, existsSync, statSync, createReadStream } from 'node:fs';
+import {
+  readFileSync, writeFileSync, copyFileSync, existsSync, statSync, createReadStream,
+} from 'node:fs';
 import { join, resolve, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { appsRoute } from './server-apps.mjs';
 import { loadProfile } from './profile.mjs';
 import { probeUrl } from './probe.mjs';
 
+import { BACKUP_SUFFIX } from './script-command.mjs';
 import { statusFor } from './server-status.mjs';
 import { runStage } from './server-run.mjs';
 import { listDevices } from './present-devices.mjs';
@@ -155,8 +158,16 @@ async function route(req, res, url) {
     for (const b of spec.beats) {
       if (!b.id || !b.action) throw new Error(`every beat needs id and action (got ${JSON.stringify(b).slice(0, 60)})`);
     }
-    writeFileSync(beatsPathFor(dir), `${JSON.stringify(spec, null, 2)}\n`);
-    return json(res, 200, { ok: true, beats: spec.beats.length });
+    // Kept as beats.json.bak, the same undo `script` and `fit` leave, and for
+    // the same reason: the beat panel's ✕ removes a beat on one click and Save
+    // makes that permanent, over captions and timings someone hand-wrote. The
+    // copy is written BEFORE the overwrite, so an interrupted save leaves the
+    // original recoverable rather than a truncated file and no copy of it.
+    const path = beatsPathFor(dir);
+    const backup = `${path}${BACKUP_SUFFIX}`;
+    if (existsSync(path)) copyFileSync(path, backup);
+    writeFileSync(path, `${JSON.stringify(spec, null, 2)}\n`);
+    return json(res, 200, { ok: true, beats: spec.beats.length, backup });
   }
   if (req.method === 'POST' && url.pathname === '/api/probe') {
     const { url: target, width, height, settle } = await readBody(req);

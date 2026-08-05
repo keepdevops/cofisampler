@@ -4,18 +4,28 @@
  * Returns {} when the box is unticked, which is what keeps the original
  * behaviour byte-identical: no tour key, no tour on the server.
  */
+/**
+ * What the scaffold button says. The button names the action rather than staying
+ * "Scaffold": a tour opens several screens of a live application and the button
+ * is the last place to say so before it happens.
+ *
+ * A function rather than two string literals because `doConnect` has to put the
+ * label back when a scaffold fails, and a second literal there said "Scaffold
+ * this profile" over a ticked tour box — the button disagreeing with the
+ * checkbox about what pressing it would do.
+ */
+function connectLabel() {
+  return $('#dotour')?.checked ? 'Tour this app and build a profile' : 'Scaffold this profile';
+}
+
 function wireTourToggle() {
   const box = $('#dotour');
   if (!box) return;
   const sync = () => {
-    const on = box.checked;
     const opts = $('#touropts');
-    if (opts) opts.hidden = !on;
-    // The button names the action rather than staying "Scaffold": a tour opens
-    // several screens of a live application and the button is the last place to
-    // say so before it happens.
+    if (opts) opts.hidden = !box.checked;
     const go = $('#doconnect');
-    if (go) go.textContent = on ? 'Tour this app and build a profile' : 'Scaffold this profile';
+    if (go) go.textContent = connectLabel();
   };
   box.onchange = sync;
   sync();
@@ -151,7 +161,10 @@ async function doConnect(onConnected, force = false) {
   if (!state.probe) return;
   const btn = $('#doconnect');
   btn.disabled = true;
-  btn.textContent = force ? 'overwriting…' : 'scaffolding…';
+  // A tour walks the application and takes minutes; "scaffolding…" reads as the
+  // one-page-load version and makes a working run look hung.
+  btn.textContent = force ? 'overwriting…'
+    : ($('#dotour')?.checked ? 'touring the app…' : 'scaffolding…');
   $('#clash').hidden = true;
   try {
     const out = await api('/api/connect', {
@@ -178,7 +191,7 @@ async function doConnect(onConnected, force = false) {
     if (err.body?.exists) offerClash(err.body, onConnected);
   } finally {
     btn.disabled = false;
-    btn.textContent = 'Scaffold this profile';
+    btn.textContent = connectLabel();
   }
 }
 

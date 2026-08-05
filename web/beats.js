@@ -81,7 +81,9 @@ export function wireSave() {
       });
       state.dirty = false;
       $('#save').disabled = true;
-      $('#savenote').textContent = `saved ${out.beats} beats`;
+      // Naming the backup is what makes it an undo. A .bak nobody is told about
+      // is a file on disk, not a way back from having removed the wrong beat.
+      $('#savenote').textContent = `saved ${out.beats} beats — previous kept as beats.json.bak`;
     } catch (err) {
       $('#savenote').textContent = '';
       say(`✗ save refused: ${err.message}`);
