@@ -1,0 +1,190 @@
+{
+  "$comment": "herocap filming its own web UI. The camera is on the browser UI at :4180; every run it presses is aimed at the bundled demo app on :5170 — never at :4180, or herocap records itself recording itself. The ?app= in the url matters: without it the opening frame is whatever profile happens to be first in your registry.",
+  "video": {
+    "width": 1600,
+    "height": 900,
+    "fps": 30,
+    "theme": "dark",
+    "url": "http://localhost:4180/?app=demo-app",
+    "title": "herocap",
+    "tagline": "Record a real app. Ship the video."
+  },
+  "pacing": {
+    "settle": 0.45,
+    "captionFade": 0.35,
+    "typeDelay": 45
+  },
+  "beats": [
+    {
+      "id": "01-open",
+      "chapter": "herocap",
+      "caption": "Record a real app. Ship the video.",
+      "narration": "This is herocap. It films an application you already run.",
+      "action": "hold",
+      "selector": "#main",
+      "hold": 4,
+      "position": "center"
+    },
+    {
+      "id": "02-pick",
+      "chapter": "Point it at an app",
+      "caption": "Point it at an app you already run.",
+      "narration": "Everything herocap knows about your app lives in a profile directory.",
+      "action": "hover",
+      "selector": "#apps",
+      "label": "the app picker",
+      "highlight": "header.bar",
+      "hold": 4.5,
+      "position": "bottom"
+    },
+    {
+      "id": "03-beats",
+      "chapter": "The script is a file",
+      "caption": "The script is a file, not code.",
+      "narration": "The beat list is beats dot json — the copy, the timing, the order. It is the single source of truth.",
+      "action": "scroll",
+      "selector": "#beatlist",
+      "scrollSeconds": 6,
+      "highlight": "#beatlist",
+      "hold": 2,
+      "position": "top",
+      "needs": "02-pick"
+    },
+    {
+      "id": "04-caption",
+      "chapter": "The script is a file",
+      "caption": "Edit a caption. It is just text.",
+      "narration": "Captions are burned into the picture, because most feeds autoplay muted.",
+      "action": "type",
+      "selector": "input.caption",
+      "text": "Meet Ledgerly.",
+      "submit": false,
+      "hold": 4,
+      "position": "bottom",
+      "needs": "02-pick"
+    },
+    {
+      "id": "05-lengths",
+      "chapter": "Any length you need",
+      "caption": "Re-cut to 30, 60 or 90 seconds.",
+      "narration": "Length is predicted from the beats. Ask for thirty seconds and the holds squeeze first.",
+      "action": "hover",
+      "selector": "#lengths",
+      "highlight": "#lengths",
+      "hold": 5,
+      "position": "bottom",
+      "needs": "02-pick"
+    },
+    {
+      "id": "06-connect",
+      "chapter": "Connect anything",
+      "caption": "Connecting an app takes one look.",
+      "narration": "A new application starts here.",
+      "action": "click",
+      "selector": "#connect",
+      "label": "+ connect an application",
+      "expect": "#url",
+      "hold": 2.5,
+      "position": "bottom"
+    },
+    {
+      "id": "07-url",
+      "chapter": "Connect anything",
+      "caption": "Give it a URL it can reach.",
+      "narration": "Give it the address. Nothing is written to your app.",
+      "action": "type",
+      "selector": "#url",
+      "text": "http://localhost:5170/",
+      "submit": false,
+      "hold": 4,
+      "position": "top",
+      "needs": "06-connect"
+    },
+    {
+      "id": "08-probe",
+      "chapter": "Connect anything",
+      "caption": "Look at it.",
+      "narration": "Now it looks.",
+      "action": "click",
+      "selector": "#doprobe",
+      "label": "Look at it",
+      "hold": 2,
+      "position": "top",
+      "needs": "07-url"
+    },
+    {
+      "id": "09-found",
+      "chapter": "Connect anything",
+      "caption": "Every handle it can drive.",
+      "narration": "Buttons, inputs, tabs, scrollable regions — every handle a beat can be anchored to. Nothing invents a selector.",
+      "$comment": "A hold, not an awaitResult: the probe answers inside the previous beat's hold, so by the time this beat starts every hotspot is already drawn. awaitResult waits for the selector to GROW, and a count that is already final never grows — the beat could only ever sit out its whole timeout.",
+      "action": "hover",
+      "selector": "#probesum",
+      "highlight": "#shotwrap",
+      "hold": 6,
+      "position": "top",
+      "needs": "08-probe"
+    },
+    {
+      "id": "10-close",
+      "chapter": "Connect anything",
+      "caption": "That probe becomes a profile.",
+      "narration": "One press turns that into a working profile.",
+      "action": "click",
+      "selector": "#probeclose",
+      "label": "Close",
+      "hold": 3.5,
+      "position": "bottom",
+      "needs": "09-found"
+    },
+    {
+      "id": "11-doctor",
+      "chapter": "Check before you film",
+      "caption": "Check the run before you film it.",
+      "narration": "Doctor validates the profile and the toolchain, and records nothing.",
+      "action": "click",
+      "selector": "[data-stage=\"doctor\"]",
+      "label": "doctor",
+      "hold": 3.5,
+      "position": "bottom",
+      "needs": "02-pick"
+    },
+    {
+      "id": "12-log",
+      "chapter": "Check before you film",
+      "caption": "Every stage says what it did.",
+      "narration": "Capture, degap, overlay, narrate, render. Each stage hands off through files.",
+      "action": "awaitResult",
+      "text": "profile looks runnable",
+      "timeout": 60,
+      "highlight": "#log",
+      "hold": 5,
+      "position": "top",
+      "needs": "11-doctor"
+    },
+    {
+      "id": "13-preview",
+      "chapter": "The finished cut",
+      "caption": "The finished cut, right here.",
+      "narration": "MP4, WebM and AV1, a poster frame, and subtitles for the platforms that take them.",
+      "$comment": "Scrolls the document rather than hovering the player: hovering scrolls it only just into view, and the payoff shot ended on a 40px sliver of video at the bottom edge. `html` is the scroller, not `body`.",
+      "action": "scroll",
+      "selector": "html",
+      "scrollSeconds": 3,
+      "highlight": "#preview",
+      "hold": 5.5,
+      "position": "top",
+      "needs": "02-pick"
+    },
+    {
+      "id": "99-outro",
+      "chapter": "herocap",
+      "caption": "herocap",
+      "narration": "herocap. Point it at what you built.",
+      "action": "hold",
+      "selector": "#main",
+      "hold": 3.5,
+      "position": "center"
+    }
+  ]
+}

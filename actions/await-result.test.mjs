@@ -1,0 +1,57 @@
+/**
+ * Which part of a wait is cuttable.
+ *
+ * The arithmetic is worth pinning because both ways of getting it wrong are
+ * silent: mark too much and the cut jumps from a click straight to a finished
+ * screen, mark too little and forty-five seconds of an unchanged page ship with
+ * a caption sitting on them. Neither fails a run.
+ */
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { waitMarker } from './await-result.mjs';
+
+/** A clock that advances only when the test says so, standing in for `since`. */
+function clock(start = 10) {
+  let t = start;
+  return { since: () => t, advance: (d) => { t += d; } };
+}
+
+test('a long wait is handed to degap, minus its head and tail', () => {
+  const gaps = [];
+  const c = clock(10);
+  const mark = waitMarker({ id: '09-found' }, c.since, gaps, () => {});
+  c.advance(45);
+  mark();
+
+  assert.equal(gaps.length, 1);
+  assert.equal(gaps[0].from, 11);        // 1s of head kept: the press causing it
+  assert.equal(gaps[0].to, 54.5);        // 0.5s of tail kept: the result landing
+  assert.match(gaps[0].reason, /09-found/);
+});
+
+test('a wait too short to be worth a splice is left alone', () => {
+  const gaps = [];
+  const c = clock(0);
+  const mark = waitMarker({ id: 'x' }, c.since, gaps, () => {});
+  c.advance(2.5);                        // 1.0 cuttable once head and tail are kept
+  mark();
+  assert.deepEqual(gaps, []);
+});
+
+test('a beat can widen what it keeps, for an app whose result animates in', () => {
+  const gaps = [];
+  const c = clock(0);
+  const mark = waitMarker({ id: 'x', gapHead: 2, gapTail: 3 }, c.since, gaps, () => {});
+  c.advance(30);
+  mark();
+  assert.deepEqual(gaps.map((g) => [g.from, g.to]), [[2, 27]]);
+});
+
+test('no capture context — a unit test, a custom driver — marks nothing', () => {
+  // `since` and `gaps` come from capture.mjs. Without them this has to be a
+  // no-op rather than a crash: awaitResult is also reachable from a profile's
+  // own action, where there is no timeline to record a gap onto.
+  assert.doesNotThrow(() => waitMarker({ id: 'x' }, undefined, undefined, () => {})());
+  assert.doesNotThrow(() => waitMarker({ id: 'x' }, () => 0, null, () => {})());
+});
