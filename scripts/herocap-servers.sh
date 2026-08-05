@@ -7,6 +7,14 @@
 #
 # So: start them detached with a pidfile, and stop them by that pidfile.
 #
+# Sourced by scripts/herocap. Run directly it defines functions, calls none, and
+# exits 0 — silence that reads as a broken herocap, so refuse instead.
+if [ "${BASH_SOURCE[0]}" = "${0}" ]; then
+  echo "herocap-servers.sh is a library, not a command — scripts/herocap sources it." >&2
+  echo "Run:  ./scripts/herocap up web   (or: stop, servers)" >&2
+  exit 64
+fi
+#
 # ── On not killing the wrong thing ──────────────────────────────────────────
 #
 # A pidfile alone is not enough. PIDs are reused, a stale file outlives a crash,

@@ -6,6 +6,14 @@
 # Every hc_* function assumes REPO_ROOT and SCRIPT_DIR are exported by the
 # dispatcher, and that hc_resolve_profile has set PROFILE_DIR.
 
+# Run directly this file defines functions, calls none, and exits 0 — silence
+# that reads as "herocap is broken". Say which command was meant instead.
+if [ "${BASH_SOURCE[0]}" = "${0}" ]; then
+  echo "herocap-core.sh is a library, not a command — scripts/herocap sources it." >&2
+  echo "Run:  ./scripts/herocap help" >&2
+  exit 64
+fi
+
 # Colors
 RED='\033[0;31m'
 GREEN='\033[0;32m'

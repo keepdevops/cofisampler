@@ -6,6 +6,15 @@
 # capture killed with ^C that left a headed Chromium on screen, a `render`
 # interrupted mid-encode with an ffmpeg still burning CPU, a stage the web UI
 # spawned whose parent died, the python fixture server the smoke driver starts.
+#
+# Sourced by scripts/herocap. Run directly it defines functions, calls none, and
+# exits 0 — which looks like "shutdown ran and found nothing", the most
+# dangerous silence of the four. Refuse instead.
+if [ "${BASH_SOURCE[0]}" = "${0}" ]; then
+  echo "herocap-shutdown.sh is a library, not a command — scripts/herocap sources it." >&2
+  echo "Run:  ./scripts/herocap shutdown   (--dry-run to look first)" >&2
+  exit 64
+fi
 # After one of those, `stop` reports "not running" and the machine disagrees.
 #
 # ── What it is willing to kill ───────────────────────────────────────────────

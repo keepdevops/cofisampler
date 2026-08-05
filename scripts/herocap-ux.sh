@@ -7,6 +7,14 @@
 # from the registry, a live probe, or the profile itself. There is no hardcoded
 # knowledge of any particular application anywhere in this file.
 
+# Run directly this file defines functions, calls none, and exits 0 — silence
+# that reads as "the wizard is broken". Name the command that starts it.
+if [ "${BASH_SOURCE[0]}" = "${0}" ]; then
+  echo "herocap-ux.sh is a library, not a command — scripts/herocap sources it." >&2
+  echo "Run:  ./scripts/herocap ui" >&2
+  exit 64
+fi
+
 # ── Small helpers ────────────────────────────────────────────────────────────
 ux_rule() { echo -e "${BLUE}────────────────────────────────────────────────────────────${NC}"; }
 ux_head() { clear 2>/dev/null || true; echo; echo -e "${BLUE}  herocap${NC}  ${YELLOW}$*${NC}"; ux_rule; }
