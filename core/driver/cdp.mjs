@@ -31,6 +31,21 @@ export const name = 'cdp';
  */
 export const kind = 'browser';
 
+/**
+ * The browser has its own explorer: exploreApp identifies screens by URL and
+ * needs no live cursor. Declared as null rather than omitted so every driver
+ * carries the same properties and a missing one is an absence you can see.
+ */
+export const surface = null;
+
+/**
+ * The browser's own checks live in doctor's main flow (a Chromium, a URL that
+ * answers). Declared null so every driver carries the same properties and a
+ * missing one is an absence you can see rather than a runtime surprise.
+ */
+export const observe = null;
+export const checks = null;
+
 /** How a profile for this driver is written. Owned here so adding a driver
  *  edits nothing in core/scaffold.mjs. */
 export const scaffold = {

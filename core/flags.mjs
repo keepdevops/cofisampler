@@ -204,8 +204,14 @@ export const COMMANDS = {
     group: 'connect',
     summary: 'walk the whole app and scaffold a video of it, at a length you pick',
     flags: {
-      url: { required: true, arg: 'URL', doc: 'the running app, e.g. http://localhost:3000' },
+      // Not required: a native app has no URL, and the ax and imgui drivers find
+      // their application by bundle id, pid or bridge port instead.
+      // tour-command.mjs refuses a URL-less tour for the BROWSER driver, where
+      // its absence does mean something — the same relaxation `probe` and `init`
+      // took when the first native driver landed.
+      url: { arg: 'URL', doc: 'the running app, e.g. http://localhost:3000' },
       driver: DRIVER,
+      'bundle-id': BUNDLE_ID,
       pid: PID,
       target: { arg: 'LEN', doc: 'how long the video should be: 45, 1:30, 2m' },
       name: { arg: 'N', doc: "profile name (default: the url's hostname)" },

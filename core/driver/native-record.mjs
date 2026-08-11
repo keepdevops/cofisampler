@@ -138,3 +138,47 @@ export function toWebm(src, dest) {
   }
   return dest;
 }
+
+/**
+ * The raise, found by CHANGE rather than by colour.
+ *
+ * `sampleActivation` reads one pixel where macOS paints a traffic light and
+ * asks whether it is grey. That is precise, cheap and app-specific: it assumes
+ * the lights sit at a known offset from the window's `CGWindowList` bounds.
+ * Calculator's do not. Its sampled pixel went rgb(222,220,128) → rgb(27,32,26)
+ * at the raise — an enormous, obvious transition that the grey test read as
+ * "already frontmost", because the occluding window happened not to be grey.
+ *
+ * This asks the question the calibration actually needs — WHEN did the picture
+ * change because we raised the window — without assuming anything about what
+ * the window looks like. It samples a strip across the top of the frame rather
+ * than one pixel, because a single pixel can legitimately match across two
+ * different windows.
+ *
+ * Used only when the precise marker cannot answer. Two markers, tried in order,
+ * because the first is exact where it applies and this one is general.
+ */
+export function sampleTransition(videoPath, fps = 30) {
+  const r = spawnSync('ffmpeg', [
+    '-v', 'error', '-i', videoPath,
+    // The title-bar strip, averaged to one pixel. Full width so it cannot be
+    // fooled by a control that happens to match at one coordinate.
+    '-vf', 'crop=iw:24:0:0,scale=1:1',
+    '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-',
+  ], { encoding: 'buffer', maxBuffer: 64 * 1024 * 1024 });
+
+  if (r.status !== 0) {
+    throw new Error(`native: could not sample the recording — ${r.stderr?.toString().trim()}`);
+  }
+  const d = r.stdout;
+  if (d.length < 3) return [];
+  const first = [d[0], d[1], d[2]];
+  const out = [];
+  for (let i = 0; i + 2 < d.length; i += 3) {
+    const delta = Math.abs(d[i] - first[0]) + Math.abs(d[i + 1] - first[1]) + Math.abs(d[i + 2] - first[2]);
+    // 60 across three channels: far above sensor noise and antialiasing, far
+    // below a window swap. Calculator's was 391.
+    out.push({ t: (i / 3) / fps, active: delta > 60 });
+  }
+  return out;
+}

@@ -25,12 +25,18 @@ import { calibrate, timelineFrom } from './native-aim.mjs';
 import { nativeAct } from './native-act.mjs';
 import { openCursor, windowFrame } from './native-session.mjs';
 import { startRecording, sampleActivation, toWebm } from './native-record.mjs';
-import { offeredControls } from '../repair.mjs';
+import { recordNative } from './native-capture.mjs';
 import { findPid } from './imgui-preflight.mjs';
 
 export const name = 'imgui';
 
 export const kind = 'native';
+
+/** How this driver is toured. See the note on ax.mjs's `surface`. */
+export const surface = () => import('./imgui-surface.mjs');
+
+/** Doctor's per-layer checks for this driver. See ax.mjs for the contract. */
+export { observe, nativeChecks as checks } from './imgui-preflight.mjs';
 
 export const scaffold = {
   startupSteps: (driver = {}, name) => {
@@ -237,119 +243,32 @@ const pause = (ms) => new Promise((r) => setTimeout(r, ms));
  * the background, and only then is the app raised. That transition is the only
  * thing tying the driver's clock to the picture — see calibrate().
  */
-export async function record(profile, opts = {}) {
-  const log = opts.log || ((m) => process.stdout.write(`${m}\n`));
-  const config = { ...(profile.spec?.driver || {}), ...(opts.config || {}) };
-  // Whoever is listening on the bridge port IS the application, so the common
-  // case needs no pid at all. Being told still wins, for the machine running two
-  // builds of the same app.
-  let pid = Number(config.pid || process.env.HEROCAP_APP_PID) || null;
-  if (!pid) pid = findPid(port(config));
-  if (!pid) {
-    throw new Error(
-      `imgui: nothing is listening on the bridge port (:${port(config)}), so there is no `
-      + 'process to film. Start the app with HEROCAP_BRIDGE_PORT set, or name it '
-      + 'explicitly with driver.pid / HEROCAP_APP_PID');
-  }
-
-  const out = opts.out || profile.work;
-  mkdirSync(out, { recursive: true });
-  // Recorded as h264 for speed, then handed over as base.webm — the name every
-  // later stage reads. See toWebm().
-  const capturePath = join(out, 'base.capture.mp4');
-  const videoPath = join(out, 'base.webm');
-  const beats = opts.only
-    ? profile.spec.beats.filter((b) => opts.only.includes(b.id))
-    : profile.spec.beats;
-
-  const frame = windowFrame(pid, log);
-  log(`▸ filming pid ${pid} at ${frame.w}x${frame.h} (${frame.x},${frame.y})`);
-
-  const cursor = await openCursor(log);
-  const session = {
-    pid,
-    cursor,
-    probe: () => probe(null, { config }),
-  };
-
-  const rec = startRecording(frame, {
-    out: capturePath, fps: profile.spec?.video?.fps || 30, screenWidth: config.screenWidth, log,
-  });
-  const marks = [];
-  const failures = [];
-  let raisedAt = null;
-
-  try {
-    const lag = await rec.ready();
-    log(`  first frame after ${lag.toFixed(2)}s`);
-    const began = Date.now();
-    const since = () => (Date.now() - began) / 1000;
-
-    // The marker. Raised AFTER the recorder is running so the transition is on
-    // camera; calibrate() refuses a recording where it was already frontmost.
-    raisedAt = since();
-    await cursor.raise(pid);
-    await new Promise((r) => setTimeout(r, 600));
-
-    // Start every take from the same place, and PROVE it rather than assuming.
-    // A previous capture can leave a menu open, and the first beat's click then
-    // CLOSES it instead of opening it — a real state change, so verification
-    // passes while the video shows the opposite of what the caption says.
-    // Consecutive runs alternated, which reads as flakiness and is not.
-    //
-    // Verified by item count, because the first version sent Escape and carried
-    // on: the key never reached the app, the menu stayed open, and the run was
-    // as wrong as before while looking fixed.
-    for (let i = 0; i < 3; i += 1) {
-      const before = countControls(await session.probe());
-      await cursor.dismiss();
-      await pause(300);
-      const after = countControls(await session.probe());
-      if (after >= before) break;
-      log(`  dismissed a popup left open (${before} → ${after} controls)`);
-    }
-
-    for (const beat of beats) {
-      const start = since();
-      let error = null;
-      log(`▸ ${beat.id}  (${beat.action})`);
-      try {
-        await act(session, beat, { log });
-      } catch (err) {
-        // A failed beat does not abort the run — same contract as the browser
-        // path, and what makes `--repair` possible.
-        error = err.message;
-        log(`  ✗ ${beat.id} FAILED: ${error}`);
-        failures.push({ id: beat.id, error, offers: offeredControls(await session.probe()) });
+/**
+ * Record the whole beat list.
+ *
+ * Delegated: the calibration marker, the popup sweep, the per-beat loop and the
+ * failure contract are identical for any native driver, and subtle enough that
+ * a second copy would drift. Only the three things this driver alone can answer
+ * are passed in.
+ */
+export function record(profile, opts = {}) {
+  return recordNative(profile, opts, {
+    name: 'imgui',
+    resolvePid: (config) => {
+      // Whoever is listening on the bridge port IS the application, so the
+      // common case needs no pid at all. Being told still wins, for the machine
+      // running two builds of the same app.
+      const pid = Number(config.pid || process.env.HEROCAP_APP_PID) || findPid(port(config));
+      if (!pid) {
+        throw new Error(
+          `imgui: nothing is listening on the bridge port (:${port(config)}), so there is no `
+          + 'process to film. Start the app with HEROCAP_BRIDGE_PORT set, or name it '
+          + 'explicitly with driver.pid / HEROCAP_APP_PID');
       }
-      await new Promise((r) => setTimeout(r, Math.round((beat.hold || 3) * 1000)));
-      marks.push({ ...timelineFields(beat), start, end: since(), error });
-    }
-  } finally {
-    cursor.close();
-    await rec.stop();
-  }
-
-  // Now find out when all of that actually happened on screen.
-  const fps = profile.spec?.video?.fps || 30;
-  const offset = calibrate(sampleActivation(capturePath, fps), raisedAt);
-  log(`  calibrated: the picture lags the driver by ${offset.toFixed(2)}s`);
-  toWebm(capturePath, videoPath);
-
-  const timeline = {
-    video: { ...profile.spec.video, width: frame.w, height: frame.h },
-    profile: profile.name,
-    driver: 'imgui',
-    beats: timelineFrom(marks, offset),
-    gaps: [],
-    failures: failures.map((f) => ({ ...f, candidates: f.offers.map((o) => o.selector) })),
-    offset,
-  };
-  writeFileSync(join(out, 'timeline.json'), `${JSON.stringify(timeline, null, 2)}\n`);
-  log(`✓ base video → ${videoPath}`);
-  log(`✓ timeline → ${join(out, 'timeline.json')}`);
-  log(`  ${timeline.beats.length} beats, ${failures.length} failed`);
-  return timeline;
+      return pid;
+    },
+    probeFor: (config) => () => probe(null, { config }),
+  });
 }
 
 /** The authored fields a later stage can still see. Mirrors capture.mjs. */

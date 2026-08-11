@@ -137,14 +137,17 @@ export async function doctor(profile, flags = {}, log = (m) => process.stdout.wr
     problems.push(
       `unknown driver "${driverName}". One of: ${DRIVER_NAMES.join(', ')}`);
   } else if (chosen?.kind === 'native') {
-    const { screenSize } = await import('./driver/native-preflight.mjs');
-    const { observe, nativeChecks } = await import('./driver/imgui-preflight.mjs');
-    const seen = await observe({
+    // Asked of the DRIVER. This used to import the ImGui bridge's checks for any
+    // native driver, so an ax profile — which has no bridge and no port — was
+    // told to "start the app with HEROCAP_BRIDGE_PORT=undefined". Each driver
+    // knows what its own layers are; doctor only prints them.
+    const { screenSize, machineReport } = await import('./driver/native-preflight.mjs');
+    const seen = await chosen.observe({
       ...(profile.spec.driver || {}),
       port: flags['bridge-port'] || profile.spec.driver?.port,
       name: profile.name,
     });
-    const native = nativeChecks(seen, { port: seen.port, screen: screenSize() });
+    const native = chosen.checks(seen, { port: seen.port, screen: screenSize(), machineReport });
     log('');
     log(`driver       ${driverName}`);
     for (const line of native.lines) log(line);

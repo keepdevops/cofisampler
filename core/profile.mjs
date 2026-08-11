@@ -129,7 +129,16 @@ export async function loadProfile(profilePath) {
   } catch (err) {
     throw new Error(`herocap: profile ${p.name}: cannot read beats ${beatsPath} — ${err.message}`);
   }
-  if (!spec.video?.url) {
+  // A URL is required only for a driver that opens one. A native app has no URL
+  // at all — the ax driver finds its application by bundle id or pid, and imgui
+  // by a bridge port — so demanding one here rejected a perfectly good profile
+  // that a tour had just written, with a message about a page that was never
+  // part of the picture.
+  //
+  // Keyed on the profile's own driver block rather than on a driver name, so a
+  // fourth driver needs no edit here. Absent means the browser, which is the
+  // default and does need a URL.
+  if (!spec.video?.url && !spec.driver?.name) {
     throw new Error(`herocap: ${beatsPath} has no video.url — the engine has no page to open`);
   }
   if (!Array.isArray(spec.beats) || spec.beats.length === 0) {

@@ -100,6 +100,29 @@ function render(profile, flags) {
  * Best-effort by design: it is a nicety in a generated comment, and failing to
  * find it must never stop a profile being scaffolded.
  */
+/**
+ * The `driver` block a scaffolded profile carries, so `capture` later picks the
+ * SAME driver that was used to look at the app.
+ *
+ * Without this a native profile is written with no driver at all, `capture`
+ * falls back to the browser, and every beat anchored to an ax:/imgui: selector
+ * fails separately with nothing saying why. `tour` was doing exactly that: it
+ * wrote a Calculator profile whose startup line read "wait for null to answer".
+ *
+ * Only what was actually given is recorded. A key present but undefined would
+ * be written into the generated file as `undefined` and read back as a
+ * configured-but-empty target.
+ */
+function driverSpec(driver, flags, config = {}, command = null) {
+  return {
+    name: driver.name,
+    ...(config.port || flags['bridge-port'] ? { port: Number(config.port || flags['bridge-port']) } : {}),
+    ...(flags['bundle-id'] ? { bundleId: flags['bundle-id'] } : {}),
+    ...(flags.pid ? { pid: Number(flags.pid) } : {}),
+    ...(command ? { command } : {}),
+  };
+}
+
 async function nativeCommand(driver, config) {
   if (driver.kind !== 'native') return null;
   try {
@@ -181,12 +204,9 @@ async function main() {
       dir, name, probe: found, proposal, themeTokens: flags['theme-tokens'] || null,
       force: !!flags.force, log,
       // So `capture` picks the same driver that was used to look at the app.
-      driver: {
-        name: driver.name,
-        port: config.port || process.env.HEROCAP_BRIDGE_PORT,
-        // So the startup hint names a command that can actually be run.
-        command,
-      },
+      // `command` makes the startup hint name something that can actually be run.
+      driver: driverSpec(driver, flags,
+        { port: config.port || process.env.HEROCAP_BRIDGE_PORT }, command),
     });
     const entry = addApp(out.dir, name);
     log(`\u2713 registered "${entry.name}" \u2014 ${entry.dir}`);
@@ -211,6 +231,15 @@ async function main() {
       themeTokens: flags['theme-tokens'] || null,
       force: !!flags.force,
       log,
+      // The tour scaffolded nothing about its driver until 2026-08-11, so a
+      // native profile came out with no driver block, `capture` fell back to the
+      // browser, and every ax:/imgui: beat failed separately with nothing saying
+      // why. resolveDriver is the one place that decides which driver a name
+      // means, so it decides here too.
+      driver: driverSpec(
+        resolveDriver(flags.driver, { bundleId: flags['bundle-id'], pid: flags.pid, port: flags['bridge-port'] }),
+        flags,
+        { port: flags['bridge-port'] }),
     });
     const entry = addApp(scaffolded.dir, out.name);
     log(`✓ registered "${entry.name}" — ${entry.dir}`);

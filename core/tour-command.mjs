@@ -58,13 +58,28 @@ export function walkKindFor(flags = {}) {
  * planTour reads — so everything downstream of here is driver-blind.
  */
 async function walkApp(flags, { name, refuse, log }) {
-  if (walkKindFor(flags) === 'native') {
-    // Imported here rather than at module scope so `fit` — which must keep
-    // working with no app running and no swiftc — never pulls in the shim.
-    const { exploreLive } = await import('./driver/imgui-surface.mjs');
+  // Asked of the driver, never decided by naming one here: a third driver
+  // would otherwise mean finding and correctly editing this branch, and missing
+  // it is silent. The thunk keeps the shim out of `fit`, which must work with
+  // no app running and no swiftc.
+  const chosen = driverNamed(flags.driver && flags.driver !== 'auto' ? flags.driver : 'cdp');
+  // A browser tour with no URL has nothing to visit. Refused here rather than
+  // by a `required` flag, because a native app legitimately has no URL at all —
+  // the same relaxation `probe` and `init` took when the first native driver
+  // landed.
+  if (!chosen?.surface && !flags.url) {
+    throw new Error('tour: --url is required for the browser driver');
+  }
+  if (chosen?.surface) {
+    const { exploreLive } = await chosen.surface();
     return exploreLive({
       url: flags.url,
       port: flags.port,
+      config: {
+        bundleId: flags['bundle-id'],
+        pid: flags.pid,
+        port: flags['bridge-port'] || flags.port,
+      },
       maxScreens: Number(flags['max-screens'] ?? DEFAULT_MAX_SCREENS),
       maxDepth: flags.depth == null ? undefined : Number(flags.depth),
       name,

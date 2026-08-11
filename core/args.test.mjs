@@ -70,21 +70,28 @@ test('a numeric flag rejects non-numbers', () => {
 });
 
 test('a required flag missing is reported by name', () => {
-  assert.match(boom('tour'), /tour needs --url URL/);
   assert.match(boom('fit', '--profile', '.'), /fit needs --target LEN/);
   // --help must still work on a command with required flags
-  assert.equal(parse('tour', '--help').flags.help, true);
+  assert.equal(parse('fit', '--help').flags.help, true);
 });
 
 test('the app-connecting commands no longer require a --url, because a native window has none', () => {
   // Deliberately relaxed when the imgui driver landed: `--driver imgui` finds
   // its target through the bridge port. The requirement did not vanish, it
-  // moved to where it is actually true — cli.mjs refuses a URL-less probe or
-  // init for the BROWSER driver, the only driver a URL means anything to.
-  // `tour` keeps it, because touring walks links and there is nothing to walk.
+  // moved to where it is actually true — the command refuses a URL-less run for
+  // the BROWSER driver, the only driver a URL means anything to.
+  //
+  // `tour` held out longer, on the reasoning that "touring walks links and
+  // there is nothing to walk". That was only ever true by accident: an imgui
+  // tour was still handed a URL, because the surface read the bridge port out
+  // of it with `new URL(url).port`. The ax driver has no URL anywhere — it
+  // finds its app by bundle id or pid — so the last reason to require one is
+  // gone, and tour-command.mjs now makes the same browser-only refusal.
   assert.equal(parse('probe', '--driver', 'imgui').flags.driver, 'imgui');
   assert.equal(parse('init', '--driver', 'imgui', '--name', 'x').flags.name, 'x');
   assert.equal(parse('probe', '--url', 'http://x').flags.url, 'http://x');
+  assert.equal(parse('tour', '--driver', 'ax', '--bundle-id', 'com.apple.calculator').flags['bundle-id'],
+    'com.apple.calculator');
 });
 
 test('unknown single-dash options are rejected, but -h means --help', () => {
