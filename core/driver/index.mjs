@@ -48,16 +48,17 @@
 
 import * as cdp from './cdp.mjs';
 import * as imgui from './imgui.mjs';
+import * as ax from './ax.mjs';
 
 /**
  * Order matters: 'auto' takes the first available.
  *
  * `cdp` is first: it needs only a Chromium, so it is the right default for the
- * overwhelmingly common case of a web application. `imgui` reports itself
- * available only when a bridge port is configured, which is an explicit act —
- * so `auto` can never wander onto it by accident.
+ * overwhelmingly common case of a web application. Both native drivers report
+ * themselves available only on an explicit act — a configured bridge port, a
+ * named bundle — so `auto` can never wander onto one by accident.
  */
-export const DRIVERS = [cdp, imgui];
+export const DRIVERS = [cdp, imgui, ax];
 
 export const DRIVER_NAMES = DRIVERS.map((d) => d.name);
 

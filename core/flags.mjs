@@ -28,7 +28,10 @@ const PROFILE = { arg: 'DIR', doc: 'profile directory or .mjs file (default: cwd
 const WORK = { arg: 'DIR', doc: 'override the work directory' };
 // Which kind of application is being driven. Shared, because a profile toured
 // with one driver must be captured with the same one — see core/driver/.
-const DRIVER = { arg: 'D', doc: 'how to drive the app: cdp (a browser), imgui (native), auto' };
+const DRIVER = { arg: 'D', doc: 'how to drive the app: cdp (a browser), imgui (native, bridged), ax (native, macOS accessibility), auto' };
+// The ax driver's way of naming its target — a macOS bundle identifier. Shared
+// between probe and init, the same way DRIVER is, since both connect a target.
+const BUNDLE_ID = { arg: 'ID', doc: 'macOS bundle identifier for --driver ax' };
 
 export const COMMANDS = {
   // ── Pipeline ───────────────────────────────────────────────────────────────
@@ -180,6 +183,7 @@ export const COMMANDS = {
       url: { arg: 'URL', doc: 'the running app, e.g. http://localhost:3000' },
       driver: DRIVER,
       'bridge-port': { type: 'number', arg: 'N', doc: 'ImGui bridge port (default $HEROCAP_BRIDGE_PORT)' },
+      'bundle-id': BUNDLE_ID,
       name: { arg: 'N', doc: "profile name (default: the url's hostname)" },
       dir: { arg: 'D', doc: 'where to write it (default: profiles/<name>)' },
       force: { type: 'boolean', doc: 'overwrite an existing profile' },
@@ -232,6 +236,7 @@ export const COMMANDS = {
       url: { arg: 'URL', doc: 'the running app, e.g. http://localhost:3000' },
       driver: DRIVER,
       'bridge-port': { type: 'number', arg: 'N', doc: 'ImGui bridge port (default $HEROCAP_BRIDGE_PORT)' },
+      'bundle-id': BUNDLE_ID,
       settle: { type: 'number', arg: 'N', doc: 'seconds to let the app render first (default 1.5)' },
       'storage-state': { arg: 'FILE', doc: 'a session saved by login, for apps behind auth' },
     },

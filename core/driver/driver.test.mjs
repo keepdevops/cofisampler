@@ -172,6 +172,31 @@ test('no module outside core/driver/ decides behaviour from a driver name', () =
   assert.deepEqual(offenders, [], `branch on driver.kind instead:\n${offenders.join('\n')}`);
 });
 
+test('the ax driver is unavailable until a target is named', () => {
+  // Not "is the app running" — probe answers that with a real error. A driver
+  // that reported itself unavailable because the app had not started yet would
+  // send `auto` quietly to the browser and film a web page instead.
+  const ax = DRIVERS.find((d) => d.name === 'ax');
+  assert.equal(ax.available({}), false);
+  assert.match(ax.unavailableReason({}), /bundleId|pid/);
+  assert.equal(ax.available({ bundleId: 'com.apple.TextEdit' }), true);
+  assert.equal(ax.available({ pid: 4321 }), true);
+});
+
+test('auto never wanders onto a native driver', () => {
+  // Both native drivers report themselves available only on an explicit act —
+  // a configured port, a named bundle. Filming the wrong application is silent
+  // and total.
+  const chosen = resolveDriver('auto', {});
+  assert.equal(chosen.kind, 'browser');
+});
+
+test('a pid beats a bundleId, and says which it used', () => {
+  const ax = DRIVERS.find((d) => d.name === 'ax');
+  assert.deepEqual(ax.resolveTarget({ pid: 99, bundleId: 'com.x.y' }), { pid: 99, from: 'pid' });
+  assert.equal(ax.resolveTarget({ bundleId: 'com.x.y' }).from, 'bundleId');
+});
+
 test('a driver owns its own scaffolding text', () => {
   // startupSteps used to branch on the name inside scaffold.mjs, so adding a
   // driver meant editing a file that has nothing to do with drivers.

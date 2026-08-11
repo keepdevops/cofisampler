@@ -130,9 +130,9 @@ async function main() {
   // ── Connecting an application ──────────────────────────────────────────────
   // These take a --url, not a --profile: they exist to CREATE one.
   if (command === 'probe') {
-    // Through the seam, so `--driver imgui` looks at a native window with the
-    // same command that looks at a web page.
-    const config = { port: flags['bridge-port'] };
+    // Through the seam, so `--driver imgui` or `--driver ax` looks at a native
+    // window with the same command that looks at a web page.
+    const config = { port: flags['bridge-port'], bundleId: flags['bundle-id'] };
     const driver = resolveDriver(flags.driver, config);
     if (driver.kind !== 'native' && !flags.url) {
       throw new Error('probe: --url is required for the browser driver');
@@ -145,7 +145,7 @@ async function main() {
   }
 
   if (command === 'init') {
-    const config = { port: flags['bridge-port'] };
+    const config = { port: flags['bridge-port'], bundleId: flags['bundle-id'] };
     const driver = resolveDriver(flags.driver, config);
     // A native app has no hostname to name itself after, so --name carries it.
     if (driver.kind === 'native' && !flags.name) {
@@ -158,7 +158,7 @@ async function main() {
     }
     const name = flags.name || new URL(flags.url).hostname.replace(/[^a-z0-9]+/gi, '-');
     const dir = resolve(flags.dir || join(HERE, 'profiles', name));
-    log(`\u25b8 connecting "${name}" at ${flags.url || `bridge ${config.port || process.env.HEROCAP_BRIDGE_PORT}`}`);
+    log(`\u25b8 connecting "${name}" at ${flags.url || config.bundleId || `bridge ${config.port || process.env.HEROCAP_BRIDGE_PORT}`}`);
     const found = await driver.probe(flags.url, {
       log, settleMs: settleMs(flags), storageState: flags['storage-state'], config,
     });

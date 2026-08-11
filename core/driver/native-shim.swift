@@ -16,6 +16,10 @@
 //   click <x> <y>     glide, pause, press, release
 //   pos               report where the pointer is
 //
+// Plus one-shot commands (no stdin loop, argv only): frame <pid>, tree <pid>
+// [maxNodes], focus, pidfor <bundleId>, trusted. See the dispatch near the
+// bottom of this file.
+//
 // Every command answers with one line beginning `ok` or `err`, because a driver
 // that cannot tell a completed move from a dropped one will happily click on
 // nothing — which is exactly what happened when CGEvent posts were being
@@ -334,6 +338,22 @@ if CommandLine.arguments.count > 1 {
     if argv[0] == "frame", argv.count == 2, let pid = pid_t(argv[1]) {
         if let f = frame(pid: pid) { print(f); exit(0) }
         print("err \(windowFault(pid: pid))"); exit(1)
+    }
+    // Which process(es) answer to a bundle identifier — the ax driver's way of
+    // turning `driver.bundleId` into a pid. NSRunningApplication, not
+    // `osascript … System Events`: that round trip measured ~200ms and needs the
+    // Automation permission granted separately from Accessibility, while this
+    // links AppKit already and answers instantly with none. An ARRAY, not one
+    // pid: the caller has to be able to refuse "two are running" rather than
+    // guess, and a plain string return could not express that.
+    //
+    // No trust guard: asking which process is running must not require the
+    // Accessibility grant that driving it does — see "frame" just above, and
+    // "trusted" below, for the same reasoning.
+    if argv[0] == "pidfor", argv.count == 2 {
+        let pids = NSRunningApplication.runningApplications(withBundleIdentifier: argv[1])
+            .map { String($0.processIdentifier) }.joined(separator: ",")
+        print("{\"pids\":[\(pids)]}"); exit(0)
     }
     // Both of these DO need the grant — reading another process's tree is
     // exactly what Accessibility gates — so they are checked here rather than
