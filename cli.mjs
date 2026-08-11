@@ -132,7 +132,7 @@ async function main() {
   if (command === 'probe') {
     // Through the seam, so `--driver imgui` or `--driver ax` looks at a native
     // window with the same command that looks at a web page.
-    const config = { port: flags['bridge-port'], bundleId: flags['bundle-id'] };
+    const config = { port: flags['bridge-port'], bundleId: flags['bundle-id'], pid: flags.pid };
     const driver = resolveDriver(flags.driver, config);
     if (driver.kind !== 'native' && !flags.url) {
       throw new Error('probe: --url is required for the browser driver');
@@ -145,7 +145,7 @@ async function main() {
   }
 
   if (command === 'init') {
-    const config = { port: flags['bridge-port'], bundleId: flags['bundle-id'] };
+    const config = { port: flags['bridge-port'], bundleId: flags['bundle-id'], pid: flags.pid };
     const driver = resolveDriver(flags.driver, config);
     // A native app has no hostname to name itself after, so --name carries it.
     if (driver.kind === 'native' && !flags.name) {

@@ -32,6 +32,10 @@ const DRIVER = { arg: 'D', doc: 'how to drive the app: cdp (a browser), imgui (n
 // The ax driver's way of naming its target — a macOS bundle identifier. Shared
 // between probe and init, the same way DRIVER is, since both connect a target.
 const BUNDLE_ID = { arg: 'ID', doc: 'macOS bundle identifier for --driver ax' };
+// The override: an explicit pid beats a bundleId, and is the only way to reach
+// an app with no bundle id at all (a plain swiftc binary, for one). Shared
+// across probe/init/tour for the same reason BUNDLE_ID is.
+const PID = { type: 'number', arg: 'N', doc: 'process id for --driver ax — beats --bundle-id, for an app with no bundle id' };
 
 export const COMMANDS = {
   // ── Pipeline ───────────────────────────────────────────────────────────────
@@ -184,6 +188,7 @@ export const COMMANDS = {
       driver: DRIVER,
       'bridge-port': { type: 'number', arg: 'N', doc: 'ImGui bridge port (default $HEROCAP_BRIDGE_PORT)' },
       'bundle-id': BUNDLE_ID,
+      pid: PID,
       name: { arg: 'N', doc: "profile name (default: the url's hostname)" },
       dir: { arg: 'D', doc: 'where to write it (default: profiles/<name>)' },
       force: { type: 'boolean', doc: 'overwrite an existing profile' },
@@ -201,6 +206,7 @@ export const COMMANDS = {
     flags: {
       url: { required: true, arg: 'URL', doc: 'the running app, e.g. http://localhost:3000' },
       driver: DRIVER,
+      pid: PID,
       target: { arg: 'LEN', doc: 'how long the video should be: 45, 1:30, 2m' },
       name: { arg: 'N', doc: "profile name (default: the url's hostname)" },
       dir: { arg: 'D', doc: 'where to write it (default: profiles/<name>)' },
@@ -237,6 +243,7 @@ export const COMMANDS = {
       driver: DRIVER,
       'bridge-port': { type: 'number', arg: 'N', doc: 'ImGui bridge port (default $HEROCAP_BRIDGE_PORT)' },
       'bundle-id': BUNDLE_ID,
+      pid: PID,
       settle: { type: 'number', arg: 'N', doc: 'seconds to let the app render first (default 1.5)' },
       'storage-state': { arg: 'FILE', doc: 'a session saved by login, for apps behind auth' },
     },

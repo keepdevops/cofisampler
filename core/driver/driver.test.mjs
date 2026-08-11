@@ -193,8 +193,40 @@ test('auto never wanders onto a native driver', () => {
 
 test('a pid beats a bundleId, and says which it used', () => {
   const ax = DRIVERS.find((d) => d.name === 'ax');
-  assert.deepEqual(ax.resolveTarget({ pid: 99, bundleId: 'com.x.y' }), { pid: 99, from: 'pid' });
+  // A pid that is actually running is required now that resolveTarget checks
+  // liveness — this process's own pid always is.
+  assert.deepEqual(ax.resolveTarget({ pid: process.pid, bundleId: 'com.x.y' }),
+    { pid: process.pid, from: 'pid' });
   assert.equal(ax.resolveTarget({ bundleId: 'com.x.y' }).from, 'bundleId');
+});
+
+test('a pid that is not running gets a real diagnosis, not "opaque to accessibility"', () => {
+  // A dead pid used to reach treeOf() unchecked, which got back one
+  // nearly-empty node from AX and was diagnosed as an app whose widgets are
+  // opaque to accessibility — wrong in every particular for a process that was
+  // simply never running. 2147483647 (INT32_MAX) cannot be a real pid.
+  const ax = DRIVERS.find((d) => d.name === 'ax');
+  assert.throws(() => ax.resolveTarget({ pid: 2147483647 }), (err) => {
+    assert.match(err.message, /not running/);
+    assert.ok(!/opaque/i.test(err.message), `must not claim opacity: ${err.message}`);
+    return true;
+  });
+});
+
+test('a dead pid names where it came from — driver.pid vs a stale HEROCAP_APP_PID', () => {
+  const ax = DRIVERS.find((d) => d.name === 'ax');
+  assert.throws(() => ax.resolveTarget({ pid: 2147483647 }), /driver\.pid/);
+
+  const prior = process.env.HEROCAP_APP_PID;
+  process.env.HEROCAP_APP_PID = '2147483647';
+  try {
+    assert.throws(() => ax.resolveTarget({}), /HEROCAP_APP_PID/);
+  } finally {
+    // Restored even on failure — an env var leaking out of one test and into
+    // the next is exactly the kind of stale-pid confusion this driver refuses.
+    if (prior === undefined) delete process.env.HEROCAP_APP_PID;
+    else process.env.HEROCAP_APP_PID = prior;
+  }
 });
 
 test('a driver owns its own scaffolding text', () => {
