@@ -6,9 +6,88 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { narrationCheck } from './doctor.mjs';
+import { narrationCheck, doctor } from './doctor.mjs';
 
 const profile = (narration) => ({ name: 'p', narration: { enabled: false, ...narration } });
+
+/**
+ * A profile fixture minimal enough for doctor() to run start to finish
+ * without touching a real browser or a real narration/presenter setup —
+ * doctor is meant to work with none of that configured.
+ */
+const fullProfile = (overrides = {}) => ({
+  name: 'p',
+  dir: '.',
+  beatsPath: 'beats.json',
+  spec: { beats: [], video: { url: 'http://x' } },
+  work: 'work',
+  dist: 'dist',
+  themeTokens: null,
+  ready: null,
+  assertSelectors: null,
+  preflight: null,
+  actions: {},
+  fingerprint: null,
+  storageState: null,
+  startup: [],
+  ...overrides,
+});
+
+/** Run doctor() and return every logged line, regardless of whether it threw —
+ *  doctor throws once problems accumulate, but what this suite cares about is
+ *  what got REPORTED, and a driver.mjs/ffmpeg/action problem unrelated to the
+ *  driver-name check must not make these assertions flaky. */
+async function loggedLines(profileOverrides, flags) {
+  const lines = [];
+  try {
+    await doctor(fullProfile(profileOverrides), flags, (m) => lines.push(m));
+  } catch (err) {
+    // Expected whenever doctor found ANY problem — including ffmpeg being
+    // absent on this machine, which has nothing to do with driver names.
+    assert.match(err.message, /problem\(s\) found/);
+  }
+  return lines.join('\n');
+}
+
+/* ── --driver, and doctor.mjs:117-139's four cases ─────────────────────────
+ *
+ * This exact branch has regressed twice in two review rounds — first by
+ * silently skipping native checks for an unregistered name, then by
+ * mistaking the documented 'auto' value for one. Every case it must
+ * distinguish gets its own test so a third regression fails here instead of
+ * on a live run. */
+
+test('no --driver and no profile driver: silent, the browser default', async () => {
+  const out = await loggedLines({}, {});
+  assert.doesNotMatch(out, /unknown driver/);
+});
+
+test("--driver auto is the documented 'choose by availability' value, not a name to look up", async () => {
+  // resolveDriver and walkKindFor both treat 'auto' as "not a name"; doctor
+  // reporting "unknown driver auto" on every ordinary run was the regression
+  // fix round 2 exists to close.
+  const out = await loggedLines({}, { driver: 'auto' });
+  assert.doesNotMatch(out, /unknown driver/);
+});
+
+test('a registered driver name (cdp) is never reported as unknown', async () => {
+  const out = await loggedLines({}, { driver: 'cdp' });
+  assert.doesNotMatch(out, /unknown driver/);
+});
+
+test('a registered driver name (imgui) is never reported as unknown', async () => {
+  const out = await loggedLines({}, { driver: 'imgui' });
+  assert.doesNotMatch(out, /unknown driver/);
+});
+
+test('a real typo in --driver is reported, naming the drivers that do exist', async () => {
+  // The regression this whole branch exists to prevent: a typo silently
+  // skipping every native check instead of costing a second here.
+  const out = await loggedLines({}, { driver: 'imgiu' });
+  assert.match(out, /unknown driver "imgiu"/);
+  assert.match(out, /cdp/);
+  assert.match(out, /imgui/);
+});
 
 test('a voice that is enabled but cannot speak is a problem, not a note', () => {
   // This is the whole point of aiming high. An unusable voice otherwise fails

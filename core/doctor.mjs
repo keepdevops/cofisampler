@@ -115,8 +115,19 @@ export async function doctor(profile, flags = {}, log = (m) => process.stdout.wr
   // without error, so the capture runs its full length and films an app nobody
   // touched. That is precisely what doctor exists to catch in a second.
   const driverName = flags.driver || profile.spec.driver?.name;
+  // 'auto' is not a driver name anywhere else in the codebase — resolveDriver
+  // treats it as "pick by availability" and walkKindFor treats it as the
+  // browser default — so looking it up here would report a real typo
+  // ("unknown driver auto") on every ordinary run that passes the documented
+  // default. Fully mirroring resolveDriver's availability check would mean
+  // doctor picking a driver itself, and resolveDriver throws when nothing is
+  // usable, which doctor must never do — it collects problems and keeps
+  // going. So 'auto' is treated the same as an absent name: silent, and the
+  // native checks below are skipped, matching the common case (cdp is
+  // checked first and is usually available).
+  const isAuto = driverName === 'auto';
   const chosen = driverNamed(driverName);
-  if (driverName && !chosen) {
+  if (driverName && !isAuto && !chosen) {
     // A typo here used to compare the raw string against the browser's name and
     // take the "native" branch for anything that didn't match — so it still ran
     // every native check. Looking the name up properly means an unregistered
