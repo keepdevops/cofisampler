@@ -62,6 +62,62 @@ function ancestorRole(node, byIndex, roles) {
 
 const TAB_OR_RADIO = new Set(['AXTabGroup', 'AXRadioGroup']);
 
+/**
+ * A path from the root, by role and sibling ordinal.
+ *
+ * `AXWindow[0]/AXGroup[2]/AXButton[1]` — the ordinal counts siblings OF THE SAME
+ * ROLE, so inserting a node of a different role does not shift it.
+ */
+function pathOf(node, byIndex) {
+  const parts = [];
+  let cur = node;
+  while (cur && cur.parent !== -1) {
+    const parent = byIndex.get(cur.parent);
+    if (!parent) break;
+    const sameRole = [...byIndex.values()]
+      .filter((n) => n.parent === parent.i && n.role === cur.role)
+      .sort((a, b) => a.i - b.i);
+    parts.unshift(`${cur.role}[${sameRole.findIndex((n) => n.i === cur.i)}]`);
+    cur = parent;
+  }
+  return parts.join('/');
+}
+
+/** Every node a selector names. Exactly one is the requirement, not the hope. */
+export function resolve(selector, nodes) {
+  const want = String(selector ?? '').replace(/^ax:/, '');
+  if (!want) return [];
+  const byIndex = new Map(nodes.map((n) => [n.i, n]));
+  if (!want.includes('/') && !want.includes('[')) {
+    return nodes.filter((n) => n.identifier === want);
+  }
+  return nodes.filter((n) => pathOf(n, byIndex) === want);
+}
+
+/**
+ * How this control will be named in beats.json.
+ *
+ * AXIdentifier first — stable across launches and app rebuilds, and present on
+ * 82% of Finder's tree. Then a positional path. Each is PROVEN unique by
+ * resolving it back — this looks like belt-and-braces and is not: when
+ * uniqueness was merely assumed, every strategy still returned something
+ * plausible and four distinct React Flow handles collapsed into one port, with
+ * no error and no warning. Never role+title: that is the same trap wearing a
+ * third costume.
+ */
+export function selectorFor(node, nodes, byIndex) {
+  if (node.identifier) {
+    const candidate = `ax:${node.identifier}`;
+    const hits = resolve(candidate, nodes);
+    if (hits.length === 1 && hits[0].i === node.i) return candidate;
+  }
+  const path = pathOf(node, byIndex);
+  if (!path) return null;
+  const candidate = `ax:${path}`;
+  const hits = resolve(candidate, nodes);
+  return hits.length === 1 && hits[0].i === node.i ? candidate : null;
+}
+
 export function probeFromTree(payload, opts = {}) {
   if (!payload || !Array.isArray(payload.nodes)) {
     throw new Error('ax: expected {pid, app, nodes[]} from the shim — got '
@@ -74,9 +130,12 @@ export function probeFromTree(payload, opts = {}) {
 
   const out = {
     buttons: [], checkboxes: [], tabs: [], inputs: [], radios: [],
+    // AX has no landmark role in this mapping table — the key exists only so
+    // plan-controls, which reads it unconditionally, cannot crash on undefined.
     selects: [], ports: [], scrollables: [], landmarks: [],
   };
   const text = [];
+  const skipped = [];
 
   for (const node of nodes) {
     const rect = node.rect;
@@ -84,10 +143,6 @@ export function probeFromTree(payload, opts = {}) {
     if (node.role === 'AXStaticText') {
       const t = bareLabel(node.title || node.value || '');
       if (t) text.push(t);
-      continue;
-    }
-    if (node.role === 'AXScrollArea' && rect) {
-      out.scrollables.push({ selector: null, text: bareLabel(node.title || '') || 'scroll area', rect });
       continue;
     }
 
@@ -105,14 +160,25 @@ export function probeFromTree(payload, opts = {}) {
     if (reference && !overlaps(rect, reference)) continue;
 
     const inputable = INPUTS.has(node.role);
+    const isScroll = node.role === 'AXScrollArea';
     const label = bareLabel(node.title || node.description || node.value || '');
     // An unlabelled BUTTON is both an unexplained click and unrefusable. A text
     // box legitimately draws no label of its own, so it is exempt — the same
-    // exemption imgui.mjs makes for ImGui::InputText("##ChatInput").
-    if (!label && !inputable) continue;
+    // exemption imgui.mjs makes for ImGui::InputText("##ChatInput"). A scroll
+    // area is rarely titled and is not pressed, so it gets the same exemption.
+    if (!label && !inputable && !isScroll) continue;
+
+    const selector = selectorFor(node, nodes, byIndex);
+    if (!selector) {
+      // Reported, never silent. A thin video with no explanation reads as
+      // herocap having got worse rather than as an app herocap cannot name.
+      skipped.push({ role: node.role, text: label, why: 'no selector resolves to exactly this control' });
+      continue;
+    }
 
     const control = {
-      selector: null,                 // Task 5
+      selector,
+      anchorText: label,
       role: node.role,
       subrole: node.subrole || null,
       text: label,
@@ -122,7 +188,9 @@ export function probeFromTree(payload, opts = {}) {
       node: node.i,
     };
 
-    if (node.role === 'AXCheckBox') {
+    if (isScroll) {
+      out.scrollables.push({ ...control, text: label || 'scroll area' });
+    } else if (node.role === 'AXCheckBox') {
       out.checkboxes.push({ ...control, checked: node.value === '1' || node.value === '2' });
     } else if (node.role === 'AXRadioButton') {
       const group = ancestorRole(node, byIndex, TAB_OR_RADIO);
@@ -141,6 +209,7 @@ export function probeFromTree(payload, opts = {}) {
 
   return {
     ...out,
+    skipped,
     url: opts.url || null,
     ready: null,
     viewport: reference ? { width: reference.w, height: reference.h } : { width: 0, height: 0 },

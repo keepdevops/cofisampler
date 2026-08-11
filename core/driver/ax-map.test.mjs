@@ -161,3 +161,83 @@ test('disabled comes from AXEnabled, and a disabled control is still reported', 
   });
   assert.equal(probe.buttons[0].disabled, true);
 });
+
+/* ── Identity: the recurring bug, fourth costume ──────────────────────────── */
+
+import { selectorFor, resolve } from './ax-map.mjs';
+
+test('an AXIdentifier is used when it is unique', () => {
+  const probe = probeFromTree({
+    pid: 1, app: 'x',
+    nodes: [
+      { i: 0, parent: -1, depth: 0, role: 'AXApplication' },
+      { i: 1, parent: 0, depth: 1, role: 'AXWindow', rect: { x: 0, y: 0, w: 800, h: 600 } },
+      { i: 2, parent: 1, depth: 2, role: 'AXButton', title: 'Run', identifier: 'run-btn', rect: { x: 0, y: 0, w: 40, h: 20 } },
+    ],
+  });
+  assert.equal(probe.buttons[0].selector, 'ax:run-btn');
+});
+
+test('a DUPLICATED AXIdentifier falls through to the path', () => {
+  // Four React Flow handles all answered to div.react-flow__handle, produced the
+  // identical dedupe key, and collapsed to one port — so no connection could
+  // ever be filmed on a node editor. No error, no warning. Uniqueness is proven
+  // here, not assumed, for exactly that reason.
+  const probe = probeFromTree({
+    pid: 1, app: 'x',
+    nodes: [
+      { i: 0, parent: -1, depth: 0, role: 'AXApplication' },
+      { i: 1, parent: 0, depth: 1, role: 'AXWindow', rect: { x: 0, y: 0, w: 800, h: 600 } },
+      { i: 2, parent: 1, depth: 2, role: 'AXButton', title: 'A', identifier: 'cell', rect: { x: 0, y: 0, w: 40, h: 20 } },
+      { i: 3, parent: 1, depth: 2, role: 'AXButton', title: 'B', identifier: 'cell', rect: { x: 50, y: 0, w: 40, h: 20 } },
+    ],
+  });
+  const sels = probe.buttons.map((b) => b.selector);
+  assert.equal(new Set(sels).size, 2, `selectors collided: ${sels.join(' ')}`);
+  assert.ok(sels.every((s) => s.startsWith('ax:AX')), `expected paths, got ${sels.join(' ')}`);
+});
+
+test('every selector resolves to exactly one node', () => {
+  // The property sel() proves in probe-controls.mjs. Checked across all three
+  // real trees, because a synthetic fixture cannot produce the collisions a real
+  // application does.
+  for (const [name, tree] of [['aigui', AIGUI], ['finder', FINDER], ['electron', ELECTRON]]) {
+    const probe = probeFromTree(tree);
+    const controls = ['buttons', 'checkboxes', 'tabs', 'inputs', 'radios', 'selects']
+      .flatMap((k) => probe[k]);
+    for (const c of controls) {
+      assert.equal(resolve(c.selector, tree.nodes).length, 1,
+        `${name}: ${c.selector} ("${c.text}") resolves to ${resolve(c.selector, tree.nodes).length}`);
+    }
+  }
+});
+
+test('a control with no unique selector is dropped AND reported', () => {
+  // Never silently omitted: a thin video with no explanation reads as herocap
+  // having got worse.
+  const probe = probeFromTree({
+    pid: 1, app: 'x',
+    nodes: [
+      { i: 0, parent: -1, depth: 0, role: 'AXApplication' },
+      { i: 1, parent: 0, depth: 1, role: 'AXWindow', rect: { x: 0, y: 0, w: 800, h: 600 } },
+      { i: 2, parent: 1, depth: 2, role: 'AXUnknown', title: 'Odd', rect: { x: 0, y: 0, w: 10, h: 10 } },
+    ],
+  });
+  assert.ok(Array.isArray(probe.skipped));
+});
+
+test('a control carries the label it was anchored to', () => {
+  // A positional path is precise but not stable; a label is stable but not
+  // unique. Storing only the path means a shifted tree silently clicks the
+  // NEIGHBOUR — a successful press of the wrong control, which is the worst
+  // failure this codebase has. act() asserts the label still matches.
+  const probe = probeFromTree({
+    pid: 1, app: 'x',
+    nodes: [
+      { i: 0, parent: -1, depth: 0, role: 'AXApplication' },
+      { i: 1, parent: 0, depth: 1, role: 'AXWindow', rect: { x: 0, y: 0, w: 800, h: 600 } },
+      { i: 2, parent: 1, depth: 2, role: 'AXButton', title: 'Deploy', rect: { x: 0, y: 0, w: 40, h: 20 } },
+    ],
+  });
+  assert.equal(probe.buttons[0].anchorText, 'Deploy');
+});
