@@ -11,7 +11,7 @@ import { existsSync } from 'node:fs';
 import { resolveActions } from '../actions/builtin.mjs';
 import { resolveProvider } from './tts/index.mjs';
 import { resolveProvider as resolveAsr } from './asr/index.mjs';
-import { driverNamed } from './driver/index.mjs';
+import { driverNamed, DRIVER_NAMES } from './driver/index.mjs';
 
 /**
  * Which voice `narrate` would actually use, or why it could not.
@@ -116,7 +116,16 @@ export async function doctor(profile, flags = {}, log = (m) => process.stdout.wr
   // touched. That is precisely what doctor exists to catch in a second.
   const driverName = flags.driver || profile.spec.driver?.name;
   const chosen = driverNamed(driverName);
-  if (chosen?.kind === 'native') {
+  if (driverName && !chosen) {
+    // A typo here used to compare the raw string against the browser's name and
+    // take the "native" branch for anything that didn't match — so it still ran
+    // every native check. Looking the name up properly means an unregistered
+    // name now resolves to nothing at all, which is worse, not better, unless
+    // it is reported: the whole point of doctor is that a typo costs a second
+    // here rather than a full recording.
+    problems.push(
+      `unknown driver "${driverName}". One of: ${DRIVER_NAMES.join(', ')}`);
+  } else if (chosen?.kind === 'native') {
     const { observe, nativeChecks, screenSize } = await import('./driver/native-preflight.mjs');
     const seen = await observe({
       ...(profile.spec.driver || {}),

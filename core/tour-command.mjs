@@ -32,11 +32,15 @@ import { composeScript } from './script-command.mjs';
 import { BACKUP_SUFFIX } from './script-command.mjs';
 
 /**
- * Which explorer walks this application.
+ * Which kind of app this tour is walking: 'browser' or 'native'.
  *
  * `exploreApp` needs a Chromium and identifies screens by URL. A native app has
  * neither, and sending one down that path films a browser showing the bridge's
  * JSON — a real video of the wrong thing, reported as a success.
+ *
+ * Looked up by NAME rather than inferred from the URL: a bridge port looks
+ * like any other localhost URL, and guessing wrong here is exactly the silent
+ * failure above.
  */
 export function walkKindFor(flags = {}) {
   const want = flags.driver && flags.driver !== 'auto' ? String(flags.driver) : 'cdp';
