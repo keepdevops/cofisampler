@@ -23,7 +23,7 @@
 
 import { copyFileSync, existsSync, writeFileSync } from 'node:fs';
 import { exploreApp, DEFAULT_MAX_SCREENS } from './explore.mjs';
-import { DRIVER_NAMES } from './driver/index.mjs';
+import { DRIVER_NAMES, driverNamed } from './driver/index.mjs';
 import { planTour } from './plan.mjs';
 import { fitToTarget, resolveExclusions } from './fit.mjs';
 import { budgets, tightLines } from './word-budget.mjs';
@@ -34,20 +34,17 @@ import { BACKUP_SUFFIX } from './script-command.mjs';
 /**
  * Which explorer walks this application.
  *
- * `exploreApp` needs a Chromium and identifies screens by URL. A native ImGui
- * app has neither, and sending one down that path films a browser showing the
- * bridge's JSON — a real video of the wrong thing, reported as a success.
- *
- * Named rather than inferred from the URL: a bridge port looks like any other
- * localhost URL, and guessing wrong here is exactly the silent failure above.
+ * `exploreApp` needs a Chromium and identifies screens by URL. A native app has
+ * neither, and sending one down that path films a browser showing the bridge's
+ * JSON — a real video of the wrong thing, reported as a success.
  */
-export function explorerFor(flags = {}) {
+export function walkKindFor(flags = {}) {
   const want = flags.driver && flags.driver !== 'auto' ? String(flags.driver) : 'cdp';
-  if (!DRIVER_NAMES.includes(want)) {
-    throw new Error(
-      `tour: unknown driver "${want}". One of: ${DRIVER_NAMES.join(', ')}`);
+  const chosen = driverNamed(want);
+  if (!chosen) {
+    throw new Error(`tour: unknown driver "${want}". One of: ${DRIVER_NAMES.join(', ')}`);
   }
-  return want;
+  return chosen.kind;
 }
 
 /**
@@ -57,7 +54,7 @@ export function explorerFor(flags = {}) {
  * planTour reads — so everything downstream of here is driver-blind.
  */
 async function walkApp(flags, { name, refuse, log }) {
-  if (explorerFor(flags) === 'imgui') {
+  if (walkKindFor(flags) === 'native') {
     // Imported here rather than at module scope so `fit` — which must keep
     // working with no app running and no swiftc — never pulls in the shim.
     const { exploreLive } = await import('./driver/imgui-surface.mjs');

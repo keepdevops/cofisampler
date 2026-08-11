@@ -13,6 +13,7 @@
 import { writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { fingerprint } from './fingerprint.mjs';
+import { scaffoldFor } from './driver/index.mjs';
 
 const VIDEO = { width: 1600, height: 900, fps: 30, theme: 'dark' };
 
@@ -44,24 +45,12 @@ const VIDEO = { width: 1600, height: 900, fps: 30, theme: 'dark' };
  * all print these lines, so this is where that hint has to live.
  */
 export function startupSteps(driver = {}, name, url) {
-  if (driver.name === 'imgui') {
-    const port = driver.port || 7788;
-    // The command that was actually running when this profile was made. Falling
-    // back to the bare name is a last resort and usually wrong — it is what made
-    // the first version of this hint unrunnable.
-    const cmd = driver.command || name;
-    return [
-      `start ${name} with the herocap bridge enabled:  HEROCAP_BRIDGE_PORT=${port} ${cmd}`,
-      `wait for http://127.0.0.1:${port}/widgets to answer`,
-      'leave its window on screen and not minimised — herocap films what is visible',
-    ];
-  }
-  return [`start ${name} and wait for ${url} to answer`];
+  return scaffoldFor(driver.name).startupSteps(driver, name, url);
 }
 
 export function driverBlock(driver = {}) {
-  if (!driver.name || driver.name === 'cdp') return null;
-  return { name: driver.name, ...(driver.port ? { port: Number(driver.port) } : {}) };
+  if (!driver.name) return null;
+  return scaffoldFor(driver.name).block(driver);
 }
 
 export function videoBlock(probe = {}, opts = {}) {

@@ -101,7 +101,7 @@ function render(profile, flags) {
  * find it must never stop a profile being scaffolded.
  */
 async function nativeCommand(driver, config) {
-  if (driver.name === 'cdp') return null;
+  if (driver.kind !== 'native') return null;
   try {
     const { findPid, executableOf } = await import('./core/driver/native-preflight.mjs');
     const pid = findPid(config.port || process.env.HEROCAP_BRIDGE_PORT);
@@ -133,7 +133,7 @@ async function main() {
     // same command that looks at a web page.
     const config = { port: flags['bridge-port'] };
     const driver = resolveDriver(flags.driver, config);
-    if (driver.name === 'cdp' && !flags.url) {
+    if (driver.kind !== 'native' && !flags.url) {
       throw new Error('probe: --url is required for the browser driver');
     }
     const found = await driver.probe(flags.url, {
@@ -147,12 +147,12 @@ async function main() {
     const config = { port: flags['bridge-port'] };
     const driver = resolveDriver(flags.driver, config);
     // A native app has no hostname to name itself after, so --name carries it.
-    if (driver.name !== 'cdp' && !flags.name) {
+    if (driver.kind === 'native' && !flags.name) {
       throw new Error(`init: --name is required for the ${driver.name} driver — it has no URL to take one from`);
     }
     // Otherwise `new URL(undefined)` below throws "Invalid URL", which names
     // neither the flag nor the command.
-    if (driver.name === 'cdp' && !flags.url) {
+    if (driver.kind !== 'native' && !flags.url) {
       throw new Error('init: --url is required for the browser driver');
     }
     const name = flags.name || new URL(flags.url).hostname.replace(/[^a-z0-9]+/gi, '-');

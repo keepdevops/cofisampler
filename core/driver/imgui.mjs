@@ -29,6 +29,24 @@ import { findPid } from './native-preflight.mjs';
 
 export const name = 'imgui';
 
+export const kind = 'native';
+
+export const scaffold = {
+  startupSteps: (driver = {}, name) => {
+    const port = driver.port || 7788;
+    // The command that was actually running when this profile was made. Falling
+    // back to the bare name is a last resort and usually wrong — it is what made
+    // the first version of this hint unrunnable.
+    const cmd = driver.command || name;
+    return [
+      `start ${name} with the herocap bridge enabled:  HEROCAP_BRIDGE_PORT=${port} ${cmd}`,
+      `wait for http://127.0.0.1:${port}/widgets to answer`,
+      'leave its window on screen and not minimised — herocap films what is visible',
+    ];
+  },
+  block: (driver = {}) => ({ name: 'imgui', ...(driver.port ? { port: Number(driver.port) } : {}) }),
+};
+
 /** Where the bridge listens. Set by the app, so its absence is the signal. */
 const port = (config = {}) => config.port || process.env.HEROCAP_BRIDGE_PORT || null;
 

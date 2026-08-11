@@ -61,6 +61,22 @@ export const DRIVERS = [cdp, imgui];
 
 export const DRIVER_NAMES = DRIVERS.map((d) => d.name);
 
+/** A driver by name, or undefined. For callers that hold a name and need the
+ *  module — scaffold.mjs writing a profile, doctor deciding which checks to run. */
+export function driverNamed(name) {
+  return DRIVERS.find((d) => d.name === String(name ?? ''));
+}
+
+/**
+ * How a profile for this driver is written.
+ *
+ * Defaults to the browser's, because a missing or unknown name means the
+ * common case and scaffolding must never be the thing that fails a run.
+ */
+export function scaffoldFor(name) {
+  return (driverNamed(name) || DRIVERS[0]).scaffold;
+}
+
 /**
  * Pick a driver.
  *

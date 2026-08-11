@@ -11,6 +11,7 @@ import { existsSync } from 'node:fs';
 import { resolveActions } from '../actions/builtin.mjs';
 import { resolveProvider } from './tts/index.mjs';
 import { resolveProvider as resolveAsr } from './asr/index.mjs';
+import { driverNamed } from './driver/index.mjs';
 
 /**
  * Which voice `narrate` would actually use, or why it could not.
@@ -114,7 +115,8 @@ export async function doctor(profile, flags = {}, log = (m) => process.stdout.wr
   // without error, so the capture runs its full length and films an app nobody
   // touched. That is precisely what doctor exists to catch in a second.
   const driverName = flags.driver || profile.spec.driver?.name;
-  if (driverName && driverName !== 'cdp') {
+  const chosen = driverNamed(driverName);
+  if (chosen?.kind === 'native') {
     const { observe, nativeChecks, screenSize } = await import('./driver/native-preflight.mjs');
     const seen = await observe({
       ...(profile.spec.driver || {}),

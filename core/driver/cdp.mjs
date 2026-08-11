@@ -24,6 +24,21 @@ import { resolveExecutable } from '../browser.mjs';
 export const name = 'cdp';
 
 /**
+ * Browser or native — the distinction eight call sites outside this directory
+ * used to make by comparing names. Coarse on purpose: `hasUrl`,
+ * `drawsOwnCursor` and `needsRaise` would each have exactly one consumer today.
+ * Split it when a driver actually disagrees with it.
+ */
+export const kind = 'browser';
+
+/** How a profile for this driver is written. Owned here so adding a driver
+ *  edits nothing in core/scaffold.mjs. */
+export const scaffold = {
+  startupSteps: (_driver, name, url) => [`start ${name} and wait for ${url} to answer`],
+  block: () => null,          // the browser is the default; a profile says nothing
+};
+
+/**
  * A Chromium herocap can drive — the Playwright cache or a local Chrome.
  *
  * Checked at call time rather than at import: a machine that grows a browser
