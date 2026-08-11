@@ -137,7 +137,8 @@ export async function doctor(profile, flags = {}, log = (m) => process.stdout.wr
     problems.push(
       `unknown driver "${driverName}". One of: ${DRIVER_NAMES.join(', ')}`);
   } else if (chosen?.kind === 'native') {
-    const { observe, nativeChecks, screenSize } = await import('./driver/native-preflight.mjs');
+    const { screenSize } = await import('./driver/native-preflight.mjs');
+    const { observe, nativeChecks } = await import('./driver/imgui-preflight.mjs');
     const seen = await observe({
       ...(profile.spec.driver || {}),
       port: flags['bridge-port'] || profile.spec.driver?.port,

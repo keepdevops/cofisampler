@@ -10,7 +10,7 @@
 
 import { probe as probeBridge } from './imgui.mjs';
 import { openCursor } from './native-session.mjs';
-import { findPid } from './native-preflight.mjs';
+import { findPid } from './imgui-preflight.mjs';
 import { exploreNative } from './native-explore.mjs';
 import { observe, refusalsFrom, derivePatterns } from '../learned.mjs';
 import {

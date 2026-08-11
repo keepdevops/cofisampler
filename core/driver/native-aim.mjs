@@ -33,9 +33,13 @@ const PASSIVE = new Set(['hold', 'goto', 'wait', 'waitFor']);
  */
 export function matches(control, selector) {
   const wanted = String(selector || '');
-  if (wanted.startsWith('imgui:text=')) {
-    return control.text === wanted.slice('imgui:text='.length);
-  }
+  // `<driver>:text=Label` anchors by the drawn label instead of the id. Some ids
+  // are derived by the app from its own content, so they change whenever the
+  // content does; the label is then the only stable anchor. The prefix names the
+  // driver rather than the strategy, so this must not hard-code one — an ax:
+  // selector that fell through to identity matching would match nothing, quietly.
+  const byText = wanted.match(/^[a-z][\w-]*:text=(.*)$/s);
+  if (byText) return control.text === byText[1];
   return control.selector === wanted;
 }
 
@@ -108,18 +112,18 @@ export function aimAt(beat, probe) {
 export function calibrate(samples, raisedAt) {
   const list = [...(samples || [])].sort((a, b) => a.t - b.t);
   if (list.length === 0) {
-    throw new Error('imgui: could not calibrate — the recording yielded no frames to sample');
+    throw new Error('native: could not calibrate — the recording yielded no frames to sample');
   }
   if (list[0].active) {
     throw new Error(
-      'imgui: could not calibrate — the window was already frontmost in the first '
+      'native: could not calibrate — the window was already frontmost in the first '
       + 'frame, so the transition happened before recording started. The app must '
       + 'be raised AFTER the recorder is running');
   }
   const at = list.find((s) => s.active);
   if (!at) {
     throw new Error(
-      'imgui: could not calibrate — the window never became frontmost on camera. '
+      'native: could not calibrate — the window never became frontmost on camera. '
       + 'Nothing was recorded of the app being raised, so no beat time can be trusted');
   }
   return at.t - raisedAt;

@@ -25,7 +25,7 @@ import { aimAt, calibrate, timelineFrom, effectOf, expectsChange, matches } from
 import { openCursor, windowFrame } from './native-session.mjs';
 import { startRecording, sampleActivation, toWebm } from './native-record.mjs';
 import { offeredControls } from '../repair.mjs';
-import { findPid } from './native-preflight.mjs';
+import { findPid } from './imgui-preflight.mjs';
 
 export const name = 'imgui';
 

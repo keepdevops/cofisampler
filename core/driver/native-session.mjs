@@ -34,7 +34,7 @@ export function ensureCursor(log = () => {}) {
   const r = spawnSync('swiftc', ['-O', SOURCE, '-o', BIN], { encoding: 'utf8' });
   if (r.error || r.status !== 0) {
     throw new Error(
-      `imgui: could not build the cursor shim — ${r.error?.message || r.stderr?.trim()}\n`
+      `native: could not build the cursor shim — ${r.error?.message || r.stderr?.trim()}\n`
       + '  Xcode command line tools provide swiftc: xcode-select --install');
   }
   return BIN;
@@ -69,10 +69,10 @@ export async function openCursor(log = () => {}) {
 
   const send = (cmd) => new Promise((resolve, reject) => {
     const timer = setTimeout(
-      () => reject(new Error(`imgui: the cursor shim did not answer "${cmd}" in 15s`)), 15000);
+      () => reject(new Error(`native: the cursor shim did not answer "${cmd}" in 15s`)), 15000);
     waiting.push((line) => {
       clearTimeout(timer);
-      if (line.startsWith('err')) reject(new Error(`imgui: ${line.slice(4)}`));
+      if (line.startsWith('err')) reject(new Error(`native: ${line.slice(4)}`));
       else resolve(line.slice(3).trim());
     });
     if (cmd) proc.stdin.write(`${cmd}\n`);
@@ -150,7 +150,7 @@ export function windowFrame(pid, log = () => {}) {
     const detail = (out || r.stderr?.trim() || 'no answer from the cursor shim')
       .replace(/^err\s+/, '').replace(new RegExp(`^pid ${pid}\\s+has\\s+`), '');
     const err = new Error(
-      `imgui: pid ${pid} has no on-screen window (${detail}). `
+      `native: pid ${pid} has no on-screen window (${detail}). `
       + 'Is the app running, and not minimised?');
     err.detail = detail;
     throw err;

@@ -103,7 +103,8 @@ function render(profile, flags) {
 async function nativeCommand(driver, config) {
   if (driver.kind !== 'native') return null;
   try {
-    const { findPid, executableOf } = await import('./core/driver/native-preflight.mjs');
+    const { executableOf } = await import('./core/driver/native-preflight.mjs');
+    const { findPid } = await import('./core/driver/imgui-preflight.mjs');
     const pid = findPid(config.port || process.env.HEROCAP_BRIDGE_PORT);
     return pid ? executableOf(pid) : null;
   } catch {

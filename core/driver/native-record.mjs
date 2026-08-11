@@ -66,12 +66,12 @@ export function startRecording(frame, opts = {}) {
       while (Date.now() - began < timeoutMs) {
         if (state.frames > 0) return (Date.now() - began) / 1000;
         if (ff.exitCode !== null) {
-          throw new Error(`imgui: the recorder exited before filming anything — ${state.err.trim()}`);
+          throw new Error(`native: the recorder exited before filming anything — ${state.err.trim()}`);
         }
         await new Promise((r) => setTimeout(r, 50));
       }
       throw new Error(
-        'imgui: avfoundation delivered no frames in 20s. Grant Screen Recording to '
+        'native: avfoundation delivered no frames in 20s. Grant Screen Recording to '
         + 'this terminal in System Settings > Privacy & Security > Screen Recording');
     },
     stop: () => new Promise((resolve) => {
@@ -103,7 +103,7 @@ export function sampleActivation(videoPath, fps = 30) {
   ], { encoding: 'buffer', maxBuffer: 64 * 1024 * 1024 });
 
   if (r.status !== 0) {
-    throw new Error(`imgui: could not sample the recording — ${r.stderr?.toString().trim()}`);
+    throw new Error(`native: could not sample the recording — ${r.stderr?.toString().trim()}`);
   }
   const data = r.stdout;
   const samples = [];
@@ -134,7 +134,7 @@ export function toWebm(src, dest) {
     '-b:v', '0', '-crf', '32', '-y', dest,
   ], { encoding: 'utf8' });
   if (r.status !== 0) {
-    throw new Error(`imgui: could not convert the capture to ${dest} — ${r.stderr?.trim()}`);
+    throw new Error(`native: could not convert the capture to ${dest} — ${r.stderr?.trim()}`);
   }
   return dest;
 }

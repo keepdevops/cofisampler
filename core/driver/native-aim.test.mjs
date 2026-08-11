@@ -241,3 +241,22 @@ test('a text selector finds the control whatever id it was given this run', () =
   const aim = aimAt({ id: '39-forge', action: 'click', selector: 'imgui:text=Forge Code' }, probe);
   assert.equal(aim.control.selector, 'imgui:17989686');
 });
+
+test('any driver may anchor by drawn label, not only imgui', () => {
+  // The prefix names the DRIVER, and `text=` is a strategy every driver needs:
+  // an id the app derives from its own content changes when the content does,
+  // so the label is the only stable anchor. Hard-coding one driver's prefix
+  // here meant an ax: selector fell through to identity matching and silently
+  // matched nothing — the same quiet mis-anchoring the uniqueness proof exists
+  // to prevent, arriving through the back door.
+  const c = { selector: 'ax:AXWindow[0]/AXButton[2]', text: 'Forge Code' };
+  assert.equal(matches(c, 'ax:text=Forge Code'), true);
+  assert.equal(matches(c, 'ax:text=Forge'), false);
+});
+
+test('a selector with no recognised prefix still matches on identity', () => {
+  // Generalising the prefix must not turn every colon into a strategy marker.
+  const c = { selector: 'imgui:1234', text: 'Run' };
+  assert.equal(matches(c, 'imgui:1234'), true);
+  assert.equal(matches(c, 'imgui:9999'), false);
+});
