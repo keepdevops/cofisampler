@@ -88,6 +88,12 @@ export function resolve(selector, nodes) {
   const want = String(selector ?? '').replace(/^ax:/, '');
   if (!want) return [];
   const byIndex = new Map(nodes.map((n) => [n.i, n]));
+  // Classified as identifier-vs-path by the presence of `/` or `[`: measured
+  // across all three real trees, 0 of 498 AXIdentifiers contain either
+  // character. If one ever did, it would be misclassified here, the uniqueness
+  // proof in selectorFor would fail on it, and selectorFor would fall through
+  // to a path — a more fragile selector, never a WRONG match, because this same
+  // classification runs at proof time and at resolve time.
   if (!want.includes('/') && !want.includes('[')) {
     return nodes.filter((n) => n.identifier === want);
   }

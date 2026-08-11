@@ -212,18 +212,28 @@ test('every selector resolves to exactly one node', () => {
   }
 });
 
-test('a control with no unique selector is dropped AND reported', () => {
-  // Never silently omitted: a thin video with no explanation reads as herocap
-  // having got worse.
+test('a control herocap cannot locate is dropped AND reported, never silently omitted', () => {
+  // Reaching the drop branch needs a node whose parent is missing from the
+  // payload: pathOf breaks, the path is empty, and no strategy names it. A
+  // truncated or malformed tree does exactly this.
+  //
+  // The report is the point. A control that vanished with no entry in `skipped`
+  // would leave a thinner video and nothing to explain it — which reads as
+  // herocap having got worse, rather than as an app it could not name.
   const probe = probeFromTree({
     pid: 1, app: 'x',
     nodes: [
       { i: 0, parent: -1, depth: 0, role: 'AXApplication' },
       { i: 1, parent: 0, depth: 1, role: 'AXWindow', rect: { x: 0, y: 0, w: 800, h: 600 } },
-      { i: 2, parent: 1, depth: 2, role: 'AXUnknown', title: 'Odd', rect: { x: 0, y: 0, w: 10, h: 10 } },
+      { i: 2, parent: 1, depth: 2, role: 'AXButton', title: 'Findable', rect: { x: 0, y: 0, w: 40, h: 20 } },
+      // parent 99 does not exist in this payload
+      { i: 3, parent: 99, depth: 2, role: 'AXButton', title: 'Orphan', rect: { x: 50, y: 0, w: 40, h: 20 } },
     ],
   });
-  assert.ok(Array.isArray(probe.skipped));
+  assert.deepEqual(probe.buttons.map((b) => b.text), ['Findable']);
+  assert.equal(probe.skipped.length, 1, 'the orphan was dropped without being reported');
+  assert.equal(probe.skipped[0].text, 'Orphan');
+  assert.match(probe.skipped[0].why, /selector|locate|unique/i);
 });
 
 test('a control carries the label it was anchored to', () => {
