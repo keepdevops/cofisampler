@@ -89,6 +89,7 @@ export async function recordNative(profile, opts = {}, spec = {}) {
   });
   const marks = [];
   const failures = [];
+  const gaps = [];
   let raisedAt = null;
 
   try {
@@ -126,7 +127,9 @@ export async function recordNative(profile, opts = {}, spec = {}) {
       let error = null;
       log(`▸ ${beat.id}  (${beat.action})`);
       try {
-        await nativeAct(session, beat, { log });
+        // `since` and `gaps` let awaitResult hand its dead waiting to degap,
+        // exactly as the browser path's awaitResult does.
+        await nativeAct(session, beat, { log, since, gaps });
       } catch (err) {
         // A failed beat does not abort the run — same contract as the browser
         // path, and what makes `--repair` possible.
@@ -188,7 +191,16 @@ export async function recordNative(profile, opts = {}, spec = {}) {
     // exactly what degap.mjs is for: it removes the span AND re-times every
     // beat onto the shorter cut, which a trim in this file would have to
     // reimplement.
-    gaps: offset > 0 ? [{ from: 0, to: Number(offset.toFixed(3)), reason: 'before the app was raised' }] : [],
+    gaps: [
+      ...(offset > 0 ? [{ from: 0, to: Number(offset.toFixed(3)), reason: 'before the app was raised' }] : []),
+      // Shifted onto the picture's clock like every beat time, for the same
+      // reason: they were measured on the driver's clock.
+      ...gaps.map((g) => ({
+        from: Number(Math.max(0, g.from + offset).toFixed(3)),
+        to: Number(Math.max(0, g.to + offset).toFixed(3)),
+        reason: g.reason,
+      })),
+    ],
     failures: failures.map((f) => ({ ...f, candidates: f.offers.map((o) => o.selector) })),
     offset,
   };

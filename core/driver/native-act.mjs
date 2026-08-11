@@ -111,6 +111,68 @@ export async function nativeAct(session, beat, ctx = {}) {
     }
   }
 
+  // Wait for the app to produce something, then film it.
+  //
+  // Every other action makes something happen at once; real applications do
+  // not. Held for a fixed few seconds after pressing Run, a walkthrough films a
+  // spinner and calls it a demo.
+  //
+  // No selector is the NORMAL case, and the reason this works on an application
+  // herocap has never seen: whatever "done" looks like, it looks like the app
+  // settling down. `selector` and `text` narrow it when you do know. The browser
+  // path answers the same three questions against the DOM (actions/await-result.mjs);
+  // this answers them against the probe, which is the only thing a native app
+  // offers — and effectOf already knows how to tell two probes apart.
+  //
+  // A timeout is REPORTED, never thrown. A result that did not come is a fact
+  // about the run worth seeing in the video, not a reason to discard the take.
+  if (beat.action === 'awaitResult') {
+    const timeoutMs = Math.max(1, Number(beat.timeout ?? 30)) * 1000;
+    const quietMs = Math.max(0, Number(beat.quiet ?? 1.5)) * 1000;
+    const began = Date.now();
+    const waitFrom = ctx.since ? ctx.since() : null;
+    let prev = await session.probe();
+    let stableSince = Date.now();
+
+    for (;;) {
+      await pause(WAIT_POLL_MS);
+      const now = await session.probe();
+
+      if (beat.selector && ['buttons', 'checkboxes', 'tabs', 'inputs', 'radios', 'selects', 'ports']
+        .some((k) => (now[k] || []).some((c) => matches(c, beat.selector)))) {
+        log(`  ${beat.id}: ${beat.selector} arrived after ${((Date.now() - began) / 1000).toFixed(1)}s`);
+        break;
+      }
+      if (beat.text && (now.copy?.text || []).some((t) => String(t).includes(beat.text))) {
+        log(`  ${beat.id}: "${beat.text}" appeared after ${((Date.now() - began) / 1000).toFixed(1)}s`);
+        break;
+      }
+
+      if (effectOf(prev, now).changed) stableSince = Date.now();
+      prev = now;
+
+      if (!beat.selector && !beat.text && Date.now() - stableSince >= quietMs) {
+        log(`  ${beat.id}: the app settled after ${((Date.now() - began) / 1000).toFixed(1)}s`);
+        break;
+      }
+      if (Date.now() - began >= timeoutMs) {
+        log(`  ${beat.id}: nothing arrived in ${(timeoutMs / 1000).toFixed(0)}s — filming what is there`);
+        break;
+      }
+    }
+
+    // The waiting itself is not worth watching. Handed to degap the way the
+    // browser's awaitResult does, rather than trimmed here: degap re-times every
+    // beat onto the shorter cut, which this would otherwise have to reimplement.
+    if (ctx.gaps && waitFrom != null && ctx.since) {
+      const until = ctx.since();
+      if (until - waitFrom > 1) {
+        ctx.gaps.push({ from: waitFrom, to: until - 0.6, reason: `waiting in ${beat.id}` });
+      }
+    }
+    return;
+  }
+
   const fresh = await session.probe();
   const aim = aimAt(beat, fresh);
 
@@ -121,6 +183,32 @@ export async function nativeAct(session, beat, ctx = {}) {
   }
 
   await ensureOnScreen(session, beat, aim, fresh, log);
+
+  // Scroll a region rather than pressing it.
+  //
+  // plan-screen emits one of these per screen when the app has a scrollable:
+  // a region that scrolls shows VOLUME, which a static hold cannot. The browser
+  // path scrolls the element; here the shim moves the real pointer over the
+  // region and sends line-scroll events, because a scroll event goes to whatever
+  // is under the cursor rather than to whatever is focused.
+  //
+  // Not verified by effectOf afterwards. A scroll legitimately changes no
+  // control's identity or state — the same widgets are simply in different
+  // places — so demanding a change would fail every scroll beat that worked.
+  if (beat.action === 'scroll') {
+    if (!session.cursor.scroll) {
+      throw new Error(
+        `beat "${beat.id}": this driver cannot scroll. Anchor the beat to a control instead, `
+        + 'or drop it.');
+    }
+    const seconds = Math.max(0.5, Number(beat.scrollSeconds ?? 6));
+    // The shim paces its own ticks (~40ms each), so the count IS the duration.
+    const ticks = Math.max(1, Math.round(seconds * 25));
+    await session.cursor.raise(session.pid);
+    await session.cursor.scroll(aim.point.x, aim.point.y, -ticks);
+    log(`  ${beat.id}: scrolled "${aim.control.text}" for ${seconds}s`);
+    return;
+  }
 
   // Entering a panel that does not hold the app's focus costs a click. Raising
   // the window is not enough: focus INSIDE the window is the app's own, and the

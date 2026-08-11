@@ -75,6 +75,28 @@ func click(at p: CGPoint) {
             mouseCursorPosition: p, mouseButton: .left)?.post(tap: .cghidEventTap)
 }
 
+/// Scroll under the pointer, in small steps.
+///
+/// The pointer is moved there first and left there: a scroll event goes to
+/// whatever is under the cursor, not to whatever is focused, so a scroll with
+/// the pointer somewhere else silently scrolls the wrong view — and on camera
+/// it looks like nothing happened.
+///
+/// Line-scroll units rather than pixels, because that is what a trackpad or
+/// wheel sends and what apps tune their momentum for. Small steps repeated,
+/// rather than one large jump, so the recording shows movement instead of a
+/// teleport — the same reason glide() exists.
+func scroll(at p: CGPoint, ticks: Int) {
+    glide(to: p)
+    usleep(80_000)
+    let step = ticks < 0 ? -1 : 1
+    for _ in 0..<abs(ticks) {
+        CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1,
+                wheel1: Int32(step), wheel2: 0, wheel3: 0)?.post(tap: .cghidEventTap)
+        usleep(40_000)
+    }
+}
+
 /// Bring an app forward and WAIT until it is actually there.
 ///
 /// The finding that cost two takes: a click on an inactive macOS window is
@@ -445,6 +467,11 @@ while let line = readLine(strippingNewline: true) {
     case "raise":
         guard parts.count == 2, let pid = Int32(parts[1]) else { print("err raise <pid>"); break }
         print(raise(pid: pid) ? "ok raised" : "err could not bring pid \(pid) to the front")
+    case "scroll":
+        guard parts.count == 4, let x = Double(parts[1]), let y = Double(parts[2]),
+              let ticks = Int(parts[3]) else { print("err scroll <x> <y> <ticks>"); break }
+        scroll(at: CGPoint(x: x, y: y), ticks: ticks)
+        print("ok scrolled")
     case "move", "click":
         guard parts.count == 3, let x = Double(parts[1]), let y = Double(parts[2]) else {
             print("err \(verb) <x> <y>"); break

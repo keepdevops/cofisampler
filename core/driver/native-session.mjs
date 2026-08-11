@@ -122,6 +122,9 @@ export async function openCursor(log = () => {}) {
     enter: () => send('enter'),
     move: (x, y) => send(`move ${Math.round(x)} ${Math.round(y)}`),
     click: (x, y) => send(`click ${Math.round(x)} ${Math.round(y)}`),
+    // Ticks, not pixels: a scroll event goes to whatever is under the POINTER,
+    // so the shim moves there first. Negative scrolls back up.
+    scroll: (x, y, ticks) => send(`scroll ${Math.round(x)} ${Math.round(y)} ${Math.round(ticks)}`),
     position: () => send('pos'),
     close: () => { try { proc.stdin.write('quit\n'); } catch { /* already gone */ } proc.kill(); },
   };

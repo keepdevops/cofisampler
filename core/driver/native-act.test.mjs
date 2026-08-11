@@ -29,6 +29,7 @@ function fakeSession(sequence) {
     probe: async () => sequence[Math.min(n++, sequence.length - 1)],
     cursor: {
       raise: async (pid) => calls.push(`raise:${pid}`),
+      scroll: async (x, y, t) => calls.push(`scroll:${x},${y},${t}`),
       click: async (x, y) => calls.push(`click:${x},${y}`),
       type: async (t) => calls.push(`type:${t}`),
       enter: async () => calls.push('enter'),
@@ -148,4 +149,82 @@ test('a driver with no reveal, and a probe with no reference rect, is unaffected
   const s = fakeSession([before, after]);          // no s.reveal at all
   await nativeAct(s, { id: 'b1', action: 'click', selector: 'ax:Run' }, {});
   assert.ok(s.calls.includes('click:20,10'));
+});
+
+/* ── awaitResult ──────────────────────────────────────────────────────────── */
+
+test('awaitResult needs no selector — it waits for the app to settle', async () => {
+  // The normal case, and the reason it works on an app herocap has never seen:
+  // whatever "done" looks like, it looks like the app settling down. Before
+  // this, a native awaitResult fell through to aimAt and failed with "no
+  // selector, so there is nothing to aim at" — on a beat designed not to have one.
+  const busy1 = probeOf([control()]);
+  const busy2 = probeOf([control(), control({ selector: 'ax:2', text: 'Working' })]);
+  const done = probeOf([control(), control({ selector: 'ax:2', text: 'Working' })]);
+  const s = fakeSession([busy1, busy2, done, done, done, done]);
+  await nativeAct(s, { id: 'r', action: 'awaitResult', quiet: 0.5, timeout: 10 }, {});
+  assert.equal(s.calls.length, 0, 'awaitResult presses nothing');
+});
+
+test('awaitResult stops early when its selector arrives', async () => {
+  const empty = probeOf([]);
+  const arrived = probeOf([control({ selector: 'ax:Done', text: 'Done' })]);
+  const s = fakeSession([empty, empty, arrived]);
+  await nativeAct(s, { id: 'r', action: 'awaitResult', selector: 'ax:Done', timeout: 10 }, {});
+});
+
+test('awaitResult REPORTS a timeout rather than throwing', async () => {
+  // A result that never came is a fact about the run worth seeing in the video,
+  // not a reason to throw the whole capture away. Same contract as the browser
+  // path's awaitResult.
+  const churning = [
+    probeOf([control()]),
+    probeOf([control({ selector: 'ax:a' })]),
+    probeOf([control({ selector: 'ax:b' })]),
+    probeOf([control({ selector: 'ax:c' })]),
+  ];
+  const s = fakeSession(churning);
+  const said = [];
+  await nativeAct(s, { id: 'r', action: 'awaitResult', selector: 'ax:Never', timeout: 1 },
+    { log: (m) => said.push(m) });
+  assert.ok(said.some((m) => /nothing arrived/.test(m)), said.join('\n'));
+});
+
+test('awaitResult hands its dead waiting to degap', async () => {
+  // The waiting is not worth watching. Recorded as a gap rather than trimmed,
+  // because degap re-times every beat onto the shorter cut.
+  const p = probeOf([control()]);
+  const s = fakeSession([p, p, p, p]);
+  const gaps = [];
+  let t = 0;
+  await nativeAct(s, { id: 'r', action: 'awaitResult', quiet: 0.4, timeout: 5 },
+    { gaps, since: () => (t += 1.5) });
+  assert.equal(gaps.length, 1, 'no gap was recorded for the wait');
+  assert.match(gaps[0].reason, /waiting in r/);
+});
+
+/* ── scroll ───────────────────────────────────────────────────────────────── */
+
+test('a scroll beat can be anchored to a scroll region, and scrolls it', async () => {
+  // plan-screen emits one of these per screen: a region that scrolls shows
+  // volume in a way a static hold cannot. aimAt did not search `scrollables`,
+  // so the beat failed with "no longer on screen" against a region that was
+  // right there.
+  const region = control({ selector: 'ax:Doc', text: 'document' });
+  const before = probeOf([]);
+  before.scrollables = [region];
+  const s = fakeSession([before, before]);
+  await nativeAct(s, { id: 's1', action: 'scroll', selector: 'ax:Doc', scrollSeconds: 1 }, {});
+  assert.ok(s.calls.some((c) => c.startsWith('scroll:')), s.calls.join(' '));
+  assert.equal(s.calls.filter((c) => c.startsWith('click')).length, 0, 'a scroll must not click');
+});
+
+test('a scroll is not verified by effectOf — the same widgets simply move', async () => {
+  // Demanding a change would fail every scroll beat that worked: a scroll alters
+  // no control's identity or state.
+  const region = control({ selector: 'ax:Doc', text: 'document' });
+  const same = probeOf([]);
+  same.scrollables = [region];
+  const s = fakeSession([same]);
+  await nativeAct(s, { id: 's1', action: 'scroll', selector: 'ax:Doc', scrollSeconds: 1 }, {});
 });

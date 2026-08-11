@@ -9,7 +9,12 @@
  */
 
 /** Kinds a beat can be anchored to, in the order a lookup should try them. */
-const KINDS = ['buttons', 'checkboxes', 'tabs', 'inputs', 'radios', 'selects', 'ports'];
+// `scrollables` is here and not in effectOf's list below, deliberately. A beat
+// can be ANCHORED to a scroll region — plan-screen emits one, because a region
+// that scrolls shows volume in a way a static hold cannot — but a scroll region
+// appearing or vanishing is not evidence that a press did something, and
+// counting it as such would call a dead click a success.
+const KINDS = ['buttons', 'checkboxes', 'tabs', 'inputs', 'radios', 'selects', 'ports', 'scrollables'];
 
 /** Actions that operate nothing — a title card has no control to aim at. */
 const PASSIVE = new Set(['hold', 'goto', 'wait', 'waitFor']);
