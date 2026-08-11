@@ -14,7 +14,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { probeFromBridge } from './imgui.mjs';
+import { probeFromBridge, act } from './imgui.mjs';
 
 const FIXTURE = JSON.parse(readFileSync(new URL('./imgui-bridge.fixture.json', import.meta.url)));
 
@@ -228,4 +228,108 @@ test('a bridge that reports no inputable flag still probes, with no inputs', () 
   const probe = probeFromBridge(FIXTURE);
   assert.deepEqual(probe.inputs, []);
   assert.ok(probe.buttons.length > 0);
+});
+
+/* ── Focusing a panel before pressing something in it ─────────────────────── */
+
+/**
+ * A session act() can drive without a running app: it records every cursor call
+ * in order, so a test can assert not just THAT a control was pressed but how
+ * many times and after what.
+ */
+function fakeSession(probe) {
+  const calls = [];
+  return {
+    pid: 1234,
+    calls,
+    probe: async () => probe,
+    cursor: {
+      raise: async () => { calls.push('raise'); },
+      click: async (x, y) => { calls.push(`click ${x},${y}`); },
+      type: async (t) => { calls.push(`type ${t}`); },
+      enter: async () => { calls.push('enter'); },
+    },
+  };
+}
+
+const panel = {
+  buttons: [
+    { selector: 'imgui:1', text: 'Fit', disabled: false, screen: { x: 10, y: 20 } },
+    { selector: 'imgui:2', text: 'More...', disabled: false, screen: { x: 30, y: 40 } },
+  ],
+  checkboxes: [], tabs: [], inputs: [], radios: [], selects: [], ports: [],
+};
+
+test('without focusFirst the target is pressed once and nothing else is touched', async () => {
+  const s = fakeSession(panel);
+  await act(s, { id: '10-more', action: 'click', selector: 'imgui:2', verify: false });
+  assert.deepEqual(s.calls.filter((c) => c.startsWith('click')), ['click 30,40']);
+});
+
+test('focusFirst presses a neighbour before the target, and the target still only once', async () => {
+  // The bug this exists for: ImGui spends the first press on focusing the panel,
+  // so "More..." never opens. Pressing the TARGET twice is not the fix — when the
+  // panel already had focus that would open the menu and immediately close it.
+  const s = fakeSession(panel);
+  await act(s, {
+    id: '10-more', action: 'click', selector: 'imgui:2', focusFirst: 'imgui:1', verify: false,
+  });
+  assert.deepEqual(s.calls.filter((c) => c.startsWith('click')), ['click 10,20', 'click 30,40']);
+});
+
+test('a focusFirst that names nothing on screen fails loudly, naming the beat', async () => {
+  // Silently skipping the focus click would resurrect the original bug in a form
+  // nobody could see: the target press lands, does nothing, and reads as flake.
+  const s = fakeSession(panel);
+  await assert.rejects(
+    () => act(s, {
+      id: '10-more', action: 'click', selector: 'imgui:2', focusFirst: 'imgui:99', verify: false,
+    }),
+    /10-more/);
+});
+
+/* ── Waiting for a control that the app has not drawn yet ─────────────────── */
+
+/** A session whose probe returns `absent` until the nth call, then `present`. */
+function ripeningSession(absent, present, ripeAt) {
+  let n = 0;
+  const calls = [];
+  return {
+    pid: 1234,
+    probes: () => n,
+    calls,
+    probe: async () => { n += 1; return n >= ripeAt ? present : absent; },
+    cursor: {
+      raise: async () => { calls.push('raise'); },
+      click: async (x, y) => { calls.push(`click ${x},${y}`); },
+      type: async () => { calls.push('type'); },
+      enter: async () => { calls.push('enter'); },
+    },
+  };
+}
+
+const without = { buttons: [], checkboxes: [], tabs: [], inputs: [], radios: [], selects: [], ports: [] };
+const withIt = { ...without, buttons: [{ selector: 'imgui:7', text: 'Forge Code', disabled: false, screen: { x: 5, y: 6 } }] };
+
+test('waitFor returns once the control appears, and presses nothing', async () => {
+  // The case it exists for: a model is still streaming its reply, and the button
+  // beside the finished code block simply does not exist yet.
+  const s = ripeningSession(without, withIt, 3);
+  await act(s, { id: '38-await', action: 'waitFor', selector: 'imgui:7', timeout: 5 });
+  assert.ok(s.probes() >= 3);
+  assert.deepEqual(s.calls, []);
+});
+
+test('waitFor gives up loudly, naming the beat and the selector', async () => {
+  // Quietly giving up would hand the next beat an app that is not ready and let
+  // it take the blame for a failure that happened here.
+  const s = ripeningSession(without, withIt, 10_000);
+  await assert.rejects(
+    () => act(s, { id: '38-await', action: 'waitFor', selector: 'imgui:7', timeout: 1 }),
+    (e) => /38-await/.test(e.message) && /imgui:7/.test(e.message));
+});
+
+test('a waitFor with no selector is refused rather than waiting for nothing', async () => {
+  const s = ripeningSession(without, withIt, 1);
+  await assert.rejects(() => act(s, { id: '38-await', action: 'waitFor' }), /needs a selector/);
 });

@@ -12,7 +12,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { aimAt, calibrate, timelineFrom, effectOf, expectsChange } from './imgui-aim.mjs';
+import { aimAt, calibrate, timelineFrom, effectOf, expectsChange, matches } from './imgui-aim.mjs';
 
 const probe = {
   window: { x: 40, y: 92, w: 1400, h: 868 },
@@ -126,8 +126,10 @@ test('what failed keeps its error through the shift', () => {
 
 /* ── Did the press actually do anything? ──────────────────────────────────── */
 
-const screen = (labels, checks = {}) => ({
-  buttons: labels.map((t, i) => ({ selector: `imgui:${i + 1}`, text: t, disabled: false })),
+const screen = (labels, checks = {}, disabled = []) => ({
+  buttons: labels.map((t, i) => ({
+    selector: `imgui:${i + 1}`, text: t, disabled: disabled.includes(t),
+  })),
   checkboxes: Object.entries(checks).map(([t, v], i) => ({ selector: `imgui:c${i}`, text: t, checked: v })),
 });
 
@@ -157,6 +159,39 @@ test('a tick is judged on the box itself, not on the screen around it', () => {
   assert.match(out.how, /Verbose/);
 });
 
+test('a control becoming available is a change, and is how a list picks up a selection', () => {
+  // The case this was added for. Selecting a row in aigui's model picker changes
+  // no membership, no label and no tick — ImGui reports Checkable/Checked for
+  // MenuItemEx but not for Selectable — so the ONLY evidence the click landed is
+  // that Choose stopped being disabled. Without this the press read as dead
+  // while the very next beat depended on it having worked.
+  const before = screen(['Meta-Llama-3.1-8B-Instruct-Q6_K', 'Choose'], {}, ['Choose']);
+  const after = screen(['Meta-Llama-3.1-8B-Instruct-Q6_K', 'Choose'], {}, []);
+  const out = effectOf(before, after);
+  assert.equal(out.changed, true);
+  assert.match(out.how, /Choose/);
+  assert.match(out.how, /enabled/);
+});
+
+test('a control becoming unavailable is a change too', () => {
+  // Symmetric on purpose: Stop greying out when a run finishes is as real an
+  // effect as Choose lighting up, and a beat may legitimately film either.
+  const before = screen(['Run', 'Stop'], {}, []);
+  const after = screen(['Run', 'Stop'], {}, ['Stop']);
+  const out = effectOf(before, after);
+  assert.equal(out.changed, true);
+  assert.match(out.how, /Stop/);
+  assert.match(out.how, /disabled/);
+});
+
+test('an unchanged disabled control is still not a change', () => {
+  // The guard on the guard: a screen full of permanently disabled controls must
+  // not read as an effect, or the silent-failure check stops meaning anything.
+  const before = screen(['Run', 'Stop'], {}, ['Stop']);
+  const after = screen(['Run', 'Stop'], {}, ['Stop']);
+  assert.equal(effectOf(before, after).changed, false);
+});
+
 test('a control that merely moved is not a change', () => {
   // A docked panel resizing shifts every rect. Judging on geometry would call
   // that a successful press and hide the failure this exists to catch.
@@ -178,4 +213,31 @@ test('a beat may opt out, for a press whose whole effect is elsewhere', () => {
   // Without an escape hatch the check would fail exactly the beats a hero video
   // most wants — the ones that do the work.
   assert.equal(expectsChange({ id: '90-run', action: 'click', verify: false }), false);
+});
+
+/* ── Addressing a control whose id the application invented ───────────────── */
+
+test('imgui:<id> is still the default, and matches on identity alone', () => {
+  const c = { selector: 'imgui:42', text: 'Forge Code' };
+  assert.equal(matches(c, 'imgui:42'), true);
+  assert.equal(matches(c, 'imgui:43'), false);
+  // Crucially NOT by text: the whole point of the id is that two buttons drawing
+  // the same word in different windows stay two controls.
+  assert.equal(matches({ selector: 'imgui:99', text: 'Forge Code' }, 'imgui:42'), false);
+});
+
+test('imgui:text= matches the drawn label, for ids the app derives from its own content', () => {
+  // aigui numbers the "Forge Code" button beside each code block in a model's
+  // reply, so the id changes with the answer: one take had two blocks and ids
+  // 1424204767/15005337, the next had one block and 17989686. No fixed id can
+  // address it; the label can.
+  const c = { selector: 'imgui:17989686', text: 'Forge Code' };
+  assert.equal(matches(c, 'imgui:text=Forge Code'), true);
+  assert.equal(matches(c, 'imgui:text=Forge'), false);
+});
+
+test('a text selector finds the control whatever id it was given this run', () => {
+  const probe = { buttons: [{ selector: 'imgui:17989686', text: 'Forge Code', disabled: false, screen: { x: 1, y: 2 } }] };
+  const aim = aimAt({ id: '39-forge', action: 'click', selector: 'imgui:text=Forge Code' }, probe);
+  assert.equal(aim.control.selector, 'imgui:17989686');
 });

@@ -21,7 +21,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { bareLabel } from '../refusals.mjs';
-import { aimAt, calibrate, timelineFrom, effectOf, expectsChange } from './imgui-aim.mjs';
+import { aimAt, calibrate, timelineFrom, effectOf, expectsChange, matches } from './imgui-aim.mjs';
 import { openCursor, windowFrame } from './imgui-session.mjs';
 import { startRecording, sampleActivation, toWebm } from './imgui-record.mjs';
 import { offeredControls } from '../repair.mjs';
@@ -205,6 +205,42 @@ export async function probe(target, opts = {}) {
  */
 export async function act(session, beat, ctx = {}) {
   const log = ctx.log || (() => {});
+
+  // Wait for a control to exist, pressing nothing.
+  //
+  // Some things a walkthrough films are not the app reacting to a click but the
+  // app finishing work it was already doing, and how long that takes is not a
+  // property of the beat list. aigui streams a model's reply into its chat, and
+  // the "Forge Code" button beside a code block does not exist until enough
+  // tokens have arrived to close the fence — 8s on one take, past 38s on the
+  // next, because a graph run was competing for the same engine. Padding a hold
+  // to cover the slow case buys dead air on every fast one and still loses
+  // whenever the machine is busier than the day the number was chosen.
+  if (beat.action === 'waitFor') {
+    if (!beat.selector) {
+      throw new Error(`beat "${beat.id}": action "waitFor" needs a selector to wait for`);
+    }
+    const timeoutMs = Math.max(1, Number(beat.timeout) || 30) * 1000;
+    const started = Date.now();
+    for (;;) {
+      const probe = await session.probe();
+      const found = ['buttons', 'checkboxes', 'tabs', 'inputs', 'radios', 'selects', 'ports']
+        .some((k) => (probe?.[k] || []).some((c) => matches(c, beat.selector)));
+      if (found) {
+        log(`  ${beat.id}: ${beat.selector} appeared after ${((Date.now() - started) / 1000).toFixed(1)}s`);
+        return;
+      }
+      if (Date.now() - started >= timeoutMs) {
+        // Loudly, and naming the wait. A waitFor that gave up quietly would hand
+        // the next beat an app that is not ready and blame it for the failure.
+        throw new Error(
+          `beat "${beat.id}": waited ${(timeoutMs / 1000).toFixed(0)}s for ${beat.selector} `
+          + 'and it never appeared');
+      }
+      await pause(WAIT_POLL_MS);
+    }
+  }
+
   const fresh = await session.probe();
   const aim = aimAt(beat, fresh);
 
@@ -212,6 +248,25 @@ export async function act(session, beat, ctx = {}) {
   if (aim.skip) {
     log(`  ${beat.id}: "${aim.control.text}" is already ${beat.action === 'check' ? 'ticked' : 'clear'}`);
     return;
+  }
+
+  // Entering a panel that does not hold ImGui's focus costs a click. Raising the
+  // macOS window is not enough: focus INSIDE the window is ImGui's own, and the
+  // first press on an unfocused panel is spent focusing it while the control
+  // still draws its hover highlight — the same picture as a press that worked.
+  // aigui's node-editor palette hides its "More..." button behind exactly this.
+  //
+  // The cure has to land somewhere OTHER than the target. Clicking the target
+  // twice would work only when focus was elsewhere; when it was already here the
+  // second press undoes the first, and a beat that opens a menu would close it.
+  // So this names a harmless control in the same panel, and the target is
+  // pressed exactly once either way.
+  if (beat.focusFirst) {
+    const focus = aimAt({ id: beat.id, action: 'click', selector: beat.focusFirst }, fresh);
+    await session.cursor.raise(session.pid);
+    await session.cursor.click(focus.point.x, focus.point.y);
+    await pause(SETTLE_MS);
+    log(`  ${beat.id}: focused "${focus.control.text}" first`);
   }
 
   // Every press, not just the first. The app can lose focus mid-capture — a
@@ -272,6 +327,9 @@ const countControls = (probe) => ['buttons', 'checkboxes', 'tabs', 'inputs', 'ra
 
 /** How long to let ImGui repaint before asking whether anything changed. */
 const SETTLE_MS = 350;
+
+/** How often waitFor re-probes. Cheap: the bridge serves a cached snapshot. */
+const WAIT_POLL_MS = 400;
 
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 

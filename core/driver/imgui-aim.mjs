@@ -12,7 +12,32 @@
 const KINDS = ['buttons', 'checkboxes', 'tabs', 'inputs', 'radios', 'selects', 'ports'];
 
 /** Actions that operate nothing — a title card has no control to aim at. */
-const PASSIVE = new Set(['hold', 'goto', 'wait']);
+const PASSIVE = new Set(['hold', 'goto', 'wait', 'waitFor']);
+
+/**
+ * Does this control answer to that selector?
+ *
+ * `imgui:<id>` is the normal form and stays the default, because the ImGuiID is
+ * unique by construction — two buttons drawing the same word in different
+ * windows are two controls, and no name-based key can keep them apart.
+ *
+ * `imgui:text=<label>` exists for the case that rule cannot cover: a control
+ * whose id is derived from content the APPLICATION generated, so there is no
+ * stable id to write down. aigui puts a "Forge Code" button beside every code
+ * block in a model's reply; ask the same question twice and one answer has one
+ * block and the next has two, with different ids each time. Matching the drawn
+ * label is the only handle that survives.
+ *
+ * First match wins, deliberately. Two "Forge Code" buttons are two code blocks
+ * in the same answer, and the first is the one a viewer reads as "the code".
+ */
+export function matches(control, selector) {
+  const wanted = String(selector || '');
+  if (wanted.startsWith('imgui:text=')) {
+    return control.text === wanted.slice('imgui:text='.length);
+  }
+  return control.selector === wanted;
+}
 
 /**
  * Find what a beat points at IN A FRESH PROBE, and where it is now.
@@ -36,7 +61,7 @@ export function aimAt(beat, probe) {
 
   let control = null;
   for (const kind of KINDS) {
-    control = (probe?.[kind] || []).find((c) => c.selector === beat.selector);
+    control = (probe?.[kind] || []).find((c) => matches(c, beat.selector));
     if (control) break;
   }
   if (!control) {
@@ -159,6 +184,27 @@ export function effectOf(before, after) {
     const prev = was.get(sel);
     if (prev && prev[0] !== checked) {
       return { changed: true, how: `"${text}" is now ${checked ? 'ticked' : 'clear'}` };
+    }
+  }
+
+  // Nothing appeared, went or was ticked — but a control may have become
+  // available, or stopped being so. Also exact ground truth: the bridge reports
+  // `disabled` for every control, so this can no more produce a false failure
+  // than the tick check above.
+  //
+  // Picking an item from a list is often visible ONLY here. ImGui reports
+  // Checkable/Checked for MenuItemEx but NOT for Selectable, so choosing a row
+  // changes no membership, no label and no tick — only whatever the selection
+  // gates. aigui's model picker enables its Choose button exactly that way, and
+  // without this the click that selected the model read as a dead press while
+  // the very next beat depended on it having worked.
+  const availOf = (p) => new Map(
+    kinds.flatMap((k) => (p?.[k] || []).map((c) => [c.selector, [!!c.disabled, c.text]])));
+  const wasAvail = availOf(before);
+  for (const [sel, [disabled, text]] of availOf(after)) {
+    const prev = wasAvail.get(sel);
+    if (prev && prev[0] !== disabled) {
+      return { changed: true, how: `"${text}" is now ${disabled ? 'disabled' : 'enabled'}` };
     }
   }
 
