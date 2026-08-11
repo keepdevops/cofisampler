@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { vetChoice, chooseNext, normalizeAction, bareLabel, ACTION_SCHEMA } from './navigate.mjs';
+import { mayOperate, DOES_THE_WORK } from './refusals.mjs';
 
 const controls = [
   { label: 'Configure Agents', kind: 'button' },
@@ -251,4 +252,87 @@ test('a destination-named control is fine — those are just navigation', () => 
   for (const c of real) {
     assert.equal(vetChoice({ action: 'click', label: c.label }, real).ok, true, c.label);
   }
+});
+
+/* ── ImGui labels ─────────────────────────────────────────────────────────── */
+
+test('an ImGui label is matched on what it DISPLAYS, not on its id', () => {
+  // Dear ImGui encodes widget identity in the label string itself:
+  // "Reset###reset_btn" draws the word "Reset", and everything from ## on is
+  // the ID stack's business. This is the "🗑 Delete" gap in a new driver — an
+  // anchored /^reset\b/ against the raw string is a coin flip depending on
+  // whether the author used ## or ###, and the control it misses is the most
+  // consequential one on the screen.
+  assert.equal(bareLabel('Reset###reset_btn'), 'Reset');
+  assert.equal(bareLabel('Delete##node42'), 'Delete');
+  assert.equal(bareLabel('🗑 Delete##node42'), 'Delete');
+  assert.equal(bareLabel('Save ##autosave'), 'Save');
+});
+
+test('an ImGui label that displays nothing bares to nothing', () => {
+  // `##hidden` is the idiom for a widget with no visible caption. It has no
+  // text a viewer could read, so it has no text to match against — saying so
+  // is more honest than inventing "hidden" out of the id.
+  assert.equal(bareLabel('##hidden'), '');
+  assert.equal(bareLabel('###only_an_id'), '');
+});
+
+test('a label that merely starts with hashes is not an ImGui id', () => {
+  // ImGui ids never carry a leading space by convention ("##node42"), so the
+  // space is what separates an id from a label that happens to open with
+  // markdown-ish decoration. Without this, "## Heading" would bare to nothing
+  // and a real control would stop being matchable at all.
+  assert.equal(bareLabel('## Heading'), 'Heading');
+  assert.equal(bareLabel('# Overview'), 'Overview');
+});
+
+test('every refusal category holds against an ImGui-shaped label', () => {
+  // One case per reason in refusals.mjs. A driver must not be able to change
+  // what "herocap refuses X" means.
+  for (const label of ['Delete##node42', 'Destroy workspace###destroy_ws',
+    'Log out##logout_btn', 'Sign out###signout',
+    'Pay now##checkout_1', 'Purchase credits###buy']) {
+    assert.equal(mayOperate(label).ok, false, `${label} must be refused`);
+  }
+});
+
+test('an ImGui id cannot hide a destructive verb, and cannot invent one', () => {
+  // Both directions matter. The id is not displayed, so a verb hiding in it is
+  // not a control anyone can see being pressed — refusing on it would block a
+  // harmless button because of how its author numbered it.
+  assert.equal(mayOperate('Delete##keep_this_one').ok, false, 'the visible verb decides');
+  assert.equal(mayOperate('Add Agent##delete_target').ok, true, 'a verb in the id decides nothing');
+});
+
+test('an ImGui label still reads as the button that does the work', () => {
+  // The point of the whole tour. "Launch Agent Swarm##n3" is the hero shot,
+  // and it must survive the same stripping that catches the destructive ones.
+  assert.equal(DOES_THE_WORK.test(bareLabel('Launch Agent Swarm##n3')), true);
+  assert.equal(DOES_THE_WORK.test(bareLabel('🚀 Run pipeline###run_btn')), true);
+  assert.equal(mayOperate('Launch Agent Swarm##n3').ok, true);
+});
+
+test('a label with no hashes is untouched by any of this', () => {
+  // The web path is every existing profile. This change must be invisible to it.
+  for (const label of ['Launch Agent Swarm', '🗑 Delete', '+ Add Agent', 'C# compiler',
+    'Issue #42', 'Item ### three']) {
+    assert.equal(bareLabel(label), bareLabel(label));
+  }
+  assert.equal(bareLabel('C# compiler'), 'C# compiler');
+  assert.equal(bareLabel('Issue #42'), 'Issue #42');
+  assert.equal(bareLabel('Item ### three'), 'Item ### three');
+});
+
+test('a control that displays nothing is still judged by its id', () => {
+  // `##delete_all` draws no caption at all — an invisible or icon-only button.
+  // bareLabel must report "" because that is what a viewer sees, but refusing
+  // is a safety question, not an identity one: with no visible text the id is
+  // the only thing naming the control, so that is what gets judged. Today
+  // /^delete\b/ happens to match the raw string; after stripping it would not,
+  // and herocap would quietly gain the ability to press "delete".
+  assert.equal(bareLabel('##delete_all'), '', 'nothing is displayed');
+  assert.equal(mayOperate('##delete_all').ok, false, 'but it is still a delete button');
+  assert.equal(mayOperate('###reset_everything').ok, false);
+  // And an id that names nothing consequential is still pressable.
+  assert.equal(mayOperate('##apply_changes').ok, true);
 });

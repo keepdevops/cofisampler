@@ -41,6 +41,106 @@ function keepScore(beat, i, all, pacing) {
   return -beatSeconds(beat, pacing);
 }
 
+/**
+ * A set of beat ids grown to include everything that depends on them.
+ *
+ * `needs` names a prerequisite: "Configure Agents" is disabled until a card is
+ * chosen, so dropping the card click leaves a beat that can only fail.
+ * Transitive, because routes are chains.
+ *
+ * Exported because repair.mjs drops beats too, and a second implementation of
+ * this rule would drift — leaving a dependant behind is exactly the bug `needs`
+ * exists to prevent.
+ */
+export function withDependants(beats, seed) {
+  const doomed = new Set(seed);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const b of beats) {
+      if (b.needs && doomed.has(b.needs) && !doomed.has(b.id)) {
+        doomed.add(b.id);
+        grew = true;
+      }
+    }
+  }
+  return doomed;
+}
+
+/**
+ * Resolve beats that cannot coexist, whatever the target length.
+ *
+ * `needs` says "this beat requires that one". Nothing said **"this beat
+ * destroys that one"**, and the difference is a whole shoot: in profiles/distill
+ * choosing "SFT" removes the quantisation controls from the page — it is the
+ * mode that turns distillation off — and two later beats were planned against
+ * controls that no longer existed. No chain of prerequisites can express that.
+ *
+ * Run unconditionally, not only when a cut is too long, because a conflicting
+ * pair is broken at **any** length. Fitting is about seconds; this is about
+ * whether the beats can happen at all.
+ *
+ * A conflict is a property of the pair, so declaring it on either side is
+ * enough. `weight` decides which side survives — that is the planner's opinion
+ * of what the video is for, and array order is not an opinion about anything.
+ *
+ * @returns { beats, dropped, notes } — `beats` is the same array when there was
+ *          nothing to resolve, so this costs nothing on every profile that has
+ *          no exclusions.
+ */
+export function resolveExclusions(beats, pacing = {}) {
+  const list = beats || [];
+  const byId = new Set(list.map((b) => b.id));
+
+  const pairs = [];
+  for (const b of list) {
+    for (const other of [].concat(b.excludes || [])) {
+      // A beat excluding itself states nothing, and a stale id after a re-cut
+      // is ordinary in a hand-edited beats.json — neither is worth failing a
+      // whole video over.
+      if (other === b.id || !byId.has(other)) continue;
+      pairs.push([b.id, other]);
+    }
+  }
+  if (pairs.length === 0) return { beats: list, dropped: [], notes: [] };
+
+  const notes = [];
+  const dropped = [];
+  let current = list;
+
+  for (const [x, y] of pairs) {
+    const index = new Map(current.map((b, i) => [b.id, i]));
+    // Already resolved by an earlier pair — this is what makes a chain of
+    // exclusions converge instead of cascading until nothing is left.
+    if (!index.has(x) || !index.has(y)) continue;
+
+    // Deliberately NOT keepScore. Its fallback ranks by duration, because when
+    // you are fitting, the longest beat buys back the most seconds — but
+    // seconds are not the currency of a conflict, and settling one by which
+    // beat happens to run longer is not an opinion about anything.
+    //
+    // `weight` is an opinion, so it decides when both sides carry one.
+    // Otherwise the later beat goes: the earlier one has more downstream
+    // `needs` hanging off it, so dropping it costs more of the video.
+    const w = (id) => Number(current[index.get(id)].weight);
+    const loser = (Number.isFinite(w(x)) && Number.isFinite(w(y)) && w(x) !== w(y))
+      ? (w(x) < w(y) ? x : y)
+      : (index.get(x) > index.get(y) ? x : y);
+    const kept = loser === x ? y : x;
+
+    const doomed = withDependants(current, [loser]);
+    const gone = current.filter((b) => doomed.has(b.id)).map((b) => b.id);
+    current = current.filter((b) => !doomed.has(b.id));
+    dropped.push(...gone);
+    notes.push(`${loser} cannot coexist with ${kept} — dropped ${gone.join(', ')}`);
+    if (current.length < 3) {
+      notes.push('⚠ resolving exclusions left fewer than 3 beats — check the conflicts in beats.json');
+    }
+  }
+
+  return { beats: current, dropped, notes };
+}
+
 /** Beats that may be dropped, cheapest to keep first. */
 function droppableOrder(beats, pacing) {
   return beats
@@ -99,8 +199,17 @@ export function fitToTarget(opts = {}) {
   if (beats.length === 0) throw new Error('fit: there are no beats to fit');
 
   const before = estimate(beats, pacing).seconds;
-  let current = beats;
-  const dropped = [];
+  // Before any arithmetic: a pair that cannot coexist is broken at every
+  // length, so this is not part of hitting a target — it just has to happen,
+  // and fit is the one stage every cut passes through.
+  const conflicts = resolveExclusions(beats, pacing);
+  let current = conflicts.beats;
+  const dropped = [...conflicts.dropped];
+  notes.push(...conflicts.notes);
+  // Counted separately from `dropped` purely so the report can keep the two
+  // reasons apart. "dropped to fit" invites asking for a longer video, and a
+  // longer video would not bring a conflict casualty back.
+  const droppedToFit = [];
 
   // ── Too long ───────────────────────────────────────────────────────────────
   // Squeeze first, drop only what squeezing could not save.
@@ -113,28 +222,19 @@ export function fitToTarget(opts = {}) {
     const order = droppableOrder(current, pacing);
     for (const entry of order) {
       if (over <= TOLERANCE) break;
-      // A beat and everything that depends on it go together. A route step's
-      // `needs` names the step before it: "Configure Agents" is disabled until a
-      // card is chosen, so dropping the card click to save four seconds leaves a
-      // beat that can only fail. Transitive, because routes are chains.
-      const doomed = new Set([entry.beat.id]);
-      let grew = true;
-      while (grew) {
-        grew = false;
-        for (const b of current) {
-          if (b.needs && doomed.has(b.needs) && !doomed.has(b.id)) {
-            doomed.add(b.id);
-            grew = true;
-          }
-        }
-      }
+      // A beat and everything that depends on it go together — see
+      // withDependants. Dropping a card click to save four seconds otherwise
+      // leaves the beat it enabled behind, able only to fail.
+      const doomed = withDependants(current, [entry.beat.id]);
       const without = current.filter((b) => !doomed.has(b.id));
       // Never drop below a video: an opening, one thing happening, and an end.
       if (without.length < 3) {
         notes.push('stopped dropping at 3 beats — below that it is not a walkthrough');
         break;
       }
-      dropped.push(...[...doomed].filter((id) => current.some((b) => b.id === id)));
+      const lost = [...doomed].filter((id) => current.some((b) => b.id === id));
+      dropped.push(...lost);
+      droppedToFit.push(...lost);
       current = without;
       over = estimate(current, pacing).seconds - target;
     }
@@ -164,24 +264,8 @@ export function fitToTarget(opts = {}) {
   }
 
   const after = estimate(current, pacing).seconds;
-  if (dropped.length > 0) {
-    notes.push(`dropped to fit: ${dropped.join(', ')}`);
+  if (droppedToFit.length > 0) {
+    notes.push(`dropped to fit: ${droppedToFit.join(', ')}`);
   }
   return { beats: current, before, after, target, dropped, notes };
-}
-
-/**
- * The word budget each beat's dialogue has, at this length.
- *
- * This is how a length target reaches the SCRIPT. A 30-second cut and a
- * 2-minute cut of the same app should not carry the same narration, and a
- * writer handed a per-beat budget writes to it instead of being sped up
- * afterwards to 1.35x by narrate.mjs.
- */
-export function budgets(beats, pacing, rate = 170) {
-  const { perBeat } = estimate(beats, pacing);
-  return Object.fromEntries(perBeat.map((b) => {
-    const usable = Math.max(0, b.seconds - 0.6);
-    return [b.id, Math.max(0, Math.floor((usable * rate) / 60))];
-  }));
 }

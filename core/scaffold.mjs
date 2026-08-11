@@ -12,8 +12,69 @@
 
 import { writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { fingerprint } from './fingerprint.mjs';
 
 const VIDEO = { width: 1600, height: 900, fps: 30, theme: 'dark' };
+
+/**
+ * The video's frame, taken from the thing that was actually probed.
+ *
+ * The 1600x900 default is a BROWSER viewport, and it was the only size a
+ * profile could have until a native window turned up with its own. Filming a
+ * 1400x868 app at 1600x900 either letterboxes the picture or crops controls out
+ * of it, and neither is visible until render — by which point the capture has
+ * already been paid for.
+ */
+/**
+ * Which driver this profile was scaffolded against, when it is not the default.
+ *
+ * A profile whose beats are anchored to `imgui:NNN` and whose driver is not
+ * recorded will be captured with the BROWSER, which films a blank page and
+ * fails every beat one at a time with no hint that the wrong driver was picked.
+ * `pid` is deliberately absent: it changes every time the app starts, so it
+ * belongs to the run (HEROCAP_APP_PID), not to the profile.
+ */
+/**
+ * How to bring this application up, in the words that apply to ITS kind.
+ *
+ * "start it and wait for the url" is useless for a native app: the bridge is
+ * inert unless HEROCAP_BRIDGE_PORT is set, so an app started the normal way
+ * answers nothing, and doctor then reports a dead port with no hint that an
+ * environment variable was the whole problem. doctor, the wizard and the web UI
+ * all print these lines, so this is where that hint has to live.
+ */
+export function startupSteps(driver = {}, name, url) {
+  if (driver.name === 'imgui') {
+    const port = driver.port || 7788;
+    // The command that was actually running when this profile was made. Falling
+    // back to the bare name is a last resort and usually wrong — it is what made
+    // the first version of this hint unrunnable.
+    const cmd = driver.command || name;
+    return [
+      `start ${name} with the herocap bridge enabled:  HEROCAP_BRIDGE_PORT=${port} ${cmd}`,
+      `wait for http://127.0.0.1:${port}/widgets to answer`,
+      'leave its window on screen and not minimised — herocap films what is visible',
+    ];
+  }
+  return [`start ${name} and wait for ${url} to answer`];
+}
+
+export function driverBlock(driver = {}) {
+  if (!driver.name || driver.name === 'cdp') return null;
+  return { name: driver.name, ...(driver.port ? { port: Number(driver.port) } : {}) };
+}
+
+export function videoBlock(probe = {}, opts = {}) {
+  const w = Number(probe?.viewport?.width);
+  const h = Number(probe?.viewport?.height);
+  return {
+    ...VIDEO,
+    ...(Number.isFinite(w) && Number.isFinite(h) ? { width: w, height: h } : {}),
+    url: probe.url,
+    title: opts.title || opts.name,
+    tagline: opts.tagline || `${opts.title || opts.name} — a walkthrough`,
+  };
+}
 const PACING = { settle: 0.45, captionFade: 0.35, typeDelay: 45 };
 
 // An id / test id / aria-label already identifies one element. Adding a text
@@ -218,7 +279,18 @@ export function proposeBeats(probe, name) {
   return { beats: [...observe, ...mutate, outro], notes };
 }
 
-function profileSource(name, url, ready, themeTokens) {
+/**
+ * The fingerprint, rendered into the generated profile.mjs.
+ *
+ * Indented to sit inside the object literal, because a profile is read by
+ * people as often as by the loader and a wall of one-line JSON is not.
+ */
+function fingerprintSource(print) {
+  return JSON.stringify(print, null, 2).split('\n').join('\n  ');
+}
+
+function profileSource(name, url, ready, themeTokens, print, driver = {}) {
+  const startup = startupSteps(driver, name, url).map((step) => `    '${step.replace(/'/g, "\\'")}',`).join('\n');
   const theme = themeTokens
     ? `\n  // Captions are coloured from your app's own design tokens.\n  themeTokens: '${themeTokens}',`
     : `\n  // No design tokens given, so captions use herocap's neutral palette.\n  // Point this at your app's CSS custom properties to match your brand:\n  // themeTokens: '../path/to/tokens.css',`;
@@ -250,18 +322,26 @@ export default {
   // How a person brings this app up before a capture. herocap films a LIVE UI,
   // so fill this in — doctor, the wizard and the web UI all show it.
   startup: [
-    'start ${name} and wait for ${url} to answer',
+${startup}
   ],
 ${theme}
 
   // Must be visible once the app has booted, or the run fails fast.
   ready: '${ready}',
 
-  // Spoken narration, off by default — the burned-in caption cards already
-  // carry the message where video autoplays muted, which is most feeds.
-  // Turn this on and \`herocap build\` also speaks the captions and writes
-  // dist/hero.srt (LinkedIn takes it on upload) and dist/hero.vtt (Cloudflare
-  // Stream, and the player's own caption track).
+  // What this application looked like when the profile was scaffolded. capture
+  // compares it against whatever is answering the URL and refuses a DIFFERENT
+  // app before it films one — two apps in one repository can easily share a
+  // port, and every beat of the wrong one runs perfectly. Only wholesale
+  // disagreement refuses: a renamed title or an added tab is fine. Delete this
+  // to turn the check off.
+  fingerprint: ${fingerprintSource(print)},
+
+  // \`herocap build\` speaks the captions and writes dist/hero.srt (LinkedIn
+  // takes it on upload) and dist/hero.vtt (Cloudflare Stream, and the player's
+  // own caption track). The burned-in cards still carry the message where video
+  // autoplays muted, which is most feeds — the voice is the second track, not
+  // a replacement for them.
   //
   // A caption is written to be read at a glance, so it is often too terse to
   // speak — give such a beat a "narration" string in beats.json to say
@@ -270,8 +350,25 @@ ${theme}
   // Voices, worst to best: 'say' is the free macOS one and needs nothing;
   // 'local' is Kokoro, free and close to commercial quality but wants
   // \`pip install kokoro-onnx soundfile\` plus ~300MB of models; 'cloud' is
-  // OpenAI/ElevenLabs and needs an API key. 'auto' picks the best available.
-  // narration: { enabled: true, provider: 'say', voice: 'Samantha', rate: 170 },
+  // OpenAI/ElevenLabs and needs an API key.
+  //
+  // Kokoro by default because a hero video is usually going somewhere public.
+  // If it is not installed, \`herocap doctor\` says so and refuses in a second
+  // — it does not quietly fall back, because a run that silently used the free
+  // voice ships a public video in the wrong one. Change it to 'say' for a
+  // zero-install voice.
+  //
+  // Not 'auto': that takes the first AVAILABLE provider, so an exported API key
+  // would silently decide the voice, and the same profile would render
+  // differently on a different machine.
+  //
+  // No "voice" pinned on purpose. A voice id missing from the installed voices
+  // file fails at NARRATE, after the capture — the expensive part. Each
+  // provider's own default is always present.
+  narration: {
+    enabled: true,
+    provider: 'local',
+  },
 
   // A webcam clip composited into a corner. Each beat may set its own corner
   // with \`"presenter": "top-left"\`, or hide it with \`"presenter": false\` —
@@ -323,7 +420,8 @@ export function scaffoldProfile(opts) {
   const { beats, notes } = opts.proposal || proposeBeats(probe, name);
 
   mkdirSync(dir, { recursive: true });
-  writeFileSync(profilePath, profileSource(name, probe.url, ready, themeTokens));
+  writeFileSync(profilePath,
+    profileSource(name, probe.url, ready, themeTokens, fingerprint(probe), opts.driver || {}));
   writeFileSync(beatsPath, `${JSON.stringify({
     $comment: `Scaffolded by herocap init from ${probe.url}. Edit captions and timings here.`,
     // title/tagline are what the preview player calls this app. Seeded from the
@@ -332,12 +430,8 @@ export function scaffoldProfile(opts) {
     // typed at the command line ("cofi-flow"); putting it on the title card
     // puts an internal identifier in the picture. Falls back to the slug only
     // when nothing better was observed.
-    video: {
-      ...VIDEO,
-      url: probe.url,
-      title: opts.title || name,
-      tagline: opts.tagline || `${opts.title || name} — a walkthrough`,
-    },
+    video: videoBlock(probe, { ...opts, name }),
+    ...(driverBlock(opts.driver || {}) ? { driver: driverBlock(opts.driver) } : {}),
     pacing: PACING,
     beats,
   }, null, 2)}\n`);

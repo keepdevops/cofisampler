@@ -26,13 +26,21 @@ export const GROUPS = [
 // Flags shared by every stage of the pipeline, spelled once.
 const PROFILE = { arg: 'DIR', doc: 'profile directory or .mjs file (default: cwd)' };
 const WORK = { arg: 'DIR', doc: 'override the work directory' };
+// Which kind of application is being driven. Shared, because a profile toured
+// with one driver must be captured with the same one — see core/driver/.
+const DRIVER = { arg: 'D', doc: 'how to drive the app: cdp (a browser), imgui (native), auto' };
 
 export const COMMANDS = {
   // ── Pipeline ───────────────────────────────────────────────────────────────
   doctor: {
     group: 'pipeline',
     summary: 'validate the profile and the toolchain without recording',
-    flags: { profile: PROFILE, url: { arg: 'URL', doc: "override the profile's video.url" } },
+    flags: {
+      profile: PROFILE,
+      url: { arg: 'URL', doc: "override the profile's video.url" },
+      driver: DRIVER,
+      'bridge-port': { type: 'number', arg: 'N', doc: 'ImGui bridge port (default: the profile\'s)' },
+    },
   },
   capture: {
     group: 'pipeline',
@@ -43,6 +51,9 @@ export const COMMANDS = {
       work: WORK,
       only: { arg: 'a,b', doc: 'run just these beat ids' },
       'keep-open': { type: 'boolean', doc: 'leave the browser open when done' },
+      driver: DRIVER,
+      repair: { type: 'boolean', doc: 're-anchor or drop beats that failed, then record again' },
+      laps: { type: 'number', arg: 'N', doc: 'how many recordings a repair may spend (default 3)' },
     },
   },
   degap: {
@@ -164,7 +175,11 @@ export const COMMANDS = {
     group: 'connect',
     summary: 'probe a running app and scaffold a working profile',
     flags: {
-      url: { required: true, arg: 'URL', doc: 'the running app, e.g. http://localhost:3000' },
+      // Same relaxation as `probe`: a native window has no URL. cli.mjs refuses
+      // a URL-less init for the browser driver, where it does mean something.
+      url: { arg: 'URL', doc: 'the running app, e.g. http://localhost:3000' },
+      driver: DRIVER,
+      'bridge-port': { type: 'number', arg: 'N', doc: 'ImGui bridge port (default $HEROCAP_BRIDGE_PORT)' },
       name: { arg: 'N', doc: "profile name (default: the url's hostname)" },
       dir: { arg: 'D', doc: 'where to write it (default: profiles/<name>)' },
       force: { type: 'boolean', doc: 'overwrite an existing profile' },
@@ -181,6 +196,7 @@ export const COMMANDS = {
     summary: 'walk the whole app and scaffold a video of it, at a length you pick',
     flags: {
       url: { required: true, arg: 'URL', doc: 'the running app, e.g. http://localhost:3000' },
+      driver: DRIVER,
       target: { arg: 'LEN', doc: 'how long the video should be: 45, 1:30, 2m' },
       name: { arg: 'N', doc: "profile name (default: the url's hostname)" },
       dir: { arg: 'D', doc: 'where to write it (default: profiles/<name>)' },
@@ -211,7 +227,11 @@ export const COMMANDS = {
     group: 'connect',
     summary: 'report the handles herocap can drive on that page',
     flags: {
-      url: { required: true, arg: 'URL', doc: 'the running app, e.g. http://localhost:3000' },
+      // Not required any more: a native app has no URL, and the imgui driver
+      // finds its target through the bridge port instead.
+      url: { arg: 'URL', doc: 'the running app, e.g. http://localhost:3000' },
+      driver: DRIVER,
+      'bridge-port': { type: 'number', arg: 'N', doc: 'ImGui bridge port (default $HEROCAP_BRIDGE_PORT)' },
       settle: { type: 'number', arg: 'N', doc: 'seconds to let the app render first (default 1.5)' },
       'storage-state': { arg: 'FILE', doc: 'a session saved by login, for apps behind auth' },
     },

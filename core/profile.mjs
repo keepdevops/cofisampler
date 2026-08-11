@@ -165,6 +165,11 @@ export async function loadProfile(profilePath) {
       return { ...cfg, source: cfg.source ? fromProfile(dir, cfg.source) : null };
     })(),
     ready: p.ready || null,
+    // What the application looked like when this profile was scaffolded, so
+    // capture can refuse a DIFFERENT app answering the same URL. Absent on every
+    // profile written before this existed, and absent means no check — see
+    // core/fingerprint.mjs.
+    fingerprint: p.fingerprint || null,
     assertSelectors: p.assertSelectors || null,
     preflight: p.preflight || null,
   };

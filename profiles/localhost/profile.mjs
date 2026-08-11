@@ -35,11 +35,23 @@ export default {
   // Must be visible once the app has booted, or the run fails fast.
   ready: '#root',
 
-  // Spoken narration, off by default — the burned-in caption cards already
-  // carry the message where video autoplays muted, which is most feeds.
-  // Turn this on and `herocap build` also speaks the captions and writes
-  // dist/hero.srt (LinkedIn takes it on upload) and dist/hero.vtt (Cloudflare
-  // Stream, and the player's own caption track).
+  // What this application looked like when the profile was scaffolded. capture
+  // compares it against whatever is answering the URL and refuses a DIFFERENT
+  // app before it films one — two apps in one repository can easily share a
+  // port, and every beat of the wrong one runs perfectly. Only wholesale
+  // disagreement refuses: a renamed title or an added tab is fine. Delete this
+  // to turn the check off.
+  fingerprint: {
+    "title": "Cofiswarm — Local Multi-Agent LLM Workbench",
+    "ready": "#root",
+    "nav": []
+  },
+
+  // `herocap build` speaks the captions and writes dist/hero.srt (LinkedIn
+  // takes it on upload) and dist/hero.vtt (Cloudflare Stream, and the player's
+  // own caption track). The burned-in cards still carry the message where video
+  // autoplays muted, which is most feeds — the voice is the second track, not
+  // a replacement for them.
   //
   // A caption is written to be read at a glance, so it is often too terse to
   // speak — give such a beat a "narration" string in beats.json to say
@@ -48,8 +60,25 @@ export default {
   // Voices, worst to best: 'say' is the free macOS one and needs nothing;
   // 'local' is Kokoro, free and close to commercial quality but wants
   // `pip install kokoro-onnx soundfile` plus ~300MB of models; 'cloud' is
-  // OpenAI/ElevenLabs and needs an API key. 'auto' picks the best available.
-  // narration: { enabled: true, provider: 'say', voice: 'Samantha', rate: 170 },
+  // OpenAI/ElevenLabs and needs an API key.
+  //
+  // Kokoro by default because a hero video is usually going somewhere public.
+  // If it is not installed, `herocap doctor` says so and refuses in a second
+  // — it does not quietly fall back, because a run that silently used the free
+  // voice ships a public video in the wrong one. Change it to 'say' for a
+  // zero-install voice.
+  //
+  // Not 'auto': that takes the first AVAILABLE provider, so an exported API key
+  // would silently decide the voice, and the same profile would render
+  // differently on a different machine.
+  //
+  // No "voice" pinned on purpose. A voice id missing from the installed voices
+  // file fails at NARRATE, after the capture — the expensive part. Each
+  // provider's own default is always present.
+  narration: {
+    enabled: true,
+    provider: 'local',
+  },
 
   // A webcam clip composited into a corner. Each beat may set its own corner
   // with `"presenter": "top-left"`, or hide it with `"presenter": false` —

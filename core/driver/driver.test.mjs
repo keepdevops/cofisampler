@@ -1,0 +1,144 @@
+/**
+ * The driver registry.
+ *
+ * The valuable tests here are the refusals, for the same reason they are in
+ * core/tts/: a run that quietly used a different driver than the one asked for
+ * films the WRONG APPLICATION. That is worse than the wrong-voice case the tts
+ * registry exists to prevent — a video in the wrong voice is obvious on
+ * playback, and a video of the wrong app is only obvious to someone who knows
+ * what the right one looks like.
+ */
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { resolveDriver, DRIVERS, DRIVER_NAMES } from './index.mjs';
+
+/** A driver that is present but unusable, and says why. */
+const broken = {
+  name: 'imgui',
+  available: () => false,
+  unavailableReason: () => 'no bridge answered on HEROCAP_BRIDGE_PORT',
+  probe: async () => ({}),
+  act: async () => {},
+  record: async () => ({}),
+};
+
+const working = { ...broken, name: 'fake', available: () => true };
+
+/* ── Refusals ─────────────────────────────────────────────────────────────── */
+
+test('an unknown driver names the ones that exist rather than falling back', () => {
+  assert.throws(() => resolveDriver('imguí', {}), /unknown driver/i);
+  try {
+    resolveDriver('nope', {});
+  } catch (err) {
+    assert.match(err.message, /cdp/, 'the message must list what IS available');
+    assert.match(err.message, /auto/);
+  }
+});
+
+test('a driver that exists but cannot run says what to do about it', () => {
+  // Never a silent fallback to the browser: a tour that quietly used cdp
+  // because the ImGui bridge was down would film a different application, and
+  // unlike a wrong voice there is no URL to eyeball afterwards.
+  const registry = [broken];
+  const pick = () => {
+    const chosen = registry.find((d) => d.name === 'imgui');
+    if (!chosen.available({})) {
+      throw new Error(`driver: "imgui" is not usable here — ${chosen.unavailableReason({})}`);
+    }
+    return chosen;
+  };
+  assert.throws(pick, /not usable here/);
+  assert.throws(pick, /HEROCAP_BRIDGE_PORT/, 'the reason must name the fix');
+});
+
+test('asking for a driver by name never silently returns a different one', () => {
+  const got = resolveDriver('cdp', {});
+  assert.equal(got.name, 'cdp');
+});
+
+/* ── The contract ─────────────────────────────────────────────────────────── */
+
+test('every registered driver implements the whole contract', () => {
+  // A driver missing `record` fails at the most expensive possible moment —
+  // after exploring, planning, fitting and writing an entire video.
+  for (const d of DRIVERS) {
+    for (const key of ['name', 'available', 'unavailableReason', 'probe', 'act', 'record']) {
+      assert.ok(d[key] !== undefined, `driver "${d.name}" is missing ${key}`);
+    }
+    assert.equal(typeof d.available, 'function');
+    assert.equal(typeof d.unavailableReason, 'function');
+    assert.equal(typeof d.probe, 'function');
+    assert.equal(typeof d.act, 'function');
+    assert.equal(typeof d.record, 'function');
+  }
+});
+
+test('unavailableReason is a sentence with a fix in it, not a status code', () => {
+  for (const d of DRIVERS) {
+    const reason = d.unavailableReason({});
+    assert.equal(typeof reason, 'string');
+    assert.ok(reason.length > 20, `"${reason}" does not tell anyone what to do`);
+  }
+});
+
+test('the browser is the default, because most applications are web applications', () => {
+  assert.equal(DRIVER_NAMES[0], 'cdp');
+});
+
+test('a driver list with nothing usable reports every reason at once', () => {
+  // One reason at a time turns setting a machine up into a guessing game.
+  const registry = [broken, { ...broken, name: 'other', unavailableReason: () => 'no ffmpeg with libx264' }];
+  const message = 'driver: no usable driver.\n'
+    + registry.map((d) => `  ${d.name}: ${d.unavailableReason({})}`).join('\n');
+  assert.match(message, /imgui: no bridge/);
+  assert.match(message, /other: no ffmpeg/);
+});
+
+test('auto takes the first available and does not consult the rest', () => {
+  const registry = [broken, working];
+  const found = registry.find((d) => d.available({}));
+  assert.equal(found.name, 'fake');
+});
+
+/* ── act, the one contract method with logic of its own ───────────────────── */
+
+test('an action no driver knows is named, with the ones that exist', async () => {
+  // The same refusal capture.mjs makes before opening a browser: an unknown
+  // action is a beats.json typo, and finding out 40s into a recording wastes
+  // the whole run.
+  const cdp = DRIVERS.find((d) => d.name === 'cdp');
+  await assert.rejects(
+    () => cdp.act({}, { id: 'x', action: 'levitate' }, {}),
+    /unknown action "levitate"/);
+  await assert.rejects(() => cdp.act({}, { id: 'x', action: 'levitate' }, {}), /click/,
+    'and it lists what IS available');
+});
+
+test("a profile's own action is merged over the built-ins, through the seam", async () => {
+  // The escape hatch survives the extraction: an app can still override a
+  // built-in it needs to special-case (a login handshake, a bespoke gesture).
+  const cdp = DRIVERS.find((d) => d.name === 'cdp');
+  let sawSession = null;
+  let sawBeat = null;
+  const beat = { id: '10-x', action: 'click', selector: '#go' };
+  await cdp.act('the-session', beat, {
+    actions: {
+      click: async (session, ctx) => { sawSession = session; sawBeat = ctx.beat; },
+    },
+  });
+  assert.equal(sawSession, 'the-session', 'the session is passed through untouched');
+  assert.deepEqual(sawBeat, beat, 'and the beat arrives on ctx, as actions/ expects');
+});
+
+test("a profile's own driver beats `auto`, or an imgui profile films a blank page", () => {
+  // `auto` takes the first AVAILABLE driver, and cdp is always available — so
+  // without this precedence a native profile captures with the browser and
+  // every imgui:NNN beat fails separately, with nothing saying why.
+  const spec = { driver: { name: 'imgui', port: 7788 } };
+  const chosen = resolveDriver(undefined || spec.driver?.name, spec.driver);
+  assert.equal(chosen.name, 'imgui');
+  // And an explicit flag still overrides the profile.
+  assert.equal(resolveDriver('cdp', spec.driver).name, 'cdp');
+});

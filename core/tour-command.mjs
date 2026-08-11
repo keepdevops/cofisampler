@@ -23,11 +23,74 @@
 
 import { copyFileSync, existsSync, writeFileSync } from 'node:fs';
 import { exploreApp, DEFAULT_MAX_SCREENS } from './explore.mjs';
+import { DRIVER_NAMES } from './driver/index.mjs';
 import { planTour } from './plan.mjs';
-import { fitToTarget, budgets } from './fit.mjs';
+import { fitToTarget, resolveExclusions } from './fit.mjs';
+import { budgets, tightLines } from './word-budget.mjs';
 import { estimate, parseTarget, clock } from './duration.mjs';
 import { composeScript } from './script-command.mjs';
 import { BACKUP_SUFFIX } from './script-command.mjs';
+
+/**
+ * Which explorer walks this application.
+ *
+ * `exploreApp` needs a Chromium and identifies screens by URL. A native ImGui
+ * app has neither, and sending one down that path films a browser showing the
+ * bridge's JSON — a real video of the wrong thing, reported as a success.
+ *
+ * Named rather than inferred from the URL: a bridge port looks like any other
+ * localhost URL, and guessing wrong here is exactly the silent failure above.
+ */
+export function explorerFor(flags = {}) {
+  const want = flags.driver && flags.driver !== 'auto' ? String(flags.driver) : 'cdp';
+  if (!DRIVER_NAMES.includes(want)) {
+    throw new Error(
+      `tour: unknown driver "${want}". One of: ${DRIVER_NAMES.join(', ')}`);
+  }
+  return want;
+}
+
+/**
+ * Walk the application with whichever explorer its driver calls for.
+ *
+ * Both return the same { screens, skipped, tail }, which is the contract
+ * planTour reads — so everything downstream of here is driver-blind.
+ */
+async function walkApp(flags, { name, refuse, log }) {
+  if (explorerFor(flags) === 'imgui') {
+    // Imported here rather than at module scope so `fit` — which must keep
+    // working with no app running and no swiftc — never pulls in the shim.
+    const { exploreLive } = await import('./driver/imgui-surface.mjs');
+    return exploreLive({
+      url: flags.url,
+      port: flags.port,
+      maxScreens: Number(flags['max-screens'] ?? DEFAULT_MAX_SCREENS),
+      maxDepth: flags.depth == null ? undefined : Number(flags.depth),
+      name,
+      refuse,
+      log,
+    });
+  }
+
+  return exploreApp(flags.url, {
+    maxScreens: Number(flags['max-screens'] ?? DEFAULT_MAX_SCREENS),
+    settleMs: flags.settle == null ? undefined : Math.round(Number(flags.settle) * 1000),
+    storageState: flags['storage-state'],
+    // Button grids are navigation by default now: plenty of applications have
+    // no nav links at all and are driven entirely by cards.
+    followButtons: !flags['no-follow-buttons'],
+    // The model widens what gets NOTICED; core/navigate.mjs still decides what
+    // may be done, so this does not loosen any of the refusal rules.
+    useLLM: flags.llm != null || !!flags['llm-explore'],
+    deep: !!flags.deep,
+    refuse,
+    route: flags.path ? String(flags.path).split(',').map((x) => x.trim()).filter(Boolean) : [],
+    routeOnly: !!flags['path-only'],
+    llm: flags.llm,
+    llmConfig: {},
+    log,
+  });
+}
 
 /** Report a fit the way a person checks one: what it was, what it is now. */
 function reportFit(out, log) {
@@ -48,25 +111,11 @@ export async function tourCommand(opts = {}) {
   const name = flags.name || new URL(flags.url).hostname.replace(/[^a-z0-9]+/gi, '-');
   const target = parseTarget(flags.target);
 
+  const refuse = flags.refuse
+    ? String(flags.refuse).split(',').map((x) => x.trim()).filter(Boolean) : [];
+
   log(`▸ touring "${name}" at ${flags.url}`);
-  const { screens, skipped, tail } = await exploreApp(flags.url, {
-    maxScreens: Number(flags['max-screens'] ?? DEFAULT_MAX_SCREENS),
-    settleMs: flags.settle == null ? undefined : Math.round(Number(flags.settle) * 1000),
-    storageState: flags['storage-state'],
-    // Button grids are navigation by default now: plenty of applications have
-    // no nav links at all and are driven entirely by cards.
-    followButtons: !flags['no-follow-buttons'],
-    // The model widens what gets NOTICED; core/navigate.mjs still decides what
-    // may be done, so this does not loosen any of the refusal rules.
-    useLLM: flags.llm != null || !!flags['llm-explore'],
-    deep: !!flags.deep,
-    refuse: flags.refuse ? String(flags.refuse).split(',').map((x) => x.trim()).filter(Boolean) : [],
-    route: flags.path ? String(flags.path).split(',').map((x) => x.trim()).filter(Boolean) : [],
-    routeOnly: !!flags['path-only'],
-    llm: flags.llm,
-    llmConfig: {},
-    log,
-  });
+  const { screens, skipped, tail } = await walkApp(flags, { name, refuse, log });
   for (const s of skipped) log(`  · skipped ${s}`);
 
   const home0 = screens[0].digest || {};
@@ -85,7 +134,6 @@ export async function tourCommand(opts = {}) {
 
   let beats = planned.beats;
   const notes = [...planned.notes];
-  const before = estimate(beats, pacing).seconds;
 
   if (target !== null) {
     const fitted = fitToTarget({ beats, pacing, target, log });
@@ -93,7 +141,15 @@ export async function tourCommand(opts = {}) {
     notes.push(...fitted.notes);
     reportFit(fitted, log);
   } else {
-    log(`▸ ${clock(before)} of video across ${screens.length} screen(s)`);
+    // No target, so nothing is fitted — but a pair that cannot coexist is
+    // broken at any length, and this is the common path: most tours are run
+    // without --target. Leaving it to fit would mean the default tour is the
+    // one that films a beat which can only fail.
+    const conflicts = resolveExclusions(beats, pacing);
+    beats = conflicts.beats;
+    notes.push(...conflicts.notes);
+    for (const n of conflicts.notes) log(`  · ${n}`);
+    log(`▸ ${clock(estimate(beats, pacing).seconds)} of video across ${screens.length} screen(s)`);
     log('  · no --target given, so nothing was cut or stretched');
   }
 
@@ -156,12 +212,7 @@ export async function fitCommand(opts = {}) {
   // A shorter cut gives every line less room. Saying which lines no longer fit
   // is the difference between a re-cut that works and one that gets silently
   // sped up to 1.35x at narrate time.
-  const room = budgets(out.beats, pacing);
-  const tight = out.beats.filter((b) => {
-    const spoken = typeof b.narration === 'string' ? b.narration : b.caption;
-    return typeof spoken === 'string'
-      && spoken.split(/\s+/).filter(Boolean).length > (room[b.id] ?? Infinity);
-  });
+  const tight = tightLines(out.beats, pacing);
   if (tight.length > 0) {
     log(`  ⚠ ${tight.length} line(s) no longer fit their beat: ${tight.map((b) => b.id).join(', ')}`);
     log('    rewrite them to the new length:  herocap script --profile . --writer auto');

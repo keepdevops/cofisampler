@@ -39,7 +39,12 @@ export function collectCopy() {
     const r = el.getBoundingClientRect();
     if (r.width < 4 || r.height < 4) return false;
     const s = getComputedStyle(el);
-    return s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) > 0.05;
+    if (s.visibility === 'hidden' || s.display === 'none' || Number(s.opacity) <= 0.05) return false;
+    // aria-hidden/inert is the author saying this subtree is not for users. A
+    // "visually hidden" wrapper clips its children while they keep a full-size
+    // box, so they read as visible here and then burn the full 8s actionability
+    // budget when something tries to click them. See core/explore-nav.mjs.
+    return !el.closest('[aria-hidden="true"], [inert]');
   };
 
   // Headings in DOM order, deduped, capped. Order is the page's own sense of

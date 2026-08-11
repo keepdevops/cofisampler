@@ -1,0 +1,242 @@
+{
+  "$comment": "Hand-authored. Captions checked against the app's own Help text, served by the bridge at GET /help. Avoids every tinyfd_* menu item (File > Open Project.../Save As.../Open UML..., LLM > Load Model..., File > Save UML to File > *): those shell out to osascript on the UI thread and wedge the capture.",
+  "video": {
+    "width": 1672,
+    "height": 1052,
+    "fps": 30,
+    "theme": "dark",
+    "url": "http://127.0.0.1:7788/widgets",
+    "title": "aigui",
+    "tagline": "aigui — a node-based IDE with a local model"
+  },
+  "driver": {
+    "name": "imgui",
+    "port": 7788
+  },
+  "pacing": {
+    "settle": 0.45,
+    "captionFade": 0.35,
+    "typeDelay": 45
+  },
+  "beats": [
+    {
+      "id": "01-open",
+      "chapter": "aigui",
+      "caption": "aigui — a node-based IDE.",
+      "narration": "aigui is a node-based I D E. You build a graph — Prompt, into L L M Inference, into Display — run it to generate or transform code, and work across the code editor, the logic diagram and the chat at once.",
+      "action": "hold",
+      "selector": "body",
+      "hold": 6,
+      "position": "center",
+      "weight": 100,
+      "pinned": true
+    },
+
+    {
+      "id": "10-layout-open",
+      "chapter": "Diagram",
+      "caption": "The graph is not stuck in one shape.",
+      "narration": "The diagram has its own toolbar. Layout offers seven strategies — each a different way of reading the same logic.",
+      "action": "click",
+      "selector": "imgui:569928575",
+      "text": "Layout",
+      "label": "Layout",
+      "hold": 4,
+      "position": "bottom",
+      "weight": 52
+    },
+    {
+      "id": "11-layout-pick",
+      "chapter": "Diagram",
+      "caption": "Force-directed.",
+      "narration": "Switch to force-directed and the whole graph re-flows.",
+      "action": "click",
+      "selector": "imgui:1342078765",
+      "text": "Force-directed",
+      "label": "Force-directed",
+      "needs": "10-layout-open",
+      "verify": false,
+      "hold": 5,
+      "position": "bottom",
+      "weight": 50
+    },
+    {
+      "id": "12-filter",
+      "chapter": "Diagram",
+      "caption": "Filter nodes — matches get a cyan border.",
+      "narration": "Type in the filter box and matching nodes pick up a cyan border, so a large graph stays navigable.",
+      "action": "type",
+      "selector": "imgui:1335663913",
+      "text": "buffer",
+      "submit": false,
+      "verify": false,
+      "hold": 5,
+      "position": "top",
+      "weight": 47
+    },
+    {
+      "id": "13-fit",
+      "chapter": "Diagram",
+      "caption": "Fit to content.",
+      "narration": "Fit brings the whole graph back into view.",
+      "action": "click",
+      "selector": "imgui:939464832",
+      "text": "Fit",
+      "label": "Fit",
+      "verify": false,
+      "hold": 4,
+      "position": "bottom",
+      "weight": 46
+    },
+    {
+      "id": "14-run",
+      "chapter": "Diagram",
+      "caption": "Run the graph.",
+      "narration": "And the graph is not a picture — Run executes it, one inference node per pass.",
+      "action": "click",
+      "selector": "imgui:1315208610",
+      "text": "Run",
+      "label": "Run",
+      "verify": false,
+      "hold": 5,
+      "position": "bottom",
+      "weight": 54
+    },
+
+    {
+      "id": "20-llm-menu",
+      "chapter": "Model",
+      "caption": "The model runs here, on this machine.",
+      "narration": "The model is local — a G G U F file loaded into the process. Nothing is sent anywhere.",
+      "action": "click",
+      "selector": "imgui:3444871151",
+      "text": "LLM",
+      "label": "LLM",
+      "hold": 3,
+      "position": "bottom",
+      "weight": 51
+    },
+    {
+      "id": "21-settings",
+      "chapter": "Model",
+      "caption": "Settings.",
+      "narration": false,
+      "action": "click",
+      "selector": "imgui:3650323994",
+      "text": "Settings...",
+      "label": "Settings...",
+      "needs": "20-llm-menu",
+      "hold": 3,
+      "position": "bottom",
+      "weight": 49
+    },
+    {
+      "id": "22-settings-hold",
+      "chapter": "Model",
+      "caption": "Temperature, top-k, top-p, context, seed.",
+      "narration": "Temperature, top k, top p, context size, batch size, seed. The real sampler, not a slider labelled creativity.",
+      "action": "hold",
+      "selector": "body",
+      "hold": 6,
+      "position": "center",
+      "weight": 56
+    },
+    {
+      "id": "23-settings-close",
+      "chapter": "Model",
+      "caption": "Close",
+      "narration": false,
+      "action": "click",
+      "selector": "imgui:1039278023",
+      "text": "Close",
+      "label": "Close",
+      "needs": "21-settings",
+      "hold": 3,
+      "position": "bottom",
+      "weight": 44
+    },
+
+    {
+      "id": "30-view-menu",
+      "chapter": "Panels",
+      "caption": "Every panel docks where you want it.",
+      "narration": "Code editor, node editor, chat, properties, U M L canvas, build log — each one a dockable panel.",
+      "action": "click",
+      "selector": "imgui:3535978390",
+      "text": "View",
+      "label": "View",
+      "hold": 4,
+      "position": "bottom",
+      "weight": 48
+    },
+    {
+      "id": "31-uml-canvas",
+      "chapter": "Panels",
+      "caption": "UML Canvas — diagrams without leaving the machine.",
+      "narration": "The U M L canvas draws class diagrams and flowcharts in-app, air-gapped, docked beside the node editor.",
+      "action": "check",
+      "selector": "imgui:3992685951",
+      "checked": true,
+      "label": "UML Canvas",
+      "needs": "30-view-menu",
+      "hold": 6,
+      "position": "bottom",
+      "weight": 53
+    },
+
+    {
+      "id": "40-simple-off",
+      "chapter": "Depth",
+      "caption": "Simple mode off — Graph and Forge appear.",
+      "narration": "Simple mode keeps the surface small. Turn it off and the Graph and Forge menus appear — deconstruct code into a diagram, or generate code back out of one.",
+      "action": "click",
+      "selector": "imgui:3302958391",
+      "text": "Simple [ON]",
+      "label": "Simple [ON]",
+      "hold": 6,
+      "position": "top",
+      "weight": 59
+    },
+
+    {
+      "id": "50-help-menu",
+      "chapter": "Help",
+      "caption": "It documents itself.",
+      "narration": false,
+      "action": "click",
+      "selector": "imgui:4115978948",
+      "text": "Help",
+      "label": "Help",
+      "hold": 3,
+      "position": "bottom",
+      "weight": 42
+    },
+    {
+      "id": "51-help-open",
+      "chapter": "Help",
+      "caption": "How to use Aigui.",
+      "narration": "And it explains itself — sixteen sections covering the graph model, the panels and every shortcut.",
+      "action": "check",
+      "selector": "imgui:1303332568",
+      "checked": true,
+      "label": "How to use Aigui",
+      "needs": "50-help-menu",
+      "hold": 7,
+      "position": "bottom",
+      "weight": 55
+    },
+
+    {
+      "id": "99-outro",
+      "chapter": "aigui",
+      "caption": "aigui — code, diagram and model, one machine.",
+      "narration": "Code, diagram and model. One window, one machine, no network.",
+      "action": "hold",
+      "selector": "body",
+      "hold": 5,
+      "position": "center",
+      "weight": 100,
+      "pinned": true
+    }
+  ]
+}

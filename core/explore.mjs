@@ -38,10 +38,82 @@ export const DEFAULT_MAX_SCREENS = 12;
 /**
  * A screen's identity, so two routes to the same view are not toured twice.
  * Exported so the LLM walk dedupes against exactly the same screens.
+ *
+ * Being too COARSE here is the expensive direction, and it is silent: two
+ * different screens sharing a key are reported as "pressing it changed nothing
+ * on the page" and dropped, so the tour exits 0, writes a valid profile, passes
+ * doctor, and films one screen. Being too fine only tours a screen twice, which
+ * is visible in the output and costs seconds.
+ *
+ * title + h1 + h2 + button-count alone was too coarse for any app that renders
+ * its name ABOVE the region it switches — a Gradio app with seven tabs hashed
+ * all seven to the home screen, because the h1 is the app title, there are no
+ * h2s, and the buttons ARE the tab strip so the count never moves. h3 and the
+ * per-kind control counts are what actually differ between such panels: those
+ * seven tabs carried 5, 6, 2, 7, 7, 2 and 0 inputs. Counting the kinds
+ * separately rather than totalling them keeps three checkboxes from colliding
+ * with three radios.
  */
+/**
+ * Whether the walk has to return to the front door before trying this target.
+ *
+ * exploreApp collects its targets ONCE, from the home screen, so every selector
+ * it holds describes the home DOM. A target tried from somewhere else is being
+ * clicked on a page that may not render it at all — and the failure is an 8s
+ * actionability timeout reported as "could not open", which reads like the
+ * control is broken rather than like the walk is standing in the wrong place.
+ *
+ * A tab is the exception both ways: it lives ON the screen it switches, the
+ * strip is still there after the last one, and going home would undo it.
+ *
+ * `atHome` is deliberately NOT derived from the URL. The guard here used to be
+ * `page.url() !== url`, which is silent on any application that switches
+ * screens without navigating — after six tab switches the page was plainly not
+ * home and the URL still said it was, so even cards were never sent back.
+ */
+export function needsHome(target, state = {}) {
+  if (state.atHome) return false;
+  return target?.kind === 'card' || target?.kind === 'forward';
+}
+
+/**
+ * What to call a screen. Its name becomes a CHAPTER in the finished video, and
+ * the app picker counts screens by distinct name.
+ *
+ * An h1 is the best name a screen has, and preferring it unconditionally was
+ * right until an application rendered one h1 ABOVE the region it switches. Then
+ * every screen offers the same h1, every chapter reads the same, and a tour
+ * that genuinely reached eight screens is reported as one. So an h1 is used
+ * only while it still distinguishes; after that the control that opened the
+ * screen is the more informative name — it is what a person clicked to get here.
+ *
+ * @param taken  names already used by screens kept so far. Read, never written:
+ *               the caller decides whether to keep this screen after naming it.
+ */
+export function screenName(probe, target, taken = new Set()) {
+  const h1 = probe?.copy?.h1?.[0];
+  const label = (target?.text || '').trim();
+  if (h1 && !taken.has(h1)) return h1;
+  if (label && !taken.has(label)) return label;
+  // Both are spoken for. Two routes can reach one screen and still probe
+  // differently enough to slip past the dedupe, and whatever the walk decides
+  // about that, the chapter list must not end up with two entries reading
+  // "Eval" — so suffix rather than collide.
+  const base = label || h1 || 'Screen';
+  if (!taken.has(base)) return base;
+  for (let n = 2; n < 100; n += 1) {
+    if (!taken.has(`${base} ${n}`)) return `${base} ${n}`;
+  }
+  return base;
+}
+
 export function signature(probe) {
   const copy = probe.copy || {};
-  return [copy.title, copy.h1?.[0], copy.h2?.[0], (probe.buttons || []).length].join('|');
+  const n = (kind) => (probe[kind] || []).length;
+  return [
+    copy.title, copy.h1?.[0], copy.h2?.[0], copy.h3?.[0],
+    n('buttons'), n('inputs'), n('checkboxes'), n('radios'), n('selects'),
+  ].join('|');
 }
 
 
@@ -116,32 +188,41 @@ export async function exploreApp(url, opts = {}) {
 
     log(`  ${judged.length} place(s) to look, ${skipped.length} skipped`);
 
+    // Tracked by what the walk DID, not by the address bar — see needsHome().
+    // collectNav ran on the front door just above, so this is true here.
+    let atHome = true;
+
     for (const { t } of judged) {
       if (screens.length >= maxScreens) {
         skipped.push(`${t.text} — stopped at --max-screens ${maxScreens}`);
         continue;
       }
-      // Where the page stood before this target was tried, so a control that
-      // did nothing can be reported as such rather than as a duplicate screen.
-      const beforeSig = signature(await probePage(page, {
-        ...opts, url: page.url(), settleMs: 0, log: () => {},
-      }));
-      const beforeUrl = page.url();
 
+      let beforeSig;
+      let beforeUrl;
       try {
+        // Go back BEFORE measuring. Measuring first would compare this target's
+        // result against a screen the walk was about to leave anyway, and every
+        // card would then look like it had changed something.
+        if (needsHome(t, { atHome })) {
+          await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20000 });
+          await page.waitForTimeout(settleMs);
+          atHome = true;
+        }
+        // Where the page stood before this target was tried, so a control that
+        // did nothing can be reported as such rather than as a duplicate screen.
+        beforeSig = signature(await probePage(page, {
+          ...opts, url: page.url(), settleMs: 0, log: () => {},
+        }));
+        beforeUrl = page.url();
+
         if (t.kind === 'goto') {
           await page.goto(t.href, { waitUntil: 'domcontentloaded', timeout: 20000 });
         } else {
-          // A card leads AWAY from the picker, so the next card has to be
-          // reached from the picker again. A tab does not — tabs live on the
-          // screen they switch, and going home would undo the previous one.
-          if (t.kind === 'card' && page.url() !== url) {
-            await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20000 });
-            await page.waitForTimeout(settleMs);
-          }
           await page.locator(t.selector).filter({ hasText: t.text }).first()
             .click({ timeout: 8000 });
         }
+        atHome = false;
         await page.waitForTimeout(settleMs);
       } catch (err) {
         // One unreachable screen is not a reason to abandon the tour.
@@ -180,7 +261,7 @@ export async function exploreApp(url, opts = {}) {
       seen.add(sig);
 
       const arrived = {
-        name: probe.copy?.h1?.[0] || t.text,
+        name: screenName(probe, t, new Set(screens.map((s) => s.name))),
         kind: t.kind,
         url: page.url(),
         selector: t.selector,

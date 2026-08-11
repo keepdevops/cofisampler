@@ -1,0 +1,196 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+import { signature, screenName, needsHome } from './explore.mjs';
+
+/**
+ * `signature()` is the dedupe key for the whole tour: explore.mjs,
+ * explore-walk.mjs and explore-llm.mjs all decide "have I been here?" with it.
+ *
+ * Its failure mode is SILENT and one-directional. Too coarse and two different
+ * screens collapse — the tour reports "pressing it changed nothing on the
+ * page", exits 0, and films a video of one screen. Too fine and a screen is
+ * merely toured twice, which is visible and cheap. So these tests pin the
+ * coarse direction hard.
+ */
+
+/** A probe, with only the fields signature() has any business reading. */
+const probe = ({ title = 'Console', h1 = 'Console', h2, h3, buttons = 2,
+  inputs = 0, checkboxes = 0, radios = 0, selects = 0 } = {}) => ({
+  copy: {
+    title,
+    h1: h1 ? [h1] : [],
+    h2: h2 ? [h2] : [],
+    h3: h3 ? [h3] : [],
+  },
+  buttons: Array.from({ length: buttons }, (_, i) => ({ text: `b${i}` })),
+  inputs: Array.from({ length: inputs }, (_, i) => ({ selector: `#i${i}` })),
+  checkboxes: Array.from({ length: checkboxes }, (_, i) => ({ selector: `#c${i}` })),
+  radios: Array.from({ length: radios }, (_, i) => ({ selector: `#r${i}` })),
+  selects: Array.from({ length: selects }, (_, i) => ({ selector: `#s${i}` })),
+});
+
+// ── the refusal: two different screens must never share a key ────────────────
+
+test('two tab panels that differ only in their h3 are not the same screen', () => {
+  // The exact shape of a Gradio app: the name is rendered ABOVE the tab strip,
+  // so <title> and h1 are frozen, there are no h2s, and the only heading that
+  // moves is the h3 inside the panel. Every tab hashed identically and six of
+  // seven screens were dropped as "pressing it changed nothing on the page".
+  const overview = probe({ h3: 'Cluster Health' });
+  const datasets = probe({ h3: 'Corpus Sources' });
+  assert.notEqual(signature(overview), signature(datasets));
+});
+
+test('two screens that differ only in how many controls they carry are not the same screen', () => {
+  // Live measurement of the same app: the tabs carried 5, 6, 2, 7, 7, 2 and 0
+  // inputs. The button count — the only tally signature() read — never moved,
+  // because the buttons are the tab strip itself.
+  const sparse = probe({ inputs: 1 });
+  const dense = probe({ inputs: 7 });
+  assert.notEqual(signature(sparse), signature(dense));
+});
+
+test('a screen of checkboxes and a screen of radios are not the same screen', () => {
+  // Counting all controls as one total would let 3 checkboxes and 3 radios
+  // collide. They are different screens and a tour must visit both.
+  assert.notEqual(signature(probe({ checkboxes: 3 })), signature(probe({ radios: 3 })));
+});
+
+test('a heading appearing where there was none changes the screen', () => {
+  // The empty-to-populated transition is a real screen change — an async panel
+  // that has finished rendering — and joining undefined must not erase it.
+  assert.notEqual(signature(probe({ h3: undefined })), signature(probe({ h3: 'Optimiser' })));
+});
+
+// ── the other direction: the same screen must still dedupe ───────────────────
+
+test('the same screen probed twice keeps the same key', () => {
+  // Without this the tour never dedupes at all: every screen looks new, the
+  // walk revisits forever and --max-screens becomes the only thing stopping it.
+  assert.equal(signature(probe({ h3: 'Optimiser', inputs: 3 })),
+    signature(probe({ h3: 'Optimiser', inputs: 3 })));
+});
+
+test('a screen is identified by its own content, not by the order fields arrive in', () => {
+  const a = signature(probe({ title: 'X', h1: 'Y', h3: 'Z', inputs: 2 }));
+  const b = signature(probe({ inputs: 2, h3: 'Z', h1: 'Y', title: 'X' }));
+  assert.equal(a, b);
+});
+
+// ── it runs against whatever the page actually gave us ───────────────────────
+
+test('a probe missing every optional field still produces a key', () => {
+  // probePage() omits a collection entirely when the page has none of that
+  // control, so signature() is handed sparse objects routinely.
+  assert.equal(typeof signature({}), 'string');
+  assert.equal(typeof signature({ copy: {} }), 'string');
+  assert.equal(typeof signature({ copy: { h1: [] }, buttons: [] }), 'string');
+});
+
+test('two empty probes agree with each other', () => {
+  assert.equal(signature({}), signature({ copy: {} }));
+});
+
+// ── screenName: a screen's name becomes a CHAPTER ────────────────────────────
+
+/**
+ * Each toured screen names a chapter in the finished video, and the app picker
+ * counts screens by distinct name. An h1 is the best name a screen has — right
+ * up until the application renders one h1 above everything, at which point
+ * preferring it names every chapter the same thing and reports "1 screen".
+ */
+
+test('a screen takes its h1, which is the best name it has', () => {
+  assert.equal(screenName({ copy: { h1: ['Corpus Sources'] } }, { text: 'Datasets' }, new Set()),
+    'Corpus Sources');
+});
+
+test('a screen whose h1 repeats one already used is named by the control that opened it', () => {
+  // The Gradio case: <h1> is the APP name, rendered above the tab strip, so all
+  // seven tabs offered "Distillation Launcher". Eight screens were toured and
+  // the picker read "1 screen" because every chapter carried one name.
+  const taken = new Set(['Distillation Launcher']);
+  assert.equal(
+    screenName({ copy: { h1: ['Distillation Launcher'] } }, { text: 'Data Prep' }, taken),
+    'Data Prep');
+});
+
+test('a screen with no h1 at all is named by the control that opened it', () => {
+  assert.equal(screenName({ copy: {} }, { text: 'Live Logs' }, new Set()), 'Live Logs');
+  assert.equal(screenName({}, { text: 'Live Logs' }, new Set()), 'Live Logs');
+});
+
+test('a repeated h1 with no label to fall back on still yields a usable name', () => {
+  // Never return empty: the name reaches a chapter title and an app-picker row.
+  const name = screenName({ copy: { h1: ['Console'] } }, { text: '' }, new Set(['Console']));
+  assert.equal(typeof name, 'string');
+  assert.ok(name.length > 0, `expected a non-empty name, got ${JSON.stringify(name)}`);
+});
+
+// ── needsHome: every target was collected from the front door ────────────────
+
+/**
+ * exploreApp probes for targets ONCE, on the home screen, then works through
+ * them. So a target's selector describes the home DOM, and anything that left
+ * home has to go back before the next one is tried — or the click lands on a
+ * page where that control is not rendered and burns the 8s actionability
+ * budget saying "could not open".
+ *
+ * The exception is a tab, which lives ON the screen it switches: returning home
+ * would undo the tab just opened, and the strip is still there anyway.
+ */
+
+test('a card is sent home first, because it led away from the picker', () => {
+  assert.equal(needsHome({ kind: 'card' }, { atHome: false }), true);
+});
+
+test('a lone forward button is sent home first, for exactly the same reason', () => {
+  // This was the gap. Only `card` was sent home, so "Stop" and "Settings" —
+  // collected from the first tab — were clicked while the tour sat on the last
+  // tab, where they are not rendered. Two 8s timeouts and a misleading
+  // "could not open" for buttons that click fine from home.
+  assert.equal(needsHome({ kind: 'forward' }, { atHome: false }), true);
+});
+
+test('a tab is never sent home — that would undo the tab before it', () => {
+  assert.equal(needsHome({ kind: 'tab' }, { atHome: false }), false);
+  assert.equal(needsHome({ kind: 'tab' }, { atHome: true }), false);
+});
+
+test('a goto is never sent home — it navigates itself', () => {
+  assert.equal(needsHome({ kind: 'goto' }, { atHome: false }), false);
+});
+
+test('nothing is sent home when the page never left', () => {
+  assert.equal(needsHome({ kind: 'card' }, { atHome: true }), false);
+  assert.equal(needsHome({ kind: 'forward' }, { atHome: true }), false);
+});
+
+test('leaving home is not measured by the URL alone', () => {
+  // The old guard was `page.url() !== url`. A tabbed application never changes
+  // its URL, so after touring six tabs the page was plainly not home and the
+  // guard still said it was. `atHome` is set by what was DONE, not by the bar.
+  assert.equal(needsHome({ kind: 'card' }, { atHome: false, url: 'http://x/', home: 'http://x/' }),
+    true);
+});
+
+test('a screen whose h1 AND label are both taken still gets a name nobody else has', () => {
+  // Two routes can reach one screen and still probe differently enough to miss
+  // the dedupe — a tab reached from the strip and the same tab reached from
+  // home did exactly that. Whatever the walk decides, the CHAPTERS it produces
+  // must not collide: a video with two chapters called "Eval" has no usable
+  // chapter list, and the app picker counts screens by distinct name.
+  const taken = new Set(['Distillation Launcher', 'Eval']);
+  const name = screenName({ copy: { h1: ['Distillation Launcher'] } }, { text: 'Eval' }, taken);
+  assert.ok(!taken.has(name), `expected a fresh name, got ${JSON.stringify(name)}`);
+  assert.ok(name.includes('Eval'), `expected it to still say Eval, got ${JSON.stringify(name)}`);
+});
+
+test('naming does not mutate the set of names already used', () => {
+  // exploreApp decides whether a screen is kept AFTER naming it; a name that
+  // registered itself early would make the next screen rename off a phantom.
+  const taken = new Set(['Console']);
+  screenName({ copy: { h1: ['Corpus'] } }, { text: 'Datasets' }, taken);
+  assert.deepEqual([...taken], ['Console']);
+});

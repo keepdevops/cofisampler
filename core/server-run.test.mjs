@@ -193,3 +193,26 @@ test('a length the UI offers is one fit would accept', () => {
   assert.throws(() => stageArgs(['target'], { target: 'soon' }), /not a length/);
   assert.throws(() => stageArgs(['target'], { target: '0' }), /not a length/);
 });
+
+test('repair is a switch and a lap count, and neither can carry argv', () => {
+  // Every lap is a whole recording, so `laps` is the one number in the panel
+  // whose upper bound is a bill in minutes rather than a matter of taste.
+  assert.deepEqual(stageArgs(['repair'], { repair: true }), ['--repair']);
+  assert.deepEqual(stageArgs(['laps'], { laps: 2 }), ['--laps', '2']);
+  assert.throws(() => stageArgs(['laps'], { laps: 99 }), /must be|wants/);
+  assert.throws(() => stageArgs(['laps'], { laps: '--profile' }), /must be|wants/);
+});
+
+test('the panel cannot ask for a repair of part of a run', () => {
+  // The loop refuses this too, but the browser is where it would be easiest to
+  // do by accident: --only is right there in the same panel.
+  assert.throws(() => stageArgs(['only', 'repair'], { only: '10-check', repair: true }),
+    /only/i);
+});
+
+test('the panel cannot smuggle argv through --driver', () => {
+  // A driver name becomes spawn argv like every other option here.
+  assert.deepEqual(stageArgs(['driver'], { driver: 'cdp' }), ['--driver', 'cdp']);
+  assert.throws(() => stageArgs(['driver'], { driver: '--profile' }), /must be|wants/);
+  assert.throws(() => stageArgs(['driver'], { driver: 'imgui; rm -rf /' }), /must be|wants/);
+});

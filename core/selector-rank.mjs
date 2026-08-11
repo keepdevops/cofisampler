@@ -1,0 +1,166 @@
+/**
+ * Which of several unique selectors will still be true tomorrow.
+ *
+ * `sel()` in probe.mjs and probe-controls.mjs proves a selector resolves to
+ * exactly one element, and that proof is load-bearing — without it four graph
+ * handles collapse into one port and no connection is ever filmed. But
+ * **uniqueness is not durability**, and the difference is a whole class of bug:
+ *
+ *   profiles/distill, 2026-08-10. `input[name="radio-8"][value="MiniLLM"]`
+ *   matched exactly one element and was therefore accepted. Gradio renumbers a
+ *   radio group on any re-render, so choosing an earlier option turned radio-8
+ *   into radio-14 and the selector matched nothing. 6 of 25 failed beats, and
+ *   the stable anchor — `label[data-testid="MiniLLM-radio-label"]` — was one
+ *   node up the whole time.
+ *
+ * So the collectors stop *picking* and start *reporting*: every strategy that
+ * passed the uniqueness proof comes back as a candidate, and this module —
+ * pure, in Node, testable without a browser — chooses. The page proposes, code
+ * disposes, the same division navigate.mjs already uses for the model.
+ *
+ * This must never grow a branch for a named framework. Gradio, NiceGUI, Quasar
+ * and ImGui are all instances of one shape: a name a machine generated. Match
+ * the shape.
+ */
+
+/**
+ * Lower is better. The order is one idea: prefer a name a person chose, then a
+ * name a library chose, then a position on the page.
+ *
+ * `testid` and `ancestor-testid` are at the top because an author wrote them
+ * down for exactly this purpose. `port-attr` beats `class` because every handle
+ * in a node editor shares its class — that route is unique only while there is
+ * one handle, and stops being unique the moment the graph is worth filming.
+ * `path` is last because it survives a re-render and not a re-layout.
+ */
+export const RANK = {
+  testid: 0,
+  'ancestor-testid': 1,
+  'port-attr': 2,
+  id: 3,
+  aria: 4,
+  'name-value': 5,
+  class: 6,
+  // A class shared by a whole tab strip, narrowed by the element's role or its
+  // label. probe.mjs prefers these over a path and says why: a path is captured
+  // now and clicked later, and Gradio rebuilds its DOM on every tab switch,
+  // invalidating the nth-child indices so the click lands on whatever moved
+  // into that slot.
+  'class-role': 7,
+  'class-text': 8,
+  path: 9,
+};
+
+/** A strategy this module has not been taught: usable, never preferred. */
+const UNKNOWN = 90;
+
+/**
+ * A generated token loses to everything, including a structural path.
+ *
+ * That looks harsh until you compare the failure modes. A stale generated id
+ * often still EXISTS and belongs to some other element, so the beat clicks the
+ * wrong thing and the video is quietly wrong. A stale path usually matches
+ * nothing, and a beat that fails is reported. Between silently wrong and
+ * loudly broken, this repo picks loudly broken every time.
+ */
+const GENERATED = 99;
+
+/**
+ * Strategies whose token IS the element's identity rather than a render
+ * artifact, and which are therefore never demoted for looking counted-out.
+ *
+ * A `data-testid` and a graph port's `data-handleid` are both a name somebody
+ * wrote down so a machine could find the thing. `out-1` is what the port is
+ * called; demoting it would defeat the one strategy that keeps two ports
+ * distinguishable, and one port is below the two `pickConnection` needs — the
+ * difference between filming a connection and never planning one.
+ *
+ * An id, an aria-label, a form name and a class get no such benefit of the
+ * doubt. Both failures this module exists for came from exactly those.
+ */
+const TOKEN_IS_IDENTITY = new Set(['testid', 'ancestor-testid', 'port-attr']);
+
+/**
+ * Does this token look like something a machine counted out rather than
+ * something a person named?
+ *
+ * Deliberately biased toward saying yes. A false positive costs a preference —
+ * some other unique selector is used instead. A false negative costs a beat.
+ */
+export function looksGenerated(token) {
+  const t = String(token ?? '').trim();
+  if (!t) return false;                     // path/class carry no token
+  if (/^:[a-z]?\d*:$/i.test(t)) return true;  // React useId — `:r1:`
+  if (/[-_]\d+$/.test(t)) return true;      // radio-8, component-42, mui-4823
+  // NiceGUI `c123`, `el4821`. Held to two letters on purpose: three lets in
+  // real words that end in digits, and `sha256` is not a generated id.
+  if (/^[a-z]{1,2}\d{2,}$/i.test(t)) return true;
+  return false;
+}
+
+/**
+ * Pick the most durable of the unique selectors a collector reported.
+ *
+ * @param candidates [{ how, selector, token }] — each already proven unique in
+ *        the page. `how` names the strategy; `token` is the value whose
+ *        stability is in question (an id, a testid, a form name), absent for
+ *        strategies that have none.
+ * @returns the chosen selector, or null when there is nothing to choose from.
+ *          Null is a real answer: a beat that cannot be anchored is skipped and
+ *          reported, and inventing one here would plant a beat that can only
+ *          ever fail at capture.
+ */
+export function pickSelector(candidates) {
+  const usable = (candidates || []).filter((c) => c && typeof c.selector === 'string' && c.selector);
+  if (usable.length === 0) return null;
+
+  const score = (c) => (looksGenerated(c.token) && !TOKEN_IS_IDENTITY.has(c.how)
+    ? GENERATED
+    : (RANK[c.how] ?? UNKNOWN));
+
+  // Stable pick: equal scores keep collector order, so a collector's own
+  // preference still breaks ties rather than array order deciding at random.
+  let best = usable[0];
+  let bestScore = score(best);
+  for (const c of usable.slice(1)) {
+    const s = score(c);
+    if (s < bestScore) { best = c; bestScore = s; }
+  }
+  return best.selector;
+}
+
+/**
+ * Spend every candidate list in a probe result, in place, and return it.
+ *
+ * The collectors run inside `page.evaluate`, where module scope does not exist
+ * and a shared helper cannot be imported. So they report and this decides —
+ * which is also what puts the rule on the testable side of the browser: this
+ * function takes plain objects and returns plain objects, and the rule that
+ * actually broke on 2026-08-10 is exercised by `npm test`.
+ *
+ * Walks the whole structure because a probe nests: controls arrive under their
+ * kind, and a frame nests an entire probe inside its parent. A resolver that
+ * knew only the top level would silently skip the controls this exists to fix,
+ * and "silently skipped" is how the original bug went unnoticed.
+ *
+ * An object that already carries a `selector` is left alone, so a driver that
+ * does its own picking still passes through.
+ */
+export function resolveSelectors(node) {
+  if (Array.isArray(node)) {
+    for (const item of node) resolveSelectors(item);
+    return node;
+  }
+  if (!node || typeof node !== 'object') return node;
+
+  if (Array.isArray(node.selectors)) {
+    // `selector: null` is a real answer — probe.mjs already contracts to report
+    // an element it could not name rather than pretending it is not there.
+    if (node.selector == null) node.selector = pickSelector(node.selectors);
+    delete node.selectors;
+  }
+  for (const value of Object.values(node)) {
+    if (value && typeof value === 'object') resolveSelectors(value);
+  }
+  return node;
+}

@@ -168,10 +168,16 @@ export function screenBeats(screen, index, weight, opts) {
   // Whatever this screen can be OPERATED with: a box to tick, options to choose
   // between, a list to pick from, ports to wire. `opts.done` keeps each kind to
   // one beat across the whole video rather than one per screen.
+  // The beat that got us here, if any — the last navigation beat pushed above.
+  // Its id varies (`-to-N`, `-to-N-2`, `tabTo`), so it is read back rather than
+  // recomputed, which would drift the moment a branch above changes shape.
+  const arrival = [...out].reverse().find((b) => /-(to|back)-/.test(b.id))?.id;
+
   out.push(...controlBeats(p, {
     id: n,
     chapter: screen.name,
     weight: weight - 2,
+    needs: arrival,
     seen: opts.seenLabels,
     // Controls the route already presses are not filmed twice.
     filmed: opts.filmedLabels || [],

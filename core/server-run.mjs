@@ -27,7 +27,7 @@ import { parseTarget } from './duration.mjs';
 
 export const STAGES = {
   doctor: { argv: ['doctor'] },
-  capture: { argv: ['capture'], opts: ['only', 'keep-open'] },
+  capture: { argv: ['capture'], opts: ['only', 'keep-open', 'repair', 'laps', 'driver'] },
   degap: { argv: ['degap'], opts: ['dry-run'] },
   overlay: { argv: ['overlay'], opts: ['presenter', 'presenter-corner', 'no-presenter'] },
   narrate: {
@@ -43,7 +43,7 @@ export const STAGES = {
   // stage must survive being reached through `build`.
   build: {
     argv: ['build'],
-    opts: ['only', 'keep-open', 'presenter', 'presenter-corner', 'no-presenter',
+    opts: ['only', 'keep-open', 'repair', 'laps', 'driver', 'presenter', 'presenter-corner', 'no-presenter',
       'provider', 'voice', 'rate', 'max-tempo', 'asr', 'asr-model',
       'no-audio', 'offset', 'loop', 'no-av1', 'av1-crf', 'av1-preset'],
   },
@@ -110,6 +110,14 @@ export const OPTIONS = {
   only: (v) => (typeof v === 'string' && /^\w[\w-]*(,\w[\w-]*)*$/.test(v)
     ? ['--only', v] : `wants beat ids like "01-open,90-do" (got "${v}")`),
   'keep-open': bool('keep-open'),
+  // A driver name, not free text — it becomes argv. oneOf rather than a regex
+  // for the same reason `provider` is: the list is short, known, and a value
+  // outside it is a bug worth hearing about rather than something to sanitise.
+  driver: oneOf('driver', ['cdp', 'imgui', 'auto']),
+  repair: bool('repair'),
+  // Laps of *recording*. The ceiling is low on purpose: each one is a full
+  // capture of the app, so ten is not a slower setting, it is twenty minutes.
+  laps: intIn('laps', 1, 5),
 
   // ── overlay ──────────────────────────────────────────────────────────────
   presenter: path('presenter'),
@@ -184,6 +192,14 @@ export const OPTIONS = {
  */
 export function stageArgs(allowed = [], args = {}) {
   const out = [];
+  // Refused here as well as in the loop, because the browser is where it is
+  // easiest to do by accident — the two live in the same panel. A partial pass
+  // skips the beats that established state, so it can reach "0 failed" on a cut
+  // that still fails in full.
+  if (args.repair && args.only) {
+    throw new Error('only cannot be combined with repair: a repair is judged by a '
+      + 'full pass, and a partial one can report success it did not reach');
+  }
   for (const [name, value] of Object.entries(args)) {
     if (value == null || value === '') continue;
     if (!allowed.includes(name)) {

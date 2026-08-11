@@ -20,7 +20,7 @@ import { resolveProvider as resolveAsr } from './asr/index.mjs';
  * the expensive part. Reported rather than thrown: narration is optional, and a
  * profile that never enables it should still pass doctor.
  */
-function narration(profile) {
+export function narrationCheck(profile) {
   const n = profile.narration || {};
   if (!n.enabled) return { line: 'off (set narration.enabled in profile.mjs)' };
   try {
@@ -75,7 +75,7 @@ function presenter(profile) {
 }
 
 /** Validate the profile and the toolchain without touching a browser. */
-export function doctor(profile, flags = {}, log = (m) => process.stdout.write(`${m}\n`)) {
+export async function doctor(profile, flags = {}, log = (m) => process.stdout.write(`${m}\n`)) {
   log(`profile      ${profile.name}  (${profile.dir})`);
   log(`beats        ${profile.beatsPath} — ${profile.spec.beats.length} beats`);
   log(`url          ${flags.url || profile.spec.video.url}`);
@@ -85,7 +85,15 @@ export function doctor(profile, flags = {}, log = (m) => process.stdout.write(`$
       `assertSelectors=${profile.assertSelectors ? 'yes' : 'no'} ` +
       `preflight=${profile.preflight ? 'yes' : 'no'}`);
   log(`actions      ${Object.keys(profile.actions).length} custom`);
-  const voice = narration(profile);
+  // Reported, never verified here: confirming it needs a rendered page, and
+  // doctor is browser-free on purpose — that is why it costs a second. capture
+  // does the comparing, before it films anything. Showing the expectation is
+  // still worth a line: "which app is this profile even for" is the question
+  // that cost seven minutes on 2026-08-10.
+  const print = profile.fingerprint;
+  log(`app          ${print?.title || '(no fingerprint — capture will not check the app)'}`
+    + (print?.nav?.length ? `  · ${print.nav.length} screen(s) recorded` : ''));
+  const voice = narrationCheck(profile);
   log(`narration    ${voice.line}`);
   const pip = presenter(profile);
   log(`presenter    ${pip.line}`);
@@ -100,6 +108,27 @@ export function doctor(profile, flags = {}, log = (m) => process.stdout.write(`$
   }
 
   const problems = [];
+
+  // The native path needs more checking than the browser path, not less. Its
+  // failures are SILENT: without the Accessibility grant every click is dropped
+  // without error, so the capture runs its full length and films an app nobody
+  // touched. That is precisely what doctor exists to catch in a second.
+  const driverName = flags.driver || profile.spec.driver?.name;
+  if (driverName && driverName !== 'cdp') {
+    const { observe, nativeChecks, screenSize } = await import('./driver/imgui-preflight.mjs');
+    const seen = await observe({
+      ...(profile.spec.driver || {}),
+      port: flags['bridge-port'] || profile.spec.driver?.port,
+      name: profile.name,
+    });
+    const native = nativeChecks(seen, { port: seen.port, screen: screenSize() });
+    log('');
+    log(`driver       ${driverName}`);
+    for (const line of native.lines) log(line);
+    for (const w of native.warnings) log(`  ⚠ ${w}`);
+    problems.push(...native.problems);
+    if (seen.pidProblem) problems.push(seen.pidProblem);
+  }
   // An enabled-but-unusable voice fails partway through `build`, after the
   // capture has already run — which is the whole thing doctor exists to prevent.
   if (voice.problem) problems.push(voice.problem);

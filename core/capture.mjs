@@ -21,6 +21,10 @@ import { join } from 'node:path';
 import { launchRecorder } from './browser.mjs';
 import { installCursor } from './cursor.mjs';
 import { resolveActions } from '../actions/builtin.mjs';
+import { collectCopy } from './evidence.mjs';
+import { collectControls } from './probe-controls.mjs';
+import { offeredControls } from './repair.mjs';
+import { fingerprint, compareFingerprint, hasEvidence } from './fingerprint.mjs';
 
 /**
  * One recorded beat, as timeline.json holds it.
@@ -133,6 +137,36 @@ export async function runCapture(profile, opts = {}) {
       await page.locator(profile.ready).first()
         .waitFor({ state: 'visible', timeout: 30000 });
     }
+    // Is this the application the profile was built for? Two apps in one
+    // repository can share a port, and the wrong one runs every beat perfectly
+    // — a complete, confident recording of something nobody asked for. Checked
+    // here rather than in doctor because doctor is deliberately browser-free
+    // and this needs a rendered page; throwing now costs a few seconds of
+    // discarded video instead of the whole take.
+    if (profile.fingerprint) {
+      // Wait for the page to say something about itself before judging it. The
+      // ready selector can be visible while the tabs and document.title are
+      // still to come, and an empty page reads as "no evidence" — which let the
+      // wrong application through the first time this shipped.
+      let seen = null;
+      for (let i = 0; i < 10; i += 1) {
+        seen = fingerprint({ copy: await page.evaluate(collectCopy), ready: profile.ready });
+        if (hasEvidence(seen)) break;
+        await page.waitForTimeout(300);
+      }
+      if (!hasEvidence(seen)) {
+        // Say so rather than pass quietly: "I could not check" and "I checked
+        // and it was fine" must never look the same in the log.
+        log('  ⚠ the page says nothing about itself yet — cannot confirm this is the right app');
+      } else {
+        const verdict = compareFingerprint(profile.fingerprint, seen);
+        for (const w of verdict.warnings) log(`  ⚠ ${w}`);
+        // No "herocap:" prefix — cli.mjs adds one, and two reads like a bug in
+        // the tool rather than a problem with the run.
+        if (verdict.refuse) throw new Error(verdict.reason);
+      }
+    }
+
     if (profile.assertSelectors) await profile.assertSelectors(page, log);
     await installCursor(page);
     // Leader: a beat of clean UI before anything moves, so the encoded video
@@ -153,7 +187,23 @@ export async function runCapture(profile, opts = {}) {
         // worth filming, and the failure is recorded so it cannot pass silently.
         error = err.message;
         log(`  ✗ ${beat.id} FAILED: ${error}`);
-        timeline.failures.push({ id: beat.id, error });
+        // What the page was offering AT THIS MOMENT. It cannot be recovered
+        // afterwards: a later probe sees a different screen, and the control
+        // this beat wanted only exists on the tab that was open when it failed.
+        // core/repair.mjs will accept a new selector only from this list, which
+        // is what stops a repair inventing a plausible one that matches nothing.
+        let offers = [];
+        try {
+          offers = offeredControls(await page.evaluate(collectControls, 8));
+        } catch (probeErr) {
+          log(`  ⚠ could not read what the page offers: ${probeErr.message}`);
+        }
+        // `candidates` is the whitelist applyRepair checks against; `offers` is
+        // the same evidence with each control's name, which is what a proposal
+        // needs to know WHICH of them this beat meant.
+        timeline.failures.push({
+          id: beat.id, error, offers, candidates: offers.map((o) => o.selector),
+        });
       }
 
       // Measure the highlight target IN ITS FINAL STATE, after the action ran —

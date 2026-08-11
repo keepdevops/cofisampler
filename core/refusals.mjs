@@ -101,8 +101,42 @@ export const UTILITY = /(theme|dark mode|light mode|close|dismiss|menu|settings|
  */
 export function bareLabel(label) {
   return String(label ?? '')
+    // Dear ImGui hides widget identity INSIDE the label: "Reset###reset_btn"
+    // draws the word "Reset", and everything from the hashes on belongs to the
+    // ID stack. Matching the raw string is a coin flip on whether the author
+    // wrote ## or ###, and the control it misses is the consequential one.
+    //
+    // Not applied when whitespace follows, because ImGui ids never carry a
+    // leading space ("##node42") while decoration does ("## Heading") — and
+    // the `[\s#]` in the lookahead stops the run "### " from backtracking to
+    // its first two hashes and matching anyway.
+    .replace(/#{2,}(?![\s#]).*$/s, '')
     // Leading anything that is not a letter or digit: emoji, +, ✎, →, bullets.
     .replace(/^[^\p{L}\p{N}]+/u, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * What NAMES a control, for safety purposes, when nothing is drawn.
+ *
+ * `##delete_all` is an invisible or icon-only ImGui button: it displays no
+ * caption, so `bareLabel` correctly reports nothing. But refusing is a safety
+ * question rather than an identity one, and with no visible text the id is the
+ * only thing that says what the control does. Falling back to it keeps the
+ * refusal list meaning the same thing in a native app as in a browser —
+ * otherwise stripping the id would quietly hand herocap the ability to press
+ * "delete", which is the exact failure the stripping exists to prevent.
+ *
+ * Separators become spaces so the anchored patterns can see a word boundary:
+ * `/^delete\b/` does not match "delete_all", because `_` is a word character.
+ */
+function nameForSafety(label) {
+  const bare = bareLabel(label);
+  if (bare) return bare;
+  return String(label ?? '')
+    .replace(/^#+/, '')
+    .replace(/[_\-.]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -130,9 +164,17 @@ export function refusedByUser(refuse, label) {
  * @returns { ok: true } | { ok: false, reason: string }
  */
 export function mayOperate(label, refuse = []) {
-  const bare = bareLabel(label);
+  // The three refusal patterns are matched against what NAMES the control,
+  // which is what it displays — except when it displays nothing at all.
+  const bare = nameForSafety(label);
   if (refusedByUser(refuse, label)) {
-    return { ok: false, reason: `"${label}" — you asked for it to be left alone (--refuse)` };
+    // Provenance-neutral on purpose. This channel now carries two kinds of
+    // entry — labels the operator typed with --refuse, and labels an earlier
+    // tour learned the hard way — and mayOperate cannot tell them apart,
+    // because not telling them apart is what keeps the refusal list singular.
+    // Saying "you asked for it" over a learned one sent someone looking for a
+    // flag they never passed.
+    return { ok: false, reason: `"${label}" — left alone (--refuse, or learned from an earlier tour)` };
   }
   if (ENDS_SESSION.test(bare)) {
     return { ok: false, reason: `"${label}" would end the session — every later beat would film a login screen` };

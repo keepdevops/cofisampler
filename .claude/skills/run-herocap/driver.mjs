@@ -42,6 +42,7 @@ const PROFILE = join(UNIT, 'profiles', 'demo-app');
 
 const DEMO_PORT = 5170;      // profiles/demo-app/beats.json points here
 const CONTROLS_PORT = 5171;  // fixtures/controls.html — see controls() below
+const TABS_PORT = 5172;      // fixtures/tabs.html — see nav() below
 const PLAYER_PORT = 4173;
 const UI_PORT = 4180;
 
@@ -124,8 +125,10 @@ function stopAll() {
   spawnSync('pkill', ['-f', 'cli.mjs web'], { stdio: 'ignore' });
   // `tour` registers what it scaffolds, so the controls run would otherwise
   // leave a fixture profile in the user's app picker after every smoke.
-  spawnSync(process.execPath, [join(UNIT, 'cli.mjs'), 'apps', '--rm', 'hc-controls'],
-    { cwd: UNIT, stdio: 'ignore' });
+  for (const name of ['hc-controls', 'hc-tabs']) {
+    spawnSync(process.execPath, [join(UNIT, 'cli.mjs'), 'apps', '--rm', name],
+      { cwd: UNIT, stdio: 'ignore' });
+  }
 }
 
 // ── steps ────────────────────────────────────────────────────────────────────
@@ -255,6 +258,101 @@ async function controls() {
   return true;
 }
 
+/**
+ * The NAVIGATION path — can herocap reach a second screen?
+ *
+ * `controls` covers finding and driving a control once you are on the screen it
+ * lives on. Nothing covered GETTING there, and the two failure modes below are
+ * both invisible to `npm test`: one lives in `page.evaluate` (core/probe.mjs's
+ * in-page `sel()`), the other only shows up across two probes of a live app
+ * (core/explore.mjs `signature()`).
+ *
+ * `fixtures/tabs.html` is a Gradio-shaped tab strip — see the comment at the
+ * top of that file for why each part of it is there. Ground truth: 4 tabs, 4
+ * distinct panels. Anything less means a screen was lost, and a lost screen is
+ * silent — the tour still exits 0 and still writes a profile.
+ *
+ * Both bugs this was written against are fixed; it is now a regression guard
+ * and runs as part of `smoke`. See SKILL.md § The navigation path for what it
+ * looked like when it was red, which is what it will look like again.
+ */
+async function nav() {
+  const TABS = ['Overview', 'Datasets', 'Training', 'Reports'];
+  const url = `http://localhost:${TABS_PORT}/tabs.html`;
+
+  if (!await waitFor(url, 1)) {
+    bg('python3', ['-m', 'http.server', String(TABS_PORT),
+      '--directory', join(SKILL_DIR, 'fixtures')], 'tabs-fixture');
+    if (!await waitFor(url)) { bad(`tabs fixture never answered on :${TABS_PORT}`); return false; }
+  }
+  ok(`tabs fixture on :${TABS_PORT}`);
+
+  const probed = hc(['probe', '--url', url]);
+  if (probed.code !== 0) { bad(`probe: ${probed.out.trim().split('\n').pop()}`); return false; }
+  let found;
+  try {
+    found = JSON.parse(probed.out.slice(probed.out.indexOf('{')));
+  } catch (err) { bad(`probe did not emit JSON: ${err.message}`); return false; }
+
+  // The decoy strip is 1px tall, so the probe's own visibility filter should
+  // already have dropped it: 4 tabs reported, not 8.
+  const tabs = found.tabs || [];
+  tabs.length === TABS.length
+    ? ok(`probe: ${tabs.length} tabs`)
+    : bad(`probe: ${tabs.length} tabs, expected ${TABS.length}`);
+
+  // The real assertion. A selector that is merely PRESENT is not enough — if
+  // two tabs report the same string, whichever one `.first()` resolves to wins
+  // and the others are unreachable. This is the check that catches the hidden
+  // duplicate strip, and it is the same class of bug `sel()` in
+  // core/probe-controls.mjs already guards against.
+  const selectors = tabs.map((t) => t.selector);
+  const dupes = selectors.filter((s, i) => selectors.indexOf(s) !== i);
+  dupes.length === 0
+    ? ok('probe: every tab selector is unique')
+    : bad(`probe: ${new Set(dupes).size} selector(s) shared by more than one tab `
+        + `(${JSON.stringify(dupes[0])}) — .first() will win and the rest are unreachable`);
+
+  const dir = join(OUT, 'tabs-profile');
+  rmSync(dir, { recursive: true, force: true });
+  const toured = hc(['tour', '--url', url, '--dir', dir,
+    '--name', 'hc-tabs', '--target', '40', '--writer', 'heuristic', '--no-press']);
+  if (toured.code !== 0) { bad(`tour: ${toured.out.trim().split('\n').pop()}`); return false; }
+
+  // "N screens toured" is the line that matters; the skipped list explains a
+  // shortfall. Both are printed on failure because the REASON is the content.
+  const screens = (toured.out.match(/screen\(s\) toured: (.+)/) || [, ''])[1]
+    .split(',').map((s) => s.trim()).filter(Boolean);
+  if (screens.length >= TABS.length) {
+    ok(`tour reached ${screens.length} screens`);
+  } else {
+    bad(`tour reached ${screens.length} screen(s), expected ${TABS.length} — tabs were lost`);
+    for (const line of toured.out.split('\n').filter((l) => l.includes('skipped'))) {
+      log(`      ${line.trim()}`);
+    }
+  }
+
+  // Each screen becomes a CHAPTER, so identical names make the chapter markers
+  // useless and the app picker report one screen. An app whose h1 sits above
+  // the region it switches names every screen the same thing.
+  const unique = new Set(screens);
+  unique.size === screens.length
+    ? ok(`tour named every screen distinctly (${[...unique].join(', ')})`)
+    : bad(`tour named ${screens.length} screens with ${unique.size} distinct name(s) `
+        + `(${JSON.stringify(screens[0])}) — every chapter will read the same`);
+
+  // A target that dies on an actionability timeout costs 8s of wall clock and
+  // prints "could not open" for a tab that WAS opened by another path. Correct
+  // output, wrong by 8 seconds a time, and it hides real failures in noise.
+  const stalls = toured.out.split('\n').filter((l) => /could not open.*Timeout/.test(l));
+  stalls.length === 0
+    ? ok('tour opened every target it tried, none timed out')
+    : bad(`${stalls.length} target(s) died on an 8s actionability timeout — `
+        + 'a selector matched more than one element and .first() picked an unclickable one');
+
+  return failed === 0;
+}
+
 /** The preview player, and proof it actually plays. */
 async function player() {
   bg(process.execPath, [join(UNIT, 'cli.mjs'), 'serve', '--dist', join(PROFILE, 'dist')], 'player');
@@ -326,8 +424,10 @@ try {
       log('herocap smoke');
       if (await serveDemo()) { pipeline(); await player(); await ui(); }
       await controls();
+      await nav();
       break;
     case 'controls': await controls(); break;
+    case 'nav': await nav(); break;
     case 'serve-demo':
       await serveDemo();
       log('  (leave this running; ctrl-c to stop)');
@@ -349,7 +449,7 @@ try {
       break;
     }
     default:
-      log(`unknown: ${cmd}\n  one of: smoke, serve-demo, pipeline, player, ui, controls, shoot`);
+      log(`unknown: ${cmd}\n  one of: smoke, serve-demo, pipeline, player, ui, controls, nav, shoot`);
       process.exit(2);
   }
 } finally {

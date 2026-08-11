@@ -6,7 +6,11 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { proposeBeats } from './scaffold.mjs';
+import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { proposeBeats, scaffoldProfile, videoBlock, driverBlock, startupSteps } from './scaffold.mjs';
 
 const btn = (text, extra = {}) => ({
   selector: `button.${text.split(' ')[0].toLowerCase()}`, text, tag: 'button', ...extra,
@@ -79,4 +83,147 @@ test('a utility button loses to one that does something', () => {
   };
   const { beats } = proposeBeats(probe, 'x');
   assert.equal(beats.find((b) => b.action === 'click').selector, '#go');
+});
+
+/* ── What it writes has to be a file that loads ───────────────────────────── */
+
+test('the profile it writes is valid JavaScript that carries the fingerprint', async () => {
+  // scaffoldProfile GENERATES source, and nothing used to parse what it
+  // generated — a template that emitted a stray quote would ship a profile
+  // that fails at import time, long after the scaffold reported success.
+  const dir = mkdtempSync(join(tmpdir(), 'herocap-scaffold-'));
+  scaffoldProfile({
+    dir,
+    name: 'launcher',
+    probe: {
+      ...base,
+      title: 'Distillation Launcher',
+      copy: { title: 'Distillation Launcher', nav: ['Configure & Launch', 'Data Prep', 'Help'] },
+      buttons: [btn('Launch run')],
+    },
+  });
+  const mod = await import(pathToFileURL(join(dir, 'profile.mjs')).href);
+  assert.equal(mod.default.fingerprint.title, 'Distillation Launcher');
+  assert.deepEqual(mod.default.fingerprint.nav, ['Configure & Launch', 'Data Prep', 'Help']);
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test('an app name carrying a quote does not break the profile it writes', () => {
+  // The title comes off someone else's page, so it is untrusted input to a
+  // code generator. An apostrophe is the everyday case.
+  const dir = mkdtempSync(join(tmpdir(), 'herocap-scaffold-'));
+  scaffoldProfile({
+    dir,
+    name: 'quoted',
+    probe: {
+      ...base,
+      copy: { title: "Sam's 'Launcher'", nav: ['A `tick`', 'B "quote"', 'C ${x}'] },
+      buttons: [btn('Launch run')],
+    },
+  });
+  const src = readFileSync(join(dir, 'profile.mjs'), 'utf8');
+  rmSync(dir, { recursive: true, force: true });
+  // Parse it the way the loader will, without executing it.
+  assert.doesNotThrow(() => new Function(src.replace(/^export default/m, 'return')),
+    'generated profile.mjs must parse');
+});
+
+/* ── Narration ────────────────────────────────────────────────────────────── */
+
+const scaffoldTo = (over = {}) => {
+  const dir = mkdtempSync(join(tmpdir(), 'herocap-scaffold-'));
+  scaffoldProfile({
+    dir,
+    name: 'launcher',
+    probe: { ...base, copy: { title: 'Launcher', nav: ['A', 'B', 'C'] }, buttons: [btn('Launch run')] },
+    ...over,
+  });
+  return dir;
+};
+
+test('a scaffolded profile is narrated, not silent', () => {
+  // "Scaffold any application and build a NARRATED video" was not true: the
+  // narration block was written as a comment, so every profile herocap
+  // produced had no voice, no hero.srt and no hero.vtt.
+  const dir = scaffoldTo();
+  const src = readFileSync(join(dir, 'profile.mjs'), 'utf8');
+  rmSync(dir, { recursive: true, force: true });
+  assert.match(src, /^\s*narration:\s*\{/m, 'the block must be live, not commented out');
+});
+
+test('the scaffold names a voice engine rather than asking for the best one', () => {
+  // 'auto' takes the first AVAILABLE provider, so an exported API key would
+  // silently decide the voice of something being published — and the same
+  // profile would render in a different voice on a different machine. Aiming
+  // high has to mean naming what it aims at.
+  const dir = scaffoldTo();
+  const mod = readFileSync(join(dir, 'profile.mjs'), 'utf8');
+  rmSync(dir, { recursive: true, force: true });
+  assert.match(mod, /provider:\s*'local'/);
+  assert.doesNotMatch(mod, /provider:\s*'auto'/);
+});
+
+test('the scaffold does not pin a voice id', () => {
+  // A voice that is not in the installed voices file fails at NARRATE — after
+  // the capture, which is the expensive part. The provider's own default is
+  // always present, so not choosing is the safer choice. This is the trap
+  // .claude/skills/run-herocap/SKILL.md already records against the demo
+  // profile's pinned Kokoro voice.
+  const dir = scaffoldTo();
+  const src = readFileSync(join(dir, 'profile.mjs'), 'utf8');
+  rmSync(dir, { recursive: true, force: true });
+  const block = src.slice(src.indexOf('narration:'), src.indexOf('narration:') + 400);
+  assert.doesNotMatch(block, /^\s*voice:/m, `pinned a voice:\n${block}`);
+});
+
+test('the narrated profile still loads', async () => {
+  const dir = scaffoldTo();
+  const mod = await import(pathToFileURL(join(dir, 'profile.mjs')).href);
+  rmSync(dir, { recursive: true, force: true });
+  assert.equal(mod.default.narration.enabled, true);
+  assert.equal(mod.default.narration.provider, 'local');
+});
+
+test('a scaffolded video is the size of the window that was probed', () => {
+  // The default 1600x900 is a browser viewport. A native app's window is
+  // whatever size it is, and filming it at the wrong size either letterboxes
+  // the picture or crops controls out of it — neither visible until render.
+  const spec = videoBlock({ url: 'imgui://x', viewport: { width: 1400, height: 868 } }, {});
+  assert.equal(spec.width, 1400);
+  assert.equal(spec.height, 868);
+});
+
+test('a probe with no viewport still gets a sensible video size', () => {
+  const spec = videoBlock({ url: 'http://x' }, {});
+  assert.equal(spec.width, 1600);
+  assert.equal(spec.height, 900);
+});
+
+test('a profile scaffolded with a non-browser driver records which driver it was', () => {
+  // Otherwise `capture` defaults to the browser and films a blank page where a
+  // native app should be — and the beats' `imgui:NNN` selectors would fail one
+  // by one with no hint that the wrong driver was ever chosen.
+  const spec = driverBlock({ name: 'imgui', port: 7788 });
+  assert.equal(spec.name, 'imgui');
+  assert.equal(spec.port, 7788);
+});
+
+test('the browser driver writes no block, because it is the default', () => {
+  // A `driver: {name: "cdp"}` in every profile ever scaffolded is noise that
+  // then has to be explained.
+  assert.equal(driverBlock({ name: 'cdp' }), null);
+});
+
+test('a native profile tells you the ONE thing that makes it filmable', () => {
+  // "start aigui and wait for the url to answer" is useless for a native app:
+  // the bridge is inert unless HEROCAP_BRIDGE_PORT is set, so an app started
+  // the normal way answers nothing and doctor reports a dead port with no hint
+  // that an env var was the whole problem.
+  const steps = startupSteps({ name: 'imgui', port: 7788 }, 'aigui', 'http://127.0.0.1:7788/widgets');
+  assert.match(steps.join('\n'), /HEROCAP_BRIDGE_PORT=7788/);
+});
+
+test('a browser profile keeps the step it always had', () => {
+  const steps = startupSteps({ name: 'cdp' }, 'shop', 'http://localhost:3000');
+  assert.deepEqual(steps, ['start shop and wait for http://localhost:3000 to answer']);
 });

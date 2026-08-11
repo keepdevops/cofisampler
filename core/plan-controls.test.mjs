@@ -211,3 +211,28 @@ test('a shortened caption never changes what gets selected', () => {
   assert.equal(b.option, full, 'the beat must carry the FULL option');
   assert.ok(b.caption.length < full.length, 'the caption is the short one');
 });
+
+test('a control beat depends on the beat that reached its screen', () => {
+  // "A beat is never dropped alone." A tick on a screen you have to navigate to
+  // only works because the navigation ran, and fit removes dependants
+  // transitively — so without `needs`, fit can drop the click that opens a menu
+  // to save two seconds and keep the four beats that tick things inside it.
+  //
+  // Found on a native tour, where it is total: the ImGui File menu's items do
+  // not exist on screen at all until File is clicked.
+  const beats = controlBeats(
+    { checkboxes: [{ selector: '#a', text: 'Word Wrap', checked: false }] },
+    { id: '20', needs: '20-to-1' },
+  );
+  assert.equal(beats[0].needs, '20-to-1');
+});
+
+test('a control beat on the home screen depends on nothing', () => {
+  // Home is where the capture already is. A `needs` pointing at a beat that
+  // does not exist would make fit drop the beat every time.
+  const beats = controlBeats(
+    { checkboxes: [{ selector: '#a', text: 'Word Wrap', checked: false }] },
+    { id: '20' },
+  );
+  assert.ok(!('needs' in beats[0]));
+});

@@ -70,10 +70,21 @@ test('a numeric flag rejects non-numbers', () => {
 });
 
 test('a required flag missing is reported by name', () => {
-  assert.match(boom('probe'), /probe needs --url URL/);
-  assert.match(boom('init', '--name', 'x'), /init needs --url URL/);
+  assert.match(boom('tour'), /tour needs --url URL/);
+  assert.match(boom('fit', '--profile', '.'), /fit needs --target LEN/);
   // --help must still work on a command with required flags
-  assert.equal(parse('probe', '--help').flags.help, true);
+  assert.equal(parse('tour', '--help').flags.help, true);
+});
+
+test('the app-connecting commands no longer require a --url, because a native window has none', () => {
+  // Deliberately relaxed when the imgui driver landed: `--driver imgui` finds
+  // its target through the bridge port. The requirement did not vanish, it
+  // moved to where it is actually true — cli.mjs refuses a URL-less probe or
+  // init for the BROWSER driver, the only driver a URL means anything to.
+  // `tour` keeps it, because touring walks links and there is nothing to walk.
+  assert.equal(parse('probe', '--driver', 'imgui').flags.driver, 'imgui');
+  assert.equal(parse('init', '--driver', 'imgui', '--name', 'x').flags.name, 'x');
+  assert.equal(parse('probe', '--url', 'http://x').flags.url, 'http://x');
 });
 
 test('unknown single-dash options are rejected, but -h means --help', () => {

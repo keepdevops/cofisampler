@@ -20,6 +20,7 @@ import { chromium } from 'playwright-core';
 import { resolveExecutable } from './browser.mjs';
 import { collectCopy } from './evidence.mjs';
 import { collectControls } from './probe-controls.mjs';
+import { resolveSelectors } from './selector-rank.mjs';
 
 // Candidates for "the app has booted", in descending order of specificity.
 const READY_CANDIDATES = ['#root', '#app', '[role="main"]', 'main', 'body'];
@@ -35,23 +36,127 @@ export const DEFAULT_SETTLE_MS = 1500;
  */
 /* c8 ignore start — executes in the page, not under the test runner */
 function collect(maxPerKind) {
+  const path = (el) => {
+    const parts = [];
+    let node = el;
+    while (node && node !== document.body && parts.length < 8) {
+      const parent = node.parentElement;
+      if (!parent) break;
+      const n = Array.from(parent.children).indexOf(node) + 1;
+      parts.unshift(`${node.tagName.toLowerCase()}:nth-child(${n})`);
+      if (parent.id && !/^[0-9]/.test(parent.id)) {
+        parts.unshift(`#${CSS.escape(parent.id)}`);
+        break;
+      }
+      node = parent;
+    }
+    return parts.length ? parts.join(' > ') : null;
+  };
+
+  /**
+   * A selector that resolves to THIS element and no other.
+   *
+   * Every strategy is proved against the document before it is returned — the
+   * same rule `sel()` in probe-controls.mjs enforces, and for the same reason.
+   * Returning a merely-PLAUSIBLE selector reads like belt-and-braces caution
+   * and is not: a caller resolves it with `.first()`, so a selector shared by
+   * five elements silently means four of them can never be reached.
+   *
+   * The case that forced it here: UI kits that hash a class per component
+   * (Svelte, and Gradio on top of it) put the SAME class on every button in a
+   * tab strip — and Gradio renders that strip twice, once aria-hidden and 1px
+   * tall to reserve layout width so it does not reflow when the selected tab
+   * goes bold. `button.svelte-11gaq1` matched eight elements; `.first()` found
+   * the 1px decoy, which reports visible (it has a client rect) but can never
+   * satisfy an actionability check. Every tab click died on an 8s timeout, so a
+   * seven-tab application toured as one screen.
+   */
   const sel = (el) => {
-    if (el.id && !/^[0-9]/.test(el.id)) return `#${el.id}`;
+    const uniq = (s) => {
+      if (!s) return null;
+      let m;
+      try { m = document.querySelectorAll(s); } catch { return null; }
+      return m.length === 1 && m[0] === el ? s : null;
+    };
+    /** Unique once the element's own label is applied, the way callers use it. */
+    const withText = (s) => {
+      if (!s) return null;
+      let m;
+      try { m = document.querySelectorAll(s); } catch { return null; }
+      const mine = (el.innerText || '').trim();
+      if (!mine) return null;
+      const hits = Array.from(m).filter((n) => (n.innerText || '').trim() === mine);
+      return hits.length === 1 && hits[0] === el ? s : null;
+    };
+
+    // Every strategy that proves unique is reported, not just the first. Which
+    // of them survives a re-render is decided in Node by
+    // core/selector-rank.mjs — this cannot import it, because the whole body is
+    // serialised into the page where module scope does not exist.
+    const out = [];
+    const add = (how, token, candidate) => {
+      const s = uniq(candidate);
+      if (s) out.push({ how, token: token ?? null, selector: s });
+    };
+
+    if (el.id && !/^[0-9]/.test(el.id)) add('id', el.id, `#${CSS.escape(el.id)}`);
+
     const testid = el.getAttribute('data-testid') || el.getAttribute('data-test-id');
-    if (testid) return `[data-testid="${testid}"]`;
+    if (testid) add('testid', testid, `[data-testid="${testid}"]`);
+
+    // The stable name is often one node UP — a framework that generates the
+    // element's own id or name frequently still lets an author label the
+    // wrapper. Three levels, past which the testid names a section rather than
+    // this control.
+    let up = el.parentElement;
+    for (let i = 0; i < 3 && up && up !== document.body; i += 1) {
+      const t = up.getAttribute('data-testid') || up.getAttribute('data-test-id');
+      if (t) {
+        add('ancestor-testid', t, `[data-testid="${t}"] ${el.tagName.toLowerCase()}`);
+        break;
+      }
+      up = up.parentElement;
+    }
+
     const aria = el.getAttribute('aria-label');
-    if (aria && aria.length < 40) return `[aria-label="${aria}"]`;
+    if (aria && aria.length < 40) add('aria', aria, `[aria-label="${aria}"]`);
+
     const cls = (el.className || '').toString().trim().split(/\s+/)
       .filter((c) => c && !/^(is-|has-)/.test(c) && !/\d{3,}/.test(c))[0];
-    if (cls) return `${el.tagName.toLowerCase()}.${cls}`;
-    return null;
+    if (cls) {
+      add('class', null, `${el.tagName.toLowerCase()}.${cls}`);
+      // A shared class is still the best HANDLE a tab strip has — what it is
+      // not is unique. Pairing it with the role narrows it past the aria-hidden
+      // duplicate without falling all the way back to a positional path.
+      const role = el.getAttribute('role');
+      if (role) add('class-role', null, `${el.tagName.toLowerCase()}.${cls}[role="${role}"]`);
+      // Callers resolve a selector as `.filter({hasText}).first()`, so a shared
+      // class is enough PROVIDED the label picks exactly one element out of it.
+      // Preferring that over the positional path below is not a nicety: a path
+      // is captured now and clicked later, and an app that rebuilds its DOM in
+      // between (Gradio does, on every tab switch) invalidates the nth-child
+      // indices — the click then lands on whatever moved into that slot.
+      //
+      // Deliberately counts ALL matches, including aria-hidden twins. Excluding
+      // them here would hand back a selector whose `.first()` is the decoy,
+      // which is the exact bug the uniqueness proof above exists to stop.
+      const t = withText(`${el.tagName.toLowerCase()}.${cls}`);
+      if (t) out.push({ how: 'class-text', token: null, selector: t });
+    }
+    add('path', null, path(el));
+    return out;
   };
 
   const visible = (el) => {
     const r = el.getBoundingClientRect();
     if (r.width < 4 || r.height < 4) return false;
     const s = getComputedStyle(el);
-    return s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) > 0.05;
+    if (s.visibility === 'hidden' || s.display === 'none' || Number(s.opacity) <= 0.05) return false;
+    // aria-hidden/inert is the author saying this subtree is not for users. A
+    // "visually hidden" wrapper clips its children while they keep a full-size
+    // box, so they read as visible here and then burn the full 8s actionability
+    // budget when something tries to click them. See core/explore-nav.mjs.
+    return !el.closest('[aria-hidden="true"], [inert]');
   };
 
   const text = (el) => (el.innerText || el.value || '').trim().split('\n')[0].slice(0, 60);
@@ -72,7 +177,11 @@ function collect(maxPerKind) {
       if (!visible(el)) continue;
       const s = sel(el);
       const t = text(el);
-      const key = `${s}|${t}`;
+      // Any candidate identifies the element: each was proved to match exactly
+      // one, so two distinct controls can never share a candidate string.
+      // Ranking happens later, in Node, and must not change what counts as a
+      // duplicate here.
+      const key = `${s[0]?.selector || null}|${t}`;
       if (seen.has(key)) continue;      // collapse repeated rows/cards
       seen.add(key);
       // `tag` matters: it is the only sane fallback selector when nothing stable
@@ -83,7 +192,8 @@ function collect(maxPerKind) {
       const r = el.getBoundingClientRect();
       const off = disabled(el);
       (off ? held : out).push({
-        selector: s,
+        selectors: s,
+        selector: null,
         text: t || null,
         tag: el.tagName.toLowerCase(),
         disabled: off,
@@ -240,6 +350,11 @@ export async function probePage(page, opts = {}) {
     }
     const settled = (opts.settleMs ?? DEFAULT_SETTLE_MS) / 1000;
     const all = { ...found, ...controls };
+    // Both collectors report every selector that proved unique; which of them
+    // survives a re-render is a rule that belongs in Node, where it can be
+    // tested without a browser. In place, so `found` and `controls` — which the
+    // counts and the returned record still read — see the same objects.
+    resolveSelectors(all);
     const counts = ['buttons', 'tabs', 'inputs', 'scrollables', 'landmarks',
       'checkboxes', 'radios', 'selects', 'ports']
       .filter((k) => (all[k] || []).length > 0)

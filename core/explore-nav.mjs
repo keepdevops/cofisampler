@@ -50,15 +50,104 @@ export function collectNav() {
     const r = el.getBoundingClientRect();
     if (r.width < 4 || r.height < 4) return false;
     const s = getComputedStyle(el);
-    return s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) > 0.05;
+    if (s.visibility === 'hidden' || s.display === 'none' || Number(s.opacity) <= 0.05) return false;
+    // An element's OWN box is not the whole story. A "visually hidden" wrapper
+    // clips its children to nothing while they keep a full-size box of their
+    // own, so a decoy button measures 33px tall and is still unreachable —
+    // Playwright calls it visible (it has a client rect) and then spends the
+    // full 8s actionability budget failing to click it.
+    //
+    // aria-hidden and inert are the author SAYING this subtree is not for
+    // users. That is exactly the question being asked here, so trust it: no
+    // tour should ever press something the page has excluded from the
+    // accessibility tree. This is what a duplicated tab strip is marked with.
+    return !el.closest('[aria-hidden="true"], [inert]');
+  };
+  /**
+   * A selector that resolves to THIS element and no other.
+   *
+   * Third copy of this ladder (probe.mjs and probe-controls.mjs have the other
+   * two) and it cannot be imported: everything here is serialised into the page,
+   * where module scope does not exist. The nav check in
+   * .claude/skills/run-herocap/driver.mjs is what keeps the three from drifting
+   * — change one, run it.
+   *
+   * Uniqueness is the whole point. explore.mjs resolves what this returns with
+   * `.filter({hasText}).first()`, and text does NOT disambiguate a control from
+   * an identically-labelled twin: Gradio renders its tab strip twice, once
+   * aria-hidden and 1px tall to reserve layout width, so a card selector built
+   * from the shared class matched the decoy first and every click died on an 8s
+   * actionability timeout. `visible()` above already knows which one is real;
+   * the selector has to carry that knowledge out of the page.
+   */
+  const path = (el) => {
+    const parts = [];
+    let node = el;
+    while (node && node !== document.body && parts.length < 8) {
+      const parent = node.parentElement;
+      if (!parent) break;
+      const n = Array.from(parent.children).indexOf(node) + 1;
+      parts.unshift(`${node.tagName.toLowerCase()}:nth-child(${n})`);
+      if (parent.id && !/^[0-9]/.test(parent.id)) {
+        parts.unshift(`#${CSS.escape(parent.id)}`);
+        break;
+      }
+      node = parent;
+    }
+    return parts.length ? parts.join(' > ') : null;
   };
   const sel = (el) => {
-    if (el.id && !/^[0-9]/.test(el.id)) return `#${el.id}`;
+    const uniq = (s) => {
+      if (!s) return null;
+      let m;
+      try { m = document.querySelectorAll(s); } catch { return null; }
+      return m.length === 1 && m[0] === el ? s : null;
+    };
+    /**
+     * Unique once the element's own label is applied — which is how explore.mjs
+     * resolves it (`.filter({hasText}).first()`). Preferred over the positional
+     * path below, because a path captured at probe time is clicked later and an
+     * app that rebuilds its DOM in between (Gradio, on every tab switch) has
+     * moved something else into that nth-child slot. Counts aria-hidden twins
+     * too: excluding them would return a selector whose `.first()` is the decoy.
+     */
+    const withText = (s) => {
+      if (!s) return null;
+      let m;
+      try { m = document.querySelectorAll(s); } catch { return null; }
+      const mine = (el.innerText || '').trim();
+      if (!mine) return null;
+      const hits = Array.from(m).filter((n) => (n.innerText || '').trim() === mine);
+      return hits.length === 1 && hits[0] === el ? s : null;
+    };
+    if (el.id && !/^[0-9]/.test(el.id)) {
+      const s = uniq(`#${CSS.escape(el.id)}`);
+      if (s) return s;
+    }
     const testid = el.getAttribute('data-testid') || el.getAttribute('data-test-id');
-    if (testid) return `[data-testid="${testid}"]`;
+    if (testid) {
+      const s = uniq(`[data-testid="${testid}"]`);
+      if (s) return s;
+    }
     const aria = el.getAttribute('aria-label');
-    if (aria && aria.length < 40) return `[aria-label="${aria}"]`;
-    return null;
+    if (aria && aria.length < 40) {
+      const s = uniq(`[aria-label="${aria}"]`);
+      if (s) return s;
+    }
+    const cls = (el.className || '').toString().trim().split(/\s+/)
+      .filter((c) => c && !/^(is-|has-)/.test(c) && !/\d{3,}/.test(c))[0];
+    if (cls) {
+      const s = uniq(`${el.tagName.toLowerCase()}.${cls}`);
+      if (s) return s;
+      const role = el.getAttribute('role');
+      if (role) {
+        const r = uniq(`${el.tagName.toLowerCase()}.${cls}[role="${role}"]`);
+        if (r) return r;
+      }
+      const t = withText(`${el.tagName.toLowerCase()}.${cls}`);
+      if (t) return t;
+    }
+    return uniq(path(el));
   };
 
   const out = [];
@@ -99,7 +188,9 @@ export function collectNav() {
     const text = clean(b.innerText);
     if (!cls || !text || text.length < 3) continue;
     if (!groups.has(cls)) groups.set(cls, []);
-    groups.get(cls).push({ text: text.slice(0, 40), cls, tag: b.tagName.toLowerCase() });
+    // `el` is kept only to build the selector below — it is a live node and
+    // must never reach `out`, which is serialised back out of the page.
+    groups.get(cls).push({ text: text.slice(0, 40), cls, tag: b.tagName.toLowerCase(), el: b });
   }
   for (const [cls, members] of groups) {
     const labels = new Set(members.map((m) => m.text));
@@ -107,7 +198,11 @@ export function collectNav() {
     for (const m of members) {
       if (seen.has(`card:${m.text}`)) continue;
       seen.add(`card:${m.text}`);
-      out.push({ kind: 'card', text: m.text, selector: `${m.tag}.${cls}` });
+      // The shared class is what MAKES this a card grid, so it is never unique
+      // on its own. Falling back to it is still right for an ordinary grid —
+      // explore.mjs disambiguates with the label — but a hidden twin carrying
+      // the same class AND the same label defeats that, so prefer a proven one.
+      out.push({ kind: 'card', text: m.text, selector: sel(m.el) || `${m.tag}.${cls}` });
     }
   }
 
@@ -140,8 +235,8 @@ export function collectNav() {
     if (words.length < 2 && !/^[A-Z]/.test(bare)) continue;
     const cls = (b.className || '').toString().trim().split(/\s+/)
       .filter((c) => c && !/^(is-|has-)/.test(c) && !/\d{3,}/.test(c))[0];
-    const id = b.id && !/^[0-9]/.test(b.id) ? `#${CSS.escape(b.id)}` : null;
-    const selector = id || (cls ? `${b.tagName.toLowerCase()}.${cls}` : b.tagName.toLowerCase());
+    const selector = sel(b)
+      || (cls ? `${b.tagName.toLowerCase()}.${cls}` : b.tagName.toLowerCase());
     seen.add(`fwd:${text}`);
     out.push({ kind: 'forward', text, selector });
   }

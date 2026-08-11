@@ -138,6 +138,12 @@ export function controlBeats(probe = {}, opts = {}) {
   const base = Number(opts.weight ?? 40);
   const n = opts.id || '50';
 
+  // "A beat is never dropped alone." A control on a screen you had to navigate
+  // to only works because the navigation ran, so fit must take these with it —
+  // it drops dependants transitively. Absent on the home screen, where the
+  // capture already is: a `needs` pointing at no beat drops this one every time.
+  const needsArrival = opts.needs ? { needs: opts.needs } : {};
+
   const key = (c) => String(c?.text || c?.selector || '').toLowerCase().trim();
   // `seen` is consulted per ITEM, not once per list. Two cells in a role-matrix
   // row share their row's label, so filtering the list up front let both through
@@ -168,6 +174,7 @@ export function controlBeats(probe = {}, opts = {}) {
       hold: 2.5,
       position: 'bottom',
       weight: weightNow(),
+      ...needsArrival,
     });
   }
 
@@ -183,6 +190,7 @@ export function controlBeats(probe = {}, opts = {}) {
       hold: 2.5,
       position: 'bottom',
       weight: weightNow(),
+      ...needsArrival,
     });
   }
 
@@ -198,6 +206,7 @@ export function controlBeats(probe = {}, opts = {}) {
       hold: 2.5,
       position: 'bottom',
       weight: weightNow(),
+      ...needsArrival,
     });
   }
 
@@ -220,6 +229,7 @@ export function controlBeats(probe = {}, opts = {}) {
       hold: 3,
       position: 'bottom',
       weight: base + 5,
+      ...needsArrival,
     });
   }
 

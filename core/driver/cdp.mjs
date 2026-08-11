@@ -1,0 +1,81 @@
+/**
+ * The browser driver — today's Playwright path, behind the driver contract.
+ *
+ * Everything here already existed and already worked; this file is the point at
+ * which the rest of the pipeline stops naming Playwright. `probe`, `act` and
+ * `record` delegate to the modules that own each job, so this extraction moves
+ * no logic: if `npm test` is green with no test edited to accommodate it, and a
+ * real capture is byte-for-byte the run it was before, the seam is cut in the
+ * right place. That is the whole test of T7, and a shim that delegates proves it
+ * exactly as well as a mass file move would — without the hazard this codebase
+ * has already been bitten by, where moving code by line ranges silently dropped
+ * a `return` and left valid syntax, passing tests and wrong behaviour.
+ *
+ * The Playwright imports stay in the modules that do the work (`probe.mjs`,
+ * `capture.mjs`, `actions/`). What matters for a second driver is that nothing
+ * ABOVE this line knows which of them is running.
+ */
+
+import { probeUrl } from '../probe.mjs';
+import { runCapture } from '../capture.mjs';
+import { resolveActions } from '../../actions/builtin.mjs';
+import { resolveExecutable } from '../browser.mjs';
+
+export const name = 'cdp';
+
+/**
+ * A Chromium herocap can drive — the Playwright cache or a local Chrome.
+ *
+ * Checked at call time rather than at import: a machine that grows a browser
+ * between two runs should not need a restart to be noticed.
+ */
+export function available() {
+  try {
+    return !!resolveExecutable();
+  } catch (err) {
+    // Not a silent false: the reason is what unavailableReason will print, and
+    // losing it here would leave the user with "not usable" and no fix.
+    lastReason = err.message;
+    return false;
+  }
+}
+
+let lastReason = null;
+
+export function unavailableReason() {
+  return lastReason
+    || 'no Chromium found. Install one with: npx playwright install chromium, '
+    + 'or point HERO_CHROME at a Chrome binary';
+}
+
+/**
+ * Look at the application.
+ *
+ * @param target a URL. The ImGui driver's target is a bridge port instead, which
+ *        is why this parameter is not called `url` in the contract.
+ */
+export function probe(target, opts = {}) {
+  return probeUrl(target, opts);
+}
+
+/**
+ * Drive one beat against an open session.
+ *
+ * The session IS the Playwright page here. A profile's own actions are merged
+ * OVER the built-ins by `resolveActions`, and that stays true through the seam —
+ * it is the escape hatch for anything declarative actions cannot express.
+ */
+export async function act(session, beat, ctx = {}) {
+  const actions = resolveActions(ctx.actions);
+  const run = actions[beat.action];
+  if (!run) {
+    throw new Error(
+      `cdp: unknown action "${beat.action}". Available: ${Object.keys(actions).sort().join(', ')}`);
+  }
+  return run(session, { ...ctx, beat });
+}
+
+/** Record the whole beat list and return the timeline. */
+export function record(profile, opts = {}) {
+  return runCapture(profile, opts);
+}

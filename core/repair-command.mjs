@@ -1,0 +1,64 @@
+/**
+ * `herocap capture --repair` — the loop, wired to a real profile on disk.
+ *
+ * The loop itself (core/repair-loop.mjs) knows nothing about profiles, files or
+ * browsers; this is the thin layer that gives it a capture to run and a place to
+ * write what it learned. Kept separate so the rules stay testable without either.
+ *
+ * **What it learned is written back to beats.json.** That is the whole value
+ * over repairing by hand: a re-anchored selector or a discovered conflict costs
+ * a recording to find, and if it lived only in this process it would cost one
+ * again next run. The previous beats.json is kept as .bak, the same bargain
+ * `fit` and `script` make.
+ */
+
+import { copyFileSync, existsSync, writeFileSync } from 'node:fs';
+import { resolveDriver } from './driver/index.mjs';
+import { repairLoop } from './repair-loop.mjs';
+import { proposeRepair } from './repair-propose.mjs';
+import { BACKUP_SUFFIX } from './script-command.mjs';
+
+/**
+ * @param opts { profile, flags, work, log, propose }
+ * @returns the loop's result, plus `path` if beats.json was rewritten
+ */
+export async function repairCommand(opts = {}) {
+  const log = opts.log || ((m) => process.stdout.write(`${m}\n`));
+  const { profile, flags = {}, work } = opts;
+  // Same driver every lap. Resolved once, before the first recording, so a
+  // machine that cannot drive this app says so in a second rather than after
+  // one full capture.
+  const driver = resolveDriver(flags.driver || profile.spec.driver?.name, profile.spec.driver || {});
+
+  const out = await repairLoop({
+    beats: profile.spec.beats,
+    pacing: profile.spec.pacing || {},
+    laps: flags.laps,
+    only: flags.only ? String(flags.only).split(',') : null,
+    log,
+    // A fresh recording of the WHOLE cut, with whatever the beats are now. The
+    // profile is cloned rather than mutated so a failed lap cannot leave the
+    // caller holding half-repaired beats.
+    capture: (beats) => driver.record(
+      { ...profile, spec: { ...profile.spec, beats } },
+      { url: flags.url, out: work, keepOpen: false, log },
+    ),
+    // No model by default: a beat carries the name of what it pointed at, and
+    // the page offers names too, so the common repair is decidable offline.
+    // core/llm/ is not reached for it — see repair-propose.mjs.
+    propose: opts.propose || (async (arg) => proposeRepair(arg)),
+  });
+
+  if (out.changed === 0) {
+    log('  · nothing was repaired, so beats.json is untouched');
+    return { ...out, path: null };
+  }
+
+  const backup = `${profile.beatsPath}${BACKUP_SUFFIX}`;
+  if (existsSync(profile.beatsPath)) copyFileSync(profile.beatsPath, backup);
+  writeFileSync(profile.beatsPath,
+    `${JSON.stringify({ ...profile.spec, beats: out.beats }, null, 2)}\n`);
+  log(`✓ wrote ${profile.beatsPath}  (previous kept as ${backup})`);
+
+  return { ...out, path: profile.beatsPath };
+}

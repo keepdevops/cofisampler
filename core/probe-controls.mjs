@@ -39,7 +39,12 @@ export function collectControls(maxPerKind) {
     const r = el.getBoundingClientRect();
     if (r.width < 3 || r.height < 3) return false;
     const s = getComputedStyle(el);
-    return s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) > 0.05;
+    if (s.visibility === 'hidden' || s.display === 'none' || Number(s.opacity) <= 0.05) return false;
+    // aria-hidden/inert is the author saying this subtree is not for users. A
+    // "visually hidden" wrapper clips its children while they keep a full-size
+    // box, so they read as visible here and then burn the full 8s actionability
+    // budget when something tries to click them. See core/explore-nav.mjs.
+    return !el.closest('[aria-hidden="true"], [inert]');
   };
 
   /**
@@ -87,48 +92,63 @@ export function collectControls(maxPerKind) {
       return m.length === 1 && m[0] === el ? s : null;
     };
 
-    if (el.id && !/^[0-9]/.test(el.id)) {
-      const s = uniq(`#${CSS.escape(el.id)}`);
-      if (s) return s;
-    }
+    // Every strategy that proves unique is reported, not just the first. Which
+    // of them will still be true at capture time is decided in Node by
+    // core/selector-rank.mjs — this cannot import it, because the whole body is
+    // serialised into the page where module scope does not exist.
+    const out = [];
+    const add = (how, token, candidate) => {
+      const s = uniq(candidate);
+      if (s) out.push({ how, token: token ?? null, selector: s });
+    };
+
+    if (el.id && !/^[0-9]/.test(el.id)) add('id', el.id, `#${CSS.escape(el.id)}`);
+
     const testid = el.getAttribute('data-testid') || el.getAttribute('data-test-id');
-    if (testid) {
-      const s = uniq(`[data-testid="${testid}"]`);
-      if (s) return s;
+    if (testid) add('testid', testid, `[data-testid="${testid}"]`);
+
+    // The stable name is often one node UP. Gradio labels a radio option
+    // `<label data-testid="MiniLLM-radio-label"><input name="radio-8">`: the
+    // input carries only the generated name, and taking it cost 6 beats on
+    // 2026-08-10. Three levels, because past that the testid names a section
+    // rather than this control.
+    let up = el.parentElement;
+    for (let i = 0; i < 3 && up && up !== document.body; i += 1) {
+      const t = up.getAttribute('data-testid') || up.getAttribute('data-test-id');
+      if (t) {
+        add('ancestor-testid', t, `[data-testid="${t}"] ${el.tagName.toLowerCase()}`);
+        break;
+      }
+      up = up.parentElement;
     }
+
     const aria = el.getAttribute('aria-label');
-    if (aria && aria.length < 40) {
-      const s = uniq(`[aria-label="${aria}"]`);
-      if (s) return s;
-    }
+    if (aria && aria.length < 40) add('aria', aria, `[aria-label="${aria}"]`);
+
     // Node editors identify a port by a data attribute and nothing else: every
     // handle in the graph also carries the same class, so the class route below
     // would yield one selector for the entire canvas.
     for (const attr of ['data-handleid', 'data-handle-id', 'data-portid',
       'data-port-id', 'data-socket', 'data-id']) {
       const v = el.getAttribute(attr);
-      if (v) {
-        const s = uniq(`[${attr}="${v}"]`);
-        if (s) return s;
-      }
+      if (v) add('port-attr', v, `[${attr}="${v}"]`);
     }
     // name alone is SHARED across a radio group — `input[name="freq"]` matches
     // all three options. The value attribute is what distinguishes them.
     if (el.name) {
       const v = el.getAttribute('value');
       const tag = el.tagName.toLowerCase();
-      const s = uniq(v ? `${tag}[name="${el.name}"][value="${v}"]` : `${tag}[name="${el.name}"]`);
-      if (s) return s;
+      add('name-value', el.name,
+        v ? `${tag}[name="${el.name}"][value="${v}"]` : `${tag}[name="${el.name}"]`);
     }
     const cls = (el.className || '').toString().trim().split(/\s+/)
       .filter((c) => c && !/^(is-|has-)/.test(c) && !/\d{3,}/.test(c))[0];
-    if (cls) {
-      const s = uniq(`${el.tagName.toLowerCase()}.${cls}`);
-      if (s) return s;
-    }
+    if (cls) add('class', null, `${el.tagName.toLowerCase()}.${cls}`);
+
     // A bare `<td><input type=checkbox></td>` in a role matrix has no id, name,
     // class or label to distinguish it from its fourteen siblings.
-    return uniq(path(el));
+    add('path', null, path(el));
+    return out;
   };
 
   const rectOf = (el) => {
@@ -189,7 +209,8 @@ export function collectControls(maxPerKind) {
   };
 
   const base = (el, extra) => ({
-    selector: sel(el),
+    selectors: sel(el),
+    selector: null,
     text: labelFor(el) || null,
     tag: el.tagName.toLowerCase(),
     disabled: disabled(el),
@@ -203,10 +224,15 @@ export function collectControls(maxPerKind) {
     for (const el of nodes) {
       if (!visible(el)) continue;
       const item = base(el, extra ? extra(el) : {});
+      // Any candidate works as the identity here: every one of them was proved
+      // to match exactly one element, so two distinct controls can never share
+      // a candidate string. Ranking happens later, in Node, and must not change
+      // which controls are considered distinct.
+      const first = item.selectors[0]?.selector || null;
       // Position joins the key when there is no selector: fifteen unlabelled
       // checkboxes all key on "null|null" and fourteen of them vanish.
-      const key = item.selector || item.text
-        ? `${item.selector}|${item.text}`
+      const key = first || item.text
+        ? `${first}|${item.text}`
         : `@${item.rect.x},${item.rect.y}`;
       if (seen.has(key)) continue;
       seen.add(key);

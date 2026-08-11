@@ -28,7 +28,8 @@ import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadProfile } from './core/profile.mjs';
-import { runCapture } from './core/capture.mjs';
+import { resolveDriver } from './core/driver/index.mjs';
+import { repairCommand } from './core/repair-command.mjs';
 import { runDegap } from './core/degap.mjs';
 import { runOverlay } from './core/overlay.mjs';
 import { runNarrate } from './core/narrate.mjs';
@@ -93,6 +94,23 @@ function render(profile, flags) {
   if (r.status !== 0) throw new Error(`render: exited ${r.status}`);
 }
 
+/**
+ * The binary a native app is running right now, for the startup hint.
+ *
+ * Best-effort by design: it is a nicety in a generated comment, and failing to
+ * find it must never stop a profile being scaffolded.
+ */
+async function nativeCommand(driver, config) {
+  if (driver.name === 'cdp') return null;
+  try {
+    const { findPid, executableOf } = await import('./core/driver/imgui-preflight.mjs');
+    const pid = findPid(config.port || process.env.HEROCAP_BRIDGE_PORT);
+    return pid ? executableOf(pid) : null;
+  } catch {
+    return null;
+  }
+}
+
 async function main() {
   const { command, flags } = parseArgs(process.argv);
   if (!command || command === 'help') {
@@ -111,19 +129,37 @@ async function main() {
   // ── Connecting an application ──────────────────────────────────────────────
   // These take a --url, not a --profile: they exist to CREATE one.
   if (command === 'probe') {
-    const found = await probeUrl(flags.url, {
-      log, settleMs: settleMs(flags), storageState: flags['storage-state'],
+    // Through the seam, so `--driver imgui` looks at a native window with the
+    // same command that looks at a web page.
+    const config = { port: flags['bridge-port'] };
+    const driver = resolveDriver(flags.driver, config);
+    if (driver.name === 'cdp' && !flags.url) {
+      throw new Error('probe: --url is required for the browser driver');
+    }
+    const found = await driver.probe(flags.url, {
+      log, settleMs: settleMs(flags), storageState: flags['storage-state'], config,
     });
     log(JSON.stringify(found, null, 2));
     return;
   }
 
   if (command === 'init') {
+    const config = { port: flags['bridge-port'] };
+    const driver = resolveDriver(flags.driver, config);
+    // A native app has no hostname to name itself after, so --name carries it.
+    if (driver.name !== 'cdp' && !flags.name) {
+      throw new Error(`init: --name is required for the ${driver.name} driver — it has no URL to take one from`);
+    }
+    // Otherwise `new URL(undefined)` below throws "Invalid URL", which names
+    // neither the flag nor the command.
+    if (driver.name === 'cdp' && !flags.url) {
+      throw new Error('init: --url is required for the browser driver');
+    }
     const name = flags.name || new URL(flags.url).hostname.replace(/[^a-z0-9]+/gi, '-');
     const dir = resolve(flags.dir || join(HERE, 'profiles', name));
-    log(`\u25b8 connecting "${name}" at ${flags.url}`);
-    const found = await probeUrl(flags.url, {
-      log, settleMs: settleMs(flags), storageState: flags['storage-state'],
+    log(`\u25b8 connecting "${name}" at ${flags.url || `bridge ${config.port || process.env.HEROCAP_BRIDGE_PORT}`}`);
+    const found = await driver.probe(flags.url, {
+      log, settleMs: settleMs(flags), storageState: flags['storage-state'], config,
     });
     // Beats first, dialogue second. The writer needs to know what each beat
     // DOES before it can say anything about it, and doing both from the one
@@ -136,9 +172,20 @@ async function main() {
       proposal.beats = written.beats;
       proposal.notes.push(...written.notes);
     }
+    // Awaited BEFORE the object literal: `command: nativeCommand(...)` put a
+    // Promise straight into the generated profile, which stringifies to
+    // "[object Promise]" in the one instruction the file exists to give.
+    const command = await nativeCommand(driver, config);
     const out = scaffoldProfile({
       dir, name, probe: found, proposal, themeTokens: flags['theme-tokens'] || null,
       force: !!flags.force, log,
+      // So `capture` picks the same driver that was used to look at the app.
+      driver: {
+        name: driver.name,
+        port: config.port || process.env.HEROCAP_BRIDGE_PORT,
+        // So the startup hint names a command that can actually be run.
+        command,
+      },
     });
     const entry = addApp(out.dir, name);
     log(`\u2713 registered "${entry.name}" \u2014 ${entry.dir}`);
@@ -230,7 +277,7 @@ async function main() {
     return;
   }
 
-  const profile = await loadProfile(resolve(flags.profile || process.cwd()));
+  let profile = await loadProfile(resolve(flags.profile || process.cwd()));
   const work = flags.work ? resolve(flags.work) : profile.work;
 
   if (command === 'login') {
@@ -256,7 +303,7 @@ async function main() {
   }
 
   if (command === 'doctor') {
-    doctor(profile, flags);
+    await doctor(profile, flags);
     return;
   }
 
@@ -275,8 +322,25 @@ async function main() {
     return;
   }
 
-  if (command === 'capture' || command === 'build') {
-    const timeline = await runCapture(profile, {
+  if ((command === 'capture' || command === 'build') && flags.repair) {
+    const out = await repairCommand({ profile, flags, work, log });
+    // The pipeline still fails on a beat that never worked. A repair that gave
+    // up is a smaller video AND a non-zero exit — reaching "0 failed" by
+    // dropping is reported, never rewarded.
+    if (!out.converged) process.exitCode = 1;
+    if (command === 'capture') return;
+    // build carries on with the repaired cut, which is already on disk.
+    profile = await loadProfile(profile.dir);
+  } else if (command === 'capture' || command === 'build') {
+    // Which kind of application this is, decided in one place. resolveDriver
+    // throws naming the fix rather than falling back — a capture that quietly
+    // used the browser because a native bridge was down would film the wrong
+    // application, and there is no URL to eyeball afterwards.
+    // The profile's own driver wins over `auto`: a profile whose beats are
+    // anchored to imgui:NNN must never be captured with the browser, which would
+    // film a blank page and fail every beat separately.
+    const driver = resolveDriver(flags.driver || profile.spec.driver?.name, profile.spec.driver || {});
+    const timeline = await driver.record(profile, {
       url: flags.url,
       out: work,
       only: flags.only ? String(flags.only).split(',') : null,

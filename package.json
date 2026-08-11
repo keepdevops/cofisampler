@@ -23,7 +23,7 @@
     "./navigate": "./core/navigate.mjs"
   },
   "scripts": {
-    "test": "node --test core/*.test.mjs core/tts/*.test.mjs core/asr/*.test.mjs core/script/*.test.mjs core/llm/*.test.mjs actions/*.test.mjs"
+    "test": "node --test core/*.test.mjs core/tts/*.test.mjs core/asr/*.test.mjs core/script/*.test.mjs core/llm/*.test.mjs core/driver/*.test.mjs actions/*.test.mjs"
   },
   "dependencies": {
     "playwright-core": "^1.49.0"
