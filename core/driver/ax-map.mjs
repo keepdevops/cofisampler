@@ -91,20 +91,18 @@ export function probeFromTree(payload, opts = {}) {
       continue;
     }
 
-    // A 0x0 rect is ambiguous by itself — aigui's 125 closed menu items are
-    // 0x0 *and* their immediate parent (the closed AXMenu) is also 0x0, which
-    // is what actually means "not on screen." Finder's disabled "clear label"
-    // swatch is 0x0 too, but its parent AXRadioGroup has a real, on-screen
-    // rect: AX simply never computed a frame for a disabled swatch, the group
-    // around it is still visible. The immediate parent only, not the whole
-    // ancestor chain — the menu bar itself is always on screen, so walking all
-    // the way up would resurrect every closed submenu's items too.
-    const parent = byIndex.get(node.parent);
-    const parentOnScreen = parent && area(parent.rect) > 0;
-    const validRect = rect && rect.w > 0 && rect.h > 0;
-    if (!validRect && !parentOnScreen) continue;
-    if (validRect && reference && area(rect) / refArea >= CONTAINER_AREA) continue;
-    if (validRect && reference && !overlaps(rect, reference)) continue;
+    // Rule 2 before rule 1: a 0x0 rect has no area ratio worth computing, and
+    // it is the commonest case by far — 125 of aigui's 143 nodes. Own rect
+    // only, never the parent's: consulting the parent would keep Finder's
+    // disabled "clear label" swatch, whose AXRadioGroup parent has a real
+    // on-screen rect even though the swatch itself is parked at (0,1117) —
+    // the identical coordinate aigui's 125 closed menu items report. Clicking
+    // a 0x0 rect's centre means clicking its origin, and here that origin has
+    // something else sitting at it: a press that films as success and hits
+    // the wrong control, the worst failure mode this codebase has.
+    if (!rect || rect.w <= 0 || rect.h <= 0) continue;
+    if (reference && area(rect) / refArea >= CONTAINER_AREA) continue;
+    if (reference && !overlaps(rect, reference)) continue;
 
     const inputable = INPUTS.has(node.role);
     const label = bareLabel(node.title || node.description || node.value || '');
@@ -113,18 +111,14 @@ export function probeFromTree(payload, opts = {}) {
     // exemption imgui.mjs makes for ImGui::InputText("##ChatInput").
     if (!label && !inputable) continue;
 
-    // Every survivor gets an output rect even when AX never computed one
-    // (only bare AXApplication roots lack `rect` in the fixtures, and those
-    // never reach here — this guard is for whatever payload turns up next).
-    const outRect = rect || { x: 0, y: 0, w: 0, h: 0 };
     const control = {
       selector: null,                 // Task 5
       role: node.role,
       subrole: node.subrole || null,
       text: label,
       disabled: node.enabled === false,
-      rect: outRect,
-      screen: { x: outRect.x + outRect.w / 2, y: outRect.y + outRect.h / 2 },
+      rect,
+      screen: { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 },
       node: node.i,
     };
 

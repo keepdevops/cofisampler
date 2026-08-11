@@ -34,10 +34,37 @@ test('every list a planner reads exists even when empty', () => {
 test('a radio group becomes radios, not buttons', () => {
   // The gap this driver exists to close: the ImGui hook cannot report radios,
   // selects or tabs at all, so plan-controls has nothing to tick on the native
-  // path. Finder's sidebar carries a real AXRadioGroup with 8 children.
+  // path. Finder's Tags row is a real AXRadioGroup.
+  //
+  // Seven, not the eight AXRadioButtons in the tree: the "Add "" label" swatch
+  // is 0x0 at (0,1117) — the same parking coordinate aigui's 125 closed menu
+  // items report — so the zero-rect rule drops it. Asserting the property
+  // rather than the count is the point: every radio herocap offers must be
+  // something a cursor can actually be sent to.
   const probe = probeFromTree(FINDER);
-  assert.ok(probe.radios.length >= 8, `expected >=8 radios, got ${probe.radios.length}`);
+  assert.equal(probe.radios.length, 7);
+  assert.ok(probe.radios.every((r) => r.rect.w > 0 && r.rect.h > 0),
+    'a radio with no area cannot be clicked');
   assert.ok(probe.radios.every((r) => r.group), 'every radio names its group');
+});
+
+test('an element parked offscreen at 0x0 is dropped whatever its parent looks like', () => {
+  // Finder's empty-label swatch sits inside an AXRadioGroup that has a real
+  // on-screen rect, so a rule that consults the parent would keep it. Clicking
+  // a 0x0 rect means clicking its origin — here a parking coordinate with
+  // something else at it — which films as a successful press of the wrong
+  // control.
+  const probe = probeFromTree({
+    pid: 1, app: 'x',
+    nodes: [
+      { i: 0, parent: -1, depth: 0, role: 'AXApplication' },
+      { i: 1, parent: 0, depth: 1, role: 'AXWindow', rect: { x: 0, y: 0, w: 800, h: 600 } },
+      { i: 2, parent: 1, depth: 2, role: 'AXRadioGroup', rect: { x: 0, y: 100, w: 194, h: 48 } },
+      { i: 3, parent: 2, depth: 3, role: 'AXRadioButton', title: 'Parked', rect: { x: 0, y: 1117, w: 0, h: 0 } },
+      { i: 4, parent: 2, depth: 3, role: 'AXRadioButton', title: 'Real', rect: { x: 0, y: 100, w: 24, h: 22 } },
+    ],
+  });
+  assert.deepEqual(probe.radios.map((r) => r.text), ['Real']);
 });
 
 test('a tab is a radio button whose parent is a tab group', () => {
