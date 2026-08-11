@@ -154,6 +154,17 @@ rarely-trodden branch. That is a small piece of luck worth keeping.
 
 **R6.1 (MUST)** Frontmost-app identity is checked before every beat and inside
 every `waitFor` poll.
+
+> **Corrected 2026-08-11 during Task 3, by measurement.** This spec and the
+> design doc both specified `AXUIElementCreateSystemWide` +
+> `kAXFocusedApplicationAttribute`. On macOS 26 that call returns
+> `kAXErrorAttributeUnsupported` (-25204): the system-wide element does not
+> answer the attribute at all. It reported pid 0 for every call — so it would
+> have declared "nothing has focus" during the exact freeze it exists to detect,
+> which is worse than not having the check. The shim uses
+> `NSWorkspace.shared.frontmostApplication` instead: same question, no
+> Accessibility grant needed, cannot fail that way. The focused window's title
+> still comes from AX scoped to that pid, since there is no other source.
 **R6.2 (MUST)** The check costs one cheap shim call, never a tree walk.
 **R6.3 (MUST)** Focus held by another pid throws, naming the app and window.
 **R6.4 (MUST)** The failure is recorded as `blocked-modal`, distinct from `inert`.
