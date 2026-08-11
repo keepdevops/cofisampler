@@ -11,6 +11,52 @@
 
 import { aimAt, effectOf, expectsChange, matches } from './native-aim.mjs';
 
+/**
+ * Refuse to click at coordinates that are not on screen.
+ *
+ * The ImGui bridge reported a FRAME: whatever was not drawn was not in the
+ * payload, so an offscreen control could not be aimed at because it did not
+ * exist. Accessibility reports the WHOLE TREE — rows scrolled out of a table,
+ * controls behind a collapsed disclosure, items of menus that are shut — and
+ * their rects are stale. Clicking one operates whatever occupies those
+ * coordinates NOW: a successful press of the wrong control, filmed as a win.
+ * That is the worst failure this codebase has, so it is refused here.
+ *
+ * A driver may offer `reveal(control)` to try to bring the control into view.
+ * It is optional, and expected to FAIL more often than not: `AXScrollToVisible`
+ * is advertised by none of the 660 nodes across three real applications, and
+ * succeeded on 1 of 12 elements tried inside real scroll areas. So the useful
+ * work here is the refusal and its message, not the recovery.
+ *
+ * A probe with no `reference` rect (the ImGui path never sets one) skips the
+ * check entirely — there is nothing to be outside of.
+ */
+async function ensureOnScreen(session, beat, aim, probe, log) {
+  const bounds = probe?.reference;
+  const r = aim.control?.rect;
+  // No reference rect, or a control with no rect at all: nothing to be outside
+  // of. The ImGui path never sets `reference`, so it is unaffected by all of
+  // this — which is the point of leaving the check here rather than in ax.mjs.
+  if (!bounds || !r) return;
+  const visible = r.x < bounds.x + bounds.w && r.x + r.w > bounds.x
+    && r.y < bounds.y + bounds.h && r.y + r.h > bounds.y;
+  if (visible) return;
+
+  const revealed = session.reveal ? await session.reveal(aim.control) : false;
+  if (revealed) {
+    log(`  ${beat.id}: scrolled "${aim.control.text}" into view`);
+    return;
+  }
+  throw new Error(
+    `beat "${beat.id}": "${aim.control.text}" is outside the window `
+    + `(at ${Math.round(r.x)},${Math.round(r.y)}; the window is `
+    + `${Math.round(bounds.w)}x${Math.round(bounds.h)} at ${Math.round(bounds.x)},${Math.round(bounds.y)}) `
+    + 'and would not scroll into view, so clicking its coordinates would operate '
+    + 'whatever is there instead.\n'
+    + '  Anchor the beat to a control that is visible, or arrange for the app to be '
+    + 'showing this one before the beat runs.');
+}
+
 /** How long to let the app repaint before asking whether anything changed. */
 export const SETTLE_MS = 350;
 
@@ -73,6 +119,8 @@ export async function nativeAct(session, beat, ctx = {}) {
     log(`  ${beat.id}: "${aim.control.text}" is already ${beat.action === 'check' ? 'ticked' : 'clear'}`);
     return;
   }
+
+  await ensureOnScreen(session, beat, aim, fresh, log);
 
   // Entering a panel that does not hold the app's focus costs a click. Raising
   // the window is not enough: focus INSIDE the window is the app's own, and the

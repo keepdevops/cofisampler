@@ -281,6 +281,39 @@ func walkTree(_ el: AXUIElement, parent: Int, depth: Int, cap: Int,
     for kid in axChildren(el) { walkTree(kid, parent: me, depth: depth + 1, cap: cap, out: &out, count: &count) }
 }
 
+/// Ask an element to scroll itself into view.
+///
+/// Identified by the index `tree` gave it, NOT by the role-ordinal path
+/// ax-map.mjs builds. Resolving a path here would mean writing ax-map's path
+/// logic a second time, in another language, and keeping the two in step
+/// forever — the duplication this codebase has been bitten by before. The walk
+/// below is the same deterministic depth-first walk `tree` performs, so the
+/// index is a handle the shim already knows how to produce.
+///
+/// Measured before this was written: `AXScrollToVisible` is advertised by NONE
+/// of the 660 nodes across three real applications, and performing it anyway
+/// succeeded on 1 of 12 elements inside real scroll areas. So this is
+/// opportunistic by design. The caller must treat failure as ordinary and say
+/// something useful about it, not retry or work around it.
+/// - Returns: nil when there is no such node, so the caller can tell "the tree
+///   moved under us" from "the app declined to scroll". Same exit code, very
+///   different cause: the first means the probe and this call disagree about
+///   the tree and a retry might work, the second is simply how most of AppKit
+///   behaves and no retry will help.
+func scrollToVisible(pid: pid_t, index: Int) -> Bool? {
+    var found: AXUIElement?
+    var n = 0
+    func seek(_ el: AXUIElement) {
+        if found != nil { return }
+        if n == index { found = el; return }
+        n += 1
+        for kid in axChildren(el) { seek(kid) }
+    }
+    seek(AXUIElementCreateApplication(pid))
+    guard let el = found else { return nil }
+    return AXUIElementPerformAction(el, "AXScrollToVisible" as CFString) == .success
+}
+
 func treeJson(pid: pid_t, cap: Int) -> String {
     let app = AXUIElementCreateApplication(pid)
     let name = NSRunningApplication(processIdentifier: pid)?.localizedName ?? ""
@@ -370,6 +403,21 @@ if CommandLine.arguments.count > 1 {
         // is in the hundreds.
         let cap = argv.count >= 3 ? (Int(argv[2]) ?? 6000) : 6000
         print(treeJson(pid: pid, cap: cap)); exit(0)
+    }
+    if argv[0] == "scrollto", argv.count == 3, let pid = pid_t(argv[1]), let idx = Int(argv[2]) {
+        guard AXIsProcessTrusted() else {
+            print("err not trusted for Accessibility — grant it to this terminal in "
+                + "System Settings > Privacy & Security > Accessibility")
+            exit(2)
+        }
+        // Exit 1 rather than 2 on refusal: the caller distinguishes "the app
+        // would not scroll" (ordinary, and common) from "this machine cannot
+        // drive anything" (a setup problem worth stopping for).
+        switch scrollToVisible(pid: pid, index: idx) {
+        case .some(true):  print("ok scrolled"); exit(0)
+        case .some(false): print("err the element would not scroll itself into view"); exit(1)
+        case .none:        print("err no element \(idx) in this tree — it has changed since it was probed"); exit(1)
+        }
     }
     if argv[0] == "focus" {
         guard AXIsProcessTrusted() else {

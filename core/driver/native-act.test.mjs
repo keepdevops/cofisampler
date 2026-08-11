@@ -97,3 +97,55 @@ test('waitFor gives up loudly, naming the wait', async () => {
     () => nativeAct(s, { id: 'b1', action: 'waitFor', selector: 'ax:Never', timeout: 1 }, {}),
     /waited 1s for ax:Never/);
 });
+
+/* ── Offscreen controls ───────────────────────────────────────────────────── */
+
+test('a control outside the reference rect is revealed before it is clicked', async () => {
+  // Accessibility reports rows scrolled out of a table with STALE rects.
+  // Clicking one operates whatever occupies those coordinates now — a
+  // successful press of the wrong control, filmed as a win.
+  const offscreen = control({
+    selector: 'ax:Row9', text: 'Row 9',
+    rect: { x: 0, y: 4000, w: 80, h: 20 }, screen: { x: 40, y: 4010 },
+  });
+  const before = probeOf([offscreen]);
+  before.reference = { x: 0, y: 0, w: 800, h: 600, from: 'window' };
+  const after = probeOf([offscreen, control({ selector: 'ax:New', text: 'New' })]);
+  after.reference = before.reference;
+
+  const s = fakeSession([before, after]);
+  const revealed = [];
+  s.reveal = async (c) => { revealed.push(c.selector); return true; };
+
+  await nativeAct(s, { id: 'b1', action: 'click', selector: 'ax:Row9' }, {});
+  assert.deepEqual(revealed, ['ax:Row9']);
+});
+
+test('a control that cannot be revealed fails naming that, rather than clicking blind', async () => {
+  // The refusal is the valuable half. AXScrollToVisible is advertised by none
+  // of the 660 nodes across three real applications and succeeded on 1 of 12
+  // elements tried, so this is the COMMON path, not the exceptional one.
+  const offscreen = control({
+    selector: 'ax:Row9', text: 'Row 9',
+    rect: { x: 0, y: 4000, w: 80, h: 20 }, screen: { x: 40, y: 4010 },
+  });
+  const before = probeOf([offscreen]);
+  before.reference = { x: 0, y: 0, w: 800, h: 600, from: 'window' };
+  const s = fakeSession([before]);
+  s.reveal = async () => false;
+
+  await assert.rejects(
+    () => nativeAct(s, { id: 'b1', action: 'click', selector: 'ax:Row9' }, {}),
+    /outside the window/);
+  assert.equal(s.calls.filter((c) => c.startsWith('click')).length, 0, 'nothing was clicked');
+});
+
+test('a driver with no reveal, and a probe with no reference rect, is unaffected', async () => {
+  // The ImGui path sets no `reference`, because its payload was already only
+  // what was drawn. This check must be invisible to it.
+  const before = probeOf([control()]);
+  const after = probeOf([control(), control({ selector: 'imgui:2', text: 'New' })]);
+  const s = fakeSession([before, after]);          // no s.reveal at all
+  await nativeAct(s, { id: 'b1', action: 'click', selector: 'ax:Run' }, {});
+  assert.ok(s.calls.includes('click:20,10'));
+});

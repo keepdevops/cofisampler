@@ -58,3 +58,32 @@ export function pidsFor(bundleId, opts = {}) {
   }
   return payload.pids;
 }
+
+/**
+ * A `reveal` for a driver session — ask an element to scroll itself into view.
+ *
+ * Opportunistic by measurement, not by temperament: `AXScrollToVisible` is
+ * advertised by none of the 660 nodes across the three recorded fixtures, and
+ * performing it anyway succeeded on 1 of 12 elements inside real scroll areas.
+ * So this returns false far more often than true, and native-act.mjs is written
+ * to treat that as the ordinary case and say something useful about it.
+ *
+ * Identified by the node index from the same walk `tree` produced, NOT by the
+ * role-ordinal path: resolving a path inside the shim would mean writing
+ * ax-map.mjs's path logic a second time in Swift and keeping the two in step
+ * for ever.
+ */
+export function revealFor(pid, log = () => {}) {
+  return async (control) => {
+    if (!Number.isInteger(control?.node)) return false;
+    const bin = ensureCursor(log);
+    const r = spawnSync(bin, ['scrollto', String(pid), String(control.node)], { encoding: 'utf8' });
+    if (r.status === 0) return true;
+    // Logged rather than thrown: a control that will not scroll is a beat-level
+    // failure with a much better message, raised by native-act.mjs. Silence
+    // here would leave that message with no cause behind it.
+    log(`  · "${control.text}" would not scroll into view: `
+      + `${(r.stdout || r.stderr || '').trim().replace(/^err\s+/, '') || 'no reason given'}`);
+    return false;
+  };
+}
