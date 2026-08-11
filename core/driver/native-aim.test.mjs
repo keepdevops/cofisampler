@@ -12,7 +12,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { aimAt, calibrate, timelineFrom, effectOf, expectsChange, matches } from './imgui-aim.mjs';
+import { aimAt, calibrate, timelineFrom, effectOf, expectsChange, matches } from './native-aim.mjs';
 
 const probe = {
   window: { x: 40, y: 92, w: 1400, h: 868 },

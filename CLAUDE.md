@@ -211,9 +211,10 @@ selector.
   new actions were added.
 - **Verify a refactor by running it, not by syntax.** Files here are split to stay
   near ~300 LOC (`explore` / `explore-nav` / `explore-walk`, `plan` /
-  `plan-screen` / `plan-controls`). Moving code by line ranges has silently
-  dropped a `return`, leaving a handler that reported a 409 and then did the work
-  anyway — valid syntax, passing tests, wrong behaviour.
+  `plan-screen` / `plan-controls`, and the shared `native-*` layer under
+  `core/driver/` that both native drivers use). Moving code by line ranges has
+  silently dropped a `return`, leaving a handler that reported a 409 and then did
+  the work anyway — valid syntax, passing tests, wrong behaviour.
 
 ## Working on this repo with Claude Code
 

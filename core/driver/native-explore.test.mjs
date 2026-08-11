@@ -16,7 +16,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { exploreImgui, idsOf } from './imgui-explore.mjs';
+import { exploreNative, idsOf } from './native-explore.mjs';
 
 /* ── Building fake applications ───────────────────────────────────────────── */
 
@@ -78,7 +78,7 @@ test('Quit in a menu is refused — it would end the session mid-tour', async ()
     home: [ctl(1, 'File')],
     File: revealedBy('File', [ctl(2, 'Open'), ctl(3, 'Quit')]),
   });
-  const out = await exploreImgui(app.surface, {});
+  const out = await exploreNative(app.surface, {});
   assert.ok(!app.pressed.includes('Quit'), 'Quit must never be pressed');
   assert.match(out.skipped.join('\n'), /Quit/);
 });
@@ -88,7 +88,7 @@ test('Delete in a menu is refused — later beats were planned against what it r
     home: [ctl(1, 'Edit')],
     Edit: revealedBy('Edit', [ctl(2, 'Copy'), ctl(3, 'Delete Workspace')]),
   });
-  const out = await exploreImgui(app.surface, {});
+  const out = await exploreNative(app.surface, {});
   assert.ok(!app.pressed.includes('Delete Workspace'));
   assert.match(out.skipped.join('\n'), /Delete Workspace/);
 });
@@ -101,7 +101,7 @@ test('Restore Defaults is refused, though it destroys nothing named', async () =
     home: [ctl(1, 'View')],
     View: revealedBy('View', [ctl(2, 'Restore Defaults')]),
   });
-  const out = await exploreImgui(app.surface, {});
+  const out = await exploreNative(app.surface, {});
   assert.ok(!app.pressed.includes('Restore Defaults'));
 });
 
@@ -110,21 +110,21 @@ test('a leading icon cannot sneak Quit past the refusal rules', async () => {
   // consequential control on a screen through. bareLabel closes it, and this
   // test exists so nobody matches on the raw label here either.
   const app = fakeApp({ home: [ctl(1, '⏻ Quit')] });
-  const out = await exploreImgui(app.surface, {});
+  const out = await exploreNative(app.surface, {});
   assert.ok(!app.pressed.includes('⏻ Quit'));
   assert.match(out.skipped.join('\n'), /Quit/);
 });
 
 test('--refuse is honoured on a native app exactly as in the browser', async () => {
   const app = fakeApp({ home: [ctl(1, 'Build')] });
-  const out = await exploreImgui(app.surface, { refuse: ['build'] });
+  const out = await exploreNative(app.surface, { refuse: ['build'] });
   assert.ok(!app.pressed.includes('Build'));
   assert.match(out.skipped.join('\n'), /Build/);
 });
 
 test('a disabled control is not pressed, because a press that does nothing films as nothing', async () => {
   const app = fakeApp({ home: [ctl(1, 'Run', { disabled: true })] });
-  await exploreImgui(app.surface, {});
+  await exploreNative(app.surface, {});
   assert.ok(!app.pressed.includes('Run'));
 });
 
@@ -140,7 +140,7 @@ test('two menus holding the same number of items are two screens, not one', asyn
     View: revealedBy('View', [ctl(10, 'Zoom In'), ctl(11, 'Zoom Out')]),
     Help: revealedBy('Help', [ctl(20, 'Docs'), ctl(21, 'About')]),
   });
-  const out = await exploreImgui(app.surface, {});
+  const out = await exploreNative(app.surface, {});
   const names = out.screens.map((s) => s.name);
   assert.ok(names.includes('View'), `View missing from ${names.join(', ')}`);
   assert.ok(names.includes('Help'), `Help missing from ${names.join(', ')}`);
@@ -157,7 +157,7 @@ test('a control that reveals nothing is not a screen', async () => {
   // Pressing is cheap; claiming a screen that has nothing new on it is not. It
   // would spend a beat filming the same frame twice.
   const app = fakeApp({ home: [ctl(1, 'Simple')] });
-  const out = await exploreImgui(app.surface, {});
+  const out = await exploreNative(app.surface, {});
   assert.equal(out.screens.length, 1, 'only home');
 });
 
@@ -170,7 +170,7 @@ test('the walk stops at the depth cap rather than descending forever', async () 
     Recent: revealedBy('Recent', [ctl(3, 'project.json')]),
     Deeper: revealedBy('project.json', [ctl(4, 'Never Reached')]),
   });
-  const out = await exploreImgui(app.surface, { maxDepth: 2 });
+  const out = await exploreNative(app.surface, { maxDepth: 2 });
   assert.ok(!app.pressed.includes('project.json'),
     'depth 2 means File then Recent — the third press is past the cap');
 });
@@ -185,7 +185,7 @@ test('an app that will not return home stops the walk and reports what it got', 
     File: revealedBy('File', [ctl(10, 'Open')]),
     stuck: true,
   });
-  const out = await exploreImgui(app.surface, {});
+  const out = await exploreNative(app.surface, {});
   assert.ok(out.screens.length >= 1, 'what was found is kept');
   assert.match(out.skipped.join('\n'), /home|stopped/i,
     'and the reason the tour is short is stated');
@@ -205,7 +205,7 @@ test('when Escape does not close a menu, the opener is pressed again to close it
     File: revealedBy('File', [ctl(10, 'Open')]),
     View: revealedBy('View', [ctl(20, 'Zoom')]),
   });
-  const out = await exploreImgui(app.surface, {});
+  const out = await exploreNative(app.surface, {});
   const names = out.screens.map((s) => s.name);
   assert.ok(names.includes('File') && names.includes('View'),
     `both menus reached without Escape; got ${names.join(', ')}`);
@@ -219,7 +219,7 @@ test('an app that neither Escape nor the opener can clear still stops the walk',
     home: [ctl(1, 'File'), ctl(2, 'View')],
     File: revealedBy('File', [ctl(10, 'Open')]),
   });
-  const out = await exploreImgui(app.surface, {});
+  const out = await exploreNative(app.surface, {});
   assert.match(out.skipped.join('\n'), /home|stopped/i);
 });
 
@@ -230,7 +230,7 @@ test('maxScreens bounds a large app', async () => {
     B: revealedBy('B', [ctl(20, 'b1')]),
     C: revealedBy('C', [ctl(30, 'c1')]),
   });
-  const out = await exploreImgui(app.surface, { maxScreens: 2 });
+  const out = await exploreNative(app.surface, { maxScreens: 2 });
   assert.equal(out.screens.length, 2);
 });
 
@@ -243,7 +243,7 @@ test('a screen carries what planTour reads: name, probe, digest, selector', asyn
     home: [ctl(1, 'View')],
     View: revealedBy('View', [ctl(10, 'Zoom In')]),
   });
-  const out = await exploreImgui(app.surface, {});
+  const out = await exploreNative(app.surface, {});
   for (const s of out.screens) {
     assert.ok(s.name, 'named');
     assert.ok(s.probe, 'carries its probe');
@@ -268,7 +268,7 @@ test('a screen says how it was reached, or its beats film a menu that is shut', 
     home: [ctl(1, 'File')],
     File: revealedBy('File', [ctl(10, 'Open')]),
   });
-  const out = await exploreImgui(app.surface, {});
+  const out = await exploreNative(app.surface, {});
   const file = out.screens[1];
   assert.deepEqual(file.steps, [{ selector: 'imgui:1', text: 'File' }],
     'the press that opened the menu has to survive into the plan');
@@ -284,7 +284,7 @@ test('native screens are a forward journey, so no beat navigates to a URL', asyn
     File: revealedBy('File', [ctl(10, 'Open')]),
     View: revealedBy('View', [ctl(20, 'Zoom')]),
   });
-  const out = await exploreImgui(app.surface, {});
+  const out = await exploreNative(app.surface, {});
   for (const s of out.screens.slice(1)) {
     assert.equal(s.kind, 'route', `${s.name} must not make planTour go home by URL`);
   }
@@ -302,7 +302,7 @@ test('a control that cost the walk its place is reported as a lesson', async () 
     home: [ctl(1, 'Debug'), ctl(2, 'View')],
     Debug: revealedBy('Debug', [ctl(10, 'Metrics')]),
   });
-  const out = await exploreImgui(app.surface, {});
+  const out = await exploreNative(app.surface, {});
   const hit = out.lessons.find((l) => l.label === 'Debug');
   assert.ok(hit, `Debug missing from ${JSON.stringify(out.lessons)}`);
   assert.equal(hit.outcome, 'unrecoverable');
@@ -313,7 +313,7 @@ test('a press that changed nothing is reported as inert, not as a trap', async (
   // The distinction the refusal rule rests on: inert is ranked, never refused,
   // because "Run" can start a background job and look identical for a second.
   const app = fakeApp({ home: [ctl(1, 'Simple')] });
-  const out = await exploreImgui(app.surface, {});
+  const out = await exploreNative(app.surface, {});
   assert.equal(out.lessons.find((l) => l.label === 'Simple')?.outcome, 'inert');
 });
 
@@ -324,7 +324,7 @@ test('a control that opened a screen is reported as ok, which clears a streak', 
     home: [ctl(1, 'View')],
     View: revealedBy('View', [ctl(10, 'Zoom')]),
   });
-  const out = await exploreImgui(app.surface, {});
+  const out = await exploreNative(app.surface, {});
   assert.equal(out.lessons.find((l) => l.label === 'View')?.outcome, 'ok');
 });
 
@@ -332,7 +332,7 @@ test('a refused control is not reported as a lesson', async () => {
   // It was never pressed, so there is nothing to have learned. Recording it
   // would let a refusal reinforce itself into permanence.
   const app = fakeApp({ home: [ctl(1, 'Quit')] });
-  const out = await exploreImgui(app.surface, {});
+  const out = await exploreNative(app.surface, {});
   assert.equal(out.lessons.find((l) => l.label === 'Quit'), undefined);
 });
 
@@ -341,12 +341,12 @@ test('a tail is returned, because planTour reads one from every explorer', async
   // `opts.tail || []`, so omitting it happens to work — and a contract that
   // holds by accident is the kind that breaks when the guard is tidied away.
   const app = fakeApp({ home: [ctl(1, 'Simple')] });
-  const out = await exploreImgui(app.surface, {});
+  const out = await exploreNative(app.surface, {});
   assert.deepEqual(out.tail, [], 'a native walk has no forward flow to film yet');
 });
 
 test('home is always the first screen, even when nothing else is found', async () => {
   const app = fakeApp({ home: [ctl(1, 'Simple')] });
-  const out = await exploreImgui(app.surface, {});
+  const out = await exploreNative(app.surface, {});
   assert.equal(out.screens[0].kind, 'home');
 });

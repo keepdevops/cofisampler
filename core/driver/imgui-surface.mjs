@@ -1,7 +1,7 @@
 /**
  * The live half of the native tour.
  *
- * `imgui-explore.mjs` holds the rules and is pure over plain objects; this
+ * `native-explore.mjs` holds the rules and is pure over plain objects; this
  * holds the three operations those rules need against a real application, and
  * nothing else. The split is what lets the whole walk — refusals, depth,
  * identity, the decision to stop — be tested with no app, no window server and
@@ -9,9 +9,9 @@
  */
 
 import { probe as probeBridge } from './imgui.mjs';
-import { openCursor } from './imgui-session.mjs';
-import { findPid } from './imgui-preflight.mjs';
-import { exploreImgui } from './imgui-explore.mjs';
+import { openCursor } from './native-session.mjs';
+import { findPid } from './native-preflight.mjs';
+import { exploreNative } from './native-explore.mjs';
 import { observe, refusalsFrom, derivePatterns } from '../learned.mjs';
 import {
   loadLearned, saveLearned, loadAllLearned, loadPatterns, savePatterns,
@@ -74,7 +74,7 @@ export async function exploreLive(opts = {}) {
     const known = refusalsFrom(before, patterns);
     for (const label of known) log(`  · leaving "${label}" alone — herocap learned it the hard way`);
 
-    const out = await exploreImgui(surface, {
+    const out = await exploreNative(surface, {
       ...opts,
       refuse: [...(opts.refuse || []), ...known],
     });

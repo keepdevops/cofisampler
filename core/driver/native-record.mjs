@@ -6,7 +6,7 @@
  * frame a browser recording would give.
  *
  * The hard part is not the capture, it is the clock. See `calibrate` in
- * imgui-aim.mjs: neither `Date.now() - spawnedAt` nor ffmpeg's `-progress`
+ * native-aim.mjs: neither `Date.now() - spawnedAt` nor ffmpeg's `-progress`
  * out_time matches the picture, and both were measured wrong in opposite
  * directions on a real run. So the driver raises the app ON CAMERA and this
  * module finds the frame where macOS repainted the title bar, which is what

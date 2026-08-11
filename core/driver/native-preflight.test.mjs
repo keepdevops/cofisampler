@@ -14,7 +14,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { pidFromLsof, nativeChecks, commandFromPs, commandFromLsof } from './imgui-preflight.mjs';
+import { pidFromLsof, nativeChecks, commandFromPs, commandFromLsof } from './native-preflight.mjs';
 
 /* ── Finding the app without being told ───────────────────────────────────── */
 

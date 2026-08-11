@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const SOURCE = join(HERE, 'imgui-cursor.swift');
+const SOURCE = join(HERE, 'native-shim.swift');
 const BIN_DIR = join(homedir(), '.herocap', 'bin');
 const BIN = join(BIN_DIR, 'herocap-cursor');
 

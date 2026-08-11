@@ -21,11 +21,11 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { bareLabel } from '../refusals.mjs';
-import { aimAt, calibrate, timelineFrom, effectOf, expectsChange, matches } from './imgui-aim.mjs';
-import { openCursor, windowFrame } from './imgui-session.mjs';
-import { startRecording, sampleActivation, toWebm } from './imgui-record.mjs';
+import { aimAt, calibrate, timelineFrom, effectOf, expectsChange, matches } from './native-aim.mjs';
+import { openCursor, windowFrame } from './native-session.mjs';
+import { startRecording, sampleActivation, toWebm } from './native-record.mjs';
 import { offeredControls } from '../repair.mjs';
-import { findPid } from './imgui-preflight.mjs';
+import { findPid } from './native-preflight.mjs';
 
 export const name = 'imgui';
 

@@ -115,7 +115,7 @@ export async function doctor(profile, flags = {}, log = (m) => process.stdout.wr
   // touched. That is precisely what doctor exists to catch in a second.
   const driverName = flags.driver || profile.spec.driver?.name;
   if (driverName && driverName !== 'cdp') {
-    const { observe, nativeChecks, screenSize } = await import('./driver/imgui-preflight.mjs');
+    const { observe, nativeChecks, screenSize } = await import('./driver/native-preflight.mjs');
     const seen = await observe({
       ...(profile.spec.driver || {}),
       port: flags['bridge-port'] || profile.spec.driver?.port,

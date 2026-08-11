@@ -62,7 +62,7 @@ const controlsOf = (probe) => KINDS.flatMap((k) => probe?.[k] || []);
  *          { name, kind, url, selector, probe, digest }, the shape planTour
  *          already reads.
  */
-export async function exploreImgui(surface, opts = {}) {
+export async function exploreNative(surface, opts = {}) {
   const log = opts.log || (() => {});
   const refuse = opts.refuse || [];
   const maxDepth = opts.maxDepth ?? DEFAULT_MAX_DEPTH;

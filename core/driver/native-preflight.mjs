@@ -13,7 +13,7 @@
  */
 
 import { spawnSync } from 'node:child_process';
-import { ensureCursor, windowFrame } from './imgui-session.mjs';
+import { ensureCursor, windowFrame } from './native-session.mjs';
 
 /**
  * Which process is serving the bridge port.
