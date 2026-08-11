@@ -177,6 +177,150 @@ func windowFault(pid: pid_t) -> String {
 setbuf(stdout, nil)
 
 // One-shot mode, for the questions that need no pointer and therefore no
+// ── Reading the accessibility tree ───────────────────────────────────────────
+//
+// The ImGui driver learns what is on screen from a C++ bridge the application
+// vendors. A driver for an app that never agreed to be filmed has to ask macOS
+// instead, and macOS already publishes a widget tree for every process.
+//
+// What it publishes is the WHOLE tree, which is the hazard: rows scrolled out
+// of a table and items of closed menus are all reported, with stale or zero
+// rects. Nothing is filtered here — ax-map.mjs does that, where it is pure and
+// testable against a recorded tree. This half only reports faithfully.
+
+/// One string attribute, or nil when absent or empty.
+///
+/// Empty is folded into nil deliberately: AX reports "" for an attribute a
+/// control does not set, and a caller that has to test for both writes the
+/// check wrong once and then trusts it forever.
+func str(_ el: AXUIElement, _ attr: String) -> String? {
+    var v: CFTypeRef?
+    guard AXUIElementCopyAttributeValue(el, attr as CFString, &v) == .success else { return nil }
+    if let s = v as? String { return s.isEmpty ? nil : s }
+    if let n = v as? NSNumber { return n.stringValue }
+    return nil
+}
+
+func axChildren(_ el: AXUIElement) -> [AXUIElement] {
+    var v: CFTypeRef?
+    guard AXUIElementCopyAttributeValue(el, kAXChildrenAttribute as CFString, &v) == .success,
+          let kids = v as? [AXUIElement] else { return [] }
+    return kids
+}
+
+func axActions(_ el: AXUIElement) -> [String] {
+    var v: CFArray?
+    guard AXUIElementCopyActionNames(el, &v) == .success, let a = v as? [String] else { return [] }
+    return a
+}
+
+/// An element's own rect, which is NOT the window rect `frame(pid:)` reports.
+func axRect(_ el: AXUIElement) -> CGRect? {
+    var pv: CFTypeRef?
+    var sv: CFTypeRef?
+    guard AXUIElementCopyAttributeValue(el, kAXPositionAttribute as CFString, &pv) == .success,
+          AXUIElementCopyAttributeValue(el, kAXSizeAttribute as CFString, &sv) == .success
+    else { return nil }
+    var p = CGPoint.zero
+    var s = CGSize.zero
+    AXValueGetValue(pv as! AXValue, .cgPoint, &p)
+    AXValueGetValue(sv as! AXValue, .cgSize, &s)
+    return CGRect(origin: p, size: s)
+}
+
+/// JSON string escaping. Hand-rolled because the alternative is JSONSerialization
+/// over a dictionary tree, and a label containing a lone surrogate or a control
+/// character would throw there — losing the whole tree over one bad widget.
+func esc(_ s: String) -> String {
+    var out = ""
+    for c in s.unicodeScalars {
+        switch c {
+        case "\"": out += "\\\""
+        case "\\": out += "\\\\"
+        case "\n": out += "\\n"
+        case "\t": out += "\\t"
+        default:
+            if c.value < 0x20 { out += String(format: "\\u%04x", c.value) } else { out.unicodeScalars.append(c) }
+        }
+    }
+    return out
+}
+
+/// The tree as a FLAT node list with parent indices, not as nesting.
+///
+/// Flat because ax-map.mjs has to reconstruct positional paths itself: the path
+/// is what identifies a control when the app sets no AXIdentifier, and a mapper
+/// handed a ready-made nesting would borrow a path it did not derive. Deriving
+/// it is what lets the same code prove the path resolves to exactly one node.
+func walkTree(_ el: AXUIElement, parent: Int, depth: Int, cap: Int,
+              out: inout [String], count: inout Int) {
+    if count >= cap { return }
+    let me = count
+    count += 1
+
+    var f: [String] = ["\"i\":\(me)", "\"parent\":\(parent)", "\"depth\":\(depth)"]
+    f.append("\"role\":\"\(esc(str(el, kAXRoleAttribute as String) ?? "?"))\"")
+    if let v = str(el, kAXSubroleAttribute as String) { f.append("\"subrole\":\"\(esc(v))\"") }
+    if let v = str(el, kAXTitleAttribute as String) { f.append("\"title\":\"\(esc(v))\"") }
+    if let v = str(el, kAXDescriptionAttribute as String) { f.append("\"description\":\"\(esc(v))\"") }
+    if let v = str(el, "AXIdentifier") { f.append("\"identifier\":\"\(esc(v))\"") }
+    if let v = str(el, kAXValueAttribute as String) { f.append("\"value\":\"\(esc(v))\"") }
+    if let v = str(el, kAXEnabledAttribute as String) { f.append("\"enabled\":\(v == "1" ? "true" : "false")") }
+    if let r = axRect(el) {
+        f.append("\"rect\":{\"x\":\(Int(r.origin.x)),\"y\":\(Int(r.origin.y)),"
+            + "\"w\":\(Int(r.width)),\"h\":\(Int(r.height))}")
+    }
+    let acts = axActions(el)
+    if !acts.isEmpty { f.append("\"actions\":[\(acts.map { "\"\(esc($0))\"" }.joined(separator: ","))]") }
+
+    out.append("{\(f.joined(separator: ","))}")
+    for kid in axChildren(el) { walkTree(kid, parent: me, depth: depth + 1, cap: cap, out: &out, count: &count) }
+}
+
+func treeJson(pid: pid_t, cap: Int) -> String {
+    let app = AXUIElementCreateApplication(pid)
+    let name = NSRunningApplication(processIdentifier: pid)?.localizedName ?? ""
+    var nodes: [String] = []
+    var n = 0
+    walkTree(app, parent: -1, depth: 0, cap: cap, out: &nodes, count: &n)
+    return "{\"pid\":\(pid),\"app\":\"\(esc(name))\",\"nodes\":[\(nodes.joined(separator: ","))]}"
+}
+
+/// Whoever is frontmost right now, whatever process owns it.
+///
+/// System-wide rather than scoped to a pid, and that is the whole point. A
+/// tinyfd file panel is opened with popen("osascript …"), so the dialog belongs
+/// to a DIFFERENT process: asked about the app's own pid, AX sees nothing at all
+/// and a frozen app looks merely idle. This is how herocap can tell "the app
+/// stopped changing" from "something else took the screen".
+func focusJson() -> String {
+    // NSWorkspace, NOT AXUIElementCreateSystemWide + kAXFocusedApplicationAttribute.
+    //
+    // The design specified the AX route; measured on macOS 26 it returns
+    // kAXErrorAttributeUnsupported (-25204) — the system-wide element does not
+    // answer that attribute at all, so the AX version reported pid 0 for every
+    // call and would have declared "nothing has focus" during the exact freeze
+    // it exists to detect. NSWorkspace answers the same question, needs no
+    // Accessibility grant, and cannot regress the same way.
+    guard let front = NSWorkspace.shared.frontmostApplication else {
+        return "{\"pid\":0,\"name\":\"\",\"windowTitle\":\"\"}"
+    }
+    let owner = front.processIdentifier
+    let name = front.localizedName ?? ""
+
+    // The window title still comes from AX, scoped to that pid — there is no
+    // other source for it. Absent is normal, not an error: a process showing an
+    // untitled panel has focus just as much as one showing a document window.
+    var title = ""
+    var winRef: CFTypeRef?
+    let app = AXUIElementCreateApplication(owner)
+    if AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &winRef) == .success,
+       let w = winRef, CFGetTypeID(w) == AXUIElementGetTypeID() {
+        title = str(w as! AXUIElement, kAXTitleAttribute as String) ?? ""
+    }
+    return "{\"pid\":\(owner),\"name\":\"\(esc(name))\",\"windowTitle\":\"\(esc(title))\"}"
+}
+
 // Accessibility grant — asking where a window is should not require permission
 // to move the mouse.
 if CommandLine.arguments.count > 1 {
@@ -190,6 +334,30 @@ if CommandLine.arguments.count > 1 {
     if argv[0] == "frame", argv.count == 2, let pid = pid_t(argv[1]) {
         if let f = frame(pid: pid) { print(f); exit(0) }
         print("err \(windowFault(pid: pid))"); exit(1)
+    }
+    // Both of these DO need the grant — reading another process's tree is
+    // exactly what Accessibility gates — so they are checked here rather than
+    // riding on the general guard below, which would print a line-protocol
+    // greeting a one-shot caller is not reading.
+    if argv[0] == "tree", argv.count >= 2, let pid = pid_t(argv[1]) {
+        guard AXIsProcessTrusted() else {
+            print("err not trusted for Accessibility — grant it to this terminal in "
+                + "System Settings > Privacy & Security > Accessibility")
+            exit(2)
+        }
+        // Capped so a pathological tree cannot hang a capture. Electron reports
+        // thousands of nodes once AXManualAccessibility is set; a real Cocoa app
+        // is in the hundreds.
+        let cap = argv.count >= 3 ? (Int(argv[2]) ?? 6000) : 6000
+        print(treeJson(pid: pid, cap: cap)); exit(0)
+    }
+    if argv[0] == "focus" {
+        guard AXIsProcessTrusted() else {
+            print("err not trusted for Accessibility — grant it to this terminal in "
+                + "System Settings > Privacy & Security > Accessibility")
+            exit(2)
+        }
+        print(focusJson()); exit(0)
     }
     print("err unknown one-shot command"); exit(1)
 }
