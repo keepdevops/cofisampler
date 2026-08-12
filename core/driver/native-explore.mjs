@@ -160,7 +160,13 @@ export async function exploreNative(surface, opts = {}) {
           // "same place as home" and the menu's beats are planned with nothing
           // that opens the menu: they can only fail, and the tour still reports
           // success. Found by running it against aigui.
-          steps: [{ selector: control.selector, text: control.text }],
+          // The rect travels with the step so plan.mjs can tell that a screen's
+          // press is the SAME PHYSICAL CONTROL as the step that reached it. One
+          // control can present two identities — macOS Calculator's clear key is
+          // "Clear" with input and "All Clear" without, with a different
+          // accessibility id for each — so matching on the label alone missed it
+          // and the press was a guaranteed no-op.
+          steps: [{ selector: control.selector, text: control.text, rect: control.rect }],
           probe: after,
           digest: digestEvidence(after),
         });

@@ -270,8 +270,16 @@ test('a screen says how it was reached, or its beats film a menu that is shut', 
   });
   const out = await exploreNative(app.surface, {});
   const file = out.screens[1];
-  assert.deepEqual(file.steps, [{ selector: 'imgui:1', text: 'File' }],
-    'the press that opened the menu has to survive into the plan');
+  assert.equal(file.steps.length, 1, 'the press that opened the menu has to survive into the plan');
+  assert.equal(file.steps[0].selector, 'imgui:1');
+  assert.equal(file.steps[0].text, 'File');
+  // The rect travels too, and is load-bearing rather than incidental: plan.mjs
+  // uses it to tell that a screen's press is the SAME PHYSICAL CONTROL as the
+  // step that reached it. One control can present two identities — macOS
+  // Calculator's clear key is "Clear" with input and "All Clear" without, each
+  // with its own accessibility id — so matching on the label alone missed it and
+  // the press was a guaranteed no-op that failed verification on a real capture.
+  assert.ok(file.steps[0].rect, 'the step must carry the rect plan.mjs dedupes on');
 });
 
 test('native screens are a forward journey, so no beat navigates to a URL', async () => {

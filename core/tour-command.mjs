@@ -131,7 +131,7 @@ export async function tourCommand(opts = {}) {
     ? String(flags.refuse).split(',').map((x) => x.trim()).filter(Boolean) : [];
 
   log(`▸ touring "${name}" at ${flags.url}`);
-  const { screens, skipped, tail } = await walkApp(flags, { name, refuse, log });
+  const { screens, skipped, tail, lessons } = await walkApp(flags, { name, refuse, log });
   for (const s of skipped) log(`  · skipped ${s}`);
 
   const home0 = screens[0].digest || {};
@@ -145,6 +145,11 @@ export async function tourCommand(opts = {}) {
     // Pressing is the demonstration; --no-press opts out.
     press: !flags['no-press'],
     refuse: flags.refuse ? String(flags.refuse).split(',').map((x) => x.trim()).filter(Boolean) : [],
+    // What the walk found out about individual controls. The tour has always
+    // recorded this and the planner has never seen it, so a control the tour
+    // pressed and watched do nothing was still chosen as the screen's press —
+    // a beat that can only fail verification and film as a broken take.
+    lessons: lessons || [],
   });
   const pacing = { settle: 0.45, captionFade: 0.35, typeDelay: 45 };
 

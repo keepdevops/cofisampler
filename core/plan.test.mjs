@@ -19,7 +19,7 @@ const screen = (name, over = {}) => ({
   },
 });
 
-const home = () => ({ ...screen('Home'), kind: 'home', url: 'http://app.test/' });
+const home = (over = {}) => ({ ...screen('Home', over), kind: 'home', url: 'http://app.test/' });
 
 // ── what the explorer will and will not visit ──────────────────────────────
 
@@ -318,4 +318,84 @@ test('with no action verb, ordinary scoring still decides', () => {
   ];
   const { beats } = planTour({ screens: [h], name: 'x' });
   assert.equal(beats.find((b) => b.action === 'click').label, 'Configure Agents');
+});
+
+test('one physical control is pressed once, even when it renames itself', () => {
+  // macOS Calculator's clear key reports itself as "Clear" while there is input
+  // and "All Clear" once there is none, with a different accessibility id for
+  // each. The label rule sees two buttons; the screen has one. Filming both
+  // means the second press is a guaranteed no-op — it fails verification and
+  // films as a broken take, which is what happened on a real capture.
+  const at = (x, y) => ({ x, y, w: 48, h: 48 });
+  // Two screens, as the real tour produced: the step that REACHES the second
+  // one presses the key while it reads "Clear", and that screen's own press
+  // beat then finds the same key reading "All Clear".
+  const screens = [
+    home({ buttons: [{ text: '7', selector: 'ax:Seven', disabled: false, rect: at(452, 746) }] }),
+    {
+      ...screen('Cleared', {
+        buttons: [{ text: 'All Clear', selector: 'ax:AllClear', disabled: false, rect: at(530, 716) }],
+      }),
+      kind: 'route',
+      url: null,
+      steps: [{ selector: 'ax:Clear', text: 'Clear', rect: at(530, 716) }],
+    },
+  ];
+  const { beats, notes } = planTour({ screens, name: 'calculator' });
+  const clears = beats
+    .filter((b) => b.action === 'click')
+    .filter((b) => b.selector === 'ax:Clear' || b.selector === 'ax:AllClear');
+  assert.equal(clears.length, 1, `the same key was filmed twice: ${clears.map((b) => b.selector)}`);
+  assert.ok(notes.some((n) => /same control as one already filmed/.test(n)),
+    `held back silently — indistinguishable from a control herocap never saw:\n${notes.join('\n')}`);
+});
+
+test('two controls at different positions are both still pressable', () => {
+  // The position rule must not collapse a screen down to a single press.
+  const screens = [
+    home({ buttons: [{ text: 'Run', selector: '#run', disabled: false, rect: { x: 0, y: 0, w: 40, h: 20 } }] }),
+    screen('Reports', { buttons: [{ text: 'Export', selector: '#exp', disabled: false, rect: { x: 60, y: 0, w: 40, h: 20 } }] }),
+  ];
+  const { beats } = planTour({ screens, name: 'app' });
+  const pressed = beats.filter((b) => b.action === 'click').map((b) => b.selector);
+  assert.ok(pressed.includes('#run') && pressed.includes('#exp'),
+    `expected both presses, got ${pressed.join(', ')}`);
+});
+
+test('a probe with no rects is unaffected by the position rule', () => {
+  // It never invents an identity that was not measured. The browser probe does
+  // carry rects, but a hand-written profile need not.
+  const screens = [home({ buttons: [{ text: 'Run', selector: '#run', disabled: false }] })];
+  const { beats } = planTour({ screens, name: 'app' });
+  assert.ok(beats.some((b) => b.action === 'click' && b.selector === '#run'));
+});
+
+test('a control the tour watched do nothing is not the shot', () => {
+  // The tour records an `inert` outcome for a control it pressed and saw change
+  // nothing. That evidence existed for macOS Calculator's "All Clear" and
+  // "Change Sign" and never reached the planner, which chose them anyway — so
+  // the beat could only fail verification and film as a broken take.
+  const screens = [home({
+    buttons: [
+      { text: 'All Clear', selector: 'ax:AllClear', disabled: false, rect: { x: 0, y: 0, w: 40, h: 20 } },
+      { text: 'Add Widget', selector: 'ax:Add', disabled: false, rect: { x: 60, y: 0, w: 40, h: 20 } },
+    ],
+  })];
+  const lessons = [{ label: 'All Clear', outcome: 'inert' }];
+  const { beats } = planTour({ screens, name: 'calculator', lessons });
+  const press = beats.find((b) => b.action === 'click');
+  assert.equal(press.selector, 'ax:Add', 'the inert control was chosen over a live one');
+});
+
+test('inert is a penalty, never a refusal — it is still pressed when it is all there is', () => {
+  // learned.mjs is explicit: a press that changes nothing is not a trap. "Run"
+  // can start a background job and look identical for a second, and refusing
+  // those would take the product out of the video of the product.
+  const screens = [home({
+    buttons: [{ text: 'All Clear', selector: 'ax:AllClear', disabled: false, rect: { x: 0, y: 0, w: 40, h: 20 } }],
+  })];
+  const lessons = [{ label: 'All Clear', outcome: 'inert' }];
+  const { beats } = planTour({ screens, name: 'calculator', lessons });
+  assert.ok(beats.some((b) => b.action === 'click' && b.selector === 'ax:AllClear'),
+    'the only control on the screen was refused rather than ranked last');
 });

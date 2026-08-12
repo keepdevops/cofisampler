@@ -45,7 +45,7 @@ const SCREEN_STEP = 6;
  * @returns { button, refused } — refusals are returned so the caller can say
  *   why there is no click beat, rather than leaving the user to guess.
  */
-function pickButton(buttons = [], refuse = []) {
+function pickButton(buttons = [], refuse = [], inert = new Set()) {
   const refused = [];
   const candidates = buttons.filter((b) => !b.disabled).filter((b) => {
     const verdict = mayOperate(b.text || '', refuse);
@@ -64,6 +64,17 @@ function pickButton(buttons = [], refuse = []) {
     // Big enough to beat DOM order and the multi-word bonus together: given
     // "Configure Agents" and "🚀 Launch Agent Swarm", the swarm is the shot.
     if (DOES_THE_WORK.test(bareLabel(t))) score += 8;
+    // What the tour already found out. A control it pressed and watched change
+    // nothing is a poor shot: the beat can only ever fail verification and film
+    // as a broken take. Calculator's "All Clear" and "Change Sign" were both
+    // recorded inert during exploration and both were then planned as the
+    // press, so the evidence existed and simply never reached here.
+    //
+    // A PENALTY, never a filter — learned.mjs is explicit that inert is not a
+    // trap: "Run" can start a background job and look identical for a second,
+    // and refusing those would take the product out of the video of the
+    // product. Ranked last still means pressed when it is the best there is.
+    if (inert.has(bareLabel(t).toLowerCase())) score -= 4;
     return { b, score };
   });
   scored.sort((x, y) => y.score - x.score);
@@ -153,13 +164,54 @@ export function planTour(opts = {}) {
   // screen's own block, last — observation before mutation, exactly the ordering
   // rule scaffold.mjs follows — and the next screen re-navigates from home.
   const pressLabels = new Set(state.filmedLabels.map((l) => String(l).toLowerCase().trim()));
+  // And the same control by POSITION, which a label cannot always catch. One
+  // physical control can present two identities: macOS Calculator's clear key
+  // reports itself as "Clear" while there is input and "All Clear" once there
+  // is none, with a different accessibility id for each. The label rule below
+  // sees two buttons; the screen has one, and pressing it a second time is a
+  // guaranteed no-op that fails verification and films as a broken take.
+  //
+  // Keyed on the rect, which both probe paths carry (core/probe.mjs for the
+  // browser, ax-map.mjs for accessibility). Absent, this rule simply does not
+  // apply — it never invents an identity that was not measured.
+  const placeOf = (c) => (c?.rect && Number.isFinite(c.rect.x)
+    ? `${Math.round(c.rect.x)},${Math.round(c.rect.y)},${Math.round(c.rect.w)},${Math.round(c.rect.h)}`
+    : null);
+  // Seeded with the ROUTE STEPS, exactly as filmedLabels is. The real collision
+  // on Calculator was not between two presses: the step that REACHED the second
+  // screen pressed the clear key while it read "Clear", and that screen's own
+  // press beat then pressed the same key while it read "All Clear".
+  const pressedAt = new Set(
+    screens.flatMap((sc) => (sc.steps || []).map(placeOf)).filter(Boolean));
+  // What this tour observed, lowercased to match bareLabel comparisons. Passed
+  // in rather than read from the learned store, so planning stays pure and the
+  // freshest evidence — this walk's own — is what it uses.
+  const inertLabels = new Set(
+    (opts.lessons || [])
+      .filter((l) => l.outcome === 'inert')
+      .map((l) => String(l.label || '').toLowerCase().trim())
+      .filter(Boolean));
   let pressed = 0;
 
   const pressBeatsFor = (screen, i, made = []) => {
     if (opts.press === false) return [];
+    const alreadyPlaced = [];
     const fresh = (screen.probe?.buttons || [])
-      .filter((b) => !pressLabels.has(String(b.text || '').toLowerCase().trim()));
-    const { button, refused } = pickButton(fresh, opts.refuse);
+      .filter((b) => !pressLabels.has(String(b.text || '').toLowerCase().trim()))
+      .filter((b) => {
+        const place = placeOf(b);
+        if (!place || !pressedAt.has(place)) return true;
+        alreadyPlaced.push(b.text || place);
+        return false;
+      });
+    const { button, refused } = pickButton(fresh, opts.refuse, inertLabels);
+    // Said out loud, like a refusal. A control skipped for sharing a position
+    // with one already filmed looks, from the outside, exactly like a control
+    // herocap failed to notice.
+    for (const label of alreadyPlaced) {
+      notes.push(`not pressed again: "${label}" is the same control as one already filmed, `
+        + 'in a different state');
+    }
     // Say what was held back. A silent absence is indistinguishable from a screen
     // with no buttons, and the difference decides whether --refuse needs changing.
     for (const reason of refused) notes.push(`not pressed: ${reason}`);
@@ -187,6 +239,8 @@ export function planTour(opts = {}) {
     // screen produces four identical beats, which is the video stuttering rather
     // than the product doing four things.
     pressLabels.add(String(button.text || '').toLowerCase().trim());
+    const place = placeOf(button);
+    if (place) pressedAt.add(place);
     pressed += 1;
     return [click, awaitBeat({
       id: `${n}-result`,
