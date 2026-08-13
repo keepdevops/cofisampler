@@ -1,0 +1,198 @@
+/**
+ * The load → refuse → tour → save cycle, once, for every driver.
+ *
+ * It used to live twice — core/driver/ax-surface.mjs and imgui-surface.mjs held
+ * byte-identical copies apart from one parameter name — and the browser path,
+ * which is most of the product, had no copy at all. So every web tour started
+ * blind and forgot everything.
+ *
+ *   node --test core/learned-cycle.test.mjs
+ */
+
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+
+import { recall, remember, lessonsInto, rotsFrom } from './learned-cycle.mjs';
+
+let dir;
+before(() => { dir = mkdtempSync(join(tmpdir(), 'herocap-cycle-')); });
+after(() => rmSync(dir, { recursive: true, force: true }));
+
+const lines = () => { const out = []; return { out, log: (m) => out.push(m) }; };
+
+/* ── recall ─────────────────────────────────────────────────────────────── */
+
+test('an app never toured recalls nothing and refuses nothing', () => {
+  const r = recall('brand-new', { dir });
+  assert.deepEqual(r.refuse, []);
+  assert.deepEqual(r.store.controls, {});
+});
+
+test('a control that trapped twice comes back as a refusal', () => {
+  writeFileSync(join(dir, 'trapped.json'), JSON.stringify({
+    app: 'trapped',
+    controls: { Debug: { attempts: 2, streak: { outcome: 'unrecoverable', count: 2 } } },
+  }));
+  const { log, out } = lines();
+  const r = recall('trapped', { dir }, log);
+  assert.deepEqual(r.refuse, ['Debug']);
+  // Never a surprise: the run that acts on a lesson says which lesson it is.
+  assert.match(out.join('\n'), /Debug/);
+});
+
+test('a control that trapped once is not yet refused', () => {
+  writeFileSync(join(dir, 'once.json'), JSON.stringify({
+    app: 'once',
+    controls: { Flaky: { attempts: 1, streak: { outcome: 'blocked', count: 1 } } },
+  }));
+  assert.deepEqual(recall('once', { dir }).refuse, []);
+});
+
+/* ── remember ───────────────────────────────────────────────────────────── */
+
+test('a walk that learned nothing writes nothing', () => {
+  const r = recall('quiet', { dir });
+  remember(r.store, { opts: { dir } });
+  assert.throws(() => readFileSync(join(dir, 'quiet.json')));
+});
+
+test('two consecutive traps are saved and announced as a new refusal', () => {
+  const { log, out } = lines();
+  let r = recall('learner', { dir });
+  remember(r.store, {
+    lessons: [{ label: 'Wipe', selector: 'ax:Wipe', outcome: 'unrecoverable' }],
+    opts: { dir }, log, at: '2026-08-13',
+  });
+  r = recall('learner', { dir });
+  assert.deepEqual(r.refuse, [], 'one observation is not enough');
+
+  remember(r.store, {
+    lessons: [{ label: 'Wipe', selector: 'ax:Wipe', outcome: 'unrecoverable' }],
+    opts: { dir }, log, at: '2026-08-13',
+  });
+  assert.deepEqual(recall('learner', { dir }).refuse, ['Wipe']);
+  assert.match(out.join('\n'), /learned.*Wipe/s);
+});
+
+test('a refusal already known is not announced again', () => {
+  const { log, out } = lines();
+  const r = recall('trapped', { dir }, () => {});
+  remember(r.store, {
+    lessons: [{ label: 'Debug', selector: 'x', outcome: 'unrecoverable' }],
+    alreadyKnown: r.refuse, opts: { dir }, log,
+  });
+  assert.ok(!out.some((l) => /learned:/.test(l)), out.join('\n'));
+});
+
+test('screens are recorded alongside the controls, in one save', () => {
+  const r = recall('withscreens', { dir });
+  remember(r.store, {
+    lessons: [{ label: 'Go', selector: '#go', outcome: 'ok' }],
+    screens: [
+      { name: 'Home', probe: {}, digest: { headings: ['Welcome'] }, kind: 'tab', selector: '#t', text: 'Home' },
+    ],
+    opts: { dir }, at: '2026-08-13',
+  });
+  const back = recall('withscreens', { dir }).store;
+  assert.equal(back.controls.Go.attempts, 1);
+  assert.equal(back.screens.Home.seen, 1);
+  assert.deepEqual(back.screens.Home.headings, ['Welcome']);
+  assert.equal(back.screens.Home.via.text, 'Home');
+});
+
+test('screens alone are worth saving, with no lessons at all', () => {
+  // The browser path can reach five screens and press nothing the walk could
+  // judge. Those screen names are still the only record of what this app has.
+  const r = recall('screensonly', { dir });
+  remember(r.store, { screens: [{ name: 'Reports', digest: {} }], opts: { dir } });
+  assert.equal(recall('screensonly', { dir }).store.screens.Reports.seen, 1);
+});
+
+test('a store that cannot be written warns and does not throw', () => {
+  // A tour that produced a video must not fail because a cache could not be
+  // written — but silence is how herocap would appear to stop learning with
+  // nobody able to say when it started.
+  const { log, out } = lines();
+  const r = recall('unwritable', { dir });
+  remember(r.store, {
+    lessons: [{ label: 'A', selector: 'a', outcome: 'ok' }],
+    opts: { dir: '/proc/nonexistent/nope' }, log,
+  });
+  assert.match(out.join('\n'), /⚠.*could not write/);
+});
+
+/* ── lessonsInto ────────────────────────────────────────────────────────── */
+
+test('the last word about a control wins', () => {
+  // aigui's Debug both revealed a screen and then could not be recovered from.
+  // A control that cost the walk its place is a trap whatever it showed on the
+  // way in — same rule as learn() in core/driver/native-explore.mjs.
+  const lessons = [];
+  lessonsInto(lessons, { label: 'Debug', selector: '#d', outcome: 'ok' });
+  lessonsInto(lessons, { label: 'Debug', selector: '#d', outcome: 'unrecoverable' });
+  assert.equal(lessons.length, 1);
+  assert.equal(lessons[0].outcome, 'unrecoverable');
+});
+
+test('two controls are kept apart by selector, not by label', () => {
+  const lessons = [];
+  lessonsInto(lessons, { label: 'Run', selector: '#a', outcome: 'ok' });
+  lessonsInto(lessons, { label: 'Run', selector: '#b', outcome: 'inert' });
+  assert.equal(lessons.length, 2);
+});
+
+test('a control with no label is not recorded — it cannot be refused', () => {
+  const lessons = [];
+  lessonsInto(lessons, { selector: '#a', outcome: 'inert' });
+  assert.deepEqual(lessons, []);
+});
+
+/* ── anchors and rot ────────────────────────────────────────────────────── */
+
+const screenWithProbe = {
+  name: 'Home',
+  digest: {},
+  probe: {
+    buttons: [
+      { text: 'Run', selector: '[data-testid=run]', selectorHow: 'testid' },
+      { text: 'Unnamed', selector: null },
+      { text: '   ', selector: '#blank' },
+    ],
+  },
+};
+
+test('a screen records what each control was anchored to, and how', () => {
+  const r = recall('anchored', { dir });
+  remember(r.store, { screens: [screenWithProbe], opts: { dir }, at: '2026-08-13' });
+  const back = recall('anchored', { dir }).store;
+  assert.deepEqual(back.anchors.Run.chose, { selector: '[data-testid=run]', strategy: 'testid' });
+  // An element nothing could name, and one with no label, are both unusable as
+  // anchors — refusalsFrom and mayOperate both key on the label.
+  assert.deepEqual(Object.keys(back.anchors), ['Run']);
+});
+
+test('a failure on the recorded selector is rot against its strategy', () => {
+  const store = { anchors: { Run: { chose: { selector: '#run', strategy: 'id' } } } };
+  const beats = [{ id: 'b1', label: 'Run', selector: '#run' }];
+  assert.deepEqual(rotsFrom(store, beats, [{ id: 'b1' }]),
+    [{ label: 'Run', selector: '#run', strategy: 'id' }]);
+});
+
+test('a failure on some OTHER selector is not blamed on the anchor', () => {
+  // The beat was re-anchored by hand, or by an earlier repair. Whatever broke,
+  // it is not the strategy the store recorded.
+  const store = { anchors: { Run: { chose: { selector: '#run', strategy: 'id' } } } };
+  assert.deepEqual(rotsFrom(store, [{ id: 'b1', label: 'Run', selector: '#other' }], [{ id: 'b1' }]), []);
+});
+
+test('a failure herocap has no anchor for teaches nothing', () => {
+  assert.deepEqual(rotsFrom({}, [{ id: 'b1', label: 'Run', selector: '#run' }], [{ id: 'b1' }]), []);
+});
+
+test('a failure naming no beat is ignored', () => {
+  const store = { anchors: { Run: { chose: { selector: '#run', strategy: 'id' } } } };
+  assert.deepEqual(rotsFrom(store, [], [{ id: 'gone' }]), []);
+});

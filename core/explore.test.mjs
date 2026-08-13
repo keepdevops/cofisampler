@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { signature, screenName, needsHome } from './explore.mjs';
+import { judgeTarget } from './explore-nav.mjs';
 
 /**
  * `signature()` is the dedupe key for the whole tour: explore.mjs,
@@ -193,4 +194,32 @@ test('naming does not mutate the set of names already used', () => {
   const taken = new Set(['Console']);
   screenName({ copy: { h1: ['Corpus'] } }, { text: 'Datasets' }, taken);
   assert.deepEqual([...taken], ['Console']);
+});
+
+/* ── the caller's refusal list reaches the breadth pass ─────────────────── */
+
+const link = (text) => ({ kind: 'card', text, selector: 'button' });
+
+test('a refused label is not a place to look', () => {
+  const j = judgeTarget(link('Rebuild Index'), 'http://x/', { followButtons: true, refuse: ['Rebuild Index'] });
+  assert.equal(j.ok, false);
+  assert.match(j.reason, /left alone/);
+});
+
+test('the refusal list is a substring match, as --refuse has always been', () => {
+  assert.equal(judgeTarget(link('Debug Log'), 'http://x/', { followButtons: true, refuse: ['Debug'] }).ok, false);
+});
+
+test('an unrefused label is still a place to look', () => {
+  assert.equal(judgeTarget(link('Reports'), 'http://x/', { followButtons: true, refuse: ['Rebuild Index'] }).ok, true);
+});
+
+test('no refusal list means nothing extra is refused', () => {
+  assert.equal(judgeTarget(link('Rebuild Index'), 'http://x/', { followButtons: true }).ok, true);
+});
+
+test('a destructive label is refused whether or not a list was given', () => {
+  // The shared list from core/refusals.mjs, not the caller's — this is the half
+  // that already worked, and it must keep working with refuse absent.
+  assert.equal(judgeTarget(link('Delete workspace'), 'http://x/', { followButtons: true }).ok, false);
 });

@@ -25,6 +25,10 @@ import { copyFileSync, existsSync, writeFileSync } from 'node:fs';
 import { exploreApp, DEFAULT_MAX_SCREENS } from './explore.mjs';
 import { DRIVER_NAMES, driverNamed } from './driver/index.mjs';
 import { planTour } from './plan.mjs';
+import { recall, remember } from './learned-cycle.mjs';
+import { rottenStrategies } from './learned-records.mjs';
+import { index as indexKnowledge } from './knowledge/retrieve.mjs';
+import { recordsFrom } from './knowledge/records.mjs';
 import { fitToTarget, resolveExclusions } from './fit.mjs';
 import { budgets, tightLines } from './word-budget.mjs';
 import { estimate, parseTarget, clock } from './duration.mjs';
@@ -57,7 +61,7 @@ export function walkKindFor(flags = {}) {
  * Both return the same { screens, skipped, tail }, which is the contract
  * planTour reads — so everything downstream of here is driver-blind.
  */
-async function walkApp(flags, { name, refuse, log }) {
+async function walkApp(flags, { name, refuse, log, learnedOpts }) {
   // Asked of the driver, never decided by naming one here: a third driver
   // would otherwise mean finding and correctly editing this branch, and missing
   // it is silent. The thunk keeps the shim out of `fit`, which must work with
@@ -70,25 +74,60 @@ async function walkApp(flags, { name, refuse, log }) {
   if (!chosen?.surface && !flags.url) {
     throw new Error('tour: --url is required for the browser driver');
   }
-  if (chosen?.surface) {
-    const { exploreLive } = await chosen.surface();
-    return exploreLive({
-      url: flags.url,
-      port: flags.port,
-      config: {
-        bundleId: flags['bundle-id'],
-        pid: flags.pid,
-        port: flags['bridge-port'] || flags.port,
-      },
-      maxScreens: Number(flags['max-screens'] ?? DEFAULT_MAX_SCREENS),
-      maxDepth: flags.depth == null ? undefined : Number(flags.depth),
-      name,
-      refuse,
-      log,
-    });
-  }
+  // What earlier tours of this app found out — ONE cycle, above the drivers.
+  // It used to live inside each native surface and not at all on the browser
+  // path, so a web tour started blind every time. Learned labels join the
+  // operator's own --refuse rather than going anywhere new: refusals.mjs owns
+  // the list, and mayOperate cannot tell a learned label from a typed one.
+  const known = recall(name, learnedOpts, log);
+  const refuseAll = [...(refuse || []), ...known.refuse];
 
+  const out = chosen?.surface
+    ? await walkNative(chosen, flags, { name, refuse: refuseAll, log })
+    : await walkBrowser(flags, {
+      refuse: refuseAll,
+      log,
+      // Which anchoring strategies have broken in THIS app, so the probe
+      // prefers one that has not — evidence over the shape-based prior.
+      rotted: rottenStrategies(known.store),
+      // And the whole store, searchable, for the navigator's prompt.
+      knowledge: indexKnowledge(recordsFrom(known.store)),
+    });
+
+  remember(known.store, {
+    lessons: out.lessons || [],
+    screens: out.screens || [],
+    alreadyKnown: known.refuse,
+    opts: learnedOpts,
+    log,
+  });
+  return out;
+}
+
+/** The native explorers, which find the app rather than a URL. */
+async function walkNative(chosen, flags, { name, refuse, log }) {
+  const { exploreLive } = await chosen.surface();
+  return exploreLive({
+    url: flags.url,
+    port: flags.port,
+    config: {
+      bundleId: flags['bundle-id'],
+      pid: flags.pid,
+      port: flags['bridge-port'] || flags.port,
+    },
+    maxScreens: Number(flags['max-screens'] ?? DEFAULT_MAX_SCREENS),
+    maxDepth: flags.depth == null ? undefined : Number(flags.depth),
+    name,
+    refuse,
+    log,
+  });
+}
+
+/** The Chromium explorer. */
+function walkBrowser(flags, { refuse, log, rotted, knowledge }) {
   return exploreApp(flags.url, {
+    rotted,
+    knowledge,
     maxScreens: Number(flags['max-screens'] ?? DEFAULT_MAX_SCREENS),
     settleMs: flags.settle == null ? undefined : Math.round(Number(flags.settle) * 1000),
     storageState: flags['storage-state'],
@@ -131,7 +170,12 @@ export async function tourCommand(opts = {}) {
     ? String(flags.refuse).split(',').map((x) => x.trim()).filter(Boolean) : [];
 
   log(`▸ touring "${name}" at ${flags.url}`);
-  const { screens, skipped, tail, lessons } = await walkApp(flags, { name, refuse, log });
+  const { screens, skipped, tail, lessons } = await walkApp(flags, {
+    name, refuse, log,
+    // Injected so a test can point the store at a temp dir. Absent in normal
+    // use, which means ~/.herocap/learned — the store follows the user.
+    learnedOpts: opts.learnedOpts,
+  });
   for (const s of skipped) log(`  · skipped ${s}`);
 
   const home0 = screens[0].digest || {};

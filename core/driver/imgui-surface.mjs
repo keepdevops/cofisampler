@@ -12,10 +12,6 @@ import { probe as probeBridge } from './imgui.mjs';
 import { openCursor } from './native-session.mjs';
 import { findPid } from './imgui-preflight.mjs';
 import { exploreNative } from './native-explore.mjs';
-import { observe, refusalsFrom, derivePatterns } from '../learned.mjs';
-import {
-  loadLearned, saveLearned, loadAllLearned, loadPatterns, savePatterns,
-} from '../learned-store.mjs';
 
 /** Long enough for an ImGui menu to be open in the NEXT frame the bridge serves. */
 const SETTLE_MS = 350;
@@ -66,56 +62,9 @@ export async function exploreLive(opts = {}) {
       },
     };
 
-    // What earlier tours of this app found out. Learned labels join the
-    // operator's own --refuse rather than going anywhere new: refusals.mjs owns
-    // the list, and mayOperate cannot tell a learned label from a typed one.
-    const before = loadLearned(opts.name, opts.learnedOpts);
-    const patterns = loadPatterns(opts.learnedOpts);
-    const known = refusalsFrom(before, patterns);
-    for (const label of known) log(`  · leaving "${label}" alone — herocap learned it the hard way`);
-
-    const out = await exploreNative(surface, {
-      ...opts,
-      refuse: [...(opts.refuse || []), ...known],
-    });
-
-    remember(before, out.lessons, known);
-    return out;
+    return exploreNative(surface, opts);
   } finally {
     // A tour that threw must not leave the shim running: it holds the cursor.
     cursor.close();
-  }
-
-  /**
-   * Fold this walk's lessons into the store and say what changed.
-   *
-   * Written without asking, by design. The guard against a one-off failure
-   * blinding herocap for ever is in learned.mjs — two CONSECUTIVE observations
-   * before anything is refused, and any success clears the streak — not in
-   * whether the evidence is saved.
-   */
-  function remember(before, lessons = [], alreadyKnown = []) {
-    if (!lessons.length) return;
-    const at = new Date().toISOString().slice(0, 10);
-    let store = before;
-    for (const lesson of lessons) store = observe(store, { ...lesson, at });
-
-    for (const label of refusalsFrom(store)) {
-      if (alreadyKnown.includes(label)) continue;
-      // Never a surprise: a refusal that appears in a later run is explained in
-      // the run that decided it.
-      log(`  · learned: "${label}" — refusing it from now on `
-        + `(${store.controls[label].streak.outcome}, ${store.controls[label].streak.count} in a row)`);
-    }
-
-    try {
-      saveLearned(store, opts.learnedOpts);
-      savePatterns(derivePatterns(loadAllLearned(opts.learnedOpts)), opts.learnedOpts);
-    } catch (err) {
-      // A tour that produced a video must not fail because a cache could not be
-      // written. Loud, though — silence here is how herocap would appear to
-      // stop learning with nobody able to say when it started.
-      log(`  ⚠ could not write what this tour learned: ${err.message}`);
-    }
   }
 }

@@ -70,8 +70,12 @@ export function observe(store, o = {}) {
         // by label, because that is what the refuse channel takes and what
         // survives the application being rebuilt with new ImGuiIDs.
         selector: o.selector || prev.selector || null,
-        attempts: prev.attempts + 1,
-        outcomes: { ...prev.outcomes, [outcome]: (prev.outcomes[outcome] || 0) + 1 },
+        // Defaulted rather than assumed, because this file is hand-editable ON
+        // PURPOSE — that is how a wrong lesson gets fixed in one line. A record
+        // trimmed by hand to just a streak used to crash the next tour here,
+        // which turns "I corrected the store" into "herocap stopped working".
+        attempts: (prev.attempts || 0) + 1,
+        outcomes: { ...prev.outcomes, [outcome]: (prev.outcomes?.[outcome] || 0) + 1 },
         // A streak, not a tally. Two failures either side of a success are a
         // control that works — the transient case this whole rule exists for.
         streak: prev.streak?.outcome === outcome
@@ -107,37 +111,137 @@ export function rankOf(store, label, patterns = []) {
   const rec = store?.controls?.[String(label ?? '')];
   if (rec?.streak?.outcome === 'inert') return 1;
   if (rec && TRAPS.has(rec.streak?.outcome)) return 2;
-  if (patterns.some((p) => shapeOf(label) === p.shape)) return 1;
+
+  // What OTHER applications found out about this shape. Ranked by the same
+  // scale as a first-hand lesson, and no further: a pattern is still only ever
+  // an opinion about ORDER. refusalsFrom ignores patterns entirely, so nothing
+  // learned across apps can hold a control back — only send it to the end of
+  // the queue, where "ranked last" still means explored.
+  const shape = shapeOf(label);
+  if (shape) {
+    const match = patterns.filter((p) => p.shape === shape);
+    if (match.some((p) => p.outcome === 'trap')) return 2;
+    if (match.length > 0) return 1;
+  }
   return 0;
 }
 
 /**
  * The shape of a label, with no application-specific knowledge in it.
  *
- * A trailing ellipsis is the desktop convention for "this opens a dialog", and
- * it is a property of the label, not of any app. Anything else has no shape —
- * returning the label itself would make every pattern a single-app fact wearing
- * a pattern's clothes.
+ * Every entry is a DECORATION CONVENTION — something the author appended to say
+ * what pressing it will do — and not a word. That distinction is the whole
+ * safety property. Words do not survive the crossing: `Clear` is
+ * `unrecoverable` in macOS Calculator and `inert` in cofidiagrams, so a
+ * dictionary of words would teach herocap to avoid a harmless button because a
+ * same-named one trapped it somewhere else. A trailing `…` means "this opens a
+ * dialog" in every application that uses it, because that is what the
+ * convention IS.
+ *
+ * Anchored to the END of the label, so `AI assistant` is a name and `Fix ✦` is
+ * a button that calls a model. Matching anywhere would make every label
+ * containing a marker into a shape, which is how a word list gets in by
+ * accident.
+ *
+ * Returning null for anything unrecognised is deliberate: returning the label
+ * itself would make every single-app fact a pattern wearing a pattern's clothes.
  */
-function shapeOf(label) {
-  return /\.\.\.$|…$/.test(String(label ?? '').trim()) ? 'ellipsis' : null;
+const SHAPES = [
+  // Opens a dialog — and a dialog is often modal, which a walk cannot leave.
+  [/(\.\.\.|…)\s*$/, 'ellipsis'],
+  // Calls a model. Slow, and frequently a no-op when nothing is configured.
+  [/[✦✨⚡]\s*$/, 'ai'],
+  // Leaves the application. Every later beat would film somewhere else.
+  [/[↗↪⧉➚]\s*$/, 'external'],
+  // Opens a menu rather than a screen, so "nothing changed" is the wrong read.
+  [/[▾▼⌄⏷]\s*$/, 'menu'],
+  // A state readout, not an action: "Simple [ON]".
+  [/\[(on|off)\]\s*$/i, 'state'],
+];
+
+export function shapeOf(label) {
+  const t = String(label ?? '').trim();
+  if (!t) return null;
+  for (const [re, name] of SHAPES) if (re.test(t)) return name;
+  return null;
+}
+
+/**
+ * The stores that are really the SAME application.
+ *
+ * `PATTERN_MIN_APPS` says one application's habits are not a pattern, and that
+ * guard counted store FILES. It was defeated by the ordinary act of touring an
+ * app twice: ~/.herocap/learned held `calculator`, `calculator2` and
+ * `calculator3`, all of them one macOS Calculator with identical `ax:` selectors
+ * and `Clear` unrecoverable in all three. Enriching the shape table without
+ * fixing this would have promoted that to a cross-app pattern immediately.
+ *
+ * Identity is judged on `label|selector` PAIRS, not on either alone. Labels
+ * collide across apps constantly — Clear, Run, Save — and generated path
+ * selectors do too, because `#root > div:nth-child(1) > …` is what every React
+ * app looks like. Sharing many of both is not a coincidence.
+ *
+ * Evidence, not a guess: the pairs come from what a probe actually saw.
+ */
+const SAME_APP_OVERLAP = 0.5;
+/** Below this a signature is too small for an overlap to mean anything. */
+const SAME_APP_MIN = 3;
+
+function signature(store) {
+  return new Set(Object.entries(store?.controls || {})
+    .map(([label, rec]) => `${label}|${rec?.selector ?? ''}`));
+}
+
+export function distinctApps(stores = []) {
+  const groups = [];
+  for (const store of stores) {
+    const sig = signature(store);
+    const found = groups.find((g) => {
+      const smaller = Math.min(g.sig.size, sig.size);
+      if (smaller < SAME_APP_MIN) return false;
+      let shared = 0;
+      for (const k of sig) if (g.sig.has(k)) shared += 1;
+      return shared / smaller >= SAME_APP_OVERLAP;
+    });
+    if (found) {
+      found.stores.push(store);
+      for (const k of sig) found.sig.add(k);
+    } else {
+      groups.push({ sig, stores: [store] });
+    }
+  }
+  return groups.map((g) => g.stores);
 }
 
 /**
  * Derive cross-app patterns from per-app stores.
  *
  * Always computed, never authored — deleting _patterns.json costs nothing.
+ *
+ * Counted per APPLICATION, not per store file: see distinctApps. And recorded
+ * with the OUTCOME, because "does nothing" and "breaks the recording" are not
+ * the same lesson and must not carry the same consequence. Only TRAPS used to
+ * be considered at all, which left 58 of 71 real observations — every `inert`
+ * one — structurally unable to ever become a pattern.
  */
 export function derivePatterns(stores = []) {
-  const apps = new Map();     // shape → set of apps that saw it trap
+  const apps = new Map();     // `${shape}|${outcome}` → set of application names
 
-  for (const store of stores) {
-    for (const [label, rec] of Object.entries(store?.controls || {})) {
-      const shape = shapeOf(label);
-      if (!shape || !TRAPS.has(rec.streak?.outcome)) continue;
-      if (rec.streak.count < REFUSE_AFTER) continue;
-      if (!apps.has(shape)) apps.set(shape, new Set());
-      apps.get(shape).add(store.app);
+  for (const group of distinctApps(stores)) {
+    // One name for the whole application, however many times it was toured.
+    const name = group.map((s) => s.app).sort()[0];
+    const seenHere = new Set();
+    for (const store of group) {
+      for (const [label, rec] of Object.entries(store?.controls || {})) {
+        const shape = shapeOf(label);
+        const outcome = classOf(rec);
+        if (!shape || !outcome) continue;
+        seenHere.add(`${shape}|${outcome}`);
+      }
+    }
+    for (const key of seenHere) {
+      if (!apps.has(key)) apps.set(key, new Set());
+      apps.get(key).add(name);
     }
   }
 
@@ -145,5 +249,24 @@ export function derivePatterns(stores = []) {
     // One application's habits are not a pattern. aigui alone would teach that
     // every "..." blocks, which is true of aigui and not of ImGui.
     .filter(([, seen]) => seen.size >= PATTERN_MIN_APPS)
-    .map(([shape, seen]) => ({ shape, apps: [...seen].sort() }));
+    .map(([key, seen]) => {
+      const [shape, outcome] = key.split('|');
+      return { shape, outcome, apps: [...seen].sort() };
+    });
+}
+
+/**
+ * Which lesson a record carries, or null when it carries none yet.
+ *
+ * `inert` needs no streak: a control that changed nothing is a complete
+ * observation on its own, and the streak rule exists for the transient case —
+ * a press that failed once because the app was mid-render. A trap is different,
+ * and keeps REFUSE_AFTER.
+ */
+function classOf(rec) {
+  const streak = rec?.streak;
+  if (!streak) return null;
+  if (TRAPS.has(streak.outcome) && streak.count >= REFUSE_AFTER) return 'trap';
+  if (streak.outcome === 'inert') return 'inert';
+  return null;
 }

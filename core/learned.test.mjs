@@ -15,7 +15,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  observe, refusalsFrom, rankOf, derivePatterns, REFUSE_AFTER,
+  observe, refusalsFrom, rankOf, derivePatterns, shapeOf, distinctApps, REFUSE_AFTER,
 } from './learned.mjs';
 
 /** Fold a sequence of outcomes for one label into a store. */
@@ -164,4 +164,119 @@ test('a learned refusal is a plain label, so it goes through mayOperate unchange
   const refuse = refusalsFrom(store);
   assert.equal(mayOperate('Debug', refuse).ok, false);
   assert.equal(mayOperate('Something Else', refuse).ok, true);
+});
+
+test('a record trimmed by hand does not crash the next tour', () => {
+  // The store is hand-editable on purpose — that is how a wrong lesson is fixed
+  // in one line — so a human may well leave behind a partial record. Crashing
+  // on it turns "I corrected the store" into "herocap stopped working".
+  const store = { app: 'a', controls: { Debug: { streak: { outcome: 'blocked', count: 1 } } } };
+  const after = observe(store, { label: 'Debug', outcome: 'blocked' });
+  assert.equal(after.controls.Debug.attempts, 1);
+  assert.deepEqual(after.controls.Debug.outcomes, { blocked: 1 });
+  assert.equal(after.controls.Debug.streak.count, 2);
+});
+
+
+/* ── one application is not two, however many times it was toured ───────── */
+
+const ctl = (label, selector, outcome, count = 2) => [label, {
+  selector, attempts: count, outcomes: { [outcome]: count }, streak: { outcome, count },
+}];
+const store = (app, pairs) => ({ app, controls: Object.fromEntries(pairs) });
+
+const CALC = [ctl('Clear', 'ax:Clear', 'unrecoverable'), ctl('All Clear', 'ax:AllClear', 'inert'),
+  ctl('Percent', 'ax:Percent', 'inert'), ctl('Add', 'ax:Add', 'inert')];
+
+test('stores of the same app, toured under different names, are one application', () => {
+  // Real case: ~/.herocap/learned held calculator, calculator2 and calculator3,
+  // all of them the same macOS Calculator with identical ax: selectors. Counting
+  // files would call anything they share a cross-app pattern on one app's say-so.
+  const groups = distinctApps([store('calculator', CALC), store('calculator2', CALC.slice(0, 3)),
+    store('calculator3', CALC)]);
+  assert.equal(groups.length, 1);
+});
+
+test('genuinely different applications stay apart', () => {
+  const groups = distinctApps([
+    store('calculator', CALC),
+    store('coficube', [ctl('Fix ✦', 'button.auto-btn', 'inert'), ctl('Clear', '#root > button', 'inert'),
+      ctl('View ↗', '#root > a', 'inert')]),
+  ]);
+  assert.equal(groups.length, 2);
+});
+
+test('a shared LABEL is not enough to merge two apps', () => {
+  // "Clear" is in both. Only the label AND the selector together identify an app.
+  const groups = distinctApps([
+    store('a', [ctl('Clear', '#a1', 'inert'), ctl('Run', '#a2', 'inert'), ctl('Go', '#a3', 'inert')]),
+    store('b', [ctl('Clear', '#b1', 'inert'), ctl('Run', '#b2', 'inert'), ctl('Go', '#b3', 'inert')]),
+  ]);
+  assert.equal(groups.length, 2);
+});
+
+test('two nearly empty stores are never merged on one coincidence', () => {
+  const groups = distinctApps([
+    store('a', [ctl('OK', '#ok', 'inert')]),
+    store('b', [ctl('OK', '#ok', 'inert')]),
+  ]);
+  assert.equal(groups.length, 2);
+});
+
+test('one app toured three times derives no pattern', () => {
+  // The whole point of PATTERN_MIN_APPS. Before distinctApps this returned a
+  // pattern, on the evidence of one application.
+  const trap = (n) => store(n, [ctl('Save As...', 'ax:SaveAs', 'unrecoverable'),
+    ctl('Open...', 'ax:Open', 'unrecoverable'), ctl('Add', 'ax:Add', 'inert')]);
+  assert.deepEqual(derivePatterns([trap('calc'), trap('calc2'), trap('calc3')]), []);
+});
+
+/* ── shapes worth knowing, none of them app-specific ────────────────────── */
+
+test('shapeOf reads the decoration conventions, not the words', () => {
+  assert.equal(shapeOf('Open Project...'), 'ellipsis');
+  assert.equal(shapeOf('Save As…'), 'ellipsis');
+  assert.equal(shapeOf('Fix ✦'), 'ai');
+  assert.equal(shapeOf('View ↗'), 'external');
+  assert.equal(shapeOf('File ▾'), 'menu');
+  assert.equal(shapeOf('Simple [ON]'), 'state');
+  assert.equal(shapeOf('Run'), null);
+  assert.equal(shapeOf(''), null);
+});
+
+test('a shape must be the decoration, not a word that contains one', () => {
+  // "Fixture" contains no marker; "AI assistant" is a name, not a ✦ button.
+  assert.equal(shapeOf('AI assistant'), null);
+  assert.equal(shapeOf('Fixture'), null);
+});
+
+/* ── inert is a pattern too, and a different one from a trap ────────────── */
+
+test('a shape that is inert in two apps becomes an inert pattern', () => {
+  // 58 of 71 real observations are `inert`, and none of them could ever become
+  // a pattern: derivePatterns only looked at TRAPS.
+  const a = store('a', [ctl('Fix ✦', '#a', 'inert'), ctl('Run', '#ar', 'ok')]);
+  const b = store('b', [ctl('Auto ✦', '#b', 'inert'), ctl('Go', '#bg', 'ok')]);
+  const [p] = derivePatterns([a, b]);
+  assert.equal(p.shape, 'ai');
+  assert.equal(p.outcome, 'inert');
+  assert.equal(p.apps.length, 2);
+});
+
+test('a trap pattern and an inert pattern are kept apart', () => {
+  const a = store('a', [ctl('Wipe...', '#a', 'unrecoverable'), ctl('Fix ✦', '#a2', 'inert')]);
+  const b = store('b', [ctl('Purge…', '#b', 'unrecoverable'), ctl('Auto ✦', '#b2', 'inert')]);
+  const kinds = Object.fromEntries(derivePatterns([a, b]).map((p) => [p.shape, p.outcome]));
+  assert.deepEqual(kinds, { ellipsis: 'trap', ai: 'inert' });
+});
+
+test('a trap pattern demotes further than an inert one, and neither refuses', () => {
+  const patterns = [{ shape: 'ellipsis', outcome: 'trap', apps: ['a', 'b'] },
+    { shape: 'ai', outcome: 'inert', apps: ['a', 'b'] }];
+  const empty = { app: 'new', controls: {} };
+  assert.equal(rankOf(empty, 'Wipe...', patterns), 2);
+  assert.equal(rankOf(empty, 'Fix ✦', patterns), 1);
+  assert.equal(rankOf(empty, 'Run', patterns), 0);
+  // The load-bearing one: a pattern may reorder exploration, never refuse.
+  assert.deepEqual(refusalsFrom(empty, patterns), []);
 });

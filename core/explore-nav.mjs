@@ -8,7 +8,9 @@
  */
 // Shared with every other path — see core/refusals.mjs. Kept exported under the
 // old name because explore-walk.mjs and the tests import it from here.
-export { mayOperate } from './refusals.mjs';
+import { mayOperate } from './refusals.mjs';
+
+export { mayOperate };
 export const FORBIDDEN = /^(log ?out|sign ?out|exit|quit|delete|destroy|remove|uninstall|revoke|wipe|purge|reset|deactivate|cancel subscription|close account|pay|purchase|buy|checkout|subscribe)\b/i;
 
 /** Visited last if at all: real, but nobody's product tour opens on them. */
@@ -258,6 +260,18 @@ export function judgeTarget(target, startUrl, opts = {}) {
   if (FORBIDDEN.test(text)) {
     return { ok: false, rank: 99, reason: 'destructive or terminal — not pressed' };
   }
+  // The caller's list — what the operator typed with --refuse, and what an
+  // earlier tour learned the hard way; mayOperate cannot tell them apart, which
+  // is what keeps the refusal list singular.
+  //
+  // This was missing, and the breadth pass is where MOST of a browser tour's
+  // pressing happens: `refuse` reached walkRoute, followForward and walkWithLLM
+  // and never the loop over judged targets. So `--refuse "Rebuild Index"` was
+  // documented, accepted, threaded three layers down, and silently ignored on
+  // the main path — and a control an earlier tour learned to leave alone was
+  // announced as left alone and then pressed anyway.
+  const allowed = mayOperate(text, opts.refuse || []);
+  if (!allowed.ok) return { ok: false, rank: 99, reason: allowed.reason };
 
   // Cards and lone forward buttons are both BUTTONS, and following them is what
   // --no-follow-buttons turns off. On by default: plenty of applications have no

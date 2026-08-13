@@ -27,6 +27,7 @@ import { resolveExecutable } from './browser.mjs';
 import { probePage, DEFAULT_SETTLE_MS } from './probe.mjs';
 import { digestEvidence } from './evidence.mjs';
 import { collectNav, judgeTarget, isAdvance, FORBIDDEN } from './explore-nav.mjs';
+import { lessonsInto } from './learned-cycle.mjs';
 import { followForward, walkRoute, pressAdvance } from './explore-walk.mjs';
 
 // Re-exported: these were this module's surface before the rules moved into
@@ -178,7 +179,7 @@ export async function exploreApp(url, opts = {}) {
 
     const targets = await page.evaluate(collectNav);
     const judged = targets
-      .map((t) => ({ t, j: judgeTarget(t, url, { followButtons: opts.followButtons }) }))
+      .map((t) => ({ t, j: judgeTarget(t, url, { followButtons: opts.followButtons, refuse }) }))
       .filter((e) => {
         if (e.j.ok) return true;
         skipped.push(`${e.t.text || '(unlabelled)'} — ${e.j.reason}`);
@@ -191,6 +192,12 @@ export async function exploreApp(url, opts = {}) {
     // Tracked by what the walk DID, not by the address bar — see needsHome().
     // collectNav ran on the front door just above, so this is true here.
     let atHome = true;
+
+    // What this walk found out about individual controls, in the shape
+    // learned.mjs folds. The browser path already DECIDED all three of these —
+    // it reports them in `skipped` — it just threw the judgement away, so a
+    // second tour of the same app walked into the same dead control.
+    const lessons = [];
 
     for (const { t } of judged) {
       if (screens.length >= maxScreens) {
@@ -227,12 +234,22 @@ export async function exploreApp(url, opts = {}) {
       } catch (err) {
         // One unreachable screen is not a reason to abandon the tour.
         skipped.push(`${t.text} — could not open (${String(err.message).split('\n')[0]})`);
+        lessonsInto(lessons, { label: t.text, selector: t.selector, outcome: 'blocked' });
         continue;
       }
 
       // Every click needed to GET here, so the video can retrace them. A card
       // is one step; a card on a wizard is two.
-      const steps = t.kind === 'card' ? [{ selector: t.selector, text: t.text }] : [];
+      //
+      // Recorded for anything reached by CLICKING, not just cards. A `forward`
+      // target — the button that moves an app on — used to record nothing, so
+      // plan-screen.mjs had no steps to replay and fell through to a `goto`. In
+      // a single-page application that reloads the front door, and every beat
+      // after it films the wrong screen: on a real React app that was 5 of 19
+      // beats, all downstream of three such gotos. `tab` is excluded because
+      // plan-screen has a tabTo branch that already returns to one properly.
+      const steps = t.kind === 'card' || t.kind === 'forward'
+        ? [{ selector: t.selector, text: t.text }] : [];
 
       // Select-then-advance: the card changed nothing, so look for the control
       // that moves the wizard on before concluding this is a dead end.
@@ -253,9 +270,14 @@ export async function exploreApp(url, opts = {}) {
         // navigation at all — a selection in a wizard, or a screen the app
         // could not render — and that is a fact about the app the person can
         // act on. "Somewhere already toured" just means two routes, one screen.
-        skipped.push(sig === beforeSig && page.url() === beforeUrl
+        const inert = sig === beforeSig && page.url() === beforeUrl;
+        skipped.push(inert
           ? `${t.text} — pressing it changed nothing on the page`
           : `${t.text} — the same screen as one already toured`);
+        // Only the first is a fact about the CONTROL. Reaching a screen another
+        // route already reached says nothing about this one, and recording it as
+        // inert would demote a perfectly good second way in.
+        if (inert) lessonsInto(lessons, { label: t.text, selector: t.selector, outcome: 'inert' });
         continue;
       }
       seen.add(sig);
@@ -271,6 +293,7 @@ export async function exploreApp(url, opts = {}) {
         digest: digestEvidence(probe),
       };
       screens.push(arrived);
+      lessonsInto(lessons, { label: t.text, selector: t.selector, outcome: 'ok' });
       log(`  + ${t.kind === 'tab' ? 'tab' : 'screen'}: ${t.text}`);
 
       // Then keep going forward from here rather than straight back to the
@@ -308,13 +331,14 @@ export async function exploreApp(url, opts = {}) {
         llm: opts.llm,
         config: opts.llmConfig,
         engines: opts.engines,
+        knowledge: opts.knowledge,
         log,
       });
       screens.push(...more.screens);
       skipped.push(...more.skipped);
     }
 
-    return { screens, skipped, tail };
+    return { screens, skipped, tail, lessons };
   } finally {
     await browser.close();
   }
