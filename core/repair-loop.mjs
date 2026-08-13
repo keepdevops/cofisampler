@@ -69,12 +69,19 @@ export async function repairLoop(opts = {}) {
   let changed = 0;
   let timeline = null;
   let lap = 0;
+  // The FIRST lap's failures, against the beats as they were written. That is
+  // the only lap whose failures are evidence about how the profile was
+  // anchored: every later lap runs a cut this loop has already edited, and on a
+  // converged run the last lap's failures are — by definition — empty.
+  let initialFailures = [];
+  let initialBeats = beats;
 
   while (lap < budget) {
     lap += 1;
     log(`▸ repair lap ${lap} of ${budget}`);
     timeline = await capture(beats);
     const failures = timeline?.failures || [];
+    if (lap === 1) { initialFailures = failures; initialBeats = beats; }
 
     if (failures.length === 0) {
       log(`✓ 0 failed after ${lap} lap(s)`);
@@ -94,7 +101,10 @@ export async function repairLoop(opts = {}) {
 
     let repair;
     try {
-      repair = await propose({ failures, candidates, beats });
+      // `overwrote` rides along with the failures it explains: which beats threw
+      // away content that was already on screen. Only this lap's capture can
+      // know it, so it cannot be recovered from the beats afterwards.
+      repair = await propose({ failures, candidates, beats, overwrote: timeline?.overwrote || [] });
     } catch (err) {
       // A proposal that blows up is a broken lap, not a quiet one. Swallowing it
       // would spend the rest of the budget re-recording the same failure.
@@ -150,6 +160,12 @@ export async function repairLoop(opts = {}) {
       // What is still broken, first-class. A caller deciding whether to go on to
       // degap/render should not have to reach through the timeline for it.
       failures: timeline?.failures || [],
+      // And what broke on the FIRST lap, with the cut it broke on. A caller
+      // learning from this run wants these, not `failures`: on a converged run
+      // `failures` is empty, and on any lap after the first the cut has already
+      // been edited by this loop, so a failure there is not evidence about how
+      // the profile was originally anchored.
+      initialFailures, initialBeats,
     };
   }
 }

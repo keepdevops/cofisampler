@@ -200,3 +200,43 @@ test('what the probe offered for a failing beat is what the proposal is shown', 
   assert.deepEqual(saw.failures.map((f) => f.id), ['10-check']);
   assert.ok(Array.isArray(saw.beats), 'and the cut it is repairing');
 });
+
+
+/* ── what a caller can learn from the run ───────────────────────────────── */
+
+test("the first lap's failures survive a converged repair", async () => {
+  // A converged run ends with `failures` empty, so a caller recording what
+  // broke has to be handed the FIRST lap or it learns nothing. This is how a
+  // successful repair silently taught herocap nothing about a real application.
+  const beats = [{ id: 'a', action: 'click', label: 'Run', selector: '#stale' }];
+  let lap = 0;
+  const out = await repairLoop({
+    beats,
+    log: () => {},
+    capture: async () => {
+      lap += 1;
+      return lap === 1
+        ? { failures: [{ id: 'a', error: 'gone', candidates: ['#run'], offers: [{ kind: 'buttons', text: 'Run', selector: '#run' }] }] }
+        : { failures: [] };
+    },
+    propose: async () => ({ edits: [{ id: 'a', selector: '#run' }] }),
+  });
+
+  assert.equal(out.converged, true);
+  assert.deepEqual(out.failures, [], 'the run ended clean');
+  assert.equal(out.initialFailures.length, 1);
+  assert.equal(out.initialFailures[0].id, 'a');
+  // And the cut those failures happened on, which is NOT the repaired one.
+  assert.equal(out.initialBeats[0].selector, '#stale');
+  assert.equal(out.beats[0].selector, '#run');
+});
+
+test('a run that never failed reports no initial failures', async () => {
+  const out = await repairLoop({
+    beats: [{ id: 'a', action: 'click' }],
+    log: () => {},
+    capture: async () => ({ failures: [] }),
+    propose: async () => ({ edits: [] }),
+  });
+  assert.deepEqual(out.initialFailures, []);
+});

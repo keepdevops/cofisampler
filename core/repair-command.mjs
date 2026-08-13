@@ -17,6 +17,7 @@ import { resolveDriver } from './driver/index.mjs';
 import { repairLoop } from './repair-loop.mjs';
 import { proposeRepair } from './repair-propose.mjs';
 import { BACKUP_SUFFIX } from './script-command.mjs';
+import { recall, remember, rotsFrom } from './learned-cycle.mjs';
 
 /**
  * @param opts { profile, flags, work, log, propose }
@@ -29,6 +30,12 @@ export async function repairCommand(opts = {}) {
   // machine that cannot drive this app says so in a second rather than after
   // one full capture.
   const driver = resolveDriver(flags.driver || profile.spec.driver?.name, profile.spec.driver || {});
+
+  // What earlier runs of this app anchored where. Two uses, both evidence
+  // rather than inference: it disambiguates two controls sharing one name, and
+  // a beat that failed on the very selector the store recorded says that
+  // ANCHORING STRATEGY has rotted here.
+  const known = recall(profile.name, opts.learnedOpts, log);
 
   const out = await repairLoop({
     beats: profile.spec.beats,
@@ -46,7 +53,19 @@ export async function repairCommand(opts = {}) {
     // No model by default: a beat carries the name of what it pointed at, and
     // the page offers names too, so the common repair is decidable offline.
     // core/llm/ is not reached for it — see repair-propose.mjs.
-    propose: opts.propose || (async (arg) => proposeRepair(arg)),
+    propose: opts.propose || (async (arg) => proposeRepair({
+      ...arg, anchors: known.store.anchors, overwrote: arg.overwrote || [],
+    })),
+  });
+
+  remember(known.store, {
+    // The first lap, against the beats as they were written — see initialFailures.
+    // This used to pass `out.beats, out.failures`, which on a converged run is a
+    // repaired cut and an empty failure list, so a successful repair taught
+    // herocap nothing at all. Found by repairing a real application.
+    rots: rotsFrom(known.store, out.initialBeats, out.initialFailures),
+    opts: opts.learnedOpts,
+    log,
   });
 
   if (out.changed === 0) {
