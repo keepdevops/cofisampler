@@ -1,0 +1,215 @@
+{
+  "$comment": "A real capture of a fixture exercising the actions no shipped profile could calibrate. Recorded 2026-08-13, macOS 26.5.2 arm64, Node v26, headless Chromium, three runs agreeing to within 0.03s per beat; this is run 1. core/duration.test.mjs asserts the model reproduces it. Committed because profiles/*/work/ is gitignored, so the timeline the model used to be checked against did not exist on a clean checkout.",
+  "pacing": {
+    "settle": 0.45,
+    "captionFade": 0.35,
+    "typeDelay": 45
+  },
+  "beats": [
+    {
+      "id": "00-open",
+      "action": "hold",
+      "selector": "h1",
+      "hold": 2.0,
+      "caption": "Cost bench"
+    },
+    {
+      "id": "10-check-0",
+      "action": "check",
+      "selector": "#c1",
+      "label": "Cache results",
+      "checked": true,
+      "hold": 2.0,
+      "caption": "Cache results"
+    },
+    {
+      "id": "10-check-1",
+      "action": "check",
+      "selector": "#c2",
+      "label": "Verbose logs",
+      "checked": true,
+      "hold": 2.0,
+      "caption": "Verbose logs"
+    },
+    {
+      "id": "10-check-2",
+      "action": "check",
+      "selector": "#c3",
+      "label": "Dry run",
+      "checked": true,
+      "hold": 2.0,
+      "caption": "Dry run"
+    },
+    {
+      "id": "20-choose",
+      "action": "choose",
+      "selector": "input[name=mode]",
+      "text": "Thorough",
+      "label": "Thorough",
+      "hold": 2.0,
+      "caption": "Thorough"
+    },
+    {
+      "id": "30-select",
+      "action": "selectOption",
+      "selector": "#fmt",
+      "option": "SVG",
+      "label": "Format",
+      "hold": 2.0,
+      "caption": "SVG"
+    },
+    {
+      "id": "40-connect",
+      "action": "connect",
+      "from": "[data-handleid=out-1]",
+      "to": "[data-handleid=in-1]",
+      "fromLabel": "Source",
+      "toLabel": "Sink",
+      "hold": 2.0,
+      "caption": "Wire it up"
+    },
+    {
+      "id": "45-tab-0",
+      "action": "tabTo",
+      "selector": "[role=tab]",
+      "text": "Datasets",
+      "hold": 2.0,
+      "caption": "Datasets"
+    },
+    {
+      "id": "45-tab-1",
+      "action": "tabTo",
+      "selector": "[role=tab]",
+      "text": "Reports",
+      "hold": 2.0,
+      "caption": "Reports"
+    },
+    {
+      "id": "45-tab-2",
+      "action": "tabTo",
+      "selector": "[role=tab]",
+      "text": "Overview",
+      "hold": 2.0,
+      "caption": "Overview"
+    },
+    {
+      "id": "50-go",
+      "action": "click",
+      "selector": "#go",
+      "label": "Generate",
+      "hold": 2.0,
+      "caption": "Generate"
+    },
+    {
+      "id": "60-settle",
+      "action": "awaitResult",
+      "needs": "50-go",
+      "timeout": 20,
+      "quiet": 1.5,
+      "hold": 2.0,
+      "caption": "Settled"
+    },
+    {
+      "id": "70-settle2",
+      "action": "awaitResult",
+      "timeout": 20,
+      "quiet": 2.5,
+      "hold": 2.0,
+      "caption": "Settled again"
+    },
+    {
+      "id": "80-hover",
+      "action": "hover",
+      "selector": "#go",
+      "hold": 2.0,
+      "caption": "Hover"
+    },
+    {
+      "id": "99-end",
+      "action": "hold",
+      "selector": "h1",
+      "hold": 2.0,
+      "caption": "Done"
+    }
+  ],
+  "timeline": {
+    "duration": 50.741,
+    "beats": [
+      {
+        "id": "00-open",
+        "start": 1.4,
+        "end": 3.861
+      },
+      {
+        "id": "10-check-0",
+        "start": 3.863,
+        "end": 7.057
+      },
+      {
+        "id": "10-check-1",
+        "start": 7.058,
+        "end": 10.205
+      },
+      {
+        "id": "10-check-2",
+        "start": 10.206,
+        "end": 13.35
+      },
+      {
+        "id": "20-choose",
+        "start": 13.351,
+        "end": 16.503
+      },
+      {
+        "id": "30-select",
+        "start": 16.503,
+        "end": 19.641
+      },
+      {
+        "id": "40-connect",
+        "start": 19.642,
+        "end": 23.57
+      },
+      {
+        "id": "45-tab-0",
+        "start": 23.57,
+        "end": 27.031
+      },
+      {
+        "id": "45-tab-1",
+        "start": 27.032,
+        "end": 30.499
+      },
+      {
+        "id": "45-tab-2",
+        "start": 30.5,
+        "end": 33.968
+      },
+      {
+        "id": "50-go",
+        "start": 33.97,
+        "end": 36.953
+      },
+      {
+        "id": "60-settle",
+        "start": 36.954,
+        "end": 40.487
+      },
+      {
+        "id": "70-settle2",
+        "start": 40.488,
+        "end": 45.034
+      },
+      {
+        "id": "80-hover",
+        "start": 45.035,
+        "end": 48.278
+      },
+      {
+        "id": "99-end",
+        "start": 48.28,
+        "end": 50.74
+      }
+    ]
+  }
+}

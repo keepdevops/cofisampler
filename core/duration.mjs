@@ -20,16 +20,42 @@
  * Pure — no I/O, no browser — so the arithmetic is directly testable.
  */
 
-/** Seconds an action costs beyond hold and settle. Measured, see above. */
+/**
+ * Seconds an action costs beyond hold and settle. Measured, see above.
+ *
+ * The second half of this table was measured on 2026-08-13 against
+ * core/duration.fixture.json — a real capture of a fixture built for the
+ * purpose, because no shipped profile could calibrate these: they were all
+ * falling through to DEFAULT_COST, "assumed to behave like a click", and three
+ * of the five do not. Three runs agreed to within 0.03s per beat.
+ *
+ *   check          0.69–0.75  (the first on a screen pays a longer glide)
+ *   choose         0.69–0.72
+ *   selectOption   0.69–0.71
+ *   connect        1.48–1.52  (a glide, then 24 pointer moves, then a drop)
+ *   tabTo          1.01–1.04
+ *
+ * `tabTo` was already here at 0.60 and was wrong by nearly half: the same
+ * fixture measures 1.02, and six tabTo beats across profiles/distill and
+ * profiles/demo-app measure 1.18 — a heavier application costs more to find a
+ * control actionable in, and 1.02 is the floor of that range rather than its
+ * middle. The rest of the original table re-measured within 0.07s and is left
+ * alone; where it differs it over-predicts, which is the safe direction.
+ */
 export const ACTION_COST = {
   hold: 0.02,
   goto: 0.12,     // the navigation itself; see SKIPS_SETTLE below
   click: 0.56,
-  tabTo: 0.60,
+  tabTo: 1.02,
   hover: 0.86,
   waitFor: 0.10,
   type: 0.50,     // the glide; the typing itself is counted from the text
   scroll: 0.00,   // entirely described by scrollSeconds
+  check: 0.71,
+  choose: 0.70,
+  selectOption: 0.69,
+  connect: 1.49,
+  awaitResult: 0.04,  // the poll overhead; the wait itself comes from `quiet`
 };
 
 /** An action herocap does not know is assumed to behave like a click. */
@@ -42,8 +68,13 @@ const DEFAULT_COST = 0.56;
  * charging it a settle over-predicts every navigation beat. Measured on a real
  * 15-beat tour: a goto with hold 1.71 ran 1.83s, not the 3.36s the settle model
  * gave it — and three of them accounted for the whole 4.7s error in that video.
+ *
+ * `awaitResult` is here for a different reason, found the same way: its general
+ * branch returns the moment the page goes quiet WITHOUT calling settle
+ * (actions/await-result.mjs — the selector and text branches do, the quiet one
+ * does not), so charging it one over-predicts every result beat by 0.45s.
  */
-const SKIPS_SETTLE = new Set(['goto']);
+const SKIPS_SETTLE = new Set(['goto', 'awaitResult']);
 
 /**
  * The lead-in before the first beat: browser start and first paint. Measured
@@ -83,6 +114,19 @@ export function beatSeconds(beat = {}, pacing = {}) {
   }
   if (beat.action === 'scroll') {
     action += Number(beat.scrollSeconds ?? 0);
+  }
+  // An awaitResult is dominated by the window the page has to stay unchanged
+  // for, which is set per beat and not by the action. Measured directly, by
+  // varying it: quiet 1.5 ran 1.53s and quiet 2.5 ran 2.54s, on the same page.
+  //
+  // This is the TYPICAL cost and deliberately not the worst one. A beat that
+  // waits on a selector waits as long as the application takes, which herocap
+  // cannot know; charging `timeout` instead would predict 30s for a beat that
+  // usually costs 1.5. Under-predicting is also the harmless direction here,
+  // uniquely: awaitResult hands its wait to degap as a gap (waitMarker), so the
+  // wait is cut from the rendered video that `--target` is actually aiming at.
+  if (beat.action === 'awaitResult') {
+    action += Number(beat.quiet ?? 1.5);
   }
 
   return Math.max(0, hold + settle + action);
