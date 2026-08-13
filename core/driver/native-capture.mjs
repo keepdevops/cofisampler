@@ -33,19 +33,15 @@ import { startRecording, sampleActivation, sampleTransition, toWebm } from './na
 import { calibrate, timelineFrom } from './native-aim.mjs';
 import { nativeAct } from './native-act.mjs';
 import { offeredControls } from '../repair.mjs';
+// The same authored-field list the browser path uses. It was mirrored here by
+// hand and had already drifted: this copy had no `presenter`, so hiding the pip
+// worked in a browser recording and silently did nothing in a native one.
+import { timelineFields } from '../beats-schema.mjs';
 
 /** How many controls the app is showing, for the "is anything open?" sweep. */
 const countControls = (probe) => ['buttons', 'checkboxes', 'tabs', 'inputs', 'radios', 'selects', 'ports']
   .reduce((n, k) => n + (probe?.[k] || []).length, 0);
 
-/** The authored fields a later stage can still see. Mirrors capture.mjs. */
-const timelineFields = (beat) => ({
-  id: beat.id,
-  chapter: beat.chapter,
-  caption: beat.caption,
-  ...(beat.narration !== undefined ? { narration: beat.narration } : {}),
-  position: beat.position || 'bottom',
-});
 
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 

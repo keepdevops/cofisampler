@@ -20,6 +20,7 @@
 
 import { glideTo, centerOf } from '../core/cursor.mjs';
 import { settle, scopeFor, needSelector, visible, approach } from './dom.mjs';
+import { timeoutMs } from '../core/beats-schema.mjs';
 import { awaitResult } from './await-result.mjs';
 
 /**
@@ -136,7 +137,7 @@ export const interactActions = {
       // never changed, and the run reported one failed beat rather than the real
       // fault — the label was decorated ("demo-app · 0:36, 5 screens") and no
       // beat could name it.
-      const found = await optionValue(loc, String(wanted), beat.timeout ?? 10000);
+      const found = await optionValue(loc, String(wanted), timeoutMs(beat.timeout, 10, beat));
       if (found.value == null) {
         throw new Error(`beat "${beat.id}": ${found.why} in ${sel} for "${wanted}"`
           + ` — options are: ${found.labels.map((l) => JSON.stringify(l)).join(', ') || '(none)'}`);

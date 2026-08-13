@@ -10,6 +10,9 @@
  */
 
 import { aimAt, effectOf, expectsChange, matches } from './native-aim.mjs';
+// The same seconds-to-ms reading every action uses, so `timeout` means one
+// thing on the native path and the browser path alike.
+import { timeoutMs } from '../beats-schema.mjs';
 
 /**
  * Refuse to click at coordinates that are not on screen.
@@ -90,7 +93,7 @@ export async function nativeAct(session, beat, ctx = {}) {
     if (!beat.selector) {
       throw new Error(`beat "${beat.id}": action "waitFor" needs a selector to wait for`);
     }
-    const timeoutMs = Math.max(1, Number(beat.timeout) || 30) * 1000;
+    const waitMs = timeoutMs(beat.timeout, 30, beat);
     const started = Date.now();
     for (;;) {
       const probe = await session.probe();
@@ -100,11 +103,11 @@ export async function nativeAct(session, beat, ctx = {}) {
         log(`  ${beat.id}: ${beat.selector} appeared after ${((Date.now() - started) / 1000).toFixed(1)}s`);
         return;
       }
-      if (Date.now() - started >= timeoutMs) {
+      if (Date.now() - started >= waitMs) {
         // Loudly, and naming the wait. A waitFor that gave up quietly would hand
         // the next beat an app that is not ready and blame it for the failure.
         throw new Error(
-          `beat "${beat.id}": waited ${(timeoutMs / 1000).toFixed(0)}s for ${beat.selector} `
+          `beat "${beat.id}": waited ${(waitMs / 1000).toFixed(0)}s for ${beat.selector} `
           + 'and it never appeared');
       }
       await pause(WAIT_POLL_MS);
@@ -127,7 +130,7 @@ export async function nativeAct(session, beat, ctx = {}) {
   // A timeout is REPORTED, never thrown. A result that did not come is a fact
   // about the run worth seeing in the video, not a reason to discard the take.
   if (beat.action === 'awaitResult') {
-    const timeoutMs = Math.max(1, Number(beat.timeout ?? 30)) * 1000;
+    const waitMs = timeoutMs(beat.timeout, 30, beat);
     const quietMs = Math.max(0, Number(beat.quiet ?? 1.5)) * 1000;
     const began = Date.now();
     const waitFrom = ctx.since ? ctx.since() : null;
@@ -155,8 +158,8 @@ export async function nativeAct(session, beat, ctx = {}) {
         log(`  ${beat.id}: the app settled after ${((Date.now() - began) / 1000).toFixed(1)}s`);
         break;
       }
-      if (Date.now() - began >= timeoutMs) {
-        log(`  ${beat.id}: nothing arrived in ${(timeoutMs / 1000).toFixed(0)}s — filming what is there`);
+      if (Date.now() - began >= waitMs) {
+        log(`  ${beat.id}: nothing arrived in ${(waitMs / 1000).toFixed(0)}s — filming what is there`);
         break;
       }
     }

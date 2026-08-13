@@ -18,6 +18,9 @@
  */
 
 import { glideClick, glideTo, showCursor, centerOf } from '../core/cursor.mjs';
+// Every `timeout` in a beats.json is in SECONDS. It used to be milliseconds
+// here and seconds everywhere else — see timeoutMs for what that cost.
+import { timeoutMs } from '../core/beats-schema.mjs';
 import { interactActions } from './interact.mjs';
 
 const settle = (page, pacing) => page.waitForTimeout(Math.round((pacing?.settle ?? 0.45) * 1000));
@@ -97,7 +100,7 @@ export const builtinActions = {
   async goto(page, { beat, log }) {
     if (!beat.url) throw new Error(`beat "${beat.id}": action "goto" requires a "url" field`);
     await page.goto(new URL(beat.url, page.url()).href,
-      { waitUntil: 'domcontentloaded', timeout: beat.timeout ?? 45000 });
+      { waitUntil: 'domcontentloaded', timeout: timeoutMs(beat.timeout, 45, beat) });
     if (beat.selector) await visible(page, beat.selector, beat, 30000);
     log(`  navigated to ${beat.url}`);
   },
@@ -114,9 +117,9 @@ export const builtinActions = {
       throw new Error(`beat "${beat.id}": nothing matches ${sel}${where}` +
         (beat.text ? ` with text "${beat.text}"` : ''));
     }
-    await clickable(loc, beat, sel, beat.enableTimeout ?? 5000);
+    await clickable(loc, beat, sel, timeoutMs(beat.enableTimeout, 5, beat, 'enableTimeout'));
     await glideClick(page, cursor, loc, beat.label || sel, beat.glideMs ?? 650);
-    if (beat.expect) await visible(page, beat.expect, beat, beat.timeout ?? 20000);
+    if (beat.expect) await visible(page, beat.expect, beat, timeoutMs(beat.timeout, 20, beat));
     log(`  clicked ${beat.label || sel}`);
   },
 
@@ -131,11 +134,26 @@ export const builtinActions = {
   },
 
   /** Type into a field at a human pace, optionally submitting with Enter. */
-  async type(page, { beat, cursor, pacing, log }) {
+  async type(page, { beat, cursor, pacing, log, state }) {
     const sel = needSelector(beat, 'type');
     if (!beat.text) throw new Error(`beat "${beat.id}": action "type" requires a "text" field`);
-    const input = await visible(page, sel, beat, beat.timeout ?? 30000);
+    const input = await visible(page, sel, beat, timeoutMs(beat.timeout, 30, beat));
     await glideClick(page, cursor, input, beat.label || sel, 700);
+
+    // What this beat is about to discard. `fill('')` is destructive by
+    // construction, so this is a fact about what herocap DID — not a theory
+    // about the application — and it is the only evidence repair-propose.mjs
+    // will accept for "this beat destroyed a later one's precondition". In an
+    // app whose editor IS the document, typing a placeholder over it empties
+    // every screen derived from it, and the beat that then fails is a graph
+    // connection three scenes later with nothing to connect.
+    const had = (await input.inputValue().catch(() => null))
+      ?? (await input.innerText().catch(() => '')) ?? '';
+    if (had.trim() && state) {
+      (state.overwrote ||= []).push({ id: beat.id, selector: sel, chars: had.trim().length });
+      log(`  ${beat.id}: replacing ${had.trim().length} chars already in ${beat.label || sel}`);
+    }
+
     await input.fill('');
     await input.pressSequentially(beat.text, { delay: pacing?.typeDelay ?? 45 });
     log(`  typed ${beat.text.length} chars`);
@@ -149,7 +167,7 @@ export const builtinActions = {
   /** Wait for an element to appear. Useful as an explicit gate between beats. */
   async waitFor(page, { beat, log }) {
     const sel = needSelector(beat, 'waitFor');
-    await visible(page, sel, beat, beat.timeout ?? 30000);
+    await visible(page, sel, beat, timeoutMs(beat.timeout, 30, beat));
     log(`  ${sel} is visible`);
   },
 
@@ -188,9 +206,9 @@ export const builtinActions = {
     if (await tab.count() === 0) {
       throw new Error(`beat "${beat.id}": no ${sel} with text "${beat.text}"`);
     }
-    await clickable(tab, beat, sel, beat.enableTimeout ?? 5000);
+    await clickable(tab, beat, sel, timeoutMs(beat.enableTimeout, 5, beat, 'enableTimeout'));
     await glideClick(page, cursor, tab, `${beat.text} tab`, beat.glideMs ?? 700);
-    if (beat.expect) await visible(page, beat.expect, beat, beat.timeout ?? 15000);
+    if (beat.expect) await visible(page, beat.expect, beat, timeoutMs(beat.timeout, 15, beat));
     log(`  switched to ${beat.text}`);
     await settle(page, pacing);
   },

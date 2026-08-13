@@ -24,37 +24,24 @@ import { resolveActions } from '../actions/builtin.mjs';
 import { collectCopy } from './evidence.mjs';
 import { collectControls } from './probe-controls.mjs';
 import { offeredControls } from './repair.mjs';
+import { timelineFields } from './beats-schema.mjs';
 import { fingerprint, compareFingerprint, hasEvidence } from './fingerprint.mjs';
 
 /**
- * One recorded beat, as timeline.json holds it.
+ * One recorded beat, as timeline.json holds it: the authored half plus what the
+ * run measured.
  *
- * Extracted from the beat loop because this is the pipeline's real seam: no
- * later stage ever reads beats.json, so an authored field that is not copied
- * here does not exist as far as overlay, narrate and the player are concerned.
- * When `narration` was added to beats.json and not to this list, it silently
- * did nothing — a documented feature with no effect, which is why the copy
- * list is stated in one place and tested directly (capture.test.mjs).
+ * The authored half is `timelineFields` in core/beats-schema.mjs, beside the
+ * table that says which fields exist at all. It used to be written out here and
+ * AGAIN, shorter, in core/driver/native-capture.mjs — so `presenter: false`
+ * worked in a browser recording and did nothing in a native one.
  *
  * @param beat  the authored beat from beats.json
  * @param at    { start, end, box, error } measured during the run
  */
 export function timelineBeat(beat, at) {
   return {
-    id: beat.id,
-    chapter: beat.chapter,
-    caption: beat.caption,
-    // What narrate.mjs speaks when the caption is too terse to say aloud.
-    // Copied only when it was given: an unconditional copy would write
-    // `narration: undefined` and lose the difference between "not set" (speak
-    // the caption) and "set to false" (stay silent).
-    ...(beat.narration !== undefined ? { narration: beat.narration } : {}),
-    // Which corner the presenter pip sits in for this beat, or false to hide it
-    // (a full-frame title plate wants its brand mark unobstructed). Copied
-    // conditionally for the same reason as narration: absent means "the profile
-    // default", which is not the same value as false.
-    ...(beat.presenter !== undefined ? { presenter: beat.presenter } : {}),
-    position: beat.position || 'bottom',
+    ...timelineFields(beat),
     start: Number(at.start.toFixed(3)),
     end: Number(at.end.toFixed(3)),
     box: at.box && {
@@ -181,7 +168,6 @@ export async function runCapture(profile, opts = {}) {
         await actions[beat.action](page, {
           beat, cursor, log, pacing, since, gaps: timeline.gaps, state,
         });
-        await page.waitForTimeout(Math.round((beat.hold || 3) * 1000));
       } catch (err) {
         // A failed beat does not abort the run: the rest of the flow is still
         // worth filming, and the failure is recorded so it cannot pass silently.
@@ -206,6 +192,13 @@ export async function runCapture(profile, opts = {}) {
         });
       }
 
+      // OUTSIDE the catch, matching core/driver/native-capture.mjs. A failed beat
+      // still occupies film: the recording keeps rolling either way, so holding
+      // only on success gave a failed beat a near-zero slot in the timeline while
+      // the picture sat there for its full length. Every later stage reads the
+      // timeline, so the captions after it drifted out of sync with the video.
+      await page.waitForTimeout(Math.round((beat.hold || 3) * 1000));
+
       // Measure the highlight target IN ITS FINAL STATE, after the action ran —
       // this is what overlay.mjs draws its ring around.
       let box = null;
@@ -224,6 +217,11 @@ export async function runCapture(profile, opts = {}) {
     }
 
     timeline.duration = Number(since().toFixed(3));
+    // Beats that discarded content already on screen. `state` has been passed to
+    // every action since the beginning and written by nothing; this is the first
+    // thing that needs it, and repair-propose.mjs is the only reader — see
+    // destroyedBy() there for why an observation beats an inference.
+    if (state.overwrote?.length) timeline.overwrote = state.overwrote;
     if (opts.keepOpen) {
       log('▸ --keep-open: leaving the browser up. Ctrl-C to finish and write the video.');
       await page.waitForTimeout(600000);

@@ -11,6 +11,7 @@
  */
 
 import { scopeFor, settle } from './dom.mjs';
+import { timeoutMs } from '../core/beats-schema.mjs';
 
 /**
  * Three ways to know the result arrived:
@@ -25,7 +26,7 @@ import { scopeFor, settle } from './dom.mjs';
  * in the video, not a reason to throw the whole capture away.
  */
 export async function awaitResult(page, { beat, pacing, log, since, gaps }) {
-  const timeout = Number(beat.timeout ?? 30) * 1000;
+  const timeout = timeoutMs(beat.timeout, 30, beat);
   const quietFor = Number(beat.quiet ?? 1.5) * 1000;
   const scope = scopeFor(page, beat);
   const started = Date.now();
