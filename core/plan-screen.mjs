@@ -34,6 +34,35 @@ const seq = (n) => String(n).padStart(2, '0');
  * @param index   0 for home; later screens get a navigation beat first
  * @param weight  what this screen's beats are worth when the video is cut
  */
+/**
+ * Two URLs that address the same page.
+ *
+ * Compared as URLs, not as strings, because the two sides come from different
+ * places and spell the same address differently: `page.url()` normalises and
+ * adds a trailing slash, while the URL a person types on the command line does
+ * not. `http://localhost:5180` and `http://localhost:5180/` compared unequal,
+ * so a single-page application's screens looked like different pages and each
+ * got a `goto` — which reloads the front door and leaves every following beat
+ * filming the wrong tab. Measured on a real app: 5 of 19 beats failed, all of
+ * them downstream of one of these.
+ *
+ * The hash is dropped too. A router that keeps its state there is a real case,
+ * but a hash route reached by CLICKING is still reached by clicking; the beat
+ * that replays the click is right either way, and a goto to `#/` is not.
+ */
+function sameUrl(a, b) {
+  if (!a || !b) return false;
+  try {
+    const x = new URL(a);
+    const y = new URL(b);
+    x.hash = '';
+    y.hash = '';
+    return x.href.replace(/\/$/, '') === y.href.replace(/\/$/, '');
+  } catch {
+    return String(a) === String(b);
+  }
+}
+
 export function screenBeats(screen, index, weight, opts) {
   const out = [];
   const p = screen.probe || {};
@@ -48,7 +77,7 @@ export function screenBeats(screen, index, weight, opts) {
     // screen. Whenever the explorer recorded the clicks it took to get here,
     // those clicks are the navigation.
     const recorded = screen.steps?.length ? screen.steps : null;
-    const sameUrlAsHome = !screen.url || screen.url === opts.homeUrl;
+    const sameUrlAsHome = !screen.url || sameUrl(screen.url, opts.homeUrl);
 
     if (recorded || screen.kind === 'card') {
       // Only the steps this screen adds. They are stored cumulatively from the
@@ -71,7 +100,14 @@ export function screenBeats(screen, index, weight, opts) {
       // Back to the picker only when this screen branches off the front door.
       // A sequential route continues from where the last screen left off, and
       // sending it home would undo everything it just walked through.
-      if (!opts.sequential) {
+      //
+      // And never when the front door IS this screen's URL. In a single-page
+      // application "going back to the picker" is a full reload: the nav control
+      // was on screen the whole time and did not need one, and the reload throws
+      // away every earlier beat's work. Measured on a real React app — a beat
+      // had loaded a diagram, and each screen's back-goto reset the editor to
+      // empty, so the node editor two beats later had no nodes to connect.
+      if (!opts.sequential && !sameUrlAsHome) {
         out.push({
           id: `${n}-back-${index}`,
           chapter: screen.name,
