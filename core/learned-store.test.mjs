@@ -13,7 +13,9 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, readFileSync, existsSync, rmSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { loadLearned, saveLearned, loadAllLearned, BACKUP_SUFFIX } from './learned-store.mjs';
+import {
+  loadLearned, saveLearned, loadAllLearned, BACKUP_SUFFIX, SECTIONS,
+} from './learned-store.mjs';
 
 let dir;
 before(() => { dir = mkdtempSync(join(tmpdir(), 'herocap-learned-')); });
@@ -66,4 +68,58 @@ test('a profile name that is a path cannot escape the store directory', () => {
   // a filename. "../../.zshrc" must not be writable through it.
   assert.throws(() => saveLearned({ app: '../escape', controls: {} }, { dir }), /name/i);
   assert.throws(() => loadLearned('../escape', { dir }), /name/i);
+});
+
+
+/* ── the widened record ─────────────────────────────────────────────────── */
+
+test('a store herocap has never written has every section, all empty', () => {
+  const store = loadLearned('fresh', { dir });
+  for (const section of SECTIONS) {
+    assert.deepEqual(store[section], {}, `${section} should start empty`);
+  }
+});
+
+test('a file written before the record widened still loads', () => {
+  // The store follows the user rather than the checkout, so an upgrade meets
+  // files that predate it. Losing them would silently discard every trap
+  // herocap has learned about that app — the failure loadLearned already
+  // refuses to cause by resetting on corruption.
+  const old = { app: 'legacy', controls: { Debug: { attempts: 2, outcomes: { blocked: 2 } } } };
+  writeFileSync(join(dir, 'legacy.json'), JSON.stringify(old));
+
+  const store = loadLearned('legacy', { dir });
+  assert.equal(store.controls.Debug.attempts, 2);
+  assert.deepEqual(store.screens, {});
+  assert.deepEqual(store.anchors, {});
+  assert.deepEqual(store.beats, {});
+});
+
+test('every section survives a round trip', () => {
+  const store = {
+    app: 'wide',
+    controls: { Run: { attempts: 1 } },
+    screens: { Home: { signature: 'sig', headings: ['Welcome'] } },
+    anchors: { Run: { chose: { selector: '#run', strategy: 'id' } } },
+    beats: { 'b1': { failures: 1, lastError: 'gone' } },
+  };
+  saveLearned(store, { dir });
+  const back = loadLearned('wide', { dir });
+  for (const section of SECTIONS) assert.deepEqual(back[section], store[section]);
+});
+
+test('a section that is not an object is replaced rather than trusted', () => {
+  // Hand-editable is the point of this file, and a hand-edit can produce an
+  // array or a string where a map belongs. Every reader indexes these by key.
+  writeFileSync(join(dir, 'odd.json'),
+    JSON.stringify({ app: 'odd', controls: [], screens: 'no', anchors: null }));
+  const store = loadLearned('odd', { dir });
+  for (const section of SECTIONS) assert.deepEqual(store[section], {});
+});
+
+test('saving a store that predates a section does not write undefined', () => {
+  saveLearned({ app: 'partial', controls: { A: {} } }, { dir });
+  const raw = JSON.parse(readFileSync(join(dir, 'partial.json'), 'utf8'));
+  for (const section of SECTIONS) assert.deepEqual(raw[section] ?? {}, raw[section] || {});
+  assert.ok(!JSON.stringify(raw).includes('null'), 'no null sections written');
 });

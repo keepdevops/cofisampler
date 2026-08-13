@@ -17,6 +17,30 @@ import { join } from 'node:path';
 import { REGISTRY_DIR } from './registry.mjs';
 
 export const LEARNED_DIR = join(REGISTRY_DIR, 'learned');
+
+/**
+ * What a store holds, as a list so reading and writing cannot disagree.
+ *
+ *   controls  a label → was pressing it ok, inert, blocked, unrecoverable
+ *   screens   a screen name → what it is called, what it says, how it was reached
+ *   anchors   a label → which selector was chosen for it, and which have rotted
+ *   beats     a beat id → how often it failed, and what a repair re-anchored it to
+ *
+ * Sections are added here and nowhere else. A section missing from a file on
+ * disk reads as empty rather than as an error: the store follows the user
+ * rather than the checkout, so every upgrade meets files written before it.
+ */
+export const SECTIONS = ['controls', 'screens', 'anchors', 'beats'];
+
+/** A map, or an empty one. Hand-edits produce arrays and strings; readers index by key. */
+const mapOr = (value) => (
+  value && typeof value === 'object' && !Array.isArray(value) ? value : {}
+);
+
+/** A store with every section present, so no caller has to guard for absence. */
+export const emptyLearned = (app) => (
+  { app, ...Object.fromEntries(SECTIONS.map((s) => [s, {}])) }
+);
 export const BACKUP_SUFFIX = '.bak';
 export const PATTERNS_FILE = '_patterns.json';
 
@@ -42,7 +66,7 @@ function fileFor(app, dir) {
 export function loadLearned(app, opts = {}) {
   const dir = opts.dir || LEARNED_DIR;
   const path = fileFor(app, dir);
-  if (!existsSync(path)) return { app, controls: {} };
+  if (!existsSync(path)) return emptyLearned(app);
 
   let parsed;
   try {
@@ -54,7 +78,7 @@ export function loadLearned(app, opts = {}) {
     throw new Error(
       `learned: ${path} is not valid JSON — ${err.message}. Fix or delete it.`);
   }
-  return { app, controls: parsed?.controls && typeof parsed.controls === 'object' ? parsed.controls : {} };
+  return { app, ...Object.fromEntries(SECTIONS.map((s) => [s, mapOr(parsed?.[s])])) };
 }
 
 /** Every app's store. Excludes the derived patterns file. */
@@ -74,7 +98,8 @@ export function saveLearned(store, opts = {}) {
   // Before the overwrite, so an interrupted save leaves the original
   // recoverable rather than a truncated file and no copy of it.
   if (existsSync(path)) copyFileSync(path, `${path}${BACKUP_SUFFIX}`);
-  writeFileSync(path, `${JSON.stringify({ app: store.app, controls: store.controls || {} }, null, 2)}\n`);
+  const out = { app: store.app, ...Object.fromEntries(SECTIONS.map((s) => [s, mapOr(store?.[s])])) };
+  writeFileSync(path, `${JSON.stringify(out, null, 2)}\n`);
   return path;
 }
 
