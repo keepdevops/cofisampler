@@ -12,7 +12,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { resolveDriver, DRIVERS, DRIVER_NAMES, scaffoldFor } from './index.mjs';
+import { resolveDriver, DRIVERS, DRIVER_NAMES, scaffoldFor, kindFor } from './index.mjs';
 
 /** A driver that is present but unusable, and says why. */
 const broken = {
@@ -236,4 +236,28 @@ test('a driver owns its own scaffolding text', () => {
   assert.match(imgui[0], /HEROCAP_BRIDGE_PORT=7788 \/x\/aigui/);
   const cdp = scaffoldFor('cdp').startupSteps({ name: 'cdp' }, 'app', 'http://localhost:3000');
   assert.deepEqual(cdp, ['start app and wait for http://localhost:3000 to answer']);
+});
+
+/* ── kindFor ────────────────────────────────────────────────────────────── */
+
+test('kindFor treats an absent driver as the browser', () => {
+  // A browser profile names no driver at all. Returning null there would leave
+  // every driver-specific check off for the commonest case.
+  assert.equal(kindFor(undefined), 'browser');
+  assert.equal(kindFor(null), 'browser');
+  assert.equal(kindFor(''), 'browser');
+});
+
+test('kindFor treats auto the same as absent, as resolveDriver does', () => {
+  assert.equal(kindFor('auto'), 'browser');
+});
+
+test('kindFor reports the kind of a named driver', () => {
+  for (const d of DRIVERS) assert.equal(kindFor(d.name), d.kind);
+});
+
+test('kindFor returns null for a name no driver answers to', () => {
+  // Distinct from the browser default on purpose: doctor collects problems
+  // rather than throwing, and has to tell a typo from "nothing chosen yet".
+  assert.equal(kindFor('nope'), null);
 });

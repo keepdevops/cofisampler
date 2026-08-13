@@ -79,6 +79,26 @@ export function scaffoldFor(name) {
 }
 
 /**
+ * The driver KIND a name will run under, without resolving availability.
+ *
+ * Absent and 'auto' both mean the browser here — DRIVERS[0] is `cdp`, and both
+ * `resolveDriver` and `walkKindFor` already treat "nothing named" as the common
+ * web case. Returns null only for a name no driver answers to, so a caller that
+ * collects problems rather than throwing (doctor) can tell "not chosen yet"
+ * apart from "typo".
+ *
+ * Extracted because doctor needed exactly this and the alternative was either a
+ * fourth copy of the auto-means-cdp rule or importing tour-command — and with
+ * it explore, plan and fit — into a module whose whole value is being fast and
+ * browser-free.
+ */
+export function kindFor(name) {
+  const want = name && name !== 'auto' ? String(name) : null;
+  if (!want) return DRIVERS[0].kind;
+  return driverNamed(want)?.kind ?? null;
+}
+
+/**
  * Pick a driver.
  *
  * @param requested  a driver name, or 'auto'/null to choose by availability.

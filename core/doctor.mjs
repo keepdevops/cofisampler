@@ -11,7 +11,8 @@ import { existsSync } from 'node:fs';
 import { resolveActions } from '../actions/builtin.mjs';
 import { resolveProvider } from './tts/index.mjs';
 import { resolveProvider as resolveAsr } from './asr/index.mjs';
-import { driverNamed, DRIVER_NAMES } from './driver/index.mjs';
+import { driverNamed, kindFor, DRIVER_NAMES } from './driver/index.mjs';
+import { validateBeats } from './beats-validate.mjs';
 
 /**
  * Which voice `narrate` would actually use, or why it could not.
@@ -166,17 +167,30 @@ export async function doctor(profile, flags = {}, log = (m) => process.stdout.wr
     const r = spawnSync(tool, ['-version'], { encoding: 'utf8' });
     if (r.status !== 0) problems.push(`${tool} not found (brew install ffmpeg)`);
   }
-  // Actions are resolved inside runCapture, but an unknown one should surface
-  // here too — doctor exists so a typo costs a second, not a whole recording.
+  // Every beat, against core/beats-schema.mjs. This subsumes the unknown-action
+  // check doctor used to do by hand, and for the same stated reason: it reads
+  // the action set itself rather than a list written out again here. The
+  // hand-written copy went stale the moment `check`/`choose`/`connect` were
+  // added — capture ran them happily while doctor called them unknown.
   //
-  // Read from the action set itself rather than a list written out again here.
-  // The hand-written copy went stale the moment `check`/`choose`/`connect` were
-  // added: capture ran them happily while doctor called them unknown, which is
-  // the worst of both — a check that fails on working profiles.
-  const known = new Set(Object.keys(resolveActions(profile.actions)));
-  const unknown = [...new Set(profile.spec.beats.map((b) => b.action))]
-    .filter((a) => !known.has(a));
-  if (unknown.length > 0) problems.push(`unknown action(s): ${unknown.join(', ')}`);
+  // `actions` is the RESOLVED set, so a profile's own action is not "unknown";
+  // `driver` is a kind and not a name, and stays null when nothing has been
+  // chosen, so the driver-specific advice is skipped rather than guessed.
+  const { problems: beatProblems, warnings: beatWarnings } = validateBeats(profile.spec, {
+    actions: Object.keys(resolveActions(profile.actions)),
+    // Not `chosen?.kind`: a browser profile names no driver at all, so that
+    // would leave the driver check permanently off for the exact case it is
+    // for — a native-only `verify` left on a browser profile.
+    driver: driverName && !isAuto && !chosen ? null : kindFor(driverName),
+  });
+  problems.push(...beatProblems);
+  // Warnings never refuse. Each one runs — it just quietly does nothing, which
+  // is exactly the failure that reaches the finished video instead of the
+  // terminal, so it is worth a line even on a profile that passes.
+  if (beatWarnings.length > 0) {
+    log('');
+    for (const w of beatWarnings) log(`  ⚠ ${w}`);
+  }
 
   if (problems.length === 0) {
     log('\n✓ profile looks runnable');
