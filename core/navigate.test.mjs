@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { vetChoice, chooseNext, normalizeAction, bareLabel, ACTION_SCHEMA } from './navigate.mjs';
+import { vetChoice, chooseNext, normalizeAction, bareLabel, ACTION_SCHEMA , buildPrompt } from './navigate.mjs';
 import { mayOperate, DOES_THE_WORK } from './refusals.mjs';
 
 const controls = [
@@ -335,4 +335,62 @@ test('a control that displays nothing is still judged by its id', () => {
   assert.equal(mayOperate('###reset_everything').ok, false);
   // And an id that names nothing consequential is still pressable.
   assert.equal(mayOperate('##apply_changes').ok, true);
+});
+
+/* ── the prompt, and what earlier tours contribute to it ────────────────── */
+
+import { index } from './knowledge/retrieve.mjs';
+import { recordsFrom } from './knowledge/records.mjs';
+
+const SCREEN = [{ label: 'Run Pipeline', kind: 'button' }, { label: 'Recalculate', kind: 'button' }];
+
+const KNOWLEDGE = index(recordsFrom({
+  app: 'demo',
+  controls: {
+    Recalculate: { attempts: 3, streak: { outcome: 'inert', count: 3 } },
+    'Run Pipeline': { attempts: 2, streak: { outcome: 'ok', count: 2 } },
+    'Rebuild Index': { attempts: 2, streak: { outcome: 'blocked', count: 2 } },
+  },
+}));
+
+test('with nothing learned the prompt is exactly what it always was', () => {
+  const p = buildPrompt({ digest: {}, controls: SCREEN });
+  assert.ok(!p.includes('EARLIER TOURS'));
+  assert.match(p, /CONTROLS \(choose one label exactly\)/);
+  assert.match(p, /What is the single next step\?$/);
+});
+
+test('a control this app found inert is put in front of the model', () => {
+  const p = buildPrompt({ digest: {}, controls: SCREEN, knowledge: KNOWLEDGE });
+  assert.match(p, /EARLIER TOURS/);
+  assert.match(p, /"Recalculate" — inert/);
+});
+
+test('a control that has only ever worked is not worth a token', () => {
+  // "We pressed it and it worked" is not news, and every line spent on it is a
+  // line the model reads instead of the one that matters.
+  const p = buildPrompt({ digest: {}, controls: SCREEN, knowledge: KNOWLEDGE });
+  assert.ok(!p.includes('"Run Pipeline" —'), p);
+});
+
+test('a lesson about a control not on this screen is not shown', () => {
+  // The store holds every app-wide label; only what bears on THIS screen earns
+  // room in the prompt.
+  const p = buildPrompt({ digest: {}, controls: SCREEN, knowledge: KNOWLEDGE });
+  assert.ok(!p.includes('Rebuild Index'), p);
+});
+
+test('lessons never become permission — vetChoice still rules', () => {
+  // The load-bearing property of this whole slice. A lesson can put a label in
+  // front of the model; it cannot make the model's answer acceptable.
+  const offered = [{ label: 'Run Pipeline', kind: 'button' }];
+  const vetted = vetChoice({ action: 'click', label: 'Recalculate' }, offered, [], []);
+  assert.equal(vetted.ok, false);
+  assert.match(vetted.reason, /not on this screen|no control/i);
+});
+
+test('a refused label is still refused however much was learned about it', () => {
+  const offered = [{ label: 'Rebuild Index', kind: 'button' }];
+  const vetted = vetChoice({ action: 'click', label: 'Rebuild Index' }, offered, [], ['Rebuild Index']);
+  assert.equal(vetted.ok, false);
 });

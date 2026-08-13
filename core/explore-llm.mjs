@@ -114,6 +114,9 @@ export async function walkWithLLM(page, opts = {}) {
     const controls = await page.evaluate(collectControls);
 
     const decision = await chooseNext({
+      // What earlier tours of this app learned. It widens what the model is
+      // TOLD; vetChoice still decides what may be done with the answer.
+      knowledge: opts.knowledge,
       digest: digestEvidence(here),
       controls,
       tried,

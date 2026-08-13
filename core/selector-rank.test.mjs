@@ -214,3 +214,62 @@ test('a shared class narrowed by its label still beats a positional path', () =>
     cand('class-text', null, 'button.tab-nav'),
   ]), 'button.tab-nav');
 });
+
+/* ── evidence beats the prior ───────────────────────────────────────────── */
+
+test('a strategy this app has broken with twice loses to an intact one', () => {
+  // The whole point of recording rot. `testid` is the best prior there is, and
+  // on an app that regenerates its test ids it is still the wrong answer.
+  const cs = [cand('testid', 'go', '[data-testid=go]'), cand('path', null, 'div > button')];
+  assert.equal(pickSelector(cs), '[data-testid=go]');
+  assert.equal(pickSelector(cs, { rotted: { testid: 2 } }), 'div > button');
+});
+
+test('one break is not enough to overturn the prior', () => {
+  const cs = [cand('testid', 'go', '[data-testid=go]'), cand('path', null, 'div > button')];
+  assert.equal(pickSelector(cs, { rotted: { testid: 1 } }), '[data-testid=go]');
+});
+
+test('a rotted strategy still beats one nothing has been taught', () => {
+  // Measured failure is worse than a good prior and better than no information.
+  const cs = [cand('testid', 'go', '[data-testid=go]'), cand('telepathy', null, '???')];
+  assert.equal(pickSelector(cs, { rotted: { testid: 3 } }), '[data-testid=go]');
+});
+
+test('a rotted strategy still beats a generated token', () => {
+  const cs = [cand('id', 'go', '#go'), cand('id', 'c1234', '#c1234')];
+  assert.equal(pickSelector(cs, { rotted: { id: 5 } }), '#go');
+});
+
+test('rot demotes a port anchor too, and a port keeps a unique selector', () => {
+  // TOKEN_IS_IDENTITY exempts ports from being demoted for LOOKING counted-out
+  // — a suspicion. Having watched it break twice is not a suspicion, and the
+  // path is still one selector per port, which is what pickConnection needs.
+  const cs = [cand('port-attr', 'out-1', '[data-handleid=out-1]'), cand('path', null, '.n:nth-child(2) .h')];
+  assert.equal(pickSelector(cs, { rotted: { 'port-attr': 2 } }), '.n:nth-child(2) .h');
+});
+
+test('rot on a strategy nothing offered changes nothing', () => {
+  const cs = [cand('id', 'go', '#go'), cand('path', null, 'div > button')];
+  assert.equal(pickSelector(cs, { rotted: { class: 9 } }), '#go');
+});
+
+test('resolveSelectors carries the evidence into a nested probe', () => {
+  const probe = { buttons: [{ selectors: [cand('testid', 'a', '[data-testid=a]'), cand('path', null, 'main > b')] }] };
+  resolveSelectors(probe, { rotted: { testid: 2 } });
+  assert.equal(probe.buttons[0].selector, 'main > b');
+});
+
+test('resolveSelectors keeps the strategy that produced the selector', () => {
+  const probe = { buttons: [{ selectors: [cand('testid', 'a', '[data-testid=a]'), cand('path', null, 'main > b')] }] };
+  resolveSelectors(probe);
+  assert.equal(probe.buttons[0].selector, '[data-testid=a]');
+  assert.equal(probe.buttons[0].selectorHow, 'testid');
+});
+
+test('an element nothing could name carries no strategy either', () => {
+  const probe = { buttons: [{ selectors: [] }] };
+  resolveSelectors(probe);
+  assert.equal(probe.buttons[0].selector, null);
+  assert.ok(!('selectorHow' in probe.buttons[0]));
+});

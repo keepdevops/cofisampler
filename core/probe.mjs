@@ -354,7 +354,10 @@ export async function probePage(page, opts = {}) {
     // survives a re-render is a rule that belongs in Node, where it can be
     // tested without a browser. In place, so `found` and `controls` — which the
     // counts and the returned record still read — see the same objects.
-    resolveSelectors(all);
+    // The caller's evidence about which anchoring strategies have broken in THIS
+    // application, from rottenStrategies(). Absent on a first run, which is the
+    // ordinary case and the reason the prior exists at all.
+    resolveSelectors(all, { rotted: opts.rotted });
     const counts = ['buttons', 'tabs', 'inputs', 'scrollables', 'landmarks',
       'checkboxes', 'radios', 'selects', 'ports']
       .filter((k) => (all[k] || []).length > 0)

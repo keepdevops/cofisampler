@@ -99,24 +99,62 @@ export function looksGenerated(token) {
 }
 
 /**
+ * How far a strategy this application has actually broken with falls.
+ *
+ * Every other number here is a PRIOR — a rule about which shapes usually
+ * survive a re-render, written from two incidents. This is EVIDENCE: this app,
+ * this strategy, it rotted. So it outranks the prior, and 20 puts a rotted
+ * strategy behind every intact one (worst is `path` at 9) while staying ahead of
+ * a strategy nothing has been taught (90) and of a generated token (99). A
+ * measured failure is worse than a good prior and better than no information.
+ *
+ * Deliberately NOT exempting TOKEN_IS_IDENTITY. That exemption exists so a
+ * port's `out-1` is not demoted for merely LOOKING counted-out — a suspicion.
+ * Having watched it break twice is not a suspicion, and a port demoted to its
+ * path is still one unique selector per port, so `pickConnection` still has the
+ * two it needs.
+ */
+const ROT_PENALTY = 20;
+
+/** Below this a break is bad luck; see ROT_BEFORE_DEMOTING in learned-records.mjs. */
+const ROT_MIN = 2;
+
+/**
  * Pick the most durable of the unique selectors a collector reported.
  *
  * @param candidates [{ how, selector, token }] — each already proven unique in
  *        the page. `how` names the strategy; `token` is the value whose
  *        stability is in question (an id, a testid, a form name), absent for
  *        strategies that have none.
+ * @param opts { rotted } — how often each strategy has broken in THIS
+ *        application, from rottenStrategies() in core/learned-records.mjs.
+ *        Absent means no evidence, which is the ordinary first-run case.
  * @returns the chosen selector, or null when there is nothing to choose from.
  *          Null is a real answer: a beat that cannot be anchored is skipped and
  *          reported, and inventing one here would plant a beat that can only
  *          ever fail at capture.
  */
-export function pickSelector(candidates) {
+export function pickSelector(candidates, opts = {}) {
+  return bestOf(candidates, opts)?.selector ?? null;
+}
+
+/**
+ * The winning CANDIDATE, not just its selector.
+ *
+ * `how` is worth keeping: it is what `observeRot` counts against when this
+ * selector later turns out to have rotted, and the strategy is the only part of
+ * a dead selector that is still true — the selector itself is gone, and the
+ * strategy will produce another one exactly like it.
+ */
+function bestOf(candidates, opts = {}) {
   const usable = (candidates || []).filter((c) => c && typeof c.selector === 'string' && c.selector);
   if (usable.length === 0) return null;
+  const rotted = opts.rotted || {};
 
-  const score = (c) => (looksGenerated(c.token) && !TOKEN_IS_IDENTITY.has(c.how)
+  const base = (c) => (looksGenerated(c.token) && !TOKEN_IS_IDENTITY.has(c.how)
     ? GENERATED
     : (RANK[c.how] ?? UNKNOWN));
+  const score = (c) => base(c) + ((rotted[c.how] || 0) >= ROT_MIN ? ROT_PENALTY : 0);
 
   // Stable pick: equal scores keep collector order, so a collector's own
   // preference still breaks ties rather than array order deciding at random.
@@ -126,7 +164,7 @@ export function pickSelector(candidates) {
     const s = score(c);
     if (s < bestScore) { best = c; bestScore = s; }
   }
-  return best.selector;
+  return best;
 }
 
 /**
@@ -146,9 +184,9 @@ export function pickSelector(candidates) {
  * An object that already carries a `selector` is left alone, so a driver that
  * does its own picking still passes through.
  */
-export function resolveSelectors(node) {
+export function resolveSelectors(node, opts = {}) {
   if (Array.isArray(node)) {
-    for (const item of node) resolveSelectors(item);
+    for (const item of node) resolveSelectors(item, opts);
     return node;
   }
   if (!node || typeof node !== 'object') return node;
@@ -156,11 +194,18 @@ export function resolveSelectors(node) {
   if (Array.isArray(node.selectors)) {
     // `selector: null` is a real answer — probe.mjs already contracts to report
     // an element it could not name rather than pretending it is not there.
-    if (node.selector == null) node.selector = pickSelector(node.selectors);
+    if (node.selector == null) {
+      const best = bestOf(node.selectors, opts);
+      node.selector = best?.selector ?? null;
+      // Kept so a later failure can be counted against the STRATEGY that
+      // produced this selector rather than against the selector, which by then
+      // no longer matches anything.
+      if (best?.how) node.selectorHow = best.how;
+    }
     delete node.selectors;
   }
   for (const value of Object.values(node)) {
-    if (value && typeof value === 'object') resolveSelectors(value);
+    if (value && typeof value === 'object') resolveSelectors(value, opts);
   }
   return node;
 }
