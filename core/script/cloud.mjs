@@ -99,7 +99,43 @@ Rules, in order of importance:
 5. No second person plural marketing voice, no "unleash", "seamless",
    "revolutionize", "game-changing", "empower". Write plainly.
 6. typeText is "" unless the beat's action is "type". When it is, write a short
-   realistic query for this specific application.`;
+   realistic query for this specific application.
+
+The beats are one story, not six independent labels. Across the whole plan:
+
+  opening   the first beat makes a promise — what this application is for.
+  middle    the beats between it demonstrate that promise, one screen at a
+            time, in the order the FLOW gives. Each carries the story forward
+            instead of restarting it; do not re-introduce the product.
+  payoff    a "click" beat is the payoff — the moment the promise is kept.
+            Write cause and effect, not "here is a button".
+  outro     the last beat recaps what was shown. Nothing new appears in it.
+
+chapter is the name of this moment in two or three words. A beat's plan entry
+already carries the screen it is on; keep that meaning and shorten it if it is
+long. Do not rename a screen into something the evidence never called it.`;
+
+/** The screens this tour walks, in order — the spine the arc is written along. */
+function flowLine(flow) {
+  const names = (flow || []).map((s) => String(s ?? '').trim()).filter(Boolean);
+  if (names.length < 2) return [];
+  return ['', `FLOW (the screens this video walks, in order): ${names.join(' → ')}`];
+}
+
+/**
+ * The second pass, when lines came back over their word budget.
+ *
+ * Said as an instruction rather than by re-sending the whole prompt with a
+ * smaller plan, because the model otherwise treats the short plan as the whole
+ * video and rewrites beat three as if it were the opening.
+ */
+const RETRY_NOTE = [
+  '',
+  'These beats are a REWRITE of lines that ran over their word budget. They are',
+  'part of a longer video that is otherwise already written, so do not re-open or',
+  'close the story here. Say the same thing in fewer words: cut detail, never',
+  'accuracy, and stay under each beat\'s "words" number.',
+];
 
 /**
  * Both vendors are asked for "" rather than a missing field, because a required
@@ -123,7 +159,7 @@ function normalize(raw) {
 /**
  * Write a script.
  *
- * @param opts { digest, plan, name, log }
+ * @param opts { digest, digests, plan, flow, retry, name, log }
  * @returns { lines } in the shape applyScript expects
  * @throws naming the offline fallback — a script run that dies on a network
  *         blip should not leave someone without a way to finish the video.
@@ -144,9 +180,11 @@ export async function write(opts = {}) {
       'Describe each beat using ITS screen\'s words, not the first screen\'s:',
       JSON.stringify(opts.digests, null, 2),
     ] : []),
+    ...flowLine(opts.flow),
     '',
     'PLAN (beats already recorded, in order):',
     JSON.stringify(opts.plan ?? [], null, 2),
+    ...(opts.retry ? RETRY_NOTE : []),
     '',
     'Write one line for every beat in the plan, using each beat\'s id exactly.',
   ].join('\n');

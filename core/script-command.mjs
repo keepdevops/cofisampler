@@ -22,8 +22,83 @@ import { probeUrl } from './probe.mjs';
 import { digestEvidence, evidenceIsUsable } from './evidence.mjs';
 import { resolveWriter } from './script/index.mjs';
 import { applyScript, beatPlan } from './script/apply.mjs';
+import { overBudget, spokenWords } from './word-budget.mjs';
 
 export const BACKUP_SUFFIX = '.bak';
+
+/**
+ * Every beat gets the name of the screen it is on.
+ *
+ * planTour chapters the beat that ARRIVES at a screen and leaves the beats that
+ * follow it bare, because a chapter marker is only needed once. A writer reading
+ * that plan sees no screen for four beats out of five and captions them from the
+ * first screen's words — the same failure per-screen digests were added to stop.
+ * Carrying the last chapter forward is a default, not an override: a beat that
+ * names its own chapter keeps it.
+ */
+export function chapterScreens(beats = []) {
+  let current = null;
+  return beats.map((b) => {
+    if (b.chapter) { current = b.chapter; return b; }
+    return current ? { ...b, chapter: current } : b;
+  });
+}
+
+/** The screens this video walks, in order, each named once. */
+export function flowOf(beats = []) {
+  const seen = [];
+  for (const b of beats) {
+    if (b.chapter && seen[seen.length - 1] !== b.chapter) seen.push(b.chapter);
+  }
+  return seen;
+}
+
+/**
+ * One retry for the lines that came back too long — never a loop.
+ *
+ * Re-asking the writer is cheap; re-probing the app is not, and rewriting every
+ * beat to fix two would throw away lines that were fine. So only the offenders
+ * are re-asked, once, and the better of the two answers is kept per beat: a
+ * second pass that comes back longer still is a worse answer, not a failure, and
+ * failing the run over it would lose a script that is merely imperfect.
+ */
+async function retryTight(writer, beats, room, ctx) {
+  const tight = overBudget(beats, room);
+  if (tight.length === 0) return { beats, notes: [], changed: 0 };
+
+  const plan = beatPlan(tight);
+  for (const b of plan) if (room[b.id] != null) b.words = room[b.id];
+
+  let second;
+  try {
+    second = await writer.write({ ...ctx, plan, retry: true });
+  } catch (err) {
+    // A failed second pass leaves the first one standing. The script is over
+    // budget, which narrate.mjs can speed up; no script at all it cannot.
+    return { beats, notes: [`retry for ${tight.length} long line(s) failed: ${err.message}`], changed: 0 };
+  }
+
+  const redone = applyScript(beats, second).beats;
+  const byId = new Map(redone.map((b) => [b.id, b]));
+  let changed = 0;
+  const notes = [];
+  const out = beats.map((b) => {
+    if (!tight.some((t) => t.id === b.id)) return b;
+    const next = byId.get(b.id);
+    const was = spokenWords(b) ?? Infinity;
+    const now = spokenWords(next) ?? Infinity;
+    if (now >= was) {
+      notes.push(`${b.id}: the shorter rewrite was no shorter — kept the first line`);
+      return b;
+    }
+    changed += 1;
+    if (now > (room[b.id] ?? Infinity)) {
+      notes.push(`${b.id}: still ${now} words over a budget of ${room[b.id]} — kept the shorter of the two`);
+    }
+    return next;
+  });
+  return { beats: out, notes, changed };
+}
 
 /**
  * Probe → digest → writer → merged beats. No file I/O, so `init` can reuse the
@@ -48,20 +123,38 @@ export async function composeScript(opts = {}) {
   // Per-beat word budgets are how a length target reaches the DIALOGUE. Without
   // them a 30-second cut and a 2-minute cut of the same app carry identical
   // narration, and narrate.mjs is left to speed the long one up to 1.35x.
-  const plan = beatPlan(opts.beats || []);
+  const beats = chapterScreens(opts.beats || []);
+  const plan = beatPlan(beats);
   const words = opts.budgets || null;
   if (words) for (const b of plan) if (words[b.id] != null) b.words = words[b.id];
+
+  // The screen sequence the tour walked, so the writer can carry one story
+  // across it instead of writing each beat as if it were the only one.
+  const flow = opts.flow?.length ? opts.flow : flowOf(beats);
 
   // A tour spans several screens, and each beat belongs to one of them. Without
   // this the writer sees only the screen it started on and stamps that screen's
   // words across the whole video — every scene captioned "Invoices" because the
   // home page's h1 said so. Keyed by chapter, which is already the screen name.
-  const script = await writer.write({
-    digest, digests: opts.digests || null, plan, name: opts.name, log,
-  });
-  const merged = applyScript(opts.beats || [], script);
+  const ctx = { digest, digests: opts.digests || null, name: opts.name, flow, log };
+  const script = await writer.write({ ...ctx, plan });
+  const merged = applyScript(beats, script);
 
-  return { ...merged, writer: writer.name, digest };
+  // AFTER writing, not instead of it: the pipeline order stays
+  // explore → plan → fit → write, and this is a repair inside the writing step.
+  const repaired = words
+    ? await retryTight(writer, merged.beats, words, ctx)
+    : { beats: merged.beats, notes: [], changed: 0 };
+  for (const n of repaired.notes) log(`  · ${n}`);
+
+  return {
+    beats: repaired.beats,
+    notes: [...merged.notes, ...repaired.notes],
+    changed: merged.changed,
+    writer: writer.name,
+    digest,
+    flow,
+  };
 }
 
 /** What actually changed, beat by beat — the only honest summary of a rewrite. */
