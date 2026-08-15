@@ -12,7 +12,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  observeScreen, observeAnchor, observeRot, observeBeat, observeFlow, flowKey,
+  observeScreen, observeAnchor, observeRot, observeBeat, observeFlow, observeFlowWorth, flowKey,
   rottenStrategies, ROT_BEFORE_DEMOTING,
 } from './learned-records.mjs';
 import { emptyLearned } from './learned-store.mjs';
@@ -184,4 +184,21 @@ test('walking the same sequence again counts it', () => {
   let s = observeFlow(store(), { screens: ['Home', 'Reports'] });
   s = observeFlow(s, { screens: ['Home', 'Reports'] });
   assert.equal(s.flows[flowKey(['Home', 'Reports'])].seen, 2);
+});
+
+test('a route that paid off is marked without counting a second walk', () => {
+  // `seen` means "times walked". If a payoff incremented it too, the agent would
+  // teach itself that one walk was two, and `confidence` ranks by that number.
+  const key = flowKey(['Home', 'Deploy']);
+  let s = observeFlow(store(), { screens: ['Home', 'Deploy'] });
+  s = observeFlowWorth(s, { screens: ['Home', 'Deploy'], at: '2026-08-14' });
+  assert.equal(s.flows[key].payoffs, 1);
+  assert.equal(s.flows[key].seen, 1);
+  assert.deepEqual(s.flows[key].screens, ['Home', 'Deploy'], 'and the route is left intact');
+});
+
+test('a payoff cannot invent a route no walk produced', () => {
+  // Ranking must never be able to prefer a sequence no tour ever walked.
+  const s = observeFlowWorth(store(), { screens: ['Home', 'Imaginary'] });
+  assert.deepEqual(s.flows, {});
 });

@@ -26,6 +26,21 @@
  * a mechanism: nothing here matches a label against anything, and every refusal
  * still comes from core/refusals.mjs by way of the store.
  *
+ * ── A stalled lap changes the approach before it gives up ─────────────────
+ *
+ * The evidence would otherwise be used for exactly one decision — whether to
+ * stop — and every lap ran with identical flags, so a lap that found nothing new
+ * could only find nothing new again. `agent-strategy.mjs` turns a stall into the
+ * next thing to TRY: follow the app forward, wait longer, widen the budget.
+ *
+ * That earns the app ONE second chance, not an open-ended search. `MAX_DEFERRALS`
+ * is 1 because the alternative is worse than stopping early: a two-screen
+ * application would otherwise spend every remaining lap re-walking itself under
+ * slightly different flags, and each of those laps is real traffic against
+ * someone's running app. A different approach that also finds nothing is the
+ * application talking, not the flags — the same reasoning that makes
+ * `PLATEAU_LAPS` 2 rather than 1.
+ *
  * ── Building is opt-in ───────────────────────────────────────────────────
  *
  * `capture` needs a Chromium and `render` needs ffmpeg, and a lap is useful
@@ -34,13 +49,14 @@
  * toolchain still gets every lap's report.
  */
 
-import { recall } from './learned-cycle.mjs';
+import { recall, reinforce } from './learned-cycle.mjs';
 import { refusalsFrom } from './learned.mjs';
 import { workBoost } from './refusals.mjs';
 import { tourCommand } from './tour-command.mjs';
 import {
   scoreLap, explain, plateaued, progressOf, PLATEAU_GAIN, PLATEAU_LAPS,
 } from './agent-score.mjs';
+import { adapt, describe } from './agent-strategy.mjs';
 
 /** Laps to run when none was asked for. */
 export const DEFAULT_LAPS = 3;
@@ -52,6 +68,14 @@ export const DEFAULT_LAPS = 3;
  * an hour of traffic against their app.
  */
 export const MAX_LAPS = 5;
+
+/**
+ * How many times a change of approach may postpone stopping.
+ *
+ * One. See the header: an app that finds nothing under a genuinely different
+ * tactic is a small app, and every further lap is another walk of it.
+ */
+export const MAX_DEFERRALS = 1;
 
 /**
  * How many laps to run — refused rather than clamped.
@@ -181,6 +205,15 @@ export async function agentCommand(opts = {}) {
   let toured = null;
   let dir = null;
 
+  // What this lap runs with, which is no longer what the last lap ran with.
+  let lapFlags = { ...flags, name };
+  // Every flag that came from the command line, so the ladder cannot move one.
+  // Read once, before any adaptation, or a flag this loop set on lap 2 would
+  // look like the operator's own instruction on lap 3.
+  const locked = Object.keys(flags);
+  const adapted = new Set();
+  let deferrals = 0;
+
   for (let n = 1; n <= want; n += 1) {
     log('');
     log(`▸ lap ${n} of ${want}`);
@@ -194,7 +227,7 @@ export async function agentCommand(opts = {}) {
     }
 
     // The tour does its own recall → walk → remember. See the header.
-    toured = await tour({ flags: { ...flags, name }, log, learnedOpts });
+    toured = await tour({ flags: lapFlags, log, learnedOpts });
     const after = stateOf(recall(name, learnedOpts, () => {}).store);
 
     // Written every lap, because --build has to have something to build and
@@ -246,12 +279,43 @@ export async function agentCommand(opts = {}) {
     laps.push(lap);
     reportLap(lap, log);
 
-    if (plateaued(laps.map((l) => l.progress))) {
+    // The route that got here was worth walking, so say so in the store. This is
+    // what makes the next lap prefer it over one that wandered and filmed
+    // nothing — `confidence` in knowledge/flows.mjs weighs a payoff above a bare
+    // visit. Annotation only: `remember` inside the tour already recorded that
+    // the route was walked, and folding it twice would inflate `seen`.
+    if (evidence.payoffs > 0) {
+      reinforce(name, {
+        screens: (toured.screens || []).map((s) => s.name),
+        opts: learnedOpts,
+        log,
+      });
+    }
+
+    // A lap that learned nothing is the signal to try something else, and it is
+    // read on EVERY such lap rather than only on a plateau: waiting for the
+    // streak would spend a second identical lap to learn what this one said.
+    if (lap.progress < PLATEAU_GAIN && deferrals < MAX_DEFERRALS) {
+      const step = adapt(lapFlags, evidence, { locked, adapted });
+      if (step) {
+        adapted.add(step.flag);
+        lapFlags = { ...step.flags, name };
+        lap.adapted = step;
+        log(`  ▸ changing approach: ${describe(step)}`);
+      }
+    }
+
+    // Stopping is only honest once a stalled run has been given a genuinely
+    // different approach and still found nothing — otherwise the loop reports the
+    // app as exhausted when what ran out was its own imagination.
+    if (plateaued(laps.map((l) => l.progress)) && !lap.adapted) {
       stopped = 'plateau';
       log(`▸ stopping: ${PLATEAU_LAPS} laps in a row found less than ${PLATEAU_GAIN} `
-        + "points' worth of anything new — the store has what this app is going to give");
+        + `points' worth of anything new${deferrals > 0 ? ', including one under a '
+          + 'different approach' : ''} — the store has what this app is going to give`);
       break;
     }
+    if (lap.adapted) deferrals += 1;
   }
 
   log('');

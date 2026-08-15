@@ -20,13 +20,28 @@ import { query as queryKnowledge } from './retrieve.mjs';
 const DECLARED_WORTH = 5;
 
 /**
+ * What one lap that reached the payoff is worth, in units of "times walked".
+ *
+ * Between a route walked four times that never demonstrated anything and one
+ * walked twice that both times ended with "Launch" visibly working, the second
+ * is the tour worth repeating. Smaller than a declared route: an operator naming
+ * the path is a statement of intent about the whole demo, while a payoff is
+ * evidence about one lap — strong, but the kind that should accumulate rather
+ * than settle it outright.
+ */
+const PAYOFF_WORTH = 3;
+
+/**
  * How much this flow is worth trusting.
  *
- * Added to the count rather than replacing it, so a declared route that keeps
- * working still climbs, and one the app has outgrown is still overtaken
- * eventually by an order that actually holds.
+ * Three kinds of evidence, added rather than substituted: how often the route was
+ * walked, whether a person named it, and how often walking it actually paid off.
+ * Adding means a declared route that stops working is eventually overtaken by an
+ * order that holds, and a route nobody named can still win by earning it.
  */
-export const confidence = (flow) => (flow?.seen || 1) + (flow?.declared ? DECLARED_WORTH : 0);
+export const confidence = (flow) => (flow?.seen || 1)
+  + (flow?.declared ? DECLARED_WORTH : 0)
+  + (flow?.payoffs || 0) * PAYOFF_WORTH;
 
 /** Does a learned flow continue through this navigation label from here? */
 function matchesNext(flow, visited, label) {

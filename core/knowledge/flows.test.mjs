@@ -68,6 +68,35 @@ test('declaring a route adds to the count rather than replacing it', () => {
   assert.equal(confidence({}), 1, 'a flow with no count is still worth something');
 });
 
+test('a route that reached the payoff outranks one merely walked more often', () => {
+  // The self-learning half of the loop. Between a route walked four times that
+  // demonstrated nothing and one walked twice that both times ended with Launch
+  // visibly working, the second is the tour worth repeating.
+  assert.ok(confidence({ seen: 2, payoffs: 2 }) > confidence({ seen: 4 }));
+  assert.ok(confidence({ seen: 1, payoffs: 1 }) > confidence({ seen: 1 }));
+});
+
+test('a payoff counts for less than a person naming the route', () => {
+  // An operator naming the path is intent about the whole demo; a payoff is
+  // evidence about one lap. Strong, but it should accumulate rather than settle
+  // it outright.
+  assert.ok(confidence({ seen: 1, declared: true }) > confidence({ seen: 1, payoffs: 1 }));
+});
+
+test('a flow that paid off orders the screens ahead of a better-worn one', () => {
+  const store = {
+    app: 'demo',
+    flows: {
+      'Home→Settings→Billing': { screens: ['Home', 'Settings', 'Billing'], seen: 5 },
+      'Home→Agents→Deploy': { screens: ['Home', 'Agents', 'Deploy'], seen: 1, payoffs: 2 },
+    },
+  };
+  const screens = ['Home', 'Billing', 'Settings', 'Agents', 'Deploy']
+    .map((name) => ({ name, probe: { ready: 'body' } }));
+  const ordered = orderScreensByFlow(screens, index(recordsFrom(store)));
+  assert.deepEqual(ordered.slice(0, 3).map((s) => s.name), ['Home', 'Agents', 'Deploy']);
+});
+
 test('a declared flow orders the screens even against a better-worn route', () => {
   const store = {
     app: 'demo',

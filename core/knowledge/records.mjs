@@ -76,6 +76,8 @@ export function recordsFrom(store) {
       // Whether a person named this route. Carried through so ranking can
       // prefer it without reaching back into the store.
       declared: rec?.declared ?? false,
+      // How often walking it ended in a payoff worth filming.
+      payoffs: rec?.payoffs ?? 0,
     });
   }
 

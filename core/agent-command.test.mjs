@@ -15,7 +15,9 @@ import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { agentCommand, lapEvidence, lapsFrom, stateOf, MAX_LAPS, DEFAULT_LAPS } from './agent-command.mjs';
+import {
+  agentCommand, lapEvidence, lapsFrom, stateOf, MAX_LAPS, MAX_DEFERRALS, DEFAULT_LAPS,
+} from './agent-command.mjs';
 import { recall, remember } from './learned-cycle.mjs';
 import { POINTS } from './agent-score.mjs';
 
@@ -160,6 +162,130 @@ test('a loop that keeps finding screens runs every lap it was given', async () =
   });
   assert.equal(out.stopped, 'laps');
   assert.equal(out.laps.length, 3);
+});
+
+// ── changing its own approach ───────────────────────────────────────────────
+
+/** A tour that records the flags each lap was actually given. */
+function flagWatchingTour(plan) {
+  const { tour, seen } = fakeTour(plan);
+  const flags = [];
+  return {
+    seen,
+    flags,
+    tour: async (args) => {
+      flags.push({ ...args.flags });
+      return tour(args);
+    },
+  };
+}
+
+test('a lap that learned nothing changes the approach for the next one', async () => {
+  // The whole point: without this, lap 2 ran byte-identical flags to lap 1, so a
+  // lap that found nothing new could only find nothing new again.
+  const dir = tempDir();
+  const w = flagWatchingTour([
+    { screens: ['Home', 'Agents'] },
+    { screens: ['Home', 'Agents'] },
+    { screens: ['Home', 'Agents'] },
+  ]);
+  await agentCommand({
+    flags: { url: 'http://x', name: 'app', laps: 3 },
+    learnedOpts: { dir }, log: () => {}, tour: w.tour,
+  });
+
+  // Lap 1 found two screens and a flow, so it is working and is left alone.
+  // Lap 2 re-walks the same ground and learns nothing — that is the lap that
+  // earns a change, and lap 3 is the one that runs differently.
+  assert.equal(w.flags[0].deep, undefined, 'lap 1 runs as asked');
+  assert.equal(w.flags[1].deep, undefined, 'a lap that found screens is not second-guessed');
+  assert.equal(w.flags[2].deep, true, 'after a lap learned nothing, follow the app forward');
+});
+
+test('a flag the operator typed survives every lap', async () => {
+  // --no-press is an instruction about someone's live application. An agent that
+  // "learned" its way past it would do the one thing the flag forbade.
+  const dir = tempDir();
+  const w = flagWatchingTour([
+    { screens: ['Home', 'Agents'] },
+    { screens: ['Home', 'Agents'] },
+    { screens: ['Home', 'Agents'] },
+  ]);
+  await agentCommand({
+    flags: {
+      url: 'http://x', name: 'app', laps: 3, 'no-press': true, deep: false, 'max-screens': 4,
+    },
+    learnedOpts: { dir }, log: () => {}, tour: w.tour,
+  });
+  for (const f of w.flags) {
+    assert.equal(f['no-press'], true);
+    assert.equal(f.deep, false, 'a flag they set is theirs, even when it is off');
+    assert.equal(f['max-screens'], 4);
+  }
+});
+
+test('a different approach that also finds nothing stops the loop', async () => {
+  // One second chance, not an open-ended search: a two-screen app would
+  // otherwise spend every remaining lap re-walking itself under new flags, and
+  // each lap is real traffic against someone's application.
+  const dir = tempDir();
+  const { tour } = fakeTour([
+    { screens: ['Home', 'Agents'] },
+    { screens: ['Home', 'Agents'] },
+  ]);
+  const out = await agentCommand({
+    flags: { url: 'http://x', name: 'app', laps: MAX_LAPS },
+    learnedOpts: { dir }, log: () => {}, tour,
+  });
+  assert.equal(out.stopped, 'plateau');
+  assert.ok(out.laps.length <= MAX_DEFERRALS + 3,
+    `stopped after ${out.laps.length} laps rather than spending all ${MAX_LAPS}`);
+});
+
+test('a lap that is getting somewhere is left alone', async () => {
+  const dir = tempDir();
+  const w = flagWatchingTour([
+    { screens: ['A', 'B'] },
+    { screens: ['A', 'B', 'C', 'D'] },
+    { screens: ['A', 'B', 'C', 'D', 'E'] },
+  ]);
+  await agentCommand({
+    flags: { url: 'http://x', name: 'app', laps: 3 },
+    learnedOpts: { dir }, log: () => {}, tour: w.tour,
+  });
+  for (const f of w.flags) assert.equal(f.deep, undefined);
+});
+
+// ── reinforcing the route that paid off ─────────────────────────────────────
+
+test('a lap that reached the payoff marks the route as worth walking', async () => {
+  // Without this every route the agent tries looks equally good in the store, so
+  // a lap that wandered through Settings and filmed nothing reinforces its own
+  // order exactly as much as the lap that reached "Launch".
+  const dir = tempDir();
+  const { tour } = fakeTour([
+    { screens: ['Home', 'Deploy'], lessons: [{ label: 'Launch', outcome: 'ok' }] },
+  ]);
+  await agentCommand({
+    flags: { url: 'http://x', name: 'app', laps: 1 },
+    learnedOpts: { dir }, log: () => {}, tour,
+  });
+  const flow = recall('app', { dir }).store.flows['Home→Deploy'];
+  assert.equal(flow.payoffs, 1);
+  assert.equal(flow.seen, 1, 'and the walk is still counted once, not twice');
+});
+
+test('a lap that filmed no payoff reinforces nothing', async () => {
+  const dir = tempDir();
+  const { tour } = fakeTour([
+    { screens: ['Home', 'Settings'], lessons: [{ label: 'Preferences', outcome: 'ok' }] },
+  ]);
+  await agentCommand({
+    flags: { url: 'http://x', name: 'app', laps: 1 },
+    learnedOpts: { dir }, log: () => {}, tour,
+  });
+  const flow = recall('app', { dir }).store.flows['Home→Settings'];
+  assert.ok(!flow.payoffs, 'pressing something that merely worked is not a payoff');
 });
 
 // ── scaffolding and building ────────────────────────────────────────────────

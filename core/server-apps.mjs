@@ -15,6 +15,7 @@ import { probeUrl } from './probe.mjs';
 import { scaffoldProfile } from './scaffold.mjs';
 import { tourCommand } from './tour-command.mjs';
 import { agentCommand } from './agent-command.mjs';
+import { describe } from './agent-strategy.mjs';
 
 /**
  * Every registered application, with what its video amounts to.
@@ -152,7 +153,15 @@ export async function appsRoute(req, url, ctx) {
         // anything the second had not. Absent for a plain tour.
         ...(looped ? {
           laps: looped.laps.map((l) => ({
-            lap: l.lap, score: l.score, breakdown: l.breakdown, changed: l.changed,
+            lap: l.lap,
+            score: l.score,
+            breakdown: l.breakdown,
+            changed: l.changed,
+            // What the loop changed about its own approach after this lap, as a
+            // line rather than as flags: a UI reporting "lap 3 found two screens"
+            // without saying lap 3 ran differently is crediting the app for what
+            // the tactic did.
+            ...(l.adapted ? { adapted: describe(l.adapted) } : {}),
           })),
           stopped: looped.stopped,
         } : {}),

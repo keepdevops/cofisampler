@@ -26,7 +26,7 @@
 
 import { observe, refusalsFrom, derivePatterns } from './learned.mjs';
 import {
-  observeScreen, observeAnchor, observeRot, observeFlow, flowKey,
+  observeScreen, observeAnchor, observeRot, observeFlow, observeFlowWorth, flowKey,
 } from './learned-records.mjs';
 import {
   loadLearned, saveLearned, loadAllLearned, loadPatterns, savePatterns,
@@ -112,6 +112,37 @@ export function remember(prior, o = {}) {
     log(`  ⚠ could not write what this tour learned: ${err.message}`);
   }
   return store;
+}
+
+/**
+ * Record that the route just walked ended in something worth filming.
+ *
+ * Separate from `remember` and called after it, because whether a lap paid off
+ * is not known until the walk is over and scored — `remember` runs while the
+ * evidence is still arriving. Kept here rather than in agent-command.mjs so that
+ * loading and saving the store stays in the one module that does it, which is the
+ * whole reason this file exists.
+ *
+ * Annotates only; it never creates a flow. A route that no walk produced must not
+ * be able to appear in the store because a lap scored well.
+ *
+ * @param name  the profile name — the store is keyed on it
+ * @param o { screens, at, opts, log }
+ */
+export function reinforce(name, o = {}) {
+  const log = o.log || (() => {});
+  const store = loadLearned(name, o.opts);
+  const next = observeFlowWorth(store, { screens: o.screens || [], at: o.at || today() });
+  if (next === store) return store;
+  try {
+    saveLearned(next, o.opts);
+  } catch (err) {
+    // Same rule as remember(): a lap that produced a video must not fail because
+    // a cache could not be written, but silence here is how herocap would appear
+    // to stop learning with nobody able to say when it started.
+    log(`  ⚠ could not write what this lap was worth: ${err.message}`);
+  }
+  return next;
 }
 
 /**

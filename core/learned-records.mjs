@@ -155,6 +155,38 @@ export function observeFlow(store, o = {}) {
   }));
 }
 
+/**
+ * This sequence was walked on a lap that reached the payoff.
+ *
+ * `observeFlow` records that a route was walked; this records that walking it
+ * was WORTH something — the lap came out with a Launch/Run/Deploy-style control
+ * demonstrated actually working. Without it every route the agent tries looks
+ * equally good in the store, and a lap that wandered through Settings and filmed
+ * nothing reinforces its own order exactly as much as the lap that reached the
+ * thing the video exists to show.
+ *
+ * A separate fold from `seen`, and never an increment of it, for the reason
+ * learned-cycle.mjs's header gives: `seen` means "times walked", the agent must
+ * not be able to teach itself that one walk was two, and a store that overstates
+ * its own evidence is worse than one that is merely thin.
+ *
+ * @param o { screens, at }
+ */
+export function observeFlowWorth(store, o = {}) {
+  const screens = (o.screens || []).map((s) => String(s ?? '').trim()).filter(Boolean);
+  if (screens.length < 2) return store;
+  const key = flowKey(screens);
+  // Only ever annotates a flow that is already there. A worth record for a
+  // sequence nobody walked would be a route in the store that no tour produced,
+  // which is the one thing ranking must never be able to invent.
+  if (!store?.flows?.[key]) return store;
+  return fold(store, 'flows', key, (prev) => ({
+    ...prev,
+    payoffs: (prev?.payoffs || 0) + 1,
+    lastSeen: o.at || prev?.lastSeen || null,
+  }));
+}
+
 export function observeBeat(store, o = {}) {
   return fold(store, 'beats', o.id, (prev) => ({
     failures: (prev?.failures || 0) + (o.error ? 1 : 0),
