@@ -39,6 +39,10 @@ case "$cmd" in
   # Like init, tour SCAFFOLDS a profile — resolving one first would refuse the
   # only command whose job is to create the thing being resolved.
   tour)           hc_require; node "$REPO_ROOT/cli.mjs" tour "$@"; exit 0 ;;
+  # A lap of the agent IS a tour, so it scaffolds too and must not have a profile
+  # resolved for it — and it accepts --profile itself, for looping over an app
+  # that is already connected, which the resolver would rewrite.
+  agent)          hc_require; node "$REPO_ROOT/cli.mjs" agent "$@"; exit 0 ;;
   apps|list)      hc_require; node "$REPO_ROOT/cli.mjs" apps "$@"; exit 0 ;;
   web|gui)        hc_require; hc_web "$@"; exit 0 ;;
   # Long-running servers. `up web`, `stop` and `servers` need no profile;

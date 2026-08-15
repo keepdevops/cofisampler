@@ -239,6 +239,12 @@ export const COMMANDS = {
       'storage-state': { arg: 'FILE', doc: 'a session saved by login, for apps behind auth' },
     },
   },
+  agent: {
+    group: 'connect',
+    summary: 'tour it again and again, each lap starting from what the last one learned',
+    // flags filled in below: a lap IS a tour, so it takes tour's flags plus the
+    // three that are about the loop. Spelled once, for the reason `build` is.
+  },
   probe: {
     group: 'connect',
     summary: 'report the handles herocap can drive on that page',
@@ -292,6 +298,19 @@ export const COMMANDS = {
 COMMANDS.build.flags = {
   ...COMMANDS.capture.flags, ...COMMANDS.degap.flags,
   ...COMMANDS.overlay.flags, ...COMMANDS.narrate.flags, ...COMMANDS.render.flags,
+};
+
+// One lap of the agent is one tour, so it accepts every flag a tour does rather
+// than a hand-copied subset that would drift the first time tour gained one.
+COMMANDS.agent.flags = {
+  ...COMMANDS.tour.flags,
+  // A profile that already exists names the app to loop against — the web UI
+  // reaches `agent` this way, because server-run.mjs always sends --profile.
+  profile: PROFILE,
+  laps: { type: 'number', arg: 'N', doc: 'how many times to walk the app (default 3, most 5)' },
+  // Opt-in: capture needs a browser and render needs ffmpeg, and every lap's
+  // screens, flows and lessons are written without either.
+  build: { type: 'boolean', doc: 'also capture and render each lap (needs a browser and ffmpeg)' },
 };
 
 export const COMMAND_NAMES = Object.keys(COMMANDS);

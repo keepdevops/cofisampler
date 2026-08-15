@@ -14,6 +14,7 @@ import { summariseApp, PRESET_LENGTHS, currentPreset } from './app-summary.mjs';
 import { probeUrl } from './probe.mjs';
 import { scaffoldProfile } from './scaffold.mjs';
 import { tourCommand } from './tour-command.mjs';
+import { agentCommand } from './agent-command.mjs';
 
 /**
  * Every registered application, with what its video amounts to.
@@ -105,25 +106,34 @@ export async function appsRoute(req, url, ctx) {
     // original single-screen scaffold, which is still the right answer for a
     // one-page app and costs one page load.
     if (body.tour) {
-      const toured = await tourCommand({
-        flags: {
-          url: body.url,
-          name,
-          target: body.target || undefined,
-          writer: body.writer || undefined,
-          'max-screens': body.maxScreens || undefined,
-          'no-follow-buttons': !!body.noFollowButtons,
-          deep: !!body.deep,
-          'no-press': !!body.noPress,
-          refuse: body.refuse || undefined,
-          path: body.path || undefined,
-          'path-only': !!body.pathOnly,
-          'llm-explore': !!body.llmExplore,
-          llm: body.llm || undefined,
-          settle: body.settle || undefined,
-        },
-        log: () => {},
-      });
+      const flags = {
+        url: body.url,
+        name,
+        target: body.target || undefined,
+        writer: body.writer || undefined,
+        'max-screens': body.maxScreens || undefined,
+        'no-follow-buttons': !!body.noFollowButtons,
+        deep: !!body.deep,
+        'no-press': !!body.noPress,
+        refuse: body.refuse || undefined,
+        path: body.path || undefined,
+        'path-only': !!body.pathOnly,
+        'llm-explore': !!body.llmExplore,
+        llm: body.llm || undefined,
+        settle: body.settle || undefined,
+      };
+
+      // Asked for the agent, this walks the app several laps and each one starts
+      // from what the last wrote down. Nothing is built here: `capture` needs a
+      // browser and ffmpeg, and a page that posted a form must not be left
+      // holding an open connection through five renders. The pipeline panel's
+      // own agent button is the streaming version — see core/server-run.mjs.
+      const laps = body.agent ? { laps: body.laps ?? undefined } : null;
+      const looped = laps
+        ? await agentCommand({ flags: { ...flags, ...laps }, log: () => {} })
+        : null;
+      const toured = looped ? looped.toured : await tourCommand({ flags, log: () => {} });
+
       const scaffolded = scaffoldProfile({
         dir,
         name,
@@ -138,6 +148,14 @@ export async function appsRoute(req, url, ctx) {
         beats: toured.beats.length,
         screens: toured.screens.map((sc) => sc.name),
         seconds: Math.round(toured.seconds),
+        // What each lap was worth, so the UI can say whether a third lap found
+        // anything the second had not. Absent for a plain tour.
+        ...(looped ? {
+          laps: looped.laps.map((l) => ({
+            lap: l.lap, score: l.score, breakdown: l.breakdown, changed: l.changed,
+          })),
+          stopped: looped.stopped,
+        } : {}),
       });
       return true;
     }

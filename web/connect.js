@@ -15,6 +15,7 @@
  * checkbox about what pressing it would do.
  */
 function connectLabel() {
+  if ($('#doagent')?.checked) return 'Let the agent loop over this app';
   return $('#dotour')?.checked ? 'Tour this app and build a profile' : 'Scaffold this profile';
 }
 
@@ -28,6 +29,17 @@ function wireTourToggle() {
     if (go) go.textContent = connectLabel();
   };
   box.onchange = sync;
+  // The agent box changes what the button says as well, and the lap count is
+  // only a decision once the loop is on.
+  const agent = $('#doagent');
+  if (agent) {
+    agent.onchange = () => {
+      const laps = $('#laps')?.closest('label');
+      if (laps) laps.hidden = !agent.checked;
+      sync();
+    };
+    agent.onchange();
+  }
   sync();
 }
 
@@ -46,6 +58,11 @@ function tourBody() {
     path: val('#path'),
     pathOnly: Boolean(val('#path')),
     refuse: val('#refuse'),
+    // Sent only when asked for, so a plain tour posts exactly the body it always
+    // did. The server refuses a lap count outside 1–5 rather than clamping it,
+    // so a hand-edited number arrives as an error and not as a quiet 5.
+    ...($('#doagent')?.checked
+      ? { agent: true, laps: Number($('#laps')?.value) || undefined } : {}),
   };
 }
 
@@ -165,7 +182,8 @@ async function doConnect(onConnected, force = false) {
   // A tour walks the application and takes minutes; "scaffolding…" reads as the
   // one-page-load version and makes a working run look hung.
   btn.textContent = force ? 'overwriting…'
-    : ($('#dotour')?.checked ? 'touring the app…' : 'scaffolding…');
+    : ($('#doagent')?.checked ? 'lapping the app…'
+      : ($('#dotour')?.checked ? 'touring the app…' : 'scaffolding…'));
   $('#clash').hidden = true;
   try {
     const out = await api('/api/connect', {
@@ -183,6 +201,13 @@ async function doConnect(onConnected, force = false) {
     $('#dlg').close();
     await onConnected(out.dir);
     say(`✓ ${force ? 'overwrote' : 'connected'} "${out.name}" — ${out.beats} beats scaffolded`);
+    // What each lap was worth, and whether it stopped early. Without this the
+    // agent is indistinguishable from a slow tour.
+    for (const l of out.laps || []) {
+      say(`  lap ${l.lap}: score ${l.score}`
+        + (l.changed?.screens?.length ? ` — new screens: ${l.changed.screens.join(', ')}` : ''));
+    }
+    if (out.stopped === 'plateau') say('  · stopped early — a lap stopped finding anything new');
     // The notes say what could NOT be scaffolded; surfacing them is the point.
     for (const n of out.notes || []) say(`  · ${n}`);
   } catch (err) {

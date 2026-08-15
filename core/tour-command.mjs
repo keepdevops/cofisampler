@@ -201,11 +201,17 @@ export async function tourCommand(opts = {}) {
 
   let beats = planned.beats;
   const notes = [...planned.notes];
+  // How much of the plan did not survive. Reported rather than only logged
+  // because `agent` scores a lap on it: a cut that had to drop four beats to
+  // reach the target is a lap that found more app than the video has room for,
+  // and only the caller can decide what to do about that.
+  let dropped = 0;
 
   if (target !== null) {
     const fitted = fitToTarget({ beats, pacing, target, log });
     beats = fitted.beats;
     notes.push(...fitted.notes);
+    dropped = fitted.dropped.length;
     reportFit(fitted, log);
   } else {
     // No target, so nothing is fitted — but a pair that cannot coexist is
@@ -215,6 +221,7 @@ export async function tourCommand(opts = {}) {
     const conflicts = resolveExclusions(beats, pacing);
     beats = conflicts.beats;
     notes.push(...conflicts.notes);
+    dropped = conflicts.dropped.length;
     for (const n of conflicts.notes) log(`  · ${n}`);
     log(`▸ ${clock(estimate(beats, pacing).seconds)} of video across ${screens.length} screen(s)`);
     log('  · no --target given, so nothing was cut or stretched');
@@ -242,7 +249,7 @@ export async function tourCommand(opts = {}) {
   // What the video should call this product on its title card — the app's own
   // name, taken from the same evidence the dialogue is written from.
   return {
-    beats, notes, screens, pacing, name, title: productTitle,
+    beats, notes, screens, pacing, name, title: productTitle, dropped,
     seconds: estimate(beats, pacing).seconds,
   };
 }

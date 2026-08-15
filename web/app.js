@@ -275,9 +275,29 @@ function source(src, type) {
   return s;
 }
 
+/**
+ * The autonomous loop for the app that is open.
+ *
+ * runStage, not a bare fetch: /api/run answers with an SSE stream and already
+ * owns the running-lock, the button state and pumping the log — see refit above.
+ * The laps and the build box are sent as args because the server validates them
+ * (core/server-run.mjs's OPTIONS) and refuses anything outside 1–5 rather than
+ * clamping, so a number typed past the input's max arrives as an error in the log
+ * instead of silently becoming something else.
+ */
+function wireAgent() {
+  const btn = $('#doagentrun');
+  if (!btn) return;
+  btn.onclick = () => runStage('agent', btn, {
+    laps: Number($('#agentlaps').value) || 3,
+    build: !!$('#agentbuild').checked,
+  });
+}
+
 // ── Wiring ──────────────────────────────────────────────────────────────────
 $('#apps').onchange = (e) => selectApp(e.target.value);
 wireStages();
+wireAgent();
 onAfterRun(refreshStatus);
 wirePresent();
 wireSave();

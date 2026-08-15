@@ -1,0 +1,261 @@
+/**
+ * `herocap agent` — tour an application repeatedly, each lap starting from what
+ * the last one learned.
+ *
+ *   herocap agent --url http://localhost:3000 --target 2:00 --laps 3
+ *
+ * One lap is one whole `tour`: recall what earlier runs found out, walk the app,
+ * write down what this walk found out, optionally build the video, then score
+ * what the lap was worth. The point of a second lap is that it is not a repeat —
+ * the store it starts from now names the screens, the flows, the controls that
+ * did nothing and the controls that trapped the walk, so `explore` follows a
+ * route that worked and `plan` stops choosing presses that were inert.
+ *
+ * ── The learning cycle is not duplicated here ─────────────────────────────
+ *
+ * `walkApp` in tour-command.mjs already does recall → walk → remember, and
+ * learned-cycle.mjs's header is explicit that this cycle lives in ONE place
+ * above the drivers. So the agent does not remember a second time: a second fold
+ * would count every flow twice and inflate `seen`, which is the number
+ * `flowRankBoost` ranks by — the agent would teach itself that its own route was
+ * twice as well travelled as it is.
+ *
+ * What the agent adds is OBSERVATION. It recalls before and after each lap and
+ * diffs the two stores, which is what makes "lap 3 reached two screens lap 2
+ * never saw" a reported fact rather than a hope. Learning still adds data, never
+ * a mechanism: nothing here matches a label against anything, and every refusal
+ * still comes from core/refusals.mjs by way of the store.
+ *
+ * ── Building is opt-in ───────────────────────────────────────────────────
+ *
+ * `capture` needs a Chromium and `render` needs ffmpeg, and a lap is useful
+ * without either: the screens, the flows and the lessons are all written by the
+ * walk. So `--build` is a flag, the loop runs without it, and a machine with no
+ * toolchain still gets every lap's report.
+ */
+
+import { recall } from './learned-cycle.mjs';
+import { refusalsFrom } from './learned.mjs';
+import { workBoost } from './refusals.mjs';
+import { tourCommand } from './tour-command.mjs';
+import {
+  scoreLap, explain, plateaued, progressOf, PLATEAU_GAIN, PLATEAU_LAPS,
+} from './agent-score.mjs';
+
+/** Laps to run when none was asked for. */
+export const DEFAULT_LAPS = 3;
+/**
+ * The most laps one command may spend.
+ *
+ * Low on purpose, the same way `capture --laps` is: each one opens and walks the
+ * whole of someone's live application, so twenty is not a slower setting, it is
+ * an hour of traffic against their app.
+ */
+export const MAX_LAPS = 5;
+
+/**
+ * How many laps to run — refused rather than clamped.
+ *
+ * A `--laps 40` that quietly became 5 would look like it had been honoured and
+ * report a plateau the operator never asked to stop at.
+ */
+export function lapsFrom(value) {
+  if (value == null || value === '') return DEFAULT_LAPS;
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < 1 || n > MAX_LAPS) {
+    throw new Error(
+      `agent: --laps wants a whole number of laps, 1–${MAX_LAPS} (got "${value}"). `
+      + 'Each lap walks the whole application.');
+  }
+  return n;
+}
+
+/**
+ * What a store knows, reduced to the things a lap can move.
+ *
+ * Labels and names only — the point is to diff two of these, and comparing whole
+ * records would report "changed" every time a `lastSeen` date was rewritten.
+ */
+export function stateOf(store) {
+  const controls = Object.entries(store?.controls || {});
+  const withOutcome = (outcome) => controls
+    .filter(([, rec]) => rec?.streak?.outcome === outcome).map(([label]) => label);
+  return {
+    screens: Object.keys(store?.screens || {}),
+    flows: Object.keys(store?.flows || {}),
+    refusals: refusalsFrom(store),
+    working: withOutcome('ok'),
+    inert: withOutcome('inert'),
+  };
+}
+
+/** In `after` and not in `before`. */
+const gained = (before = [], after = []) => {
+  const had = new Set(before);
+  return after.filter((x) => !had.has(x));
+};
+
+/**
+ * What one lap changed, as evidence to score and as a sentence to print.
+ *
+ * Pure: two states in, plain counts out. The press counts come from the STORE
+ * rather than from the beat list, and deliberately — a beat is a plan, and what
+ * the agent is scoring is whether pressing the thing actually did something,
+ * which only the walk can say. It also means a lap that re-walks ground it
+ * already covered scores nothing here, which is precisely the signal the plateau
+ * rule needs.
+ *
+ * @param before  stateOf() before the lap
+ * @param after   stateOf() after it
+ * @param o { screens, dropped, captureFailures } — what the tour itself reported
+ */
+export function lapEvidence(before, after, o = {}) {
+  const newScreens = gained(before.screens, after.screens);
+  const newFlows = gained(before.flows, after.flows);
+  const newRefusals = gained(before.refusals, after.refusals);
+  const newWorking = gained(before.working, after.working);
+  const newInert = gained(before.inert, after.inert);
+  // The flow tail: a control that did work AND is the kind of work a hero video
+  // exists to show. workBoost is imported rather than restated so plan.mjs,
+  // scaffold.mjs and the agent cannot disagree about what a payoff is.
+  const payoffs = newWorking.filter((label) => workBoost(label) > 0);
+
+  return {
+    changed: {
+      screens: newScreens, flows: newFlows, refused: newRefusals,
+      working: newWorking, inert: newInert, payoffs,
+    },
+    evidence: {
+      screens: Number(o.screens || 0),
+      newScreens: newScreens.length,
+      flows: newFlows.length,
+      // Counted once: a payoff is already scored as a payoff, and scoring it as
+      // an ordinary press as well would pay twice for one control.
+      presses: newWorking.length - payoffs.length,
+      payoffs: payoffs.length,
+      inert: newInert.length,
+      refused: newRefusals.length,
+      dropped: Number(o.dropped || 0),
+      captureFailures: Number(o.captureFailures || 0),
+    },
+  };
+}
+
+/** What a lap found, in the words an operator can act on. */
+function reportLap(lap, log) {
+  log(`  score ${lap.score}`);
+  for (const line of explain(lap.breakdown)) log(`    · ${line}`);
+  const c = lap.changed;
+  if (c.screens.length > 0) log(`  + screens no earlier lap saw: ${c.screens.join(', ')}`);
+  if (c.flows.length > 0) log(`  + flows recorded: ${c.flows.join(', ')}`);
+  if (c.payoffs.length > 0) log(`  + reached the payoff: ${c.payoffs.join(', ')}`);
+  if (c.refused.length > 0) log(`  − now refused: ${c.refused.join(', ')}`);
+  if (c.inert.length > 0) log(`  − pressed and nothing changed: ${c.inert.join(', ')}`);
+  if (lap.failures.length > 0) log(`  − failed on camera: ${lap.failures.join(', ')}`);
+  if (c.screens.length === 0 && c.flows.length === 0 && c.working.length === 0) {
+    log('  · nothing new — this lap covered ground the store already had');
+  }
+}
+
+/**
+ * Run the loop.
+ *
+ * @param opts { flags, log, learnedOpts, tour, scaffold, build }
+ *        `tour`, `scaffold` and `build` are injected for the same reason
+ *        tourCommand injects its scaffold: cli.mjs owns writing files and
+ *        starting processes, and this stays testable with neither.
+ *        `scaffold(toured)` returns the profile directory it wrote.
+ *        `build(dir)` returns { ok, failures } — beat ids that failed.
+ * @returns { name, laps, stopped, toured, dir }
+ */
+export async function agentCommand(opts = {}) {
+  const log = opts.log || ((m) => process.stdout.write(`${m}\n`));
+  const flags = opts.flags || {};
+  const tour = opts.tour || tourCommand;
+  const learnedOpts = opts.learnedOpts;
+  const want = lapsFrom(flags.laps);
+  const name = flags.name || new URL(flags.url).hostname.replace(/[^a-z0-9]+/gi, '-');
+
+  const laps = [];
+  let stopped = 'laps';
+  let toured = null;
+  let dir = null;
+
+  for (let n = 1; n <= want; n += 1) {
+    log('');
+    log(`▸ lap ${n} of ${want}`);
+    // Recalled without logging: the tour inside this lap recalls the same store
+    // and says what it is leaving alone, and hearing it twice per lap reads as
+    // two different decisions.
+    const before = stateOf(recall(name, learnedOpts, () => {}).store);
+    if (n > 1) {
+      log(`  starting from ${before.screens.length} known screen(s), `
+        + `${before.flows.length} flow(s), ${before.refusals.length} refusal(s)`);
+    }
+
+    // The tour does its own recall → walk → remember. See the header.
+    toured = await tour({ flags: { ...flags, name }, log, learnedOpts });
+    const after = stateOf(recall(name, learnedOpts, () => {}).store);
+
+    // Written every lap, because --build has to have something to build and
+    // because the profile on disk should be the best cut so far, not the first.
+    // This lap's own directory, kept separate from the run's: a lap that could
+    // not write must not have an EARLIER lap's profile built for it. That is the
+    // stale-cut mismatch the whole pipeline guards against, and it would ship as
+    // a video of the previous lap reported as this one.
+    let wrote = null;
+    if (opts.scaffold) {
+      try {
+        wrote = opts.scaffold(toured);
+        dir = wrote;
+      } catch (err) {
+        // A profile that already exists is refused by scaffoldProfile, naming
+        // --force. That must not end the loop: the lessons this lap wrote are
+        // already in the store and every later lap still benefits from them.
+        log(`  ⚠ nothing written: ${err.message}`);
+      }
+    }
+
+    let failures = [];
+    if (wrote && opts.build) {
+      const built = await opts.build(wrote);
+      failures = built?.failures || [];
+      log(built?.ok && failures.length === 0
+        ? '  ✓ built' : `  ✗ build did not come out clean (${failures.length} failure(s))`);
+    }
+
+    const { changed, evidence } = lapEvidence(before, after, {
+      screens: (toured.screens || []).length,
+      dropped: toured.dropped || 0,
+      captureFailures: failures.length,
+    });
+    const { score, breakdown } = scoreLap(evidence);
+    const lap = {
+      lap: n,
+      score,
+      breakdown,
+      // How much of the score was NEW knowledge. What the plateau is judged on,
+      // and kept on the lap so a report can say why the loop stopped.
+      progress: progressOf(breakdown),
+      evidence,
+      changed,
+      failures,
+      dir: wrote,
+      seconds: toured.seconds,
+    };
+    laps.push(lap);
+    reportLap(lap, log);
+
+    if (plateaued(laps.map((l) => l.progress))) {
+      stopped = 'plateau';
+      log(`▸ stopping: ${PLATEAU_LAPS} laps in a row found less than ${PLATEAU_GAIN} `
+        + "points' worth of anything new — the store has what this app is going to give");
+      break;
+    }
+  }
+
+  log('');
+  log(`▸ ${laps.length} lap(s): ${laps.map((l) => l.score).join(' → ')}`
+    + `  (stopped on ${stopped === 'plateau' ? 'a plateau' : '--laps'})`);
+  return { name, laps, stopped, toured, dir };
+}
