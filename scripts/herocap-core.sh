@@ -288,6 +288,8 @@ Connect an application (no profile needed):
   init --url URL      probe a running app and scaffold a working profile
   tour --url URL      walk the whole app and scaffold a video of it, at a
                       length you pick (--target 1:30)
+  agent --url URL     tour it again and again (--laps 3), each lap starting
+                      from what the last one learned
   probe --url URL     report the handles herocap can drive on that page
   apps                list connected applications
 

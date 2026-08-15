@@ -39,6 +39,8 @@ import { probeUrl } from './core/probe.mjs';
 import { scaffoldProfile, proposeBeats } from './core/scaffold.mjs';
 import { composeScript, scriptCommand } from './core/script-command.mjs';
 import { tourCommand, fitCommand } from './core/tour-command.mjs';
+import { agentCommand } from './core/agent-command.mjs';
+import { statusFor } from './core/server-status.mjs';
 import { listApps, addApp, removeApp, pruneApps } from './core/registry.mjs';
 import { startServer } from './core/server.mjs';
 import { captureLogin } from './core/login.mjs';
@@ -133,6 +135,26 @@ async function nativeCommand(driver, config) {
   } catch {
     return null;
   }
+}
+
+/**
+ * One agent lap's optional build, as a child process.
+ *
+ * Spawned rather than called: `build` is five stages handing off through work/,
+ * and a stage that throws half way through must not take the whole loop with it
+ * — the next lap still has everything the walk learned. What failed is read back
+ * from the timeline the capture wrote, through the same reader the status panel
+ * uses, so "failed on camera" means the same thing in both places.
+ *
+ * A build that could not run at all (no Chromium, no ffmpeg) reports one failure
+ * rather than none: a zero here would score as a clean lap.
+ */
+function buildForAgent(dir) {
+  const r = spawnSync(process.execPath, [join(HERE, 'cli.mjs'), 'build', '--profile', dir],
+    { stdio: 'inherit' });
+  const failures = statusFor(dir).timeline?.failures || [];
+  const ok = !r.error && r.status === 0;
+  return { ok, failures: failures.length > 0 ? failures : (ok ? [] : ['build']) };
 }
 
 async function main() {
@@ -247,6 +269,65 @@ async function main() {
     log('  next:');
     log(`    herocap doctor --profile ${scaffolded.dir}`);
     log(`    herocap build  --profile ${scaffolded.dir}`);
+    return;
+  }
+
+  if (command === 'agent') {
+    // --profile names an app already connected: the loop then runs against the
+    // URL that profile was toured from and writes back into its directory. That
+    // is how the web UI reaches this command, since server-run.mjs always sends
+    // --profile, and it is also the useful way to run a second session by hand.
+    const agentFlags = { ...flags };
+    let outDir = flags.dir ? resolve(flags.dir) : null;
+    if (flags.profile) {
+      const p = await loadProfile(resolve(flags.profile));
+      agentFlags.url = flags.url || p.spec.video.url;
+      agentFlags.name = flags.name || p.name;
+      outDir = outDir || p.dir;
+    }
+    if (!agentFlags.url) {
+      throw new Error('agent: --url is required, or --profile of an app already connected');
+    }
+    // Whether THIS run wrote the profile that is now in the way. Lap 2 finds
+    // lap 1's files and must be allowed past them: what it would overwrite is
+    // the previous lap of the same loop, which is the whole point — later laps
+    // know more. Without this the agent refused its own output and only the
+    // first lap's cut ever reached disk.
+    let mine = false;
+    const out = await agentCommand({
+      flags: agentFlags,
+      log,
+      // cli.mjs owns writing files and starting processes, exactly as it does
+      // for `tour`; agent-command.mjs stays runnable with neither.
+      scaffold: (toured) => {
+        const written = scaffoldProfile({
+          dir: outDir || resolve(join(HERE, 'profiles', toured.name)),
+          name: toured.name,
+          title: toured.title,
+          probe: toured.screens[0].probe,
+          proposal: { beats: toured.beats, notes: toured.notes },
+          themeTokens: flags['theme-tokens'] || null,
+          // A profile someone ELSE wrote is left alone until --force is asked
+          // for by name: a scaffold regenerates beats.json and discards every
+          // hand-written caption and timing in it, and the loop learns just as
+          // much without writing. scaffoldProfile refuses, and agentCommand
+          // reports the refusal rather than ending the run.
+          force: !!flags.force || mine,
+          log,
+        });
+        mine = true;
+        return written.dir;
+      },
+      build: flags.build ? buildForAgent : null,
+    });
+    if (out.dir) {
+      const entry = addApp(out.dir, out.name);
+      log(`✓ registered "${entry.name}" — ${entry.dir}`);
+      log('');
+      log('  next:');
+      log(`    herocap doctor --profile ${entry.dir}`);
+      log(`    herocap build  --profile ${entry.dir}`);
+    }
     return;
   }
 

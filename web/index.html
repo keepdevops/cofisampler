@@ -45,6 +45,23 @@
         <button data-stage="render" class="ghost">render</button>
         <button data-stage="build" class="primary">build all</button>
       </div>
+      <!-- The autonomous loop, for an app that is already connected. Its own row
+           rather than another stage button: it needs a lap count, it drives the
+           live application rather than work/, and it deliberately does NOT
+           rewrite beats.json — a scaffold would discard every caption edited in
+           the pane on the left. What comes back is the report and the learning,
+           streamed like any other stage. -->
+      <div class="row wrap" id="agentrow">
+        <label class="pick">Laps
+          <input id="agentlaps" type="number" min="1" max="5" step="1" value="3">
+        </label>
+        <label class="pick check">
+          <input id="agentbuild" type="checkbox"> Build each lap
+        </label>
+        <button id="doagentrun" class="ghost">Run the agent loop</button>
+        <span class="muted small">walks the live app repeatedly; leaves your
+          beats.json alone</span>
+      </div>
       <div id="status" class="status"></div>
       <pre id="log" class="log" aria-live="polite"></pre>
 
@@ -174,6 +191,20 @@
           <label>Labels to leave alone
             <input id="refuse" type="text" placeholder="Reindex everything">
             <span class="muted small">herocap already skips log out, delete and pay</span>
+          </label>
+          <!-- The loop. Nested inside the tour options because a lap IS a tour:
+               every setting above applies to each one. Off by default — three
+               laps is three walks of someone's live application. -->
+          <label class="check">
+            <input id="doagent" type="checkbox">
+            Autonomous agent (multi-lap)
+            <span class="muted small">— each lap starts from what the last one
+              learned, so it reaches further in</span>
+          </label>
+          <label>How many laps
+            <input id="laps" type="number" min="1" max="5" step="1" value="3">
+            <span class="muted small">stops early when a lap stops finding
+              anything new</span>
           </label>
         </div>
       </fieldset>
