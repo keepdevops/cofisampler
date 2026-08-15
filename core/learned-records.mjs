@@ -24,6 +24,10 @@
  *
  *   beats     which beats keep failing, and what a repair re-anchored them to.
  *
+ *   flows     screen sequences a tour actually followed end to end. Biases the
+ *             next walk toward routes that worked before rather than inventing
+ *             a new order every time.
+ *
  * Kept out of `learned.mjs` so both files stay near their size budget and so the
  * control rules — the ones that decide whether herocap presses something — stay
  * in one short file worth reading end to end.
@@ -119,6 +123,30 @@ export function observeRot(store, o = {}) {
  *
  * @param o { id, error, repairedTo, at }
  */
+/** A human-readable key for a screen sequence. Hand-editable on purpose. */
+export function flowKey(screens = []) {
+  return screens.map((s) => String(s ?? '').trim()).filter(Boolean).join('→');
+}
+
+/**
+ * A screen sequence this tour followed successfully.
+ *
+ * Only sequences of two or more screens are kept — a lone home screen is not a
+ * flow. `seen` counts how often this exact order was walked, which is what
+ * ranking prefers when two routes compete.
+ *
+ * @param o { screens, at }
+ */
+export function observeFlow(store, o = {}) {
+  const screens = (o.screens || []).map((s) => String(s ?? '').trim()).filter(Boolean);
+  if (screens.length < 2) return store;
+  return fold(store, 'flows', flowKey(screens), (prev) => ({
+    screens,
+    seen: (prev?.seen || 0) + 1,
+    lastSeen: o.at || prev?.lastSeen || null,
+  }));
+}
+
 export function observeBeat(store, o = {}) {
   return fold(store, 'beats', o.id, (prev) => ({
     failures: (prev?.failures || 0) + (o.error ? 1 : 0),

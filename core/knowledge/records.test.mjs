@@ -22,11 +22,12 @@ const STORE = {
   },
   anchors: { Reports: { chose: { selector: '#r', strategy: 'id' }, rotted: { path: 2 } } },
   beats: { '20-open': { failures: 2, lastError: 'nothing matches #gone' } },
+  flows: { 'Home→Reports': { screens: ['Home', 'Reports'], seen: 3 } },
 };
 
 test('every section becomes records, tagged by kind', () => {
   const kinds = new Set(recordsFrom(STORE).map((r) => r.kind));
-  assert.deepEqual([...kinds].sort(), ['anchor', 'beat', 'control', 'screen']);
+  assert.deepEqual([...kinds].sort(), ['anchor', 'beat', 'control', 'flow', 'screen']);
 });
 
 test('a record carries the evidence a caller has to act on', () => {
