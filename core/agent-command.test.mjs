@@ -429,3 +429,57 @@ test('stateOf reads a store written by an earlier version without a section', ()
   });
   assert.deepEqual(stateOf(undefined).screens, []);
 });
+
+test('a run where no lap could write says so once, at the end', async () => {
+  // The per-lap warning is easy to lose in a hundred lines of walk output, and
+  // everything after it reads like success. A `build` that follows would film the
+  // old beats.json and report it as this run's video.
+  const dir = tempDir();
+  const { tour } = fakeTour([
+    { screens: ['A', 'B'] },
+    { screens: ['A', 'B', 'C'] },
+  ]);
+  const lines = [];
+  const out = await agentCommand({
+    flags: { url: 'http://x', name: 'app', laps: 2 },
+    learnedOpts: { dir },
+    log: (m) => lines.push(m),
+    scaffold: () => { throw new Error('already exist(s). Pass --force to overwrite'); },
+    tour,
+  });
+  const said = lines.filter((l) => /nothing was written/.test(l));
+  assert.equal(said.length, 1, `said ${said.length} times, wanted exactly one`);
+  assert.match(lines.join('\n'), /--force/);
+  assert.match(lines.join('\n'), /--dir/);
+  // The scores still print: the lessons landed in the store either way.
+  assert.equal(out.laps.length, 2);
+});
+
+test('a run that wrote something does not warn about writing', async () => {
+  const dir = tempDir();
+  const { tour } = fakeTour([{ screens: ['A', 'B'] }]);
+  const lines = [];
+  await agentCommand({
+    flags: { url: 'http://x', name: 'app', laps: 1 },
+    learnedOpts: { dir },
+    log: (m) => lines.push(m),
+    scaffold: () => '/tmp/wrote',
+    tour,
+  });
+  assert.equal(/nothing was written/.test(lines.join('\n')), false);
+});
+
+test('a run with no scaffold at all is not warned about a profile', async () => {
+  // --build absent and nothing to write is a normal, useful run: the walk still
+  // filled the store. A warning here would fire on every scaffold-less lap.
+  const dir = tempDir();
+  const { tour } = fakeTour([{ screens: ['A', 'B'] }]);
+  const lines = [];
+  await agentCommand({
+    flags: { url: 'http://x', name: 'app', laps: 1 },
+    learnedOpts: { dir },
+    log: (m) => lines.push(m),
+    tour,
+  });
+  assert.equal(/nothing was written/.test(lines.join('\n')), false);
+});

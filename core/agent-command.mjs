@@ -321,5 +321,21 @@ export async function agentCommand(opts = {}) {
   log('');
   log(`▸ ${laps.length} lap(s): ${laps.map((l) => l.score).join(' → ')}`
     + `  (stopped on ${stopped === 'plateau' ? 'a plateau' : '--laps'})`);
+
+  // Said once, at the end, when NO lap managed to write.
+  //
+  // The per-lap warning is easy to lose in a hundred lines of walk output, and
+  // everything after it reads like success: three laps, rising scores, a flow
+  // recorded. But the profile on disk is untouched, so a `build` that follows
+  // films the OLD beats.json and reports it as this run's video — the same class
+  // of stale-cut mismatch render.sh refuses a leftover audio track for.
+  //
+  // Scores are still worth printing above: the lessons DID land in the store, and
+  // the next tour is better for them whether or not a profile was written.
+  if (opts.scaffold && laps.length > 0 && laps.every((l) => !l.dir)) {
+    log(`▸ nothing was written: "${name}" already has a profile, so what these `
+      + 'laps learned is in the store but not in a video.');
+    log('  Pass --force to overwrite it, or --dir to write a second profile beside it.');
+  }
   return { name, laps, stopped, toured, dir };
 }
