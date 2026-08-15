@@ -21,17 +21,18 @@
       "caption": "cofidiagrams",
       "action": "hold",
       "selector": "#root",
-      "hold": 2.05,
+      "hold": 3,
       "position": "center",
       "weight": 100,
-      "pinned": true
+      "pinned": true,
+      "narration": "Coficube. Preview appears here."
     },
     {
       "id": "10-see-0",
       "chapter": "cofidiagrams",
       "caption": "cofidiagrams",
       "action": "hover",
-      "hold": 2.05,
+      "hold": 3,
       "position": "bottom",
       "weight": 50,
       "selector": "header.toolbar",
@@ -45,7 +46,7 @@
       "selector": "#root > div:nth-child(1) > div:nth-child(2) > label:nth-child(1) > select:nth-child(1)",
       "option": "Sequence",
       "label": "Example",
-      "hold": 1.71,
+      "hold": 2.5,
       "position": "bottom",
       "weight": 48
     },
@@ -57,20 +58,21 @@
       "selector": "#root > div:nth-child(1) > div:nth-child(2) > label:nth-child(6) > select:nth-child(1)",
       "option": "SVG",
       "label": "Format",
-      "hold": 1.71,
+      "hold": 2.5,
       "position": "bottom",
       "weight": 47
     },
     {
       "id": "80-do",
       "chapter": "cofidiagrams",
-      "caption": "Designer",
+      "caption": "One click: Designer.",
       "action": "click",
-      "hold": 1.71,
+      "hold": 2.5,
       "position": "bottom",
       "weight": 45,
       "selector": "#root > div:nth-child(1) > header:nth-child(1) > div:nth-child(2) > button:nth-child(4)",
-      "label": "Designer"
+      "label": "Designer",
+      "narration": "Designer — and that is the whole step."
     },
     {
       "id": "80-result",
@@ -80,32 +82,34 @@
       "needs": "80-do",
       "timeout": 30,
       "quiet": 1.5,
-      "hold": 2.73,
+      "hold": 4,
       "position": "bottom",
       "weight": 46
     },
     {
       "id": "20-to-1",
       "chapter": "Fix / Convert",
-      "caption": "Fix / Convert",
+      "caption": "Now: Fix / Convert.",
       "action": "click",
       "selector": "#root > div:nth-child(1) > header:nth-child(1) > div:nth-child(2) > button:nth-child(2)",
       "text": "Fix / Convert",
       "label": "Fix / Convert",
-      "hold": 1.71,
+      "hold": 2.5,
       "position": "bottom",
-      "weight": 46
+      "weight": 46,
+      "narration": "That is Fix / Convert doing its job."
     },
     {
       "id": "20-see-1",
       "chapter": "Fix / Convert",
-      "caption": "Fix / Convert",
+      "caption": "cofidiagrams",
       "action": "hover",
-      "hold": 2.05,
+      "hold": 3,
       "position": "bottom",
       "weight": 44,
       "selector": "header.toolbar",
-      "highlight": "header.toolbar"
+      "highlight": "header.toolbar",
+      "narration": "This is cofidiagrams, inside Coficube."
     },
     {
       "id": "20-select-0",
@@ -115,7 +119,7 @@
       "selector": "#root > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > label:nth-child(4) > select:nth-child(1)",
       "option": "PlantUML",
       "label": "as",
-      "hold": 1.71,
+      "hold": 2.5,
       "position": "bottom",
       "weight": 42,
       "needs": "20-to-1"
@@ -128,7 +132,7 @@
       "selector": "#root > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > label:nth-child(7) > select:nth-child(1)",
       "option": "Format (PlantUML ↔ Mermaid)",
       "label": "Mode",
-      "hold": 1.71,
+      "hold": 2.5,
       "position": "bottom",
       "weight": 41,
       "needs": "20-to-1"
@@ -141,7 +145,7 @@
       "selector": "#root > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > label:nth-child(8) > select:nth-child(1)",
       "option": "PlantUML",
       "label": "To",
-      "hold": 1.71,
+      "hold": 2.5,
       "position": "bottom",
       "weight": 40,
       "needs": "20-to-1"
@@ -149,14 +153,15 @@
     {
       "id": "81-do",
       "chapter": "Fix / Convert",
-      "caption": "Code",
+      "caption": "Code, pressed.",
       "action": "click",
-      "hold": 1.71,
+      "hold": 2.5,
       "position": "bottom",
       "weight": 44,
       "selector": "#root > div:nth-child(1) > header:nth-child(1) > div:nth-child(2) > button:nth-child(5)",
       "label": "Code",
-      "needs": "20-to-1"
+      "needs": "20-to-1",
+      "narration": "Code, and the app takes it from there."
     },
     {
       "id": "81-result",
@@ -166,21 +171,22 @@
       "needs": "81-do",
       "timeout": 30,
       "quiet": 1.5,
-      "hold": 2.73,
+      "hold": 4,
       "position": "bottom",
       "weight": 45
     },
     {
       "id": "30-to-2",
       "chapter": "Graph",
-      "caption": "Graph",
+      "caption": "Graph — done.",
       "action": "click",
       "selector": "#root > div:nth-child(1) > header:nth-child(1) > div:nth-child(2) > button:nth-child(3)",
       "text": "Graph",
       "label": "Graph",
-      "hold": 1.71,
+      "hold": 2.5,
       "position": "bottom",
-      "weight": 40
+      "weight": 40,
+      "narration": "One press of Graph, and the work starts."
     },
     {
       "id": "30-connect",
@@ -191,7 +197,7 @@
       "to": "[data-id=\"1-App-null-target\"]",
       "fromLabel": "User",
       "toLabel": "App",
-      "hold": 2.05,
+      "hold": 3,
       "position": "bottom",
       "weight": 41,
       "needs": "30-to-2"
@@ -199,21 +205,22 @@
     {
       "id": "40-to-3",
       "chapter": "File ▾",
-      "caption": "File ▾",
+      "caption": "File ▾, pressed.",
       "action": "click",
       "selector": "button.popover-trigger",
       "text": "File ▾",
       "label": "File ▾",
-      "hold": 1.71,
+      "hold": 2.5,
       "position": "bottom",
-      "weight": 34
+      "weight": 34,
+      "narration": "File ▾, and the app takes it from there."
     },
     {
       "id": "40-see-3",
       "chapter": "File ▾",
-      "caption": "File ▾",
+      "caption": "cofidiagrams",
       "action": "hover",
-      "hold": 2.05,
+      "hold": 3,
       "position": "bottom",
       "weight": 32,
       "selector": "header.toolbar",
@@ -227,7 +234,7 @@
       "selector": "#root > div:nth-child(1) > header:nth-child(1) > div:nth-child(5) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(6) > select:nth-child(1)",
       "option": "Source (.puml/.mmd)",
       "label": "Source (.puml/.mmd)",
-      "hold": 1.71,
+      "hold": 2.5,
       "position": "bottom",
       "weight": 30,
       "needs": "40-to-3"
@@ -238,10 +245,11 @@
       "caption": "cofidiagrams",
       "action": "hold",
       "selector": "#root",
-      "hold": 2.05,
+      "hold": 3,
       "position": "center",
       "weight": 100,
-      "pinned": true
+      "pinned": true,
+      "narration": false
     }
   ]
 }
