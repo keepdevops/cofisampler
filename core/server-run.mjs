@@ -53,7 +53,10 @@ export const STAGES = {
   // captions and `agent` only writes with --force, which this deliberately does
   // not offer. So the panel's version is safe to press on a profile you have
   // edited: what you get back is the report and the learning.
-  agent: { argv: ['agent'], opts: ['laps', 'target', 'writer', 'llm', 'settle', 'driver', 'build'] },
+  agent: {
+    argv: ['agent'],
+    opts: ['laps', 'target', 'writer', 'llm', 'settle', 'driver', 'build', 'read-help'],
+  },
   // Signing in needs a real browser and a real person; the server can only
   // start it. Localhost-only, like everything else this server spawns.
   login: { argv: ['login'] },
@@ -134,6 +137,10 @@ export const OPTIONS = {
   // "true" the string is refused rather than read as consent to spend five
   // minutes of ffmpeg per lap.
   build: bool('build'),
+  // Whether the walk also goes and reads the app's Help page. A boolean, so a
+  // truthy string is refused rather than read as consent to spend a page load
+  // against someone's application before anything is filmed.
+  'read-help': bool('read-help'),
 
   // ── overlay ──────────────────────────────────────────────────────────────
   presenter: path('presenter'),

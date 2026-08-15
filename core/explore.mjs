@@ -27,6 +27,7 @@ import { resolveExecutable } from './browser.mjs';
 import { probePage, DEFAULT_SETTLE_MS } from './probe.mjs';
 import { digestEvidence } from './evidence.mjs';
 import { collectNav, judgeTarget, isAdvance, FORBIDDEN } from './explore-nav.mjs';
+import { findHelpLink, readHelp } from './help-page.mjs';
 import { flowRankBoost } from './knowledge/flows.mjs';
 import { lessonsInto } from './learned-cycle.mjs';
 import { followForward, walkRoute, pressAdvance } from './explore-walk.mjs';
@@ -153,6 +154,9 @@ export async function exploreApp(url, opts = {}) {
   const screens = [];
   const skipped = [];
   let tail = [];
+  // Prose from the app's own Help page, when --read-help asked for it. Not a
+  // screen — evidence the writers reason from. See core/help-page.mjs.
+  let help = null;
 
   try {
     const ctxOpts = { viewport: { width: opts.width || 1600, height: opts.height || 900 } };
@@ -174,13 +178,32 @@ export async function exploreApp(url, opts = {}) {
     });
     const seen = new Set([signature(home)]);
 
+    // Read the app's own Help page first, when asked to.
+    //
+    // First for two reasons. What that page says is the vocabulary every later
+    // line is written in, and this is the one moment the walk is certainly on the
+    // front door — readHelp returns here, and nothing has moved yet. Doing it
+    // after the route walk would also skip it entirely under --path-only, which
+    // returns before discovery starts.
+    //
+    // Its own collectNav rather than the one below: that call feeds the queue and
+    // ranks by which screens have been visited, so moving it up here would change
+    // the order the tour walks in as a side effect of reading documentation.
+    //
+    // The help page never becomes a screen. See core/help-page.mjs.
+    if (opts.readHelp) {
+      const link = findHelpLink({ nav: await page.evaluate(collectNav) });
+      if (link) help = await readHelp(page, link, { url, settleMs, log });
+      else log('  · --read-help: this app exposes no Help, Docs or About link');
+    }
+
     // A named route runs first and unconditionally: it is the one thing the
     // person running this has actually told us about their application.
     if (opts.route?.length) {
       const routed = await walkRoute(page, opts.route, { settleMs, refuse, seen, log });
       screens.push(...routed.found);
       tail = routed.tail;
-      if (opts.routeOnly) return { screens, skipped, tail };
+      if (opts.routeOnly) return { screens, skipped, tail, help };
       try {
         await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20000 });
         await page.waitForTimeout(settleMs);
@@ -373,7 +396,7 @@ export async function exploreApp(url, opts = {}) {
       skipped.push(...more.skipped);
     }
 
-    return { screens, skipped, tail, lessons };
+    return { screens, skipped, tail, lessons, help };
   } finally {
     await browser.close();
   }

@@ -92,6 +92,15 @@ Rules, in order of importance:
    Never invent metrics, customer names, integrations, speeds or prices.
 2. Name the thing. "Everything lives under Projects" beats "This is the part
    that matters." Quote the app's own words where they are good.
+
+   The evidence may carry "help" — what the application itself says a named
+   control does, taken from its tooltips and accessible descriptions — and
+   "sections", what it says a heading is for. These are the authors of the
+   product explaining their own feature, so prefer them over anything you would
+   infer from a label. A beat that presses "Deploy" should say what Deploy does
+   according to its help, not that a button was pressed. Reword them to fit the
+   beat and the word budget; do not quote a tooltip verbatim if it reads like an
+   instruction to a user rather than a description of the product.
 3. Match the beat's action. A "click" beat is a moment of cause and effect; a
    "scroll" beat is a survey; a "hold" beat is a title card.
 4. The first beat introduces the product. The last is a closing card — give it
@@ -114,6 +123,28 @@ The beats are one story, not six independent labels. Across the whole plan:
 chapter is the name of this moment in two or three words. A beat's plan entry
 already carries the screen it is on; keep that meaning and shorten it if it is
 long. Do not rename a screen into something the evidence never called it.`;
+
+/**
+ * Prose from the app's own Help or Docs page, when --read-help went and read one.
+ *
+ * Labelled as NOT on screen, and told so explicitly. It is the best description
+ * of the product that exists — its authors writing at length about it — and it is
+ * also the one piece of evidence a viewer cannot check against the picture. So it
+ * is for understanding what the application is FOR; a caption that quotes it
+ * describes a page the video never shows.
+ */
+function helpLine(appHelp) {
+  const text = String(appHelp ?? '').replace(/\s+/g, ' ').trim();
+  if (!text) return [];
+  return [
+    '',
+    'FROM THE APPLICATION\'S OWN HELP PAGE (read separately, NOT shown in the',
+    'video). Use it to understand what this product is for and to get its',
+    'vocabulary right. Do not describe this page or imply the viewer is looking',
+    'at it:',
+    text.slice(0, 1200),
+  ];
+}
 
 /** The screens this tour walks, in order — the spine the arc is written along. */
 function flowLine(flow) {
@@ -159,7 +190,7 @@ function normalize(raw) {
 /**
  * Write a script.
  *
- * @param opts { digest, digests, plan, flow, retry, name, log }
+ * @param opts { digest, digests, plan, flow, appHelp, retry, name, log }
  * @returns { lines } in the shape applyScript expects
  * @throws naming the offline fallback — a script run that dies on a network
  *         blip should not leave someone without a way to finish the video.
@@ -180,6 +211,7 @@ export async function write(opts = {}) {
       'Describe each beat using ITS screen\'s words, not the first screen\'s:',
       JSON.stringify(opts.digests, null, 2),
     ] : []),
+    ...helpLine(opts.appHelp),
     ...flowLine(opts.flow),
     '',
     'PLAN (beats already recorded, in order):',

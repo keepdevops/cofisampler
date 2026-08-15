@@ -229,6 +229,7 @@ export const COMMANDS = {
       llm: { arg: 'E', doc: 'LLM engine: compatible (local/any OpenAI API), anthropic, openai, auto' },
       'llm-explore': { type: 'boolean', doc: 'let the model find screens the patterns missed' },
       deep: { type: 'boolean', doc: "follow the app's flow forward, not just out from the home screen" },
+      'read-help': { type: 'boolean', doc: "read the app's own Help/Docs page for what it says it does" },
       refuse: { arg: 'A,B', doc: 'labels to leave alone, e.g. "Reindex everything"' },
       allow: { arg: 'A,B', doc: 'deprecated — herocap presses by default; use --refuse to hold something back' },
       path: { arg: 'A,B,C', doc: 'walk this exact route of control labels, in order' },

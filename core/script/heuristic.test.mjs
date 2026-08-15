@@ -198,3 +198,104 @@ test('a line is trimmed to whole sentences to fit its budget', async () => {
   assert.match(toBudget('A single very long sentence with many words in it', 4), /…$/);
   assert.equal(toBudget('anything', 0), '');
 });
+
+/* ── quoting what the app says about its own controls ─────────────────────── */
+
+const helpful = {
+  ...digest,
+  help: [
+    { label: 'New invoice', text: 'Starts a draft invoice from your last one.' },
+    { label: 'Search invoices…', text: 'Searches every invoice you have issued, paid or not.' },
+  ],
+  sections: [
+    { heading: 'Recent activity', text: 'Every change anyone on the team made this week.' },
+  ],
+};
+
+test('a press says what the control does, not that a button was pressed', async () => {
+  // The whole point of the help harvest. "New invoice — one click, and it is
+  // done" said nothing about New invoice and was narrated identically on every
+  // press in the video.
+  const l = byId((await write({ digest: helpful, plan })).lines)['90-do'];
+  assert.match(l.narration, /Starts a draft invoice/);
+  assert.doesNotMatch(l.narration, /one click/);
+});
+
+test('a control with no help still gets a line', async () => {
+  const l = byId((await write({ digest, plan })).lines)['90-do'];
+  assert.match(l.narration, /New invoice/);
+});
+
+test('several presses with no help do not narrate one sentence twice', async () => {
+  // A tour presses everything it can, and one fallback template repeated five
+  // times is the single thing that makes a generated script sound generated.
+  const presses = [
+    { id: '90-do', action: 'click', target: 'Deploy' },
+    { id: '91-do', action: 'click', target: 'Run' },
+    { id: '92-do', action: 'click', target: 'Publish' },
+  ];
+  const { lines } = await write({ digest, plan: presses });
+  const shapes = lines.map((l) => l.narration.replace(/Deploy|Run|Publish/g, 'X'));
+  assert.equal(new Set(shapes).size, shapes.length, `templates repeated: ${shapes.join(' | ')}`);
+});
+
+test('the same tour written twice produces the same lines', async () => {
+  // The varied fallbacks are chosen by beat index, never at random: this
+  // writer's value is that its output is reproducible and checkable by eye.
+  const once = await write({ digest, plan });
+  const twice = await write({ digest, plan });
+  assert.deepEqual(once.lines, twice.lines);
+});
+
+test('a scroll and a hover prefer the section blurb over the positional line', async () => {
+  const lines = byId((await write({
+    digest: helpful,
+    plan: [
+      { id: '02-look', action: 'hover' },
+      { id: '06-scroll', action: 'scroll' },
+    ],
+  })).lines);
+  assert.match(lines['06-scroll'].narration, /Every change anyone on the team made/);
+  assert.doesNotMatch(lines['06-scroll'].narration, /end to end/);
+});
+
+test('a field quotes its own hint instead of instructing the viewer', async () => {
+  const l = byId((await write({ digest: helpful, plan })).lines)['05-type'];
+  assert.match(l.narration, /Searches every invoice/);
+  assert.equal(l.typeText, 'invoices');
+});
+
+test('help is matched past an icon or an arrow on the label', async () => {
+  // The planner records the label as the DOM read it. "🚀 Deploy", "Deploy →"
+  // and "Deploy" are one control, and an equality check finds none of them.
+  const d = { ...digest, help: [{ label: '🚀 Deploy →', text: 'Ships the current build.' }] };
+  const l = byId((await write({
+    digest: d, plan: [{ id: '90-do', action: 'click', target: 'Deploy' }],
+  })).lines)['90-do'];
+  assert.match(l.narration, /Ships the current build/);
+});
+
+test("the help page's prose opens the video when the page itself is thin", async () => {
+  const thin = { title: 'Console', headings: ['Console'], buttons: ['Run'] };
+  const l = byId((await write({
+    digest: thin,
+    plan,
+    appHelp: 'Kestrel runs scheduled jobs across your fleet and tells you when one fails.',
+  })).lines)['01-open'];
+  assert.match(l.narration, /scheduled jobs/);
+});
+
+test('help is never borrowed from a control with a different label', async () => {
+  // "Deploy again" contains "Deploy". A real tour of a page with both buttons
+  // narrated Deploy's tooltip over a press of Deploy again — a fluent, confident
+  // sentence about a different control, which nothing downstream can catch.
+  const d = {
+    ...digest,
+    help: [{ label: 'Deploy', text: 'Pushes this workspace live to production.' }],
+  };
+  const l = byId((await write({
+    digest: d, plan: [{ id: '90-do', action: 'click', target: 'Deploy again' }],
+  })).lines)['90-do'];
+  assert.doesNotMatch(l.narration, /Pushes this workspace live/);
+  assert.match(l.narration, /Deploy again/, 'and it falls back rather than going silent');
+});

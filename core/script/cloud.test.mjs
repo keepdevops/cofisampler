@@ -72,3 +72,38 @@ test('an empty narration comes back as a deliberately silent beat', async () => 
   assert.equal(out.lines[0].narration, false);
   assert.equal(out.lines[0].chapter, 'The Product');
 });
+
+/* ── the app's own words about itself ─────────────────────────────────────── */
+
+test("the model is told to prefer the app's own description of a control", async () => {
+  const { system } = await ask({});
+  assert.match(system, /"help"/);
+  assert.match(system, /prefer them over anything you would\s+infer from a label/);
+});
+
+test('help-page prose is given, and marked as never shown on screen', async () => {
+  // It is the best description of the product that exists and the one piece of
+  // evidence a viewer cannot check against the picture. A caption quoting it
+  // would describe a page the video never shows.
+  const { prompt } = await ask({
+    appHelp: 'Cofi runs scheduled jobs across your fleet and tells you when one fails.',
+  });
+  assert.match(prompt, /scheduled jobs across your fleet/);
+  assert.match(prompt, /NOT shown in the/);
+});
+
+test('no help read means no empty block in the prompt', async () => {
+  const { prompt } = await ask({});
+  assert.equal(/HELP PAGE/.test(prompt), false);
+  const blank = await ask({ appHelp: '   ' });
+  assert.equal(/HELP PAGE/.test(blank.prompt), false);
+});
+
+test('the control help already travels with the evidence', async () => {
+  // digestEvidence puts `help` on the digest, so the cloud writer needs no
+  // separate channel for it — one place decides what evidence is.
+  const { prompt } = await ask({
+    digest: { title: 'Cofi', help: [{ label: 'Launch', text: 'Starts every agent in the swarm.' }] },
+  });
+  assert.match(prompt, /Starts every agent in the swarm/);
+});

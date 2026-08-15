@@ -120,6 +120,7 @@ export async function appsRoute(req, url, ctx) {
         path: body.path || undefined,
         'path-only': !!body.pathOnly,
         'llm-explore': !!body.llmExplore,
+        'read-help': !!body.readHelp,
         llm: body.llm || undefined,
         settle: body.settle || undefined,
       };

@@ -139,6 +139,9 @@ function walkBrowser(flags, { refuse, log, rotted, knowledge }) {
     // may be done, so this does not loosen any of the refusal rules.
     useLLM: flags.llm != null || !!flags['llm-explore'],
     deep: !!flags.deep,
+    // Go and read the app's own Help or Docs page for prose about the product.
+    // Costs one page load before anything is filmed, so it is asked for.
+    readHelp: !!flags['read-help'],
     refuse,
     route: flags.path ? String(flags.path).split(',').map((x) => x.trim()).filter(Boolean) : [],
     routeOnly: !!flags['path-only'],
@@ -171,7 +174,7 @@ export async function tourCommand(opts = {}) {
     ? String(flags.refuse).split(',').map((x) => x.trim()).filter(Boolean) : [];
 
   log(`▸ touring "${name}" at ${flags.url}`);
-  const { screens, skipped, tail, lessons } = await walkApp(flags, {
+  const { screens, skipped, tail, lessons, help } = await walkApp(flags, {
     name, refuse, log,
     // Injected so a test can point the store at a temp dir. Absent in normal
     // use, which means ~/.herocap/learned — the store follows the user.
@@ -238,6 +241,10 @@ export async function tourCommand(opts = {}) {
       // Each screen's own words, so a beat is described by the screen it is
       // actually on. Keyed by name, which planTour used as the chapter.
       digests: Object.fromEntries(screens.map((s) => [s.name, s.digest])),
+      // What the app's own Help page says it is for, when one was read. Global
+      // rather than per-screen: it describes the product, not a screen, and both
+      // writers are told the video never shows it.
+      appHelp: help?.text || null,
       log,
     });
     beats = written.beats;

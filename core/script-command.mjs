@@ -136,7 +136,17 @@ export async function composeScript(opts = {}) {
   // this the writer sees only the screen it started on and stamps that screen's
   // words across the whole video — every scene captioned "Invoices" because the
   // home page's h1 said so. Keyed by chapter, which is already the screen name.
-  const ctx = { digest, digests: opts.digests || null, name: opts.name, flow, log };
+  const ctx = {
+    digest,
+    digests: opts.digests || null,
+    name: opts.name,
+    flow,
+    // Prose from the app's own Help page, when one was read. Passed to whichever
+    // writer is resolved rather than to the cloud one only: the offline writer is
+    // the default, and it is the one whose lines are thinnest without it.
+    appHelp: opts.appHelp || null,
+    log,
+  };
   const script = await writer.write({ ...ctx, plan });
   const merged = applyScript(beats, script);
 
