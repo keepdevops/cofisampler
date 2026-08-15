@@ -25,7 +25,9 @@
  */
 
 import { observe, refusalsFrom, derivePatterns } from './learned.mjs';
-import { observeScreen, observeAnchor, observeRot, observeFlow } from './learned-records.mjs';
+import {
+  observeScreen, observeAnchor, observeRot, observeFlow, flowKey,
+} from './learned-records.mjs';
 import {
   loadLearned, saveLearned, loadAllLearned, loadPatterns, savePatterns,
 } from './learned-store.mjs';
@@ -77,7 +79,18 @@ export function remember(prior, o = {}) {
   }
   for (const rot of rots) store = observeRot(store, { ...rot, at });
   if (screens.length >= 2) {
-    store = observeFlow(store, { screens: screens.map((s) => s.name), at });
+    const walked = screens.map((s) => s.name);
+    const routed = declaredRoute(screens);
+    // A route the operator typed is the strongest evidence herocap ever gets
+    // about an application, and it arrives on the FIRST run — when every
+    // discovered order still looks equally good. So it is kept as its own flow.
+    // When the route was the whole tour (--path-only) the two sequences are one
+    // record, and folding it twice would count a single walk as two.
+    const same = routed.length >= 2 && flowKey(routed) === flowKey(walked);
+    store = observeFlow(store, { screens: walked, at, declared: same });
+    if (routed.length >= 2 && !same) {
+      store = observeFlow(store, { screens: routed, at, declared: true });
+    }
   }
 
   for (const label of refusalsFrom(store)) {
@@ -99,6 +112,23 @@ export function remember(prior, o = {}) {
     log(`  ⚠ could not write what this tour learned: ${err.message}`);
   }
   return store;
+}
+
+/**
+ * The screens this walk reached because the operator named them.
+ *
+ * `walkRoute` stamps `kind: 'route'` on every screen a `--path` reached, so the
+ * declared sequence is read back off the screens themselves rather than passed
+ * down from the flags. That keeps this driver-blind, the way `screenRecord` is:
+ * a native walk simply has no route screens and gets an empty list.
+ *
+ * The home screen leads it because a flow is only meaningful from where the
+ * tour starts, and it is what `orderScreensByFlow` matches its first element
+ * against.
+ */
+function declaredRoute(screens = []) {
+  const routed = screens.slice(1).filter((s) => s?.kind === 'route').map((s) => s.name);
+  return routed.length === 0 ? [] : [screens[0]?.name, ...routed].filter(Boolean);
 }
 
 /**

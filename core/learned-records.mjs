@@ -135,7 +135,14 @@ export function flowKey(screens = []) {
  * flow. `seen` counts how often this exact order was walked, which is what
  * ranking prefers when two routes compete.
  *
- * @param o { screens, at }
+ * `declared` marks a route the operator typed as `--path`. It is kept BESIDE
+ * the count rather than folded into it: inflating `seen` would buy the same
+ * ranking while making the store lie about how often the route was walked, and
+ * the whole point of keeping evidence instead of verdicts is that a wrong
+ * lesson stays findable by eye. Sticky once set — discovery later walking the
+ * same order is corroboration, not grounds to forget a person named it.
+ *
+ * @param o { screens, at, declared }
  */
 export function observeFlow(store, o = {}) {
   const screens = (o.screens || []).map((s) => String(s ?? '').trim()).filter(Boolean);
@@ -143,6 +150,7 @@ export function observeFlow(store, o = {}) {
   return fold(store, 'flows', flowKey(screens), (prev) => ({
     screens,
     seen: (prev?.seen || 0) + 1,
+    declared: Boolean(prev?.declared || o.declared),
     lastSeen: o.at || prev?.lastSeen || null,
   }));
 }

@@ -73,6 +73,9 @@ export function recordsFrom(store) {
       text: screens,
       screens,
       seen: rec?.seen ?? 0,
+      // Whether a person named this route. Carried through so ranking can
+      // prefer it without reaching back into the store.
+      declared: rec?.declared ?? false,
     });
   }
 

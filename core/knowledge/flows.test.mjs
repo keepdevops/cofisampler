@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 
 import { recordsFrom } from './records.mjs';
 import { index } from './retrieve.mjs';
-import { flowRankBoost, orderScreensByFlow } from './flows.mjs';
+import { flowRankBoost, orderScreensByFlow, confidence } from './flows.mjs';
 
 const STORE = {
   app: 'demo',
@@ -39,6 +39,50 @@ test('orderScreensByFlow follows the best-known tour without dropping screens', 
   ];
   const ordered = orderScreensByFlow(screens, KNOWLEDGE);
   assert.deepEqual(ordered.map((s) => s.name), ['Home', 'Agents', 'Deploy', 'Settings']);
+});
+
+// A --path the operator typed arrives on the first tour, when everything
+// discovery found has seen: 1 and nothing distinguishes the routes. If the
+// declared one did not outrank a walk that merely happened twice, naming the
+// route would buy nothing until the third run — which is after the demo.
+test('a route the operator declared outranks one discovery merely walked', () => {
+  const store = {
+    app: 'demo',
+    flows: {
+      'Home→Reports': { screens: ['Home', 'Reports'], seen: 3 },
+      'Home→Launch': { screens: ['Home', 'Launch'], seen: 1, declared: true },
+    },
+  };
+  const knowledge = index(recordsFrom(store));
+  assert.ok(
+    flowRankBoost(knowledge, ['Home'], 'Launch') > flowRankBoost(knowledge, ['Home'], 'Reports'),
+    'the named route wins on the first tour after it was named',
+  );
+});
+
+test('declaring a route adds to the count rather than replacing it', () => {
+  // So a declared route that keeps working still climbs, and one the app has
+  // outgrown is eventually overtaken by an order that actually holds.
+  assert.ok(confidence({ seen: 2, declared: true }) > confidence({ seen: 1, declared: true }));
+  assert.equal(confidence({ seen: 1 }), 1);
+  assert.equal(confidence({}), 1, 'a flow with no count is still worth something');
+});
+
+test('a declared flow orders the screens even against a better-worn route', () => {
+  const store = {
+    app: 'demo',
+    flows: {
+      'Home→Settings→Agents': { screens: ['Home', 'Settings', 'Agents'], seen: 3 },
+      'Home→Agents→Settings': { screens: ['Home', 'Agents', 'Settings'], seen: 1, declared: true },
+    },
+  };
+  const screens = [
+    { name: 'Home', probe: { ready: 'body' } },
+    { name: 'Settings', probe: { ready: 'body' } },
+    { name: 'Agents', probe: { ready: 'body' } },
+  ];
+  const ordered = orderScreensByFlow(screens, index(recordsFrom(store)));
+  assert.deepEqual(ordered.map((s) => s.name), ['Home', 'Agents', 'Settings']);
 });
 
 test('with no matching flow the explore order is kept', () => {

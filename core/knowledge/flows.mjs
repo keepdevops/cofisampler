@@ -7,6 +7,27 @@
 
 import { query as queryKnowledge } from './retrieve.mjs';
 
+/**
+ * What a declared route is worth, in units of "times walked".
+ *
+ * Deliberately larger than any `seen` a real application accumulates in the
+ * handful of tours between one demo and the next. A person typing
+ * `--path "Orchestrator,Configure Agents,Launch"` has told herocap the route
+ * their product demo takes; discovery walking some other order twice is not
+ * better evidence than that, and the first tour after the operator's is exactly
+ * when the two would otherwise tie.
+ */
+const DECLARED_WORTH = 5;
+
+/**
+ * How much this flow is worth trusting.
+ *
+ * Added to the count rather than replacing it, so a declared route that keeps
+ * working still climbs, and one the app has outgrown is still overtaken
+ * eventually by an order that actually holds.
+ */
+export const confidence = (flow) => (flow?.seen || 1) + (flow?.declared ? DECLARED_WORTH : 0);
+
 /** Does a learned flow continue through this navigation label from here? */
 function matchesNext(flow, visited, label) {
   const seq = flow?.screens || [];
@@ -31,7 +52,7 @@ export function flowRankBoost(knowledge, visitedNames = [], targetText = '') {
   let boost = 0;
   for (const hit of hits) {
     if (!matchesNext(hit, visitedNames, targetText)) continue;
-    boost = Math.max(boost, hit.seen || 1);
+    boost = Math.max(boost, confidence(hit));
   }
   return boost;
 }
@@ -53,7 +74,7 @@ export function orderScreensByFlow(screens = [], knowledge) {
     if (seq[0] !== home.name) continue;
     const tail = seq.slice(1);
     if (tail.length === 0) continue;
-    const score = (hit.seen || 1) * tail.length;
+    const score = confidence(hit) * tail.length;
     if (!best || score > best.score) best = { tail, score };
   }
   if (!best) return screens;
