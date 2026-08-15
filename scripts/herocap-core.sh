@@ -275,11 +275,19 @@ Pipeline:
   render              composite + encode   → dist/hero.mp4, hero.webm, poster.jpg
   build | all         all of them, in order
 
+Change the cut without re-recording:
+  fit --target LEN    make it shorter or longer: squeezes holds, then drops the
+                      lightest beats — 45, 1:30, 2m
+  script              re-read the app and rewrite every caption and narration
+  present             play the finished cut fullscreen and record you narrating
+
 Connect an application (no profile needed):
   ui | ux | menu | wizard
                       interactive wizard: pick an app, or connect a new one
   web | gui           browser UI on :4180 — visual element picker, beat editor
   init --url URL      probe a running app and scaffold a working profile
+  tour --url URL      walk the whole app and scaffold a video of it, at a
+                      length you pick (--target 1:30)
   probe --url URL     report the handles herocap can drive on that page
   apps                list connected applications
 
@@ -287,6 +295,8 @@ Other:
   login               open a browser, sign in by hand, save the session so
                       captures of an app behind auth are filmed logged-in
   serve | preview     preview server on :4173 (Range-aware, so seeking works)
+  startup             print the profile's manual startup steps — what to bring
+                      up before a capture films an empty page
 
   Long-running servers (these outlive the terminal you start them from):
   up [web|serve]      start one detached, and say where it landed
