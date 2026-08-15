@@ -66,5 +66,15 @@ export function recordsFrom(store) {
     });
   }
 
+  for (const [key, rec] of Object.entries(store?.flows || {})) {
+    const screens = rec?.screens || key.split('→');
+    out.push({
+      id: `flow:${key}`, kind: 'flow', app,
+      text: screens,
+      screens,
+      seen: rec?.seen ?? 0,
+    });
+  }
+
   return out;
 }
