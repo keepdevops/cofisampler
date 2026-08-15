@@ -26,6 +26,29 @@ export function budgets(beats, pacing, rate = 170) {
   }));
 }
 
+/** What a beat actually says out loud — narration, or the caption it falls back to. */
+export function spokenWords(beat) {
+  const spoken = typeof beat?.narration === 'string' ? beat.narration : beat?.caption;
+  if (typeof spoken !== 'string') return null;
+  return spoken.split(/\s+/).filter(Boolean).length;
+}
+
+/**
+ * The beats whose spoken line is longer than the room given for it.
+ *
+ * Split out from tightLines because the script writer already knows the
+ * budgets — it was handed them — and re-deriving them from pacing there would
+ * be a second copy of this rule that can disagree with this one.
+ *
+ * @param room  { beatId: words } as budgets() returns
+ */
+export function overBudget(beats, room = {}) {
+  return beats.filter((b) => {
+    const said = spokenWords(b);
+    return said !== null && said > (room[b.id] ?? Infinity);
+  });
+}
+
 /**
  * The beats whose dialogue no longer fits the time they have.
  *
@@ -36,10 +59,5 @@ export function budgets(beats, pacing, rate = 170) {
  * to 1.35x.
  */
 export function tightLines(beats, pacing) {
-  const room = budgets(beats, pacing);
-  return beats.filter((b) => {
-    const spoken = typeof b.narration === 'string' ? b.narration : b.caption;
-    return typeof spoken === 'string'
-      && spoken.split(/\s+/).filter(Boolean).length > (room[b.id] ?? Infinity);
-  });
+  return overBudget(beats, budgets(beats, pacing));
 }
