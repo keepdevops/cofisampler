@@ -18,10 +18,11 @@
  * explore.mjs actually saw, and a beat with nothing to hang on is skipped.
  */
 
-import { awaitBeat } from './plan-controls.mjs';
+import { awaitBeat, AGENT_RESULT_TIMEOUT } from './plan-controls.mjs';
 import { screenBeats } from './plan-screen.mjs';
+import { orderScreensByFlow } from './knowledge/flows.mjs';
 
-import { mayOperate, bareLabel, UTILITY, DOES_THE_WORK } from './refusals.mjs';
+import { mayOperate, bareLabel, UTILITY, AGENT_WORK, workBoost } from './refusals.mjs';
 
 /** An id/testid/aria selector already identifies one element; see scaffold.mjs. */
 const isSpecific = (sel) => /^#|^\[data-testid|^\[aria-label/.test(sel || '');
@@ -63,7 +64,8 @@ function pickButton(buttons = [], refuse = [], inert = new Set()) {
     // The button that runs the product outranks everything else on the screen.
     // Big enough to beat DOM order and the multi-word bonus together: given
     // "Configure Agents" and "🚀 Launch Agent Swarm", the swarm is the shot.
-    if (DOES_THE_WORK.test(bareLabel(t))) score += 8;
+    // Shared with scaffold.mjs's pickButton — one scoring rule, two callers.
+    score += workBoost(t);
     // What the tour already found out. A control it pressed and watched change
     // nothing is a poor shot: the beat can only ever fail verification and film
     // as a broken take. Calculator's "All Clear" and "Change Sign" were both
@@ -102,7 +104,9 @@ function anchored(el, beat, { matchByText = true } = {}) {
  * @returns { beats, notes }
  */
 export function planTour(opts = {}) {
-  const screens = opts.screens || [];
+  const screens = opts.knowledge
+    ? orderScreensByFlow(opts.screens || [], opts.knowledge)
+    : (opts.screens || []);
   const name = opts.name || 'this application';
   const notes = [];
   if (screens.length === 0) throw new Error('plan: no screens to build a video from');
@@ -249,6 +253,13 @@ export function planTour(opts = {}) {
       weight: 46 - i,
       // A result with no press to produce it is a beat waiting for nothing.
       needs: `${n}-do`,
+      // Work an agent platform does is not a page load. A launch or a run is
+      // still thinking well after 30s, and the default gives up and films the
+      // spinner. Only for the presses that started that kind of work — every
+      // other result keeps the shorter default, so a screen that simply never
+      // changes is not two minutes of dead recording.
+      ...(AGENT_WORK.test(bareLabel(button.text || ''))
+        ? { timeout: AGENT_RESULT_TIMEOUT } : {}),
     })];
   };
 

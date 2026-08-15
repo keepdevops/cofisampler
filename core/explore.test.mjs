@@ -168,6 +168,11 @@ test('nothing is sent home when the page never left', () => {
   assert.equal(needsHome({ kind: 'forward' }, { atHome: true }), false);
 });
 
+test('a target re-scanned from the current screen is never sent home', () => {
+  assert.equal(needsHome({ kind: 'forward', fromHere: true }, { atHome: false }), false);
+  assert.equal(needsHome({ kind: 'card', fromHere: true }, { atHome: false }), false);
+});
+
 test('leaving home is not measured by the URL alone', () => {
   // The old guard was `page.url() !== url`. A tabbed application never changes
   // its URL, so after touring six tabs the page was plainly not home and the

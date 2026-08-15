@@ -73,7 +73,7 @@ const isSpecific = (sel) => /^#|^\[data-testid|^\[aria-label/.test(sel || '');
 
 // Chrome and utility controls make a poor headline action for a hero video.
 // Scoring only — a utility button is still pressed when it is the only one.
-import { mayOperate, bareLabel, UTILITY, DOES_THE_WORK } from './refusals.mjs';
+import { mayOperate, UTILITY, workBoost } from './refusals.mjs';
 
 /**
  * A beat referencing an element, or null when the probe found nothing usable.
@@ -127,8 +127,9 @@ function pickButton(buttons = [], refuse = []) {
     if (!t) score -= 5;                                    // unlabelled
     if (t.length > 0 && t.length <= 2) score -= 4;         // icon glyph
     if (UTILITY.test(t) || UTILITY.test(b.selector || '')) score -= 6;
-    // Same rule as plan.mjs: the button that runs the product wins.
-    if (DOES_THE_WORK.test(bareLabel(t))) score += 8;
+    // Same rule as plan.mjs, and literally the same function: two copies of
+    // this scoring would eventually pick two different hero shots.
+    score += workBoost(t);
     return { b, score };
   });
   scored.sort((x, y) => y.score - x.score);
