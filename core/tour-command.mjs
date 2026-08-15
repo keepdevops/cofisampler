@@ -81,6 +81,7 @@ async function walkApp(flags, { name, refuse, log, learnedOpts }) {
   // the list, and mayOperate cannot tell a learned label from a typed one.
   const known = recall(name, learnedOpts, log);
   const refuseAll = [...(refuse || []), ...known.refuse];
+  const knowledge = indexKnowledge(recordsFrom(known.store));
 
   const out = chosen?.surface
     ? await walkNative(chosen, flags, { name, refuse: refuseAll, log })
@@ -91,7 +92,7 @@ async function walkApp(flags, { name, refuse, log, learnedOpts }) {
       // prefers one that has not — evidence over the shape-based prior.
       rotted: rottenStrategies(known.store),
       // And the whole store, searchable, for the navigator's prompt.
-      knowledge: indexKnowledge(recordsFrom(known.store)),
+      knowledge,
     });
 
   remember(known.store, {
@@ -186,6 +187,7 @@ export async function tourCommand(opts = {}) {
 
   const planned = planTour({
     screens, name, tail, title: productTitle,
+    knowledge: indexKnowledge(recordsFrom(recall(name, opts.learnedOpts || {}, () => {}).store)),
     // Pressing is the demonstration; --no-press opts out.
     press: !flags['no-press'],
     refuse: flags.refuse ? String(flags.refuse).split(',').map((x) => x.trim()).filter(Boolean) : [],

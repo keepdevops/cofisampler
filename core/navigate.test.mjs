@@ -394,3 +394,41 @@ test('a refused label is still refused however much was learned about it', () =>
   const vetted = vetChoice({ action: 'click', label: 'Rebuild Index' }, offered, [], ['Rebuild Index']);
   assert.equal(vetted.ok, false);
 });
+
+/* ── the paths earlier tours took ──────────────────────────────────────────── */
+
+const FLOWS = index(recordsFrom({
+  app: 'demo',
+  flows: {
+    'Home→Orchestrator→Launch': { screens: ['Home', 'Orchestrator', 'Launch'], seen: 4 },
+    Home: { screens: ['Home'], seen: 9 },
+  },
+}));
+
+test('a learned path is put in front of the model as a hint', () => {
+  const p = buildPrompt({ digest: {}, controls: SCREEN, knowledge: FLOWS, visited: ['Home'] });
+  assert.match(p, /SUCCESSFUL PATHS FROM EARLIER TOURS/);
+  assert.match(p, /Home → Orchestrator → Launch/);
+});
+
+test('a one-screen "flow" says nothing the model cannot already see', () => {
+  const p = buildPrompt({ digest: {}, controls: SCREEN, knowledge: FLOWS, visited: ['Home'] });
+  assert.equal(p.split('\n').filter((l) => l.trim().startsWith('- Home')).length, 1, p);
+});
+
+test('with nowhere visited yet there is no path to offer', () => {
+  // The flow is keyed on where the tour has BEEN. Querying with nothing would
+  // return the store's most popular path regardless of relevance.
+  const p = buildPrompt({ digest: {}, controls: SCREEN, knowledge: FLOWS });
+  assert.ok(!p.includes('SUCCESSFUL PATHS'), p);
+});
+
+test('the hint stays a hint — it is short, and it grants nothing', () => {
+  const p = buildPrompt({ digest: {}, controls: SCREEN, knowledge: FLOWS, visited: ['Home'] });
+  const paths = p.split('\n').filter((l) => /^ {2}- .+ → /.test(l));
+  assert.ok(paths.length <= 3, `a transcript, not a hint: ${paths.length} paths`);
+  // A screen named in a path is not thereby a control that may be pressed.
+  const vetted = vetChoice({ action: 'click', label: 'Orchestrator' }, SCREEN);
+  assert.equal(vetted.ok, false);
+  assert.match(vetted.reason, /no control called "Orchestrator"/);
+});

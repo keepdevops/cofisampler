@@ -77,7 +77,46 @@ export const NOISE = /(cookie|analytics|newsletter|remember me)/i;
  * Matched against `bareLabel()` — "🚀 Launch Agent Swarm" is the exact shape
  * this has to catch.
  */
-export const DOES_THE_WORK = /^(launch|run|deploy|execute|generate|build|compile|train|simulate|analyse|analyze|evaluate|process|submit|publish|render|send|start|go|play|invoke|trigger|apply)\b/i;
+export const DOES_THE_WORK = /^(launch|run|deploy|execute|generate|build|compile|train|simulate|analyse|analyze|evaluate|orchestrate|process|submit|publish|render|send|start|go|play|invoke|trigger|apply)\b/i;
+
+/**
+ * The subset of work that is the WHOLE POINT on an agent platform.
+ *
+ * Two shapes, and the second is why this is not just more entries in
+ * DOES_THE_WORK. An anchored single verb catches "Launch Agent Swarm"; it
+ * cannot catch "Create Agent" or "Configure Agents", because `create` and
+ * `configure` on their own are ordinary form buttons — "Create account",
+ * "Configure notifications" — and promoting those would put the settings dialog
+ * back in the hero shot. It is the OBJECT that makes them the product.
+ *
+ * The verbs restated here overlap DOES_THE_WORK deliberately: that list decides
+ * whether a control does work at all, this one decides which work is worth the
+ * camera, and `workBoost` layers them. Still generic English — no application is
+ * named here, and nothing in it is a refusal.
+ */
+export const AGENT_WORK = new RegExp(
+  '^(?:launch|run|deploy|generate|execute|start|orchestrate|train|analyse|analyze)\\b'
+  + '|^(?:create|configure|add|spawn|new|build)\\s+(?:\\w+\\s+){0,2}'
+  + '(?:agent|agents|swarm|crew|workflow|pipeline|job|task|run)s?\\b',
+  'i',
+);
+
+/**
+ * How far above ordinary controls a label ranks, for `pickButton`.
+ *
+ * Exported so `plan.mjs` and `scaffold.mjs` cannot score the same button
+ * differently — they carry two copies of the same scoring and this is the half
+ * that decides the hero shot. Takes a RAW label: `bareLabel` is applied here,
+ * because "🚀 Launch Agent Swarm" is the exact shape that has to match.
+ */
+export function workBoost(label) {
+  const bare = bareLabel(label);
+  let boost = 0;
+  if (DOES_THE_WORK.test(bare)) boost += 8;
+  // On top, so the swarm outranks the generic "Submit" beside it.
+  if (AGENT_WORK.test(bare)) boost += 4;
+  return boost;
+}
 
 /**
  * Real controls that are not the point: chrome, navigation furniture, and the

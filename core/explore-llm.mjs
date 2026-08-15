@@ -80,7 +80,8 @@ export async function performDecision(page, decision, settleMs) {
  *
  * @param page  a live page; it is returned to `startUrl` before each attempt so
  *              one dead end does not strand the rest of the walk
- * @param opts { startUrl, budget, settleMs, seen, tried, llm, config, engines, log }
+ * @param opts { startUrl, budget, settleMs, seen, tried, visited, knowledge,
+ *               llm, config, engines, log }
  * @returns { screens, skipped } — screens carry the same shape explore.mjs
  *          produces, including the `steps` a capture must replay to get there
  */
@@ -117,6 +118,9 @@ export async function walkWithLLM(page, opts = {}) {
       // What earlier tours of this app learned. It widens what the model is
       // TOLD; vetChoice still decides what may be done with the answer.
       knowledge: opts.knowledge,
+      // Grows as the model finds screens, so a learned flow is matched against
+      // where this tour actually got to, not only where the pattern pass did.
+      visited: [...(opts.visited || []), ...screens.map((s) => s.name)],
       digest: digestEvidence(here),
       controls,
       tried,

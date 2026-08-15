@@ -237,6 +237,22 @@ export function controlBeats(probe = {}, opts = {}) {
 }
 
 /**
+ * How long to wait when the thing pressed was agent work.
+ *
+ * The 30s default is sized for a page: a form posts, a panel renders. Launching
+ * a swarm, running a pipeline or generating something is a different order of
+ * wait — it routinely takes a minute or more, and giving up at 30s films the
+ * spinner and calls it the result, which is the exact failure awaitResult
+ * exists to prevent. Seconds, like every other timeout (core/beats-schema.mjs),
+ * and well under MAX_SECONDS so it can never be mistaken for milliseconds.
+ *
+ * It costs nothing when the app is quick: awaitResult returns as soon as the
+ * page goes quiet, so this is a ceiling, not a hold. core/duration.mjs predicts
+ * from `quiet` and `hold` for that reason, and raising this changes no forecast.
+ */
+export const AGENT_RESULT_TIMEOUT = 120;
+
+/**
  * The beat that waits for what an action produced.
  *
  * Emitted after anything that starts work — a Launch, a submit, a run. Without

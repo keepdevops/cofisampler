@@ -42,6 +42,7 @@ function tourBody() {
     noFollowButtons: !!$('#nofollowbuttons')?.checked,
     noPress: !!$('#nopress')?.checked,
     deep: !!$('#deep')?.checked,
+    llmExplore: !!$('#llmexplore')?.checked,
     path: val('#path'),
     pathOnly: Boolean(val('#path')),
     refuse: val('#refuse'),

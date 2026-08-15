@@ -12,7 +12,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  observeScreen, observeAnchor, observeRot, observeBeat,
+  observeScreen, observeAnchor, observeRot, observeBeat, observeFlow, flowKey,
   rottenStrategies, ROT_BEFORE_DEMOTING,
 } from './learned-records.mjs';
 import { emptyLearned } from './learned-store.mjs';
@@ -162,4 +162,26 @@ test('observe() carries the other sections through untouched', () => {
   assert.equal(s.controls.Run.attempts, 1);
   assert.deepEqual(s.screens.Home.headings, ['Welcome']);
   assert.equal(s.anchors.Run.rotted.path, 1);
+});
+
+/* ── flows ──────────────────────────────────────────────────────────────── */
+
+test('a flow records the screen order and how often it was walked', () => {
+  const s = observeFlow(store(), {
+    screens: ['Home', 'Agents', 'Deploy'],
+    at: '2026-08-13',
+  });
+  const key = flowKey(['Home', 'Agents', 'Deploy']);
+  assert.equal(s.flows[key].seen, 1);
+  assert.deepEqual(s.flows[key].screens, ['Home', 'Agents', 'Deploy']);
+});
+
+test('a lone screen is not a flow', () => {
+  assert.deepEqual(observeFlow(store(), { screens: ['Home'] }).flows, {});
+});
+
+test('walking the same sequence again counts it', () => {
+  let s = observeFlow(store(), { screens: ['Home', 'Reports'] });
+  s = observeFlow(s, { screens: ['Home', 'Reports'] });
+  assert.equal(s.flows[flowKey(['Home', 'Reports'])].seen, 2);
 });

@@ -25,7 +25,7 @@
  */
 
 import { observe, refusalsFrom, derivePatterns } from './learned.mjs';
-import { observeScreen, observeAnchor, observeRot } from './learned-records.mjs';
+import { observeScreen, observeAnchor, observeRot, observeFlow } from './learned-records.mjs';
 import {
   loadLearned, saveLearned, loadAllLearned, loadPatterns, savePatterns,
 } from './learned-store.mjs';
@@ -76,6 +76,9 @@ export function remember(prior, o = {}) {
     for (const anchor of anchorsIn(screen)) store = observeAnchor(store, { ...anchor, at });
   }
   for (const rot of rots) store = observeRot(store, { ...rot, at });
+  if (screens.length >= 2) {
+    store = observeFlow(store, { screens: screens.map((s) => s.name), at });
+  }
 
   for (const label of refusalsFrom(store)) {
     if ((o.alreadyKnown || []).includes(label)) continue;

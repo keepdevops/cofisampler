@@ -111,6 +111,28 @@ test('screens alone are worth saving, with no lessons at all', () => {
   assert.equal(recall('screensonly', { dir }).store.screens.Reports.seen, 1);
 });
 
+test('a multi-screen walk records its sequence as a flow', () => {
+  const r = recall('flowy', { dir });
+  remember(r.store, {
+    screens: [
+      { name: 'Home', digest: {} },
+      { name: 'Agents', digest: {} },
+      { name: 'Deploy', digest: {} },
+    ],
+    opts: { dir }, at: '2026-08-13',
+  });
+  const back = recall('flowy', { dir }).store;
+  const key = 'Home→Agents→Deploy';
+  assert.equal(back.flows[key].seen, 1);
+  assert.deepEqual(back.flows[key].screens, ['Home', 'Agents', 'Deploy']);
+});
+
+test('a one-screen walk records no flow', () => {
+  const r = recall('solo', { dir });
+  remember(r.store, { screens: [{ name: 'Home', digest: {} }], opts: { dir } });
+  assert.deepEqual(recall('solo', { dir }).store.flows, {});
+});
+
 test('a store that cannot be written warns and does not throw', () => {
   // A tour that produced a video must not fail because a cache could not be
   // written — but silence is how herocap would appear to stop learning with

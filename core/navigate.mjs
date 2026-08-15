@@ -176,6 +176,38 @@ function lessonLines(controls, knowledge) {
 }
 
 /**
+ * Where earlier tours of this app went from about here.
+ *
+ * A learned flow is a sequence of screen names (core/knowledge/records.mjs
+ * projects them as `kind: 'flow'`). The pattern explorer uses them to re-rank
+ * navigation; the model gets the same evidence in the only form it can read.
+ *
+ * Deliberately a HINT and not a transcript: three paths at most, one line each.
+ * A store holds every walk ever taken, and pasting them in buys nothing but
+ * tokens — and a long list of paths reads to a model as an instruction to
+ * replay one, which would make every tour of an app identical to its first.
+ *
+ * Like `lessonLines`, this widens what the model KNOWS and nothing else. A path
+ * cannot name a control that is not on the screen, and if it could, `vetChoice`
+ * and `mayOperate` still stand between the answer and the browser.
+ */
+function flowLines(knowledge, visited = []) {
+  const here = visited.filter(Boolean).join(' ');
+  if (!knowledge?.docs || !here) return [];
+  const paths = [];
+  for (const hit of queryKnowledge(knowledge, here, { kind: 'flow', k: 3 })) {
+    const path = (hit.screens || []).filter(Boolean).join(' → ');
+    // A one-screen "flow" says only where the tour started, which the model can
+    // already see; and the same path twice under two keys is noise.
+    if ((hit.screens || []).length < 2 || paths.includes(path)) continue;
+    paths.push(path);
+  }
+  if (paths.length === 0) return [];
+  return ['', 'SUCCESSFUL PATHS FROM EARLIER TOURS (where this app tends to lead):',
+    ...paths.map((p) => `  - ${p}`)];
+}
+
+/**
  * The whole prompt, as a pure function of what the caller holds.
  *
  * Exported and separate from the call so the wording — which is most of what
@@ -197,6 +229,7 @@ export function buildPrompt(opts = {}) {
       ...opts.refuse.map((a) => `  - ${a}`),
     ] : []),
     ...lessonLines(controls, opts.knowledge),
+    ...flowLines(opts.knowledge, opts.visited || []),
     '',
     'What is the single next step?',
   ].join('\n');
@@ -205,7 +238,9 @@ export function buildPrompt(opts = {}) {
 /**
  * Ask what to do next on this screen.
  *
- * @param opts { digest, controls, tried, refuse, knowledge, llm, config, engines, log }
+ * @param opts { digest, controls, tried, refuse, knowledge, visited, llm, config,
+ *               engines, log } — `visited` is the screen names toured so far,
+ *               which is what a learned flow is keyed on
  * @returns the vetted decision, or { ok:false } — a navigator that cannot
  *          decide is not an error, it is the end of that branch.
  */

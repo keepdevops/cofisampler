@@ -25,12 +25,13 @@ export const LEARNED_DIR = join(REGISTRY_DIR, 'learned');
  *   screens   a screen name → what it is called, what it says, how it was reached
  *   anchors   a label → which selector was chosen for it, and which have rotted
  *   beats     a beat id → how often it failed, and what a repair re-anchored it to
+ *   flows     a screen sequence → how often a full tour followed it successfully
  *
  * Sections are added here and nowhere else. A section missing from a file on
  * disk reads as empty rather than as an error: the store follows the user
  * rather than the checkout, so every upgrade meets files written before it.
  */
-export const SECTIONS = ['controls', 'screens', 'anchors', 'beats'];
+export const SECTIONS = ['controls', 'screens', 'anchors', 'beats', 'flows'];
 
 /** A map, or an empty one. Hand-edits produce arrays and strings; readers index by key. */
 const mapOr = (value) => (
