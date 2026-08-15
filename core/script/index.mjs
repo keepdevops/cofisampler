@@ -39,6 +39,15 @@ export const WRITER_NAMES = WRITERS.map((w) => w.name);
  *         provider refuses.
  */
 export function resolveWriter(requested, config = {}) {
+  // A writer OBJECT, the way core/llm/index.mjs takes an engine object: a
+  // profile can supply its own, and a test can supply one that needs no key.
+  if (requested && typeof requested === 'object') {
+    if (!requested.name || !requested.write) {
+      throw new Error('script: a custom writer needs { name, write } — see core/script/index.mjs');
+    }
+    return { available: () => true, unavailableReason: () => 'custom writer', ...requested };
+  }
+
   const want = requested && requested !== 'auto' ? String(requested) : null;
 
   if (want) {

@@ -1,0 +1,135 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { composeScript, chapterScreens, flowOf } from './script-command.mjs';
+
+const probe = {
+  url: 'http://localhost:3000/',
+  copy: {
+    title: 'Home · Cofi',
+    brand: 'Cofi',
+    description: 'Run a swarm of agents from one place.',
+    h1: ['Home'],
+    nav: ['Home', 'Orchestrator'],
+  },
+  buttons: [{ text: 'Launch' }],
+};
+
+const beats = [
+  { id: '01-open', action: 'hold', chapter: 'Home' },
+  { id: '10-home', action: 'hover' },
+  { id: '20-orch', action: 'hover', chapter: 'Orchestrator' },
+  { id: '30-run', action: 'click', label: 'Launch' },
+  { id: '99-outro', action: 'hold' },
+];
+
+/**
+ * A writer stub. Records what it was asked for, so the ORDER and CONTENT of the
+ * two passes can be asserted without a key or a network call.
+ */
+function stubWriter(reply) {
+  const calls = [];
+  return {
+    calls,
+    writer: {
+      name: 'stub',
+      available: () => true,
+      unavailableReason: () => 'stub',
+      write: async (opts) => { calls.push(opts); return reply(opts, calls.length); },
+    },
+  };
+}
+
+const long = (n) => Array.from({ length: n }, (_, i) => `word${i}`).join(' ');
+
+test('a beat with no chapter inherits the screen it is on', () => {
+  assert.deepEqual(chapterScreens(beats).map((b) => b.chapter),
+    ['Home', 'Home', 'Orchestrator', 'Orchestrator', 'Orchestrator']);
+});
+
+test('a beat that names its own chapter keeps it', () => {
+  const out = chapterScreens([{ id: 'a', chapter: 'Home' }, { id: 'b', chapter: 'Billing' }]);
+  assert.equal(out[1].chapter, 'Billing');
+});
+
+test('the flow is the screens in order, each named once', () => {
+  assert.deepEqual(flowOf(chapterScreens(beats)), ['Home', 'Orchestrator']);
+});
+
+test('the writer is handed the flow and every beat chaptered', async () => {
+  const { writer, calls } = stubWriter(() => ({ lines: [] }));
+  const out = await composeScript({ probe, beats, writer, name: 'Cofi' });
+  assert.deepEqual(out.flow, ['Home', 'Orchestrator']);
+  assert.deepEqual(calls[0].flow, ['Home', 'Orchestrator']);
+  assert.equal(calls[0].plan.every((b) => b.chapter), true);
+});
+
+test('the chapter default lands on the beats even with no LLM', async () => {
+  const { writer } = stubWriter(() => ({ lines: [{ id: '10-home', caption: 'Home base' }] }));
+  const out = await composeScript({ probe, beats, writer });
+  assert.equal(out.beats.find((b) => b.id === '30-run').chapter, 'Orchestrator');
+});
+
+test('a line over its budget is re-asked once, and only that line', async () => {
+  const { writer, calls } = stubWriter((opts, n) => ({
+    lines: n === 1
+      ? [{ id: '10-home', narration: long(40) }, { id: '20-orch', narration: 'Short enough.' }]
+      : [{ id: '10-home', narration: 'Now it fits.' }],
+  }));
+  const out = await composeScript({
+    probe, beats, writer, budgets: { '10-home': 10, '20-orch': 10 },
+  });
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[1].plan.map((b) => b.id), ['10-home']);
+  assert.equal(calls[1].retry, true);
+  assert.equal(out.beats.find((b) => b.id === '10-home').narration, 'Now it fits.');
+});
+
+test('nothing over budget means no second pass at all', async () => {
+  const { writer, calls } = stubWriter(() => ({ lines: [{ id: '10-home', narration: 'Fits.' }] }));
+  await composeScript({ probe, beats, writer, budgets: { '10-home': 10 } });
+  assert.equal(calls.length, 1);
+});
+
+test('the retry is one pass, not a loop — a still-long rewrite is kept, not re-asked', async () => {
+  const { writer, calls } = stubWriter((opts, n) => ({
+    lines: [{ id: '10-home', narration: n === 1 ? long(40) : long(20) }],
+  }));
+  const out = await composeScript({ probe, beats, writer, budgets: { '10-home': 5 } });
+  assert.equal(calls.length, 2);
+  assert.equal(out.beats.find((b) => b.id === '10-home').narration, long(20));
+  assert.match(out.notes.join('\n'), /still 20 words over a budget of 5/);
+});
+
+test('a rewrite that came back longer is discarded — the better of the two wins', async () => {
+  const { writer } = stubWriter((opts, n) => ({
+    lines: [{ id: '10-home', narration: n === 1 ? long(20) : long(30) }],
+  }));
+  const out = await composeScript({ probe, beats, writer, budgets: { '10-home': 5 } });
+  assert.equal(out.beats.find((b) => b.id === '10-home').narration, long(20));
+});
+
+test('a failed retry keeps the first pass rather than failing the run', async () => {
+  const { writer } = stubWriter((opts, n) => {
+    if (n === 2) throw new Error('engine went away');
+    return { lines: [{ id: '10-home', narration: long(40) }] };
+  });
+  const out = await composeScript({ probe, beats, writer, budgets: { '10-home': 5 } });
+  assert.equal(out.beats.find((b) => b.id === '10-home').narration, long(40));
+  assert.match(out.notes.join('\n'), /engine went away/);
+});
+
+test('the retry never widens what a writer may set', async () => {
+  const { writer } = stubWriter((opts, n) => ({
+    lines: [{ id: '10-home', narration: n === 1 ? long(40) : 'Short.', selector: '#evil', hold: 99 }],
+  }));
+  const out = await composeScript({ probe, beats, writer, budgets: { '10-home': 5 } });
+  const beat = out.beats.find((b) => b.id === '10-home');
+  assert.equal(beat.selector, undefined);
+  assert.equal(beat.hold, undefined);
+});
+
+test('the offline writer needs no key and still writes to budget', async () => {
+  const out = await composeScript({ probe, beats, writer: 'heuristic', budgets: { '10-home': 8 } });
+  assert.equal(out.writer, 'heuristic');
+  assert.ok(out.changed > 0);
+});
