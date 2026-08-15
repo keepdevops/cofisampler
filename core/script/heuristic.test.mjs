@@ -38,6 +38,40 @@ test('the opening card names the product and speaks the pitch', async () => {
   assert.match(l.narration, /Close your books/);
 });
 
+test('pitches with a tooltip the app wrote rather than an empty-state placeholder', async () => {
+  // The real defect: an app with no description or lede opened on "Preview
+  // appears here." — a placeholder from an empty pane — while its own buttons
+  // carried the only sentences that said what it was for.
+  const bare = {
+    title: 'cofidiagrams — Coficube',
+    emptyState: 'Preview appears here.',
+    help: [
+      { label: 'Fix', text: 'Repair the current diagram via the swarm' },
+      { label: 'Clear', text: 'Clear the pasted code/text in the editor' },
+    ],
+  };
+  const l = byId((await write({ digest: bare, plan })).lines)['01-open'];
+  assert.match(l.narration, /Repair the current diagram/);
+  assert.equal(/Preview appears here/.test(l.narration), false);
+});
+
+test('a real description still outranks any tooltip', async () => {
+  const d = { ...digest, help: [{ label: 'New invoice', text: 'Start a new invoice from a template' }] };
+  const l = byId((await write({ digest: d, plan })).lines)['01-open'];
+  assert.match(l.narration, /Close your books/);
+});
+
+test('a one-word tooltip is not a pitch', async () => {
+  // "Copy" describing a Copy button says nothing; the placeholder is no worse.
+  const bare = {
+    title: 'Thing',
+    emptyState: 'Nothing here yet.',
+    help: [{ label: 'Copy', text: 'Copy to clipboard' }],
+  };
+  const l = byId((await write({ digest: bare, plan })).lines)['01-open'];
+  assert.match(l.narration, /Nothing here yet/);
+});
+
 test('the closing card is silent, so the video ends on the picture', async () => {
   const l = byId((await write({ digest, plan })).lines)['99-outro'];
   assert.equal(l.narration, false);

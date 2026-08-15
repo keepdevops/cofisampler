@@ -77,14 +77,35 @@ function productName(d, fallback) {
 }
 
 /**
+ * The most descriptive thing the app says about one of its own controls.
+ *
+ * Used as a pitch of last resort before the empty state, because a tooltip is a
+ * sentence a human wrote about this application and an empty state is usually
+ * furniture: a diagram tool with no description or lede opened on "Preview
+ * appears here." while its buttons carried "Generate a diagram from a
+ * description". Only the second one tells a viewer what they are watching.
+ *
+ * DOM order decides, not length — the app's own ordering puts the primary
+ * action near the top, and picking the longest string is a coin toss dressed up
+ * as a heuristic. Four words is the floor: "Copy to clipboard" on a Copy button
+ * describes a control, not a product, and a pitch that says nothing is worse
+ * than the placeholder it displaced because it sounds deliberate.
+ */
+function controlPitch(d) {
+  const hit = (d.help || []).find((h) => String(h.text || '').trim().split(/\s+/).length >= 4);
+  return hit?.text || null;
+}
+
+/**
  * The one sentence that best says what this app is for.
  *
  * `appHelp` is last: it comes from a Help or Docs page the video never shows, so
  * it is the right thing to fall back to and the wrong thing to prefer. A line
- * quoting a page on screen is checkable by a viewer; this one is not.
+ * quoting a page on screen is checkable by a viewer; this one is not — which is
+ * also why a tooltip on this screen sits above it.
  */
 function pitch(d, appHelp) {
-  return first(d.description, d.lede, d.emptyState, appHelp);
+  return first(d.description, d.lede, controlPitch(d), d.emptyState, appHelp);
 }
 
 /**
