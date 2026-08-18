@@ -10,17 +10,7 @@ import { renderBeats, wireSave } from './beats.js';
 import { wireConnect } from './connect.js';
 import { renderPresent, wirePresent } from './present.js';
 import { wireStages, onAfterRun, runStage } from './runner.js';
-import { listedApps } from './apps-list.js';
-
-const LAST_APP = 'herocap.lastDir';
-
-function lastDir() {
-  try { return localStorage.getItem(LAST_APP); } catch { return null; }
-}
-
-function rememberDir(dir) {
-  try { if (dir) localStorage.setItem(LAST_APP, dir); } catch { /* private mode */ }
-}
+import { listedApps, resolvePick } from './apps-list.js';
 
 // ── Apps ────────────────────────────────────────────────────────────────────
 async function fetchApps() {
@@ -47,6 +37,12 @@ function paintPicker() {
     return null;
   }
   sel.disabled = false;
+  // A blank first option so the closed select does not look like an app is
+  // already chosen. Native selects otherwise pick option 0 — which used to be
+  // whichever name sorted first.
+  const blank = el('option', null, 'pick an application');
+  blank.value = '';
+  sel.append(blank);
   for (const a of apps) {
     // Name only: the closed native select is 260px, and "demo-app · 0:36, 5
     // screens" truncated to an empty-looking box. Length lives on the re-cut
@@ -77,9 +73,9 @@ async function rebuildPicker() {
     showStudio(false);
     return;
   }
-  showStudio(true);
-  const pick = resolvePick(state.dir);
-  if (pick) sel.value = pick;
+  const pick = resolvePick(state.apps, state.dir);
+  sel.value = pick || '';
+  showStudio(!!pick);
 }
 
 async function loadApps(preferDir) {
@@ -89,9 +85,9 @@ async function loadApps(preferDir) {
     showStudio(false);
     return;
   }
-  showStudio(true);
-  const pick = resolvePick(preferDir);
-  sel.value = pick;
+  const pick = resolvePick(state.apps, preferDir);
+  sel.value = pick || '';
+  if (preferDir && !pick) say(`⚠ no connected application called "${preferDir}"`);
   await selectApp(pick);
 }
 
@@ -100,28 +96,6 @@ function showStudio(on) {
   const main = $('#main');
   if (welcome) welcome.hidden = on;
   if (main) main.hidden = !on;
-}
-
-/**
- * Which app the page opens on: a directory, or the short name from `?app=`.
- *
- * The name form exists because the UI is itself something you point a camera at,
- * and "whichever app happens to be first in the registry" is not a thing anyone
- * can film — the opening frame showed an unrelated project. A bad name is said
- * out loud rather than silently ignored: landing on the wrong app looks exactly
- * like landing on the right one.
- */
-function resolvePick(want) {
-  const apps = listedApps(state.apps);
-  if (apps.length === 0) return null;
-  if (!want) return apps[0].dir;
-  const norm = (p) => String(p || '').replace(/\/+$/, '');
-  const hit = apps.find((a) => a.dir === want)
-    || apps.find((a) => a.name === want)
-    || apps.find((a) => norm(a.dir) === norm(want));
-  if (hit) return hit.dir;
-  say(`⚠ no connected application called "${want}" — opening ${apps[0].name}`);
-  return apps[0].dir;
 }
 
 /** "  ·  1:15, 5 screens" — the shape of an app's video, for the picker. */
@@ -179,15 +153,27 @@ async function refit(dir, target, label) {
 }
 
 async function selectApp(dir) {
-  state.dir = dir;
-  rememberDir(dir);
+  state.dir = dir || null;
   state.dirty = false;
   $('#save').disabled = true;
   $('#savenote').textContent = '';
+  $('#log').textContent = '';
+  if (!dir) {
+    state.spec = null;
+    showStudio(false);
+    $('#appurl').textContent = '';
+    const lengths = $('#lengths');
+    if (lengths) lengths.innerHTML = '';
+    const list = $('#beatlist');
+    if (list) list.innerHTML = '';
+    const count = $('#beatcount');
+    if (count) count.textContent = '';
+    return;
+  }
+  showStudio(true);
   const app = state.apps.find((a) => a.dir === dir);
   $('#appurl').textContent = app?.url || '';
   await renderLengths(app);
-  $('#log').textContent = '';
   try {
     state.spec = await api(`/api/beats?dir=${encodeURIComponent(dir)}`);
     renderBeats();
@@ -376,7 +362,7 @@ window.addEventListener('beforeunload', (e) => {
   if (state.dirty) { e.preventDefault(); e.returnValue = ''; }
 });
 
-// `?app=demo-app` opens straight on one application, so a link (or a capture)
-// lands somewhere deterministic instead of on whatever is first in the registry.
-loadApps(new URLSearchParams(location.search).get('app') || lastDir())
+// Blank unless `?app=` names one — a link (or a capture of this UI) has to
+// land somewhere deterministic. Reloading must not reopen whoever was last.
+loadApps(new URLSearchParams(location.search).get('app'))
   .catch((err) => say(`✗ ${err.message}`));
