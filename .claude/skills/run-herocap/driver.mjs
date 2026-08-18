@@ -43,6 +43,10 @@ const PROFILE = join(UNIT, 'profiles', 'demo-app');
 const DEMO_PORT = 5170;      // profiles/demo-app/beats.json points here
 const CONTROLS_PORT = 5171;  // fixtures/controls.html — see controls() below
 const TABS_PORT = 5172;      // fixtures/tabs.html — see nav() below
+// Not 5173 or 5174: those are Vite's defaults, so a dev server someone left
+// running answers the readiness check and the fixture never starts — the probe
+// then reads THEIR app and every assertion here fails for the wrong reason.
+const HELP_PORT = 5177;      // fixtures/help.html — see help() below
 const PLAYER_PORT = 4173;
 const UI_PORT = 4180;
 
@@ -353,6 +357,84 @@ async function nav() {
   return failed === 0;
 }
 
+/**
+ * What the app says about its own controls — the evidence narration quotes.
+ *
+ * Here rather than in `npm test` because `collectCopy` runs INSIDE the page:
+ * every line of it is serialised into the browser, so the test runner never
+ * executes any of it and a mistake surfaces as a wrong sentence in a finished
+ * video. Both bugs this guards were found exactly this way and neither was
+ * visible to 1093 passing tests.
+ *
+ * The failure it exists for is not a crash — it is ATTRIBUTION. A hint harvested
+ * from the wrong element gives a control a confident, fluent, false description
+ * in the application's own voice, and nothing downstream can tell that it is
+ * wrong. See fixtures/help.html for the ground truth and what each case is.
+ */
+async function help() {
+  const url = `http://localhost:${HELP_PORT}/help.html`;
+
+  if (!await waitFor(url, 1)) {
+    bg('python3', ['-m', 'http.server', String(HELP_PORT),
+      '--directory', join(SKILL_DIR, 'fixtures')], 'help-fixture');
+    if (!await waitFor(url)) { bad(`help fixture never answered on :${HELP_PORT}`); return false; }
+  }
+  ok(`help fixture on :${HELP_PORT}`);
+
+  const probed = hc(['probe', '--url', url]);
+  if (probed.code !== 0) { bad(`probe: ${probed.out.trim().split('\n').pop()}`); return false; }
+  let found;
+  try {
+    found = JSON.parse(probed.out.slice(probed.out.indexOf('{')));
+  } catch (err) { bad(`probe did not emit JSON: ${err.message}`); return false; }
+
+  const help_ = found.copy?.help || [];
+  const textFor = (label) => help_.find((h) => h.label === label)?.text || null;
+
+  // Kept: a tooltip that says something the label does not.
+  /^Pushes this workspace live/.test(textFor('Deploy') || '')
+    ? ok('help: a tooltip that explains the button is kept')
+    : bad(`help: Deploy should quote its tooltip, got ${JSON.stringify(textFor('Deploy'))}`);
+
+  // Kept, and the one substring matching threw away: "Runs …" contains "run".
+  /^Runs every agent in the swarm/.test(textFor('Run') || '')
+    ? ok('help: a description starting with the label\'s own word is kept')
+    : bad('help: Run should quote aria-describedby, got '
+        + `${JSON.stringify(textFor('Run'))} — comparing words, not substrings?`);
+
+  // Rejected: the label again. Quoting it narrates "Deploy again. Deploy."
+  textFor('Deploy again') == null
+    ? ok('help: a tooltip that only repeats its label is refused')
+    : bad(`help: "Deploy again" took ${JSON.stringify(textFor('Deploy again'))} as a description`);
+
+  // Rejected: help-classed text exists in the document but not beside this
+  // button. Anything that finds it here is searching the whole page.
+  const strays = help_.filter((h) => /Unrelated help text/.test(h.text));
+  strays.length === 0
+    ? ok('help: no control was given a hint from elsewhere on the page')
+    : bad(`help: ${JSON.stringify(strays[0].label)} was given a hint from the footer — `
+        + 'this is the false-narration bug, not a cosmetic one');
+
+  // A field's own sibling hint, which is where form help really lives.
+  /^Searches every job/.test(textFor('Search jobs…') || '')
+    ? ok('help: a field quotes the hint beside it')
+    : bad(`help: the search field should quote its <small>, got ${JSON.stringify(textFor('Search jobs…'))}`);
+
+  const sections = found.copy?.sections || [];
+  const schedules = sections.find((s) => s.heading === 'Schedules');
+  schedules && /^Cron, or an event/.test(schedules.text)
+    ? ok('help: a heading takes the paragraph under it')
+    : bad(`help: Schedules should carry its blurb, got ${JSON.stringify(schedules)}`);
+
+  // A heading followed by another heading has no blurb, and must not borrow the
+  // next section's — that reads as fluent, plausible and about the wrong thing.
+  sections.some((s) => s.heading === 'Bare')
+    ? bad('help: "Bare" has no paragraph and was given one anyway')
+    : ok('help: a heading with no paragraph borrows nobody else\'s');
+
+  return failed === 0;
+}
+
 /** The preview player, and proof it actually plays. */
 async function player() {
   bg(process.execPath, [join(UNIT, 'cli.mjs'), 'serve', '--dist', join(PROFILE, 'dist')], 'player');
@@ -425,9 +507,11 @@ try {
       if (await serveDemo()) { pipeline(); await player(); await ui(); }
       await controls();
       await nav();
+      await help();
       break;
     case 'controls': await controls(); break;
     case 'nav': await nav(); break;
+    case 'help': await help(); break;
     case 'serve-demo':
       await serveDemo();
       log('  (leave this running; ctrl-c to stop)');

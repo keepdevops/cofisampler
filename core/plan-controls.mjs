@@ -97,14 +97,26 @@ export function shortOption(option) {
   return tail.length > 52 ? `${tail.slice(0, 51).replace(/[\s._-]+$/, '')}…` : tail;
 }
 
-/** Every select that has a REAL option other than the one already showing. */
+/** How many other options a single dropdown is worth filming. */
+const OPTIONS_PER_SELECT = 3;
+
+/**
+ * Real options other than the one already showing, up to OPTIONS_PER_SELECT.
+ *
+ * One option per select is enough to prove the control exists and not enough
+ * to show what it is for: an Example dropdown with Sequence, Class and Pie
+ * behind it filmed as a single "Sequence" beat, which is a click, not a tour
+ * of the product. Length is fit.mjs's problem; this produces the pool.
+ */
 function pickSelects(list = [], refuse = []) {
   const out = [];
   for (const s of list) {
     if (!usable(s, refuse) || NOISE.test(s.text || '')) continue;
-    const other = (s.options || [])
-      .find((o) => o && o !== s.value && !PLACEHOLDER.test(o.trim()));
-    if (other) out.push({ control: s, option: other });
+    const others = (s.options || [])
+      .filter((o) => o && o !== s.value && !PLACEHOLDER.test(String(o).trim()));
+    for (const option of others.slice(0, OPTIONS_PER_SELECT)) {
+      out.push({ control: s, option });
+    }
   }
   return out;
 }
@@ -235,6 +247,22 @@ export function controlBeats(probe = {}, opts = {}) {
 
   return out;
 }
+
+/**
+ * How long to wait when the thing pressed was agent work.
+ *
+ * The 30s default is sized for a page: a form posts, a panel renders. Launching
+ * a swarm, running a pipeline or generating something is a different order of
+ * wait — it routinely takes a minute or more, and giving up at 30s films the
+ * spinner and calls it the result, which is the exact failure awaitResult
+ * exists to prevent. Seconds, like every other timeout (core/beats-schema.mjs),
+ * and well under MAX_SECONDS so it can never be mistaken for milliseconds.
+ *
+ * It costs nothing when the app is quick: awaitResult returns as soon as the
+ * page goes quiet, so this is a ceiling, not a hold. core/duration.mjs predicts
+ * from `quiet` and `hold` for that reason, and raising this changes no forecast.
+ */
+export const AGENT_RESULT_TIMEOUT = 120;
 
 /**
  * The beat that waits for what an action produced.

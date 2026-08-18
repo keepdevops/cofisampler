@@ -303,6 +303,41 @@ narration panel). **Look at them.** A render that produced a blank frame exits 0
 `shoot` takes any URL and is the fastest way to see a page — nothing in
 `npm test` executes `web/*.js`, so the browser is the only way to check the UI.
 
+## The help path
+
+```bash
+node .claude/skills/run-herocap/driver.mjs help    # ~10s, part of smoke
+```
+
+`fixtures/help.html` against `core/evidence.mjs`. What narration quotes when it
+says what a button *does* rather than "one click, and it is done": the `title`
+tooltip, the `aria-describedby` sentence, the hint beside a field, and the
+paragraph under a heading.
+
+Here rather than in `npm test` for the usual reason — `collectCopy` is serialised
+into the browser, so the test runner never executes a line of it.
+
+The failure mode is **attribution, not crashing**. A hint taken from the wrong
+element gives a control a fluent, confident, false description in the
+application's own voice, and nothing downstream can tell that it is wrong: the
+render succeeds, the caption fits, the video ships. Both bugs this was written
+against were that, and neither was visible to a green suite:
+
+| Wrong | What it produced |
+|---|---|
+| `parentElement.querySelector('[class*="help"]')` — reads as "beside the control", is really the parent's whole subtree, and for a button in `<body>` that is the page | a search field's hint narrated over a press of **Run**, three sections away |
+| `describes()` comparing by substring | "**Runs** every agent in the swarm" rejected for the label "Run", because `"runs"` contains `"run"` — the best sentence on the page dropped as a repeat |
+
+A third of the same family lived in the writer, not the collector, and only
+showed up in a real tour: `helpFor` matched by containment, so `"Deploy again"`
+narrated **Deploy**'s tooltip. Word-set equality now, which still matches
+`"🚀 Deploy →"` to `"Deploy"` and refuses two different labels.
+
+`--read-help` is the opt-in half: the tour reads the app's own Help or Docs page
+for prose about the product, then returns to where it was. The fixture's Docs
+link is deliberately a page that does not exist, so the run also exercises the
+path where reading fails and the tour carries on regardless.
+
 ## Run (human path)
 
 ```bash

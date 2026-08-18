@@ -76,10 +76,99 @@ function productName(d, fallback) {
   return raw ? clip(raw, 32) : null;
 }
 
-/** The one sentence that best says what this app is for. */
-function pitch(d) {
-  return first(d.description, d.lede, d.emptyState);
+/**
+ * The most descriptive thing the app says about one of its own controls.
+ *
+ * Used as a pitch of last resort before the empty state, because a tooltip is a
+ * sentence a human wrote about this application and an empty state is usually
+ * furniture: a diagram tool with no description or lede opened on "Preview
+ * appears here." while its buttons carried "Generate a diagram from a
+ * description". Only the second one tells a viewer what they are watching.
+ *
+ * DOM order decides, not length — the app's own ordering puts the primary
+ * action near the top, and picking the longest string is a coin toss dressed up
+ * as a heuristic. Four words is the floor: "Copy to clipboard" on a Copy button
+ * describes a control, not a product, and a pitch that says nothing is worse
+ * than the placeholder it displaced because it sounds deliberate.
+ */
+function controlPitch(d) {
+  const hit = (d.help || []).find((h) => String(h.text || '').trim().split(/\s+/).length >= 4);
+  return hit?.text || null;
 }
+
+/**
+ * The one sentence that best says what this app is for.
+ *
+ * `appHelp` is last: it comes from a Help or Docs page the video never shows, so
+ * it is the right thing to fall back to and the wrong thing to prefer. A line
+ * quoting a page on screen is checkable by a viewer; this one is not — which is
+ * also why a tooltip on this screen sits above it.
+ */
+function pitch(d, appHelp) {
+  return first(d.description, d.lede, controlPitch(d), d.emptyState, appHelp);
+}
+
+/**
+ * What the app itself says this control does.
+ *
+ * Matched on the bare WORDS, not the exact string and not by containment. A
+ * beat's target is the label as the planner recorded it while the help was keyed
+ * on the label as the DOM read it, so "Deploy →", "🚀 Deploy" and "Deploy" have
+ * to resolve to one control — an equality check on the raw text finds none of
+ * them.
+ *
+ * Containment is what the first version used and it is wrong in the way that
+ * matters: "Deploy again" contains "Deploy", so a page with both buttons
+ * narrated Deploy's tooltip over a press of Deploy again. A confident, fluent
+ * sentence about a different control is worse than no sentence, because nothing
+ * downstream can tell that it is wrong.
+ */
+function helpFor(d, label) {
+  if (!label) return null;
+  const words = (s) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ')
+    .split(/\s+/).filter(Boolean);
+  const want = words(label);
+  if (want.length === 0) return null;
+  const key = want.join(' ');
+  const hit = (d.help || []).find((h) => words(h.label).join(' ') === key);
+  return hit?.text || null;
+}
+
+/** What the app says a section is for, matched on its heading. */
+function sectionFor(d, heading) {
+  if (!heading) return null;
+  const want = String(heading).toLowerCase().trim();
+  const hit = (d.sections || []).find((s) => String(s.heading).toLowerCase().trim() === want);
+  return hit?.text || null;
+}
+
+/**
+ * Phrasings for a beat the evidence had nothing to say about.
+ *
+ * Several, chosen by the beat's position, for one reason: a tour presses five
+ * controls and one template narrates "one click, and it is done" five times,
+ * which is the single thing that makes a generated script sound generated.
+ *
+ * Chosen by INDEX and not at random. This writer's whole value is that its
+ * output is reproducible and checkable by eye against the evidence it was given,
+ * and a line that changes between two runs of the same tour is neither.
+ */
+const PRESS_LINES = [
+  (what) => `${what} — and that is the whole step`,
+  (what) => `One press of ${what}, and the work starts`,
+  (what) => `That is ${what} doing its job`,
+  (what) => `${what}, and the app takes it from there`,
+];
+
+const PRESS_CAPTIONS = [
+  (what) => `One click: ${what}.`,
+  (what) => `${what} — done.`,
+  (what) => `Now: ${what}.`,
+  (what) => `${what}, pressed.`,
+];
+
+/** The nth of a list, wrapping — so a long tour keeps varying. */
+const nth = (list, i) => list[((i % list.length) + list.length) % list.length];
 
 /**
  * Write one beat.
@@ -89,10 +178,12 @@ function pitch(d) {
  *          applyScript reports rather than silently skipping.
  */
 function writeBeat(beat, d, ctx) {
-  const { product, headings, isFirst, isLast } = ctx;
+  const {
+    product, headings, isFirst, isLast, i, appHelp,
+  } = ctx;
 
   if (beat.action === 'hold' && (isFirst || isLast)) {
-    const what = pitch(d);
+    const what = pitch(d, appHelp);
     // The caption is left alone when the beat already has one: on a title plate
     // the headline is the chapter and the caption is the tagline beneath it, and
     // replacing that with the product name prints the same word twice.
@@ -113,7 +204,9 @@ function writeBeat(beat, d, ctx) {
     // This screen's OWN sentence, when it has one. Across a multi-screen tour
     // the positional fallback repeats — "the heart of X" on every screen reads
     // as a template, which is exactly what this writer exists to stop being.
-    const what = pitch(d);
+    // The section blurb comes first because it is about THIS heading, where the
+    // page's pitch is about the whole screen.
+    const what = first(sectionFor(d, topic), pitch(d, appHelp));
     return {
       caption: clip(topic, 52),
       narration: what
@@ -125,24 +218,38 @@ function writeBeat(beat, d, ctx) {
   if (beat.action === 'click') {
     const what = beat.target || d.buttons?.[0];
     if (!what) return {};
+    // The app's own words about this control, when it has any. This is the line
+    // the whole help harvest exists for: "Deploy pushes this workspace live"
+    // instead of "Deploy — one click, and it is done", which said nothing about
+    // Deploy and was narrated identically on every press in the video.
+    const says = helpFor(d, what);
     return {
-      caption: clip(`One click: ${what}.`, 52),
-      narration: sentence(`${clip(what, 40)} — one click, and it is done`),
+      caption: clip(nth(PRESS_CAPTIONS, i)(what), 52),
+      narration: says
+        ? sentence(clip(says, 180))
+        : sentence(nth(PRESS_LINES, i)(clip(what, 40))),
     };
   }
 
   if (beat.action === 'tabTo') {
     const where = beat.target || d.tabs?.[0];
     if (!where) return {};
+    const says = first(sectionFor(d, where), helpFor(d, where));
     return {
-      caption: clip(`And under ${where}?`, 52),
-      narration: sentence(`There is more under ${clip(where, 40)}`),
+      caption: clip(says ? String(where) : `And under ${where}?`, 52),
+      narration: says
+        ? sentence(clip(says, 180))
+        : sentence(`There is more under ${clip(where, 40)}`),
     };
   }
 
   if (beat.action === 'type') {
     const prompt = d.placeholders?.[0];
     if (!prompt) return {};
+    // A field's own hint says what the box is FOR, which the placeholder only
+    // implies: "Search invoices…" plus "Searches every invoice you have issued,
+    // paid or not" is the pair a person would explain it with.
+    const says = helpFor(d, prompt);
     // The app's own placeholder is a better demo query than a greeting: it is
     // literally the input its authors expect it to handle. The verb and the
     // trailing ellipsis belong to the placeholder, though, not to the query —
@@ -158,15 +265,18 @@ function writeBeat(beat, d, ctx) {
     return {
       typeText: clip(query || prompt, 60),
       caption: clip(prompt, 52),
-      narration: sentence(`Ask it directly — ${clip(prompt, 80)}`),
+      narration: says
+        ? sentence(clip(says, 180))
+        : sentence(`Ask it directly — ${clip(prompt, 80)}`),
     };
   }
 
   if (beat.action === 'scroll') {
     const topic = first(headings[1], headings[0]);
+    const says = sectionFor(d, topic);
     return {
       caption: topic ? clip(topic, 52) : 'The whole picture.',
-      narration: sentence(topic
+      narration: says ? sentence(clip(says, 180)) : sentence(topic
         ? `${clip(topic, 60)}, end to end`
         : `Everything ${product || 'it'} does, end to end`),
     };
@@ -210,8 +320,9 @@ export function toBudget(text, words) {
 /**
  * Write a script.
  *
- * @param opts { digest, plan, name } — a plan entry may carry `words`, the
- *        budget for that beat's spoken line
+ * @param opts { digest, plan, name, digests, appHelp } — a plan entry may carry
+ *        `words`, the budget for that beat's spoken line. `appHelp` is prose from
+ *        the app's own Help page, when --read-help went and read one.
  * @returns { lines } in the shape applyScript expects
  */
 export async function write(opts = {}) {
@@ -241,6 +352,10 @@ export async function write(opts = {}) {
       headings: localHeadings,
       isFirst: i === 0,
       isLast: i === plan.length - 1,
+      // The beat's position, which chooses among the fallback phrasings so a
+      // tour that presses four things does not narrate one sentence four times.
+      i,
+      appHelp: opts.appHelp || null,
     });
 
     if (typeof patch.narration === 'string') {

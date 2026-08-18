@@ -98,6 +98,115 @@ export function collectCopy() {
 
   const logo = document.querySelector('[class*="logo"] img, img[class*="logo"], [class*="brand"] img');
 
+  // ── what the app says about its own controls ─────────────────────────────
+  //
+  // A tooltip is help by definition: the author writing title="Deploy this
+  // workspace to production" on a button called "Deploy" has explained the
+  // feature better than any writer can from the label alone. Without this the
+  // dialogue has nothing per-control to say and every press narrates the same
+  // template.
+  //
+  // The REJECTION rule below is the whole quality of this. A title that merely
+  // repeats its label is extremely common (<button title="Deploy">Deploy</button>)
+  // and quoting it yields "Deploy. Deploy." — worse than the template it
+  // replaced, because it sounds like a stutter rather than like brevity.
+  const words = (s) => clean(s).toLowerCase().replace(/[^a-z0-9 ]+/g, ' ')
+    .split(/\s+/).filter(Boolean);
+  const describes = (text, label) => {
+    const t = clean(text);
+    if (t.length < 8 || t.length > 200 || NOISE.test(t)) return false;
+    const mine = words(t);
+    if (mine.length === 0) return false;
+    // Compared as WORDS, not as substrings. Substring containment looks right and
+    // rejects the best help on the page: "Runs every agent in the swarm" contains
+    // "run", so a tooltip that actually explains the Run button reads as the
+    // label repeated. What makes a repeat is having nothing of its OWN to say.
+    const label_ = new Set(words(label));
+    const own = mine.filter((w) => !label_.has(w));
+    // Three words, because "Deploy" titled "Deploy now" and "Save" hinted "Save
+    // it" are the label again with a particle attached, not a description.
+    return own.length >= 3;
+  };
+
+  // The text of whatever aria-describedby points at. This is the accessible
+  // description — the one place an author is asked to say what a control does.
+  const describedBy = (el) => {
+    const ids = (el.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean);
+    for (const id of ids) {
+      const target = document.getElementById(id);
+      const t = target ? clean(target.innerText || target.textContent) : '';
+      if (t) return t;
+    }
+    return '';
+  };
+
+  // A hint sitting beside the control, which is where form help lives.
+  //
+  // IMMEDIATE SIBLINGS ONLY, and that is the whole correctness of this function.
+  // The obvious version — parentElement.querySelector('[class*="help"]') — reads
+  // as "look near the control" and is actually a search of the parent's entire
+  // subtree. For a button whose parent is <body> that is the whole page: a real
+  // run attached a search field's "Searches every job you have ever scheduled."
+  // to a Run button three sections away. Narration then states something false
+  // about a control, confidently, in the app's own voice, and nothing downstream
+  // can tell that it is wrong.
+  const HINT = '[class*="help"], [class*="hint"], [class*="desc"], [class*="subtitle"], small';
+  const nearbyHint = (el) => {
+    for (const sib of [el.nextElementSibling, el.previousElementSibling]) {
+      if (sib && sib.matches(HINT) && visible(sib)) return clean(sib.innerText);
+    }
+    return '';
+  };
+
+  const help = [];
+  const helped = new Set();
+  for (const el of document.querySelectorAll(
+    'button, a, [role="button"], [role="tab"], input, select, textarea')) {
+    if (help.length >= 10) break;
+    if (!visible(el)) continue;
+    const label = clean(
+      el.innerText || el.getAttribute('aria-label') || el.getAttribute('placeholder') || '',
+    ).slice(0, 40);
+    if (!label || helped.has(label) || NOISE.test(label)) continue;
+    // In order of how deliberate the author was being. An aria-label is only
+    // considered when it is materially longer than the visible text, because
+    // that is the case where it carries a sentence rather than the same word.
+    const aria = clean(el.getAttribute('aria-label') || '');
+    const text = [
+      clean(el.getAttribute('title')),
+      describedBy(el),
+      aria.length > label.length + 8 ? aria : '',
+      nearbyHint(el),
+    ].find((t) => t && describes(t, label));
+    if (!text) continue;
+    helped.add(label);
+    help.push({ label, text: text.slice(0, MAX_TEXT) });
+  }
+
+  // A heading and the sentence under it: how an application describes a feature
+  // to someone already inside it. The nav gives a screen's NAME; this gives what
+  // the screen is for.
+  const sections = [];
+  for (const h of document.querySelectorAll('h2, h3')) {
+    if (sections.length >= 6) break;
+    if (!visible(h)) continue;
+    const heading = clean(h.innerText).slice(0, 60);
+    if (!heading || NOISE.test(heading)) continue;
+    let node = h.nextElementSibling;
+    // Past a wrapper or two, but not into the next section: a heading followed
+    // by another heading has no blurb, and walking on would borrow the next
+    // section's.
+    for (let hops = 0; node && hops < 3; hops += 1) {
+      if (/^H[1-6]$/.test(node.tagName)) break;
+      const t = clean(node.innerText);
+      if (t && visible(node) && describes(t, heading)) {
+        sections.push({ heading, text: t.slice(0, MAX_TEXT) });
+        break;
+      }
+      node = node.firstElementChild || node.nextElementSibling;
+    }
+  }
+
   return {
     lang: document.documentElement.getAttribute('lang') || null,
     title: clean(document.title) || null,
@@ -113,6 +222,8 @@ export function collectCopy() {
     h3: headings('h3', 6),
     lede,
     emptyState,
+    help,
+    sections,
     nav: labels('nav a, [role="navigation"] a, [role="tab"]', 8),
     // Placeholders are instructions written by the app's own authors — exactly
     // the register a narration line wants.
@@ -147,6 +258,11 @@ export function digestEvidence(probe = {}) {
     headings: [...(copy.h1 || []), ...(copy.h2 || []), ...(copy.h3 || [])].slice(0, 12),
     lede: copy.lede || null,
     emptyState: copy.emptyState || null,
+    // What the app says its own controls do, and what its sections are for. The
+    // difference between "one click, and it is done" on every press and a line
+    // that says what pressing this particular thing achieves.
+    help: (copy.help || []).filter((h) => h?.label && h?.text).slice(0, 10),
+    sections: (copy.sections || []).filter((s) => s?.heading && s?.text).slice(0, 6),
     nav: copy.nav || [],
     placeholders: copy.placeholders || [],
     // The controls, as words. A writer needs to know the button says "Publish",
@@ -177,7 +293,12 @@ export function evidenceIsUsable(digest = {}) {
     + (digest.lede ? 2 : 0)
     + (digest.emptyState ? 1 : 0)
     + (digest.buttons?.length || 0)
-    + (digest.nav?.length || 0);
+    + (digest.nav?.length || 0)
+    // A screen can be almost all controls and tooltips — a node editor, a
+    // settings matrix — and still be perfectly writable. Counted at 2 because a
+    // sentence the author wrote about a control says more than one more heading.
+    + (digest.help?.length ? 2 : 0)
+    + (digest.sections?.length ? 2 : 0);
   if (signal >= 3) return { ok: true, reason: null };
   return {
     ok: false,

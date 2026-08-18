@@ -24,6 +24,15 @@
  *
  *   beats     which beats keep failing, and what a repair re-anchored them to.
  *
+ *   flows     screen sequences a tour actually followed end to end. Biases the
+ *             next walk toward routes that worked before rather than inventing
+ *             a new order every time.
+ *
+ *   samples   what an editor or field on this app actually held. The next tour
+ *             types THIS rather than a greeting or a language core invented —
+ *             that is why the RAG exists. First tour of a new app has none, so
+ *             the planner falls back to an excerpt of the live field.
+ *
  * Kept out of `learned.mjs` so both files stay near their size budget and so the
  * control rules — the ones that decide whether herocap presses something — stay
  * in one short file worth reading end to end.
@@ -119,11 +128,100 @@ export function observeRot(store, o = {}) {
  *
  * @param o { id, error, repairedTo, at }
  */
+/** A human-readable key for a screen sequence. Hand-editable on purpose. */
+export function flowKey(screens = []) {
+  return screens.map((s) => String(s ?? '').trim()).filter(Boolean).join('→');
+}
+
+/**
+ * A screen sequence this tour followed successfully.
+ *
+ * Only sequences of two or more screens are kept — a lone home screen is not a
+ * flow. `seen` counts how often this exact order was walked, which is what
+ * ranking prefers when two routes compete.
+ *
+ * `declared` marks a route the operator typed as `--path`. It is kept BESIDE
+ * the count rather than folded into it: inflating `seen` would buy the same
+ * ranking while making the store lie about how often the route was walked, and
+ * the whole point of keeping evidence instead of verdicts is that a wrong
+ * lesson stays findable by eye. Sticky once set — discovery later walking the
+ * same order is corroboration, not grounds to forget a person named it.
+ *
+ * @param o { screens, at, declared }
+ */
+export function observeFlow(store, o = {}) {
+  const screens = (o.screens || []).map((s) => String(s ?? '').trim()).filter(Boolean);
+  if (screens.length < 2) return store;
+  return fold(store, 'flows', flowKey(screens), (prev) => ({
+    screens,
+    seen: (prev?.seen || 0) + 1,
+    declared: Boolean(prev?.declared || o.declared),
+    lastSeen: o.at || prev?.lastSeen || null,
+  }));
+}
+
+/**
+ * This sequence was walked on a lap that reached the payoff.
+ *
+ * `observeFlow` records that a route was walked; this records that walking it
+ * was WORTH something — the lap came out with a Launch/Run/Deploy-style control
+ * demonstrated actually working. Without it every route the agent tries looks
+ * equally good in the store, and a lap that wandered through Settings and filmed
+ * nothing reinforces its own order exactly as much as the lap that reached the
+ * thing the video exists to show.
+ *
+ * A separate fold from `seen`, and never an increment of it, for the reason
+ * learned-cycle.mjs's header gives: `seen` means "times walked", the agent must
+ * not be able to teach itself that one walk was two, and a store that overstates
+ * its own evidence is worse than one that is merely thin.
+ *
+ * @param o { screens, at }
+ */
+export function observeFlowWorth(store, o = {}) {
+  const screens = (o.screens || []).map((s) => String(s ?? '').trim()).filter(Boolean);
+  if (screens.length < 2) return store;
+  const key = flowKey(screens);
+  // Only ever annotates a flow that is already there. A worth record for a
+  // sequence nobody walked would be a route in the store that no tour produced,
+  // which is the one thing ranking must never be able to invent.
+  if (!store?.flows?.[key]) return store;
+  return fold(store, 'flows', key, (prev) => ({
+    ...prev,
+    payoffs: (prev?.payoffs || 0) + 1,
+    lastSeen: o.at || prev?.lastSeen || null,
+  }));
+}
+
 export function observeBeat(store, o = {}) {
   return fold(store, 'beats', o.id, (prev) => ({
     failures: (prev?.failures || 0) + (o.error ? 1 : 0),
     lastError: o.error || prev?.lastError || null,
     repairedTo: o.repairedTo || prev?.repairedTo || null,
+    lastSeen: o.at || prev?.lastSeen || null,
+  }));
+}
+
+/**
+ * What a field on this application actually held.
+ *
+ * Learning adds DATA: the bytes, the selector, how often they were seen. The
+ * planner retrieves them and types them. Core does not keep a catalogue of
+ * languages — a Python editor, a JSON blob and a PlantUML document all take
+ * this one path, and a greeting is only the fallback when the store is empty.
+ *
+ * @param o { kind, selector, text, at }
+ */
+export function observeSample(store, o = {}) {
+  const body = String(o.text ?? '').trim();
+  if (!body) return store;
+  const kind = String(o.kind || 'type').trim() || 'type';
+  const selector = String(o.selector || '').trim();
+  const key = `${kind}:${selector || '_'}`;
+  return fold(store, 'samples', key, (prev) => ({
+    kind,
+    selector: selector || prev?.selector || null,
+    text: body,
+    seen: (prev?.seen || 0) + 1,
     lastSeen: o.at || prev?.lastSeen || null,
   }));
 }

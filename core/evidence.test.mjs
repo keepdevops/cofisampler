@@ -69,3 +69,58 @@ test('a page that rendered nothing is refused, with the fix named', () => {
   assert.equal(out.ok, false);
   assert.match(out.reason, /settle/);
 });
+
+/* ── what the app says about its own controls ─────────────────────────────── */
+
+test('per-control help and section blurbs reach the writers', () => {
+  const d = digestEvidence(probe({
+    copy: {
+      ...probe().copy,
+      help: [{ label: 'Deploy', text: 'Pushes this workspace live to production.' }],
+      sections: [{ heading: 'Agents', text: 'Autonomous workers that run against your repo.' }],
+    },
+  }));
+  assert.deepEqual(d.help, [
+    { label: 'Deploy', text: 'Pushes this workspace live to production.' },
+  ]);
+  assert.equal(d.sections[0].heading, 'Agents');
+});
+
+test('a help entry missing either half is dropped', () => {
+  // Half an entry cannot be matched to a control or quoted, and a writer given
+  // { label: 'Deploy' } would have to invent the sentence.
+  const d = digestEvidence(probe({
+    copy: {
+      ...probe().copy,
+      help: [{ label: 'Deploy' }, { text: 'orphaned sentence' }, { label: 'Run', text: 'Runs it.' }],
+    },
+  }));
+  assert.deepEqual(d.help, [{ label: 'Run', text: 'Runs it.' }]);
+});
+
+test('help is dropped rather than sent empty', () => {
+  const d = digestEvidence(probe({ copy: { title: 'Bare', help: [], sections: [] } }));
+  assert.equal('help' in d, false);
+  assert.equal('sections' in d, false);
+});
+
+test('a screen that is all controls and tooltips is still writable', () => {
+  // A node editor or a settings matrix has almost no prose and is perfectly
+  // describable — its controls carry the sentences their author wrote. Refusing
+  // it would send someone to --settle for a page that rendered fine.
+  const bare = {
+    url: 'http://x',
+    copy: { title: 'Editor' },
+    buttons: [{ text: 'Connect', selector: '#c', disabled: false }],
+  };
+  assert.equal(evidenceIsUsable(digestEvidence(bare)).ok, false);
+
+  const withHelp = digestEvidence({
+    ...bare,
+    copy: {
+      ...bare.copy,
+      help: [{ label: 'Connect', text: 'Joins two agents so output flows downstream.' }],
+    },
+  });
+  assert.equal(evidenceIsUsable(withHelp).ok, true);
+});

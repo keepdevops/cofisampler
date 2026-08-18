@@ -22,11 +22,18 @@ const STORE = {
   },
   anchors: { Reports: { chose: { selector: '#r', strategy: 'id' }, rotted: { path: 2 } } },
   beats: { '20-open': { failures: 2, lastError: 'nothing matches #gone' } },
+  flows: { 'Home→Reports': { screens: ['Home', 'Reports'], seen: 3 } },
+  samples: {
+    'type:div.cm-content': {
+      kind: 'type', selector: 'div.cm-content',
+      text: 'def main():\n    pass\n', seen: 1,
+    },
+  },
 };
 
 test('every section becomes records, tagged by kind', () => {
   const kinds = new Set(recordsFrom(STORE).map((r) => r.kind));
-  assert.deepEqual([...kinds].sort(), ['anchor', 'beat', 'control', 'screen']);
+  assert.deepEqual([...kinds].sort(), ['anchor', 'beat', 'control', 'flow', 'sample', 'screen']);
 });
 
 test('a record carries the evidence a caller has to act on', () => {
@@ -50,6 +57,11 @@ test('a screen is findable by its headings, not only its name', () => {
 test('an empty store projects to nothing rather than throwing', () => {
   assert.deepEqual(recordsFrom({ app: 'x' }), []);
   assert.deepEqual(recordsFrom(null), []);
+});
+
+test('a typed sample is findable by editor, not only by its bytes', () => {
+  const hits = query(index(recordsFrom(STORE)), 'type editor cm-content', { kind: 'sample' });
+  assert.match(hits[0].body, /def main/);
 });
 
 test('the app name rides along, so records from several apps stay separable', () => {

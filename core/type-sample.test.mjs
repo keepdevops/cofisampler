@@ -1,0 +1,105 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { sampleInput, looksLikeCode, willRepair, GREETING } from './type-sample.mjs';
+import { recordsFrom } from './knowledge/records.mjs';
+import { index } from './knowledge/retrieve.mjs';
+
+test('a search box still gets the greeting', () => {
+  const input = { selector: '#q', tag: 'input', text: '' };
+  assert.equal(looksLikeCode(input), false);
+  assert.equal(sampleInput(input), GREETING);
+});
+
+test('a CodeMirror holding PlantUML is not filled with a greeting', () => {
+  const input = {
+    selector: 'div.cm-content',
+    tag: 'div',
+    text: '@startuml\nA -> B\n@enduml',
+  };
+  assert.equal(looksLikeCode(input), true);
+  const typed = sampleInput(input);
+  assert.match(typed, /@startuml/);
+  assert.match(typed, /A -> B/);
+  assert.equal(typed.includes(GREETING), false);
+});
+
+test('a Fix button earns a broken snippet, so the press has something to do', () => {
+  // Valid code makes Fix look inert — the explorer pressed it, the page did
+  // not change, and the planner then skipped the one button the video exists
+  // to show. The sample has to be wrong on purpose, AND it has to come from
+  // the field: inventing PlantUML in an engine that "knows nothing app-specific"
+  // is how a Python editor would get a sequence diagram.
+  const input = {
+    selector: 'div.cm-content',
+    tag: 'div',
+    text: '@startuml\nA -> B\n@enduml',
+  };
+  const typed = sampleInput(input, { repair: true });
+  assert.equal(/@startuml/.test(typed), false, 'a wrapped document is already valid');
+  assert.match(typed, /A -> B/);
+});
+
+test('whatever language is in the editor is what gets typed', () => {
+  // The engine does not keep a catalogue of languages. A Python file, a JSON
+  // blob and a mermaid graph all take the same path: a short excerpt of what
+  // is already there.
+  const py = sampleInput({
+    selector: 'textarea',
+    tag: 'textarea',
+    text: 'def main():\n    print("ok")\n    return 0\n',
+  });
+  assert.match(py, /def main/);
+  assert.equal(/@startuml|graph TD/.test(py), false);
+
+  const json = sampleInput({
+    selector: 'div.cm-content',
+    tag: 'div',
+    text: '{\n  "ok": true\n}\n',
+  });
+  assert.match(json, /"ok"/);
+
+  const mermaid = sampleInput({
+    selector: 'div.cm-content',
+    tag: 'div',
+    text: 'graph TD\n  X --> Y',
+  });
+  assert.match(mermaid, /graph TD/);
+});
+
+test('willRepair looks past a star or a wrench on the label', () => {
+  assert.equal(willRepair([{ text: 'Fix ✦' }]), true);
+  assert.equal(willRepair([{ text: 'Generate ✦' }]), false);
+  assert.equal(willRepair([]), false);
+  // A tab named "Fix / Convert" is a place, not a repair control.
+  assert.equal(willRepair([{ text: 'Fix / Convert' }]), false);
+});
+
+test('a field that is only a wrapper still types something broken', () => {
+  const typed = sampleInput(
+    { selector: 'div.cm-content', tag: 'div', text: '@startuml' },
+    { repair: true },
+  );
+  assert.equal(/@startuml/.test(typed), false);
+  assert.match(typed, /startuml/);
+});
+
+test('a retrieved sample is what gets typed, not the live field and not a greeting', () => {
+  // That is why the RAG exists: the last tour of THIS app saw Python in the
+  // editor, so the next one types Python even if the field currently holds
+  // something else. Core does not keep a language catalogue.
+  const knowledge = index(recordsFrom({
+    app: 'x',
+    samples: {
+      'type:div.cm-content': {
+        kind: 'type', selector: 'div.cm-content',
+        text: 'def main():\n    pass\n',
+      },
+    },
+  }));
+  const typed = sampleInput(
+    { selector: 'div.cm-content', tag: 'div', text: '@startuml\nA -> B' },
+    { knowledge },
+  );
+  assert.match(typed, /def main/);
+  assert.equal(/@startuml/.test(typed), false);
+});

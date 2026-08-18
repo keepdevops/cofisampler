@@ -25,7 +25,9 @@
  */
 
 import { observe, refusalsFrom, derivePatterns } from './learned.mjs';
-import { observeScreen, observeAnchor, observeRot } from './learned-records.mjs';
+import {
+  observeScreen, observeAnchor, observeRot, observeFlow, observeFlowWorth, observeSample, flowKey,
+} from './learned-records.mjs';
 import {
   loadLearned, saveLearned, loadAllLearned, loadPatterns, savePatterns,
 } from './learned-store.mjs';
@@ -74,8 +76,23 @@ export function remember(prior, o = {}) {
   for (const screen of screens) {
     store = observeScreen(store, screenRecord(screen, at));
     for (const anchor of anchorsIn(screen)) store = observeAnchor(store, { ...anchor, at });
+    for (const sample of samplesIn(screen)) store = observeSample(store, { ...sample, at });
   }
   for (const rot of rots) store = observeRot(store, { ...rot, at });
+  if (screens.length >= 2) {
+    const walked = screens.map((s) => s.name);
+    const routed = declaredRoute(screens);
+    // A route the operator typed is the strongest evidence herocap ever gets
+    // about an application, and it arrives on the FIRST run — when every
+    // discovered order still looks equally good. So it is kept as its own flow.
+    // When the route was the whole tour (--path-only) the two sequences are one
+    // record, and folding it twice would count a single walk as two.
+    const same = routed.length >= 2 && flowKey(routed) === flowKey(walked);
+    store = observeFlow(store, { screens: walked, at, declared: same });
+    if (routed.length >= 2 && !same) {
+      store = observeFlow(store, { screens: routed, at, declared: true });
+    }
+  }
 
   for (const label of refusalsFrom(store)) {
     if ((o.alreadyKnown || []).includes(label)) continue;
@@ -96,6 +113,54 @@ export function remember(prior, o = {}) {
     log(`  ⚠ could not write what this tour learned: ${err.message}`);
   }
   return store;
+}
+
+/**
+ * Record that the route just walked ended in something worth filming.
+ *
+ * Separate from `remember` and called after it, because whether a lap paid off
+ * is not known until the walk is over and scored — `remember` runs while the
+ * evidence is still arriving. Kept here rather than in agent-command.mjs so that
+ * loading and saving the store stays in the one module that does it, which is the
+ * whole reason this file exists.
+ *
+ * Annotates only; it never creates a flow. A route that no walk produced must not
+ * be able to appear in the store because a lap scored well.
+ *
+ * @param name  the profile name — the store is keyed on it
+ * @param o { screens, at, opts, log }
+ */
+export function reinforce(name, o = {}) {
+  const log = o.log || (() => {});
+  const store = loadLearned(name, o.opts);
+  const next = observeFlowWorth(store, { screens: o.screens || [], at: o.at || today() });
+  if (next === store) return store;
+  try {
+    saveLearned(next, o.opts);
+  } catch (err) {
+    // Same rule as remember(): a lap that produced a video must not fail because
+    // a cache could not be written, but silence here is how herocap would appear
+    // to stop learning with nobody able to say when it started.
+    log(`  ⚠ could not write what this lap was worth: ${err.message}`);
+  }
+  return next;
+}
+
+/**
+ * The screens this walk reached because the operator named them.
+ *
+ * `walkRoute` stamps `kind: 'route'` on every screen a `--path` reached, so the
+ * declared sequence is read back off the screens themselves rather than passed
+ * down from the flags. That keeps this driver-blind, the way `screenRecord` is:
+ * a native walk simply has no route screens and gets an empty list.
+ *
+ * The home screen leads it because a flow is only meaningful from where the
+ * tour starts, and it is what `orderScreensByFlow` matches its first element
+ * against.
+ */
+function declaredRoute(screens = []) {
+  const routed = screens.slice(1).filter((s) => s?.kind === 'route').map((s) => s.name);
+  return routed.length === 0 ? [] : [screens[0]?.name, ...routed].filter(Boolean);
 }
 
 /**
@@ -137,6 +202,23 @@ function anchorsIn(screen) {
       if (!el?.selector || !String(el.text ?? '').trim()) continue;
       out.push({ label: el.text, selector: el.selector, strategy: el.selectorHow || null });
     }
+  }
+  return out;
+}
+
+/**
+ * What each text field on a screen actually held.
+ *
+ * Recorded as DATA so the next tour types it. A one-line name box is not a
+ * sample — too short to tell a later planner anything — and an empty field is
+ * absence of evidence, not evidence the field is empty.
+ */
+function samplesIn(screen) {
+  const out = [];
+  for (const el of (screen?.probe?.inputs || [])) {
+    const body = String(el.text ?? el.value ?? '').trim();
+    if (body.length < 8 || !el.selector) continue;
+    out.push({ kind: 'type', selector: el.selector, text: body });
   }
   return out;
 }

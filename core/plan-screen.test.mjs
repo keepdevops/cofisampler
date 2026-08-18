@@ -85,6 +85,26 @@ test('a forward screen with no steps still does not reload the front door', () =
   assert.deepEqual(nav(screenBeats(s, 1, 50, { homeUrl: 'http://localhost:5180' })), []);
 });
 
+test('a code editor is typed a snippet, not a greeting', () => {
+  const s = screen({
+    kind: 'home',
+    probe: {
+      inputs: [{
+        selector: 'div.cm-content',
+        tag: 'div',
+        disabled: false,
+        text: '@startuml\nA -> B\n@enduml',
+      }],
+      buttons: [{ text: 'Fix ✦', selector: '#fix', disabled: false }],
+      landmarks: [{ selector: 'main', tag: 'main' }],
+    },
+  });
+  const t = screenBeats(s, 0, 50, {}).find((b) => b.action === 'type');
+  assert.ok(t, 'expected a type beat');
+  assert.equal(/Hello from herocap/.test(t.text), false);
+  assert.match(t.text, /A -> B/);
+});
+
 
 test('a multi-page app still returns to the picker first', () => {
   // Where the screens really are different pages, the click that opens one is

@@ -27,6 +27,8 @@ import { resolveExecutable } from './browser.mjs';
 import { probePage, DEFAULT_SETTLE_MS } from './probe.mjs';
 import { digestEvidence } from './evidence.mjs';
 import { collectNav, judgeTarget, isAdvance, FORBIDDEN } from './explore-nav.mjs';
+import { findHelpLink, readHelp } from './help-page.mjs';
+import { flowRankBoost } from './knowledge/flows.mjs';
 import { lessonsInto } from './learned-cycle.mjs';
 import { followForward, walkRoute, pressAdvance } from './explore-walk.mjs';
 
@@ -35,6 +37,12 @@ import { followForward, walkRoute, pressAdvance } from './explore-walk.mjs';
 export { judgeTarget, isAdvance };
 
 export const DEFAULT_MAX_SCREENS = 12;
+
+/** One navigation target, deduped across home and per-screen rescans. */
+function targetKey(t) {
+  if (t?.kind === 'goto') return `goto:${t.href}`;
+  return `${t?.kind}:${t?.text}`;
+}
 
 /**
  * A screen's identity, so two routes to the same view are not toured twice.
@@ -73,6 +81,9 @@ export const DEFAULT_MAX_SCREENS = 12;
  * home and the URL still said it was, so even cards were never sent back.
  */
 export function needsHome(target, state = {}) {
+  // Re-scanned from the screen the walk is standing on — the selector describes
+  // THIS page's DOM, not the front door's.
+  if (target?.fromHere) return false;
   if (state.atHome) return false;
   return target?.kind === 'card' || target?.kind === 'forward';
 }
@@ -143,6 +154,9 @@ export async function exploreApp(url, opts = {}) {
   const screens = [];
   const skipped = [];
   let tail = [];
+  // Prose from the app's own Help page, when --read-help asked for it. Not a
+  // screen — evidence the writers reason from. See core/help-page.mjs.
+  let help = null;
 
   try {
     const ctxOpts = { viewport: { width: opts.width || 1600, height: opts.height || 900 } };
@@ -164,30 +178,63 @@ export async function exploreApp(url, opts = {}) {
     });
     const seen = new Set([signature(home)]);
 
+    // Read the app's own Help page first, when asked to.
+    //
+    // First for two reasons. What that page says is the vocabulary every later
+    // line is written in, and this is the one moment the walk is certainly on the
+    // front door — readHelp returns here, and nothing has moved yet. Doing it
+    // after the route walk would also skip it entirely under --path-only, which
+    // returns before discovery starts.
+    //
+    // Its own collectNav rather than the one below: that call feeds the queue and
+    // ranks by which screens have been visited, so moving it up here would change
+    // the order the tour walks in as a side effect of reading documentation.
+    //
+    // The help page never becomes a screen. See core/help-page.mjs.
+    if (opts.readHelp) {
+      const link = findHelpLink({ nav: await page.evaluate(collectNav) });
+      if (link) help = await readHelp(page, link, { url, settleMs, log });
+      else log('  · --read-help: this app exposes no Help, Docs or About link');
+    }
+
     // A named route runs first and unconditionally: it is the one thing the
     // person running this has actually told us about their application.
     if (opts.route?.length) {
       const routed = await walkRoute(page, opts.route, { settleMs, refuse, seen, log });
       screens.push(...routed.found);
       tail = routed.tail;
-      if (opts.routeOnly) return { screens, skipped, tail };
+      if (opts.routeOnly) return { screens, skipped, tail, help };
       try {
         await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20000 });
         await page.waitForTimeout(settleMs);
       } catch { return { screens, skipped }; }
     }
 
-    const targets = await page.evaluate(collectNav);
-    const judged = targets
-      .map((t) => ({ t, j: judgeTarget(t, url, { followButtons: opts.followButtons, refuse }) }))
-      .filter((e) => {
-        if (e.j.ok) return true;
-        skipped.push(`${e.t.text || '(unlabelled)'} — ${e.j.reason}`);
-        return false;
-      })
-      .sort((a, b) => a.j.rank - b.j.rank);
+    const targetKeys = new Set();
+    const queue = [];
 
-    log(`  ${judged.length} place(s) to look, ${skipped.length} skipped`);
+    const offerTargets = (raw, { fromHere = false } = {}) => {
+      const visited = screens.map((s) => s.name);
+      for (const t of raw) {
+        const key = targetKey(t);
+        if (targetKeys.has(key)) continue;
+        const j = judgeTarget(t, url, { followButtons: opts.followButtons, refuse });
+        if (!j.ok) {
+          skipped.push(`${t.text || '(unlabelled)'} — ${j.reason}`);
+          continue;
+        }
+        targetKeys.add(key);
+        const boost = flowRankBoost(opts.knowledge, visited, t.text);
+        queue.push({
+          t: fromHere ? { ...t, fromHere: true } : t,
+          rank: j.rank - boost,
+        });
+      }
+      queue.sort((a, b) => a.rank - b.rank);
+    };
+
+    offerTargets(await page.evaluate(collectNav));
+    log(`  ${queue.length} place(s) to look, ${skipped.length} skipped`);
 
     // Tracked by what the walk DID, not by the address bar — see needsHome().
     // collectNav ran on the front door just above, so this is true here.
@@ -199,7 +246,9 @@ export async function exploreApp(url, opts = {}) {
     // second tour of the same app walked into the same dead control.
     const lessons = [];
 
-    for (const { t } of judged) {
+    let qi = 0;
+    while (qi < queue.length) {
+      const { t } = queue[qi++];
       if (screens.length >= maxScreens) {
         skipped.push(`${t.text} — stopped at --max-screens ${maxScreens}`);
         continue;
@@ -296,6 +345,12 @@ export async function exploreApp(url, opts = {}) {
       lessonsInto(lessons, { label: t.text, selector: t.selector, outcome: 'ok' });
       log(`  + ${t.kind === 'tab' ? 'tab' : 'screen'}: ${t.text}`);
 
+      const before = queue.length;
+      offerTargets(await page.evaluate(collectNav), { fromHere: true });
+      if (queue.length > before) {
+        log(`  · ${queue.length - before} more place(s) from ${arrived.name}`);
+      }
+
       // Then keep going forward from here rather than straight back to the
       // front door. Breadth is what the loop above finds; this is depth.
       if (opts.deep && screens.length < maxScreens) {
@@ -324,7 +379,7 @@ export async function exploreApp(url, opts = {}) {
         // Everything the pattern pass already pressed. Without this the model
         // spends its whole budget re-suggesting controls that have been tried,
         // and every one comes back "led somewhere already toured".
-        tried: targets.map((t) => t.text).filter(Boolean),
+        tried: queue.map(({ t: x }) => x.text).filter(Boolean),
         refuse,
         settleMs,
         seen,
@@ -332,13 +387,16 @@ export async function exploreApp(url, opts = {}) {
         config: opts.llmConfig,
         engines: opts.engines,
         knowledge: opts.knowledge,
+        // The screens the pattern pass reached, in order — the prefix a learned
+        // flow is matched against, exactly as flowRankBoost uses it above.
+        visited: screens.map((s) => s.name).filter(Boolean),
         log,
       });
       screens.push(...more.screens);
       skipped.push(...more.skipped);
     }
 
-    return { screens, skipped, tail, lessons };
+    return { screens, skipped, tail, lessons, help };
   } finally {
     await browser.close();
   }

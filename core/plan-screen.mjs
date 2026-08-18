@@ -8,6 +8,7 @@
  */
 
 import { controlBeats } from './plan-controls.mjs';
+import { sampleInput, willRepair } from './type-sample.mjs';
 
 /** An id/testid/aria selector already identifies one element; see scaffold.mjs. */
 const isSpecific = (sel) => /^#|^\[data-testid|^\[aria-label/.test(sel || '');
@@ -228,7 +229,7 @@ export function screenBeats(screen, index, weight, opts) {
       chapter: screen.name,
       caption: 'Type, and it responds.',
       action: 'type',
-      text: 'Hello from herocap',
+      text: sampleInput(input, { repair: willRepair(p.buttons), knowledge: opts.knowledge }),
       // Not submitting by default: pressing Enter on someone else's app could
       // do anything. Same reasoning as scaffold.mjs.
       submit: false,

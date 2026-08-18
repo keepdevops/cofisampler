@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { planTour } from './plan.mjs';
 import { judgeTarget } from './explore.mjs';
 import { fitToTarget } from './fit.mjs';
+import { AGENT_RESULT_TIMEOUT } from './plan-controls.mjs';
 
 const screen = (name, over = {}) => ({
   name,
@@ -151,6 +152,66 @@ test('every press is followed by a beat that films what it produced', () => {
   const i = beats.findIndex((b) => b.action === 'click');
   assert.ok(i >= 0, 'expected a click beat');
   assert.equal(beats[i + 1].action, 'awaitResult');
+});
+
+/* ── the button that does the agent's work ─────────────────────────────────── */
+
+test('the control that runs the product outranks the one that configures it', () => {
+  // A hero video of an agent platform that films "Configure Agents" and never
+  // the swarm is a tour of a settings page. DOM order and the multi-word bonus
+  // both favour the wrong one here, so the boost has to beat them together.
+  const screens = [home({
+    buttons: [
+      { text: 'Configure Agents', selector: '#cfg', disabled: false },
+      { text: '🚀 Launch Agent Swarm', selector: '#go', disabled: false },
+    ],
+  })];
+  const { beats } = planTour({ screens, name: 'app' });
+  assert.equal(beats.find((b) => b.action === 'click').selector, '#go');
+});
+
+test('agent work outranks ordinary work, which still outranks furniture', () => {
+  const best = (labels) => {
+    const screens = [home({
+      buttons: labels.map((text, i) => ({ text, selector: `#b${i}`, disabled: false })),
+    })];
+    return planTour({ screens, name: 'app' }).beats.find((b) => b.action === 'click').label;
+  };
+  assert.equal(best(['Submit expenses', 'Orchestrate the crew']), 'Orchestrate the crew');
+  assert.equal(best(['Export to CSV', 'Run analysis']), 'Run analysis');
+  // "Create"/"Configure" are promoted by their OBJECT, never on their own —
+  // otherwise every "Create account" button becomes the hero shot.
+  assert.equal(best(['Create account', 'Create Agent']), 'Create Agent');
+  assert.equal(best(['Save changes', 'Configure Agents']), 'Configure Agents');
+});
+
+test('the ranking is a boost, never a refusal', () => {
+  // Nothing here may narrow what herocap presses: a screen whose only button is
+  // ordinary still gets pressed.
+  const screens = [home({ buttons: [{ text: 'Export to CSV', selector: '#x', disabled: false }] })];
+  const { beats } = planTour({ screens, name: 'app' });
+  assert.equal(beats.find((b) => b.action === 'click').selector, '#x');
+});
+
+test('agent work is given time to answer; a page load is not', () => {
+  // Launching a swarm is still thinking well after 30s, and the default gives
+  // up and films the spinner. Only that press pays the longer wait.
+  const resultFor = (text) => {
+    const screens = [home({ buttons: [{ text, selector: '#b', disabled: false }] })];
+    return planTour({ screens, name: 'app' }).beats.find((b) => b.action === 'awaitResult');
+  };
+  assert.equal(resultFor('🚀 Launch Agent Swarm').timeout, AGENT_RESULT_TIMEOUT);
+  assert.ok(resultFor('Export to CSV').timeout < AGENT_RESULT_TIMEOUT);
+});
+
+test('a long wait is still dropped with the press that produces it', () => {
+  // "A beat is never dropped alone." fit removes dependants transitively, and a
+  // result waiting two minutes for a press that was cut is the worst version.
+  const screens = [home({ buttons: [{ text: 'Launch Agent Swarm', selector: '#go', disabled: false }] })];
+  const { beats } = planTour({ screens, name: 'app' });
+  const press = beats.find((b) => b.action === 'click');
+  const result = beats.find((b) => b.action === 'awaitResult');
+  assert.equal(result.needs, press.id);
 });
 
 test('a press sits inside its own screen, not at the end of the video', () => {
@@ -398,4 +459,38 @@ test('inert is a penalty, never a refusal — it is still pressed when it is all
   const { beats } = planTour({ screens, name: 'calculator', lessons });
   assert.ok(beats.some((b) => b.action === 'click' && b.selector === 'ax:AllClear'),
     'the only control on the screen was refused rather than ranked last');
+});
+
+test('every work button on a screen is pressed, not just the best one', () => {
+  // Generate used to win pickButton and Fix — the button the video exists to
+  // show on a diagram tool — never ran. Length is fit.mjs's problem.
+  const h = home();
+  h.probe.buttons = [
+    { text: 'Generate ✦', selector: '#gen', disabled: false },
+    { text: 'Fix ✦', selector: '#fix', disabled: false },
+    { text: 'Settings', selector: '#s', disabled: false },
+  ];
+  const { beats } = planTour({ screens: [h], name: 'x' });
+  const labels = beats.filter((b) => b.action === 'click').map((b) => b.label);
+  assert.ok(labels.includes('Generate ✦'), `Generate missing from ${labels}`);
+  assert.ok(labels.includes('Fix ✦'), `Fix missing from ${labels}`);
+  assert.equal(labels.includes('Settings'), false, 'utility chrome is not a press');
+  assert.ok(labels.indexOf('Generate ✦') < labels.indexOf('Fix ✦'),
+    'Generate (the stronger verb) is filmed before Fix');
+});
+
+test('a slash tab is a place, not the work the video exists to show', () => {
+  // "Fix / Convert" starts with a work verb, so workBoost treated it as the
+  // hero shot — and Generate, the button that actually does the work, ran
+  // third. A slash (or a pipe) is the author naming a pair of destinations.
+  const h = home();
+  h.probe.buttons = [
+    { text: 'Fix / Convert', selector: '#tab', disabled: false },
+    { text: 'Generate ✦', selector: '#gen', disabled: false },
+    { text: 'Fix ✦', selector: '#fix', disabled: false },
+  ];
+  const { beats } = planTour({ screens: [h], name: 'x' });
+  const labels = beats.filter((b) => b.action === 'click').map((b) => b.label);
+  assert.equal(labels[0], 'Generate ✦', `hero was ${labels[0]}`);
+  assert.ok(labels.includes('Fix ✦'), `Fix missing from ${labels}`);
 });

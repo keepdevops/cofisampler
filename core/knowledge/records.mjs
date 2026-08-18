@@ -66,5 +66,36 @@ export function recordsFrom(store) {
     });
   }
 
+  for (const [key, rec] of Object.entries(store?.flows || {})) {
+    const screens = rec?.screens || key.split('→');
+    out.push({
+      id: `flow:${key}`, kind: 'flow', app,
+      text: screens,
+      screens,
+      seen: rec?.seen ?? 0,
+      // Whether a person named this route. Carried through so ranking can
+      // prefer it without reaching back into the store.
+      declared: rec?.declared ?? false,
+      // How often walking it ended in a payoff worth filming.
+      payoffs: rec?.payoffs ?? 0,
+    });
+  }
+
+  for (const [key, rec] of Object.entries(store?.samples || {})) {
+    out.push({
+      id: `sample:${key}`,
+      kind: 'sample',
+      app,
+      // Findable by "type" / "editor" / the selector, and by the bytes
+      // themselves — a later query for what THIS app accepts as input should
+      // hit this record without the caller knowing the selector.
+      text: ['type', 'editor', rec?.selector, rec?.text].filter(Boolean),
+      body: rec?.text ?? null,
+      selector: rec?.selector ?? null,
+      sampleKind: rec?.kind ?? 'type',
+      seen: rec?.seen ?? 0,
+    });
+  }
+
   return out;
 }

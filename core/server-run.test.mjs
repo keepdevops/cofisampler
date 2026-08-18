@@ -170,6 +170,36 @@ test('build takes the union of the stages it runs', () => {
   }
 });
 
+// ── the agent loop ──────────────────────────────────────────────────────────
+
+test('the agent takes a lap count and whether to build, and nothing else', () => {
+  assert.deepEqual(stageArgs(STAGES.agent.opts, { laps: 3, build: true }),
+    ['--laps', '3', '--build']);
+  // Not offered on purpose: --force is what lets a scaffold discard hand-edited
+  // captions, and the panel is the one place where the beats being overwritten
+  // are on screen beside the button.
+  assert.throws(() => stageArgs(STAGES.agent.opts, { force: true }),
+    /not an option for this stage/);
+  assert.throws(() => stageArgs(STAGES.agent.opts, { url: 'http://localhost:3000' }),
+    /not an option for this stage/);
+});
+
+test('a lap count the loop would refuse is refused here too, never clamped', () => {
+  // The same range MAX_LAPS enforces in core/agent-command.mjs: each lap is a
+  // full walk of someone's live application.
+  assert.throws(() => stageArgs(STAGES.agent.opts, { laps: 40 }), /1–5/);
+  assert.throws(() => stageArgs(STAGES.agent.opts, { laps: 0 }), /1–5/);
+  assert.throws(() => stageArgs(STAGES.agent.opts, { laps: 2.5 }), /whole number/);
+});
+
+test('--build is present-or-absent, not a truthy string', () => {
+  // "false" the string would otherwise spend a capture and a render per lap.
+  assert.deepEqual(stageArgs(STAGES.agent.opts, { build: false }), []);
+  assert.throws(() => stageArgs(STAGES.agent.opts, { build: 'true' }), /must be true or false/);
+  assert.throws(() => stageArgs(STAGES.agent.opts, { build: '--profile' }),
+    /must be true or false/);
+});
+
 test('a rate or tempo outside what a voice can do is refused', () => {
   assert.deepEqual(stageArgs(['rate'], { rate: 180 }), ['--rate', '180']);
   assert.throws(() => stageArgs(['rate'], { rate: 5000 }), /60–400/);

@@ -47,6 +47,16 @@ export const STAGES = {
       'provider', 'voice', 'rate', 'max-tempo', 'asr', 'asr-model',
       'no-audio', 'offset', 'loop', 'no-av1', 'av1-crf', 'av1-preset'],
   },
+  // The autonomous loop, against the app this profile was toured from. It walks
+  // the application several times and writes what it learns to the store; it
+  // does NOT rewrite beats.json, because a scaffold discards hand-edited
+  // captions and `agent` only writes with --force, which this deliberately does
+  // not offer. So the panel's version is safe to press on a profile you have
+  // edited: what you get back is the report and the learning.
+  agent: {
+    argv: ['agent'],
+    opts: ['laps', 'target', 'writer', 'llm', 'settle', 'driver', 'build', 'read-help'],
+  },
   // Signing in needs a real browser and a real person; the server can only
   // start it. Localhost-only, like everything else this server spawns.
   login: { argv: ['login'] },
@@ -115,9 +125,22 @@ export const OPTIONS = {
   // outside it is a bug worth hearing about rather than something to sanitise.
   driver: oneOf('driver', ['cdp', 'imgui', 'auto']),
   repair: bool('repair'),
-  // Laps of *recording*. The ceiling is low on purpose: each one is a full
-  // capture of the app, so ten is not a slower setting, it is twenty minutes.
+  // Laps — of recording for `capture`, of touring for `agent`. The ceiling is
+  // low on purpose and is the same number for both: each one is a full pass over
+  // someone's live application, so ten is not a slower setting, it is twenty
+  // minutes. It matches MAX_LAPS in core/agent-command.mjs, which refuses the
+  // same range for the same reason on the CLI side.
   laps: intIn('laps', 1, 5),
+
+  // ── agent ────────────────────────────────────────────────────────────────
+  // Whether each lap also captures and renders. A boolean carries no value, so
+  // "true" the string is refused rather than read as consent to spend five
+  // minutes of ffmpeg per lap.
+  build: bool('build'),
+  // Whether the walk also goes and reads the app's Help page. A boolean, so a
+  // truthy string is refused rather than read as consent to spend a page load
+  // against someone's application before anything is filmed.
+  'read-help': bool('read-help'),
 
   // ── overlay ──────────────────────────────────────────────────────────────
   presenter: path('presenter'),
