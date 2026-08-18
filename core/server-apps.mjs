@@ -3,8 +3,9 @@
  *
  * Split from server.mjs so that module stays the router and this stays the one
  * place the browser's app list is assembled. It is also where `herocap apps`
- * and the picker are held to the same story: both read the same registry, and
- * both must agree that forgetting an app never touches its files.
+ * and the picker are held to the same story: both read the registry plus
+ * profiles sitting in the checkout, and both must agree that forgetting an
+ * app never touches its files.
  */
 
 import { existsSync } from 'node:fs';
@@ -26,8 +27,8 @@ import { describe } from './agent-strategy.mjs';
  * from files already on disk, so this costs no capture and no network, and is
  * therefore safe on every page load.
  */
-export function appList() {
-  return listApps().map((a) => {
+export function appList(root) {
+  return listApps({ root }).map((a) => {
     const summary = summariseApp(a.dir);
     return { ...a, ...summary, preset: currentPreset(summary.seconds) };
   });
@@ -46,7 +47,7 @@ export async function appsRoute(req, url, ctx) {
   } = ctx;
 
   if (req.method === 'GET' && url.pathname === '/api/apps') {
-    json(res, 200, appList());
+    json(res, 200, appList(ctx.root));
     return true;
   }
 

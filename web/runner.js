@@ -12,8 +12,24 @@
  */
 
 import { $, say, state } from './shared.js';
+import { dirtyBlocks } from './run-guard.js';
 
 const after = [];
+
+/** What the log says when a stage starts — the button labels, not the CLI verbs. */
+const STAGE_SAY = {
+  doctor: 'checking setup',
+  capture: 'recording the app',
+  degap: 'cutting silence',
+  overlay: 'adding captions',
+  narrate: 'speaking the lines',
+  render: 'exporting the video',
+  build: 'making the video',
+  fit: 're-timing the cut',
+  agent: 'walking the app',
+  check: 'checking camera and mic',
+  present: 'recording a take',
+};
 
 /** Register something to run when any stage finishes — app.js refreshes status. */
 export function onAfterRun(fn) {
@@ -46,16 +62,21 @@ function handleFrame(frame) {
  *          re-reporting it would print it twice.
  */
 export function runStage(stage, btn, args) {
-  if (state.running) {
-    say('⚠ a stage is already running — wait for it to finish');
+  if (!state.dir) {
+    say('Connect an application first.');
     return Promise.resolve();
   }
-  if (state.dirty && ['capture', 'build', 'overlay'].includes(stage)) {
-    say('⚠ unsaved beat changes — save first, or this runs the beats on disk');
+  if (state.running) {
+    say('A video is already being made — wait for it to finish.');
+    return Promise.resolve();
+  }
+  if (dirtyBlocks(stage, state.dirty)) {
+    say('Save your beat edits first — this would use the last saved copy, not what is on screen.');
+    return Promise.resolve();
   }
   state.running = true;
   if (btn) btn.classList.add('running');
-  say(`▸ ${stage}`);
+  say(`▸ ${STAGE_SAY[stage] || stage}`);
 
   return fetch('/api/run', {
     method: 'POST',
@@ -87,9 +108,9 @@ export function runStage(stage, btn, args) {
   });
 }
 
-/** Wire every button in the pipeline row to its stage. */
+/** Wire every pipeline button — the two on the happy path and the ones in Advanced. */
 export function wireStages() {
-  for (const b of document.querySelectorAll('#stages button')) {
+  for (const b of document.querySelectorAll('[data-stage]')) {
     b.onclick = () => runStage(b.dataset.stage, b);
   }
   return $('#stages');

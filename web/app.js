@@ -10,32 +10,96 @@ import { renderBeats, wireSave } from './beats.js';
 import { wireConnect } from './connect.js';
 import { renderPresent, wirePresent } from './present.js';
 import { wireStages, onAfterRun, runStage } from './runner.js';
+import { listedApps } from './apps-list.js';
+
+const LAST_APP = 'herocap.lastDir';
+
+function lastDir() {
+  try { return localStorage.getItem(LAST_APP); } catch { return null; }
+}
+
+function rememberDir(dir) {
+  try { if (dir) localStorage.setItem(LAST_APP, dir); } catch { /* private mode */ }
+}
 
 // ── Apps ────────────────────────────────────────────────────────────────────
-async function loadApps(preferDir) {
+async function fetchApps() {
   state.apps = await api('/api/apps');
   // Fetched once: the offered lengths are a property of herocap, not of an app.
   if (!state.presets) state.presets = await api('/api/presets');
+}
+
+/**
+ * Rebuild the header picker and the connect-form name list from `state.apps`.
+ *
+ * Called after a connect so the new profile is a choice, and when the connect
+ * dialog opens so an app registered from the CLI while this tab sat idle is
+ * not missing. Does not load beats — the connect button must not wipe the log.
+ */
+function paintPicker() {
   const sel = $('#apps');
   sel.innerHTML = '';
-  if (state.apps.length === 0) {
+  const apps = listedApps(state.apps);
+  fillNameList(apps);
+  if (apps.length === 0) {
     sel.append(el('option', null, 'no applications yet'));
     sel.disabled = true;
-    say('No applications connected. Use “+ connect an application”.');
-    return;
+    return null;
   }
   sel.disabled = false;
-  for (const a of state.apps) {
-    // Each option says what the video IS, not just what it is called. Two
-    // entries named "localhost" and "cofiswarm" tell you nothing about which is
-    // a teaser and which is a walkthrough.
-    const o = el('option', null, `${a.name}${appShape(a)}${a.exists ? '' : '  (missing)'}`);
+  for (const a of apps) {
+    // Name only: the closed native select is 260px, and "demo-app · 0:36, 5
+    // screens" truncated to an empty-looking box. Length lives on the re-cut
+    // chips beside it.
+    const o = el('option', null, a.name);
     o.value = a.dir;
+    o.title = `${a.name}${appShape(a)}`;
     sel.append(o);
   }
+  return sel;
+}
+
+function fillNameList(apps) {
+  const list = $('#appnames');
+  if (!list) return;
+  list.innerHTML = '';
+  for (const a of apps) {
+    const o = document.createElement('option');
+    o.value = a.name;
+    list.append(o);
+  }
+}
+
+async function rebuildPicker() {
+  await fetchApps();
+  const sel = paintPicker();
+  if (!sel) {
+    showStudio(false);
+    return;
+  }
+  showStudio(true);
+  const pick = resolvePick(state.dir);
+  if (pick) sel.value = pick;
+}
+
+async function loadApps(preferDir) {
+  await fetchApps();
+  const sel = paintPicker();
+  if (!sel) {
+    showStudio(false);
+    return;
+  }
+  showStudio(true);
   const pick = resolvePick(preferDir);
   sel.value = pick;
   await selectApp(pick);
+}
+
+function showStudio(on) {
+  const welcome = $('#welcome');
+  const main = $('#main');
+  if (welcome) welcome.hidden = on;
+  if (main) main.hidden = !on;
 }
 
 /**
@@ -48,11 +112,16 @@ async function loadApps(preferDir) {
  * like landing on the right one.
  */
 function resolvePick(want) {
-  if (!want) return state.apps[0].dir;
-  const hit = state.apps.find((a) => a.dir === want) || state.apps.find((a) => a.name === want);
+  const apps = listedApps(state.apps);
+  if (apps.length === 0) return null;
+  if (!want) return apps[0].dir;
+  const norm = (p) => String(p || '').replace(/\/+$/, '');
+  const hit = apps.find((a) => a.dir === want)
+    || apps.find((a) => a.name === want)
+    || apps.find((a) => norm(a.dir) === norm(want));
   if (hit) return hit.dir;
-  say(`⚠ no connected application called "${want}" — opening ${state.apps[0].name}`);
-  return state.apps[0].dir;
+  say(`⚠ no connected application called "${want}" — opening ${apps[0].name}`);
+  return apps[0].dir;
 }
 
 /** "  ·  1:15, 5 screens" — the shape of an app's video, for the picker. */
@@ -111,6 +180,7 @@ async function refit(dir, target, label) {
 
 async function selectApp(dir) {
   state.dir = dir;
+  rememberDir(dir);
   state.dirty = false;
   $('#save').disabled = true;
   $('#savenote').textContent = '';
@@ -144,20 +214,18 @@ async function refreshStatus() {
   if (t) {
     add('beats', String(t.beats));
     add('length', `${t.duration ?? '?'}s`);
-    add('degapped', t.degapped ? 'yes' : 'no', t.degapped ? 'good' : 'warn');
-    if (t.gaps) add('dead air', `${t.deadAir.toFixed(1)}s`, 'warn');
-    add('failures', t.failures.length ? t.failures.join(', ') : 'none',
+    add('dead air', t.degapped ? 'cut' : 'still in the take', t.degapped ? 'good' : 'warn');
+    if (t.gaps) add('about', `${t.deadAir.toFixed(1)}s`, 'warn');
+    add('missed steps', t.failures.length ? t.failures.join(', ') : 'none',
       t.failures.length ? 'bad' : 'good');
   } else {
-    add('timeline', 'none yet — capture first', 'warn');
+    add('recording', 'none yet — Make video', 'warn');
   }
-  add('video', s.files.mp4 ? 'rendered' : 'not rendered', s.files.mp4 ? 'good' : 'warn');
+  add('video', s.files.mp4 ? 'ready' : 'not yet', s.files.mp4 ? 'good' : 'warn');
   if (s.files.mp4) {
-    // AV1 is the smallest cut and optional; saying it is absent is the only hint
-    // that this ffmpeg has no libsvtav1.
-    add('av1', s.files.av1 ? 'yes' : 'no', s.files.av1 ? 'good' : 'warn');
+    add('compact copy', s.files.av1 ? 'yes' : 'no', s.files.av1 ? 'good' : 'warn');
     if (!s.files.manifest) {
-      add('⚠', 'no dist/manifest.json — re-run render', 'warn');
+      add('⚠', 'export is incomplete — Export again', 'warn');
     }
   }
   renderNarration(s, add);
@@ -165,7 +233,7 @@ async function refreshStatus() {
   renderPresent(s);
   // The stale-cut trap render.sh refuses on, surfaced before you hit it.
   if (s.files.cut && t && !t.degapped) {
-    add('⚠', 'a stale degapped cut is present — render will refuse', 'bad');
+    add('⚠', 'an old trimmed cut is in the way — Cut silence or record again', 'bad');
   }
   await renderPreview(s);
 }
@@ -204,7 +272,7 @@ function renderStartup(steps) {
   box.innerHTML = '';
   if (!steps || steps.length === 0) { box.hidden = true; return; }
   box.hidden = false;
-  box.append(el('strong', null, 'Before capturing, bring the app up:'));
+  box.append(el('strong', null, 'Before recording, bring the app up:'));
   const ol = el('ol');
   for (const st of steps) ol.append(el('li', null, st));
   box.append(ol);
@@ -220,7 +288,7 @@ async function renderPreview(s) {
   const box = $('#preview');
   box.innerHTML = '';
   if (!s.files.mp4 && !s.files.webm) {
-    box.append(el('p', 'muted small', 'Nothing rendered yet. Run build.'));
+    box.append(el('p', 'muted small', 'Nothing to play yet. Make a video.'));
     return;
   }
   const q = encodeURIComponent(state.dir);
@@ -301,12 +369,14 @@ wireAgent();
 onAfterRun(refreshStatus);
 wirePresent();
 wireSave();
-wireConnect(loadApps);
+wireConnect(loadApps, { refreshList: rebuildPicker });
+const welcomeGo = $('#welcomeconnect');
+if (welcomeGo) welcomeGo.onclick = () => $('#connect').click();
 window.addEventListener('beforeunload', (e) => {
   if (state.dirty) { e.preventDefault(); e.returnValue = ''; }
 });
 
 // `?app=demo-app` opens straight on one application, so a link (or a capture)
 // lands somewhere deterministic instead of on whatever is first in the registry.
-loadApps(new URLSearchParams(location.search).get('app'))
+loadApps(new URLSearchParams(location.search).get('app') || lastDir())
   .catch((err) => say(`✗ ${err.message}`));

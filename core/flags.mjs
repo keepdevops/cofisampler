@@ -263,7 +263,7 @@ export const COMMANDS = {
   },
   apps: {
     group: 'connect',
-    summary: 'list registered applications',
+    summary: 'list registered applications and profiles on disk',
     flags: {
       add: { arg: 'DIR', doc: 'register the profile in DIR' },
       rm: { arg: 'NAME', doc: 'forget a registered application' },

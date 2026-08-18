@@ -347,7 +347,7 @@ async function main() {
       log(gone.length ? `\u2713 pruned: ${gone.join(', ')}` : 'nothing to prune');
       return;
     }
-    const apps = listApps();
+    const apps = listApps({ root: HERE });
     if (apps.length === 0) {
       log('no applications registered yet.');
       log('  connect one:  herocap init --url http://localhost:3000');

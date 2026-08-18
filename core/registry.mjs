@@ -7,9 +7,11 @@
  * with --profile works exactly the same.
  *
  * Stored at ~/.herocap/registry.json so it follows the user, not the checkout.
+ * The picker also lists `<root>/profiles/*` that have a profile.mjs, so a
+ * newly connected app is selectable even if it has not been registered yet.
  */
 
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve, basename } from 'node:path';
 
@@ -44,10 +46,55 @@ function save(reg) {
   writeFileSync(REGISTRY_PATH, `${JSON.stringify(reg, null, 2)}\n`);
 }
 
+/**
+ * Profiles sitting in `<root>/profiles/`, whether or not the registry has them.
+ *
+ * Connecting writes a profile there and then registers it. If the registry
+ * write fails, or the profile was copied in by hand, the picker still has to
+ * offer it — otherwise a newly connected app cannot be the one that is videoed.
+ */
+export function discoverProfiles(root) {
+  if (!root) return [];
+  const base = join(root, 'profiles');
+  if (!existsSync(base)) return [];
+  const out = [];
+  for (const ent of readdirSync(base, { withFileTypes: true })) {
+    // A symlink to a profile directory is a profile. `isDirectory()` is false
+    // for those on some systems, and skipping them hid a connected app whose
+    // folder was linked rather than copied.
+    if (!ent.isDirectory() && !ent.isSymbolicLink()) continue;
+    const dir = resolve(base, ent.name);
+    if (!hasProfile(dir)) continue;
+    out.push({
+      name: readProfileName(dir) || ent.name,
+      dir,
+      url: appUrl(dir),
+      exists: true,
+    });
+  }
+  return out;
+}
+
+/**
+ * Registered entries win on name and on directory. Discovered ones fill the
+ * gaps, so connecting a new app adds a row without dropping the ones already
+ * in the picker.
+ */
+export function mergeAppLists(registered, discovered) {
+  const byDir = new Set((registered || []).map((a) => resolve(a.dir)));
+  const byName = new Set((registered || []).map((a) => a.name));
+  const extra = (discovered || []).filter((a) => (
+    !byDir.has(resolve(a.dir)) && !byName.has(a.name)
+  ));
+  return [...registered, ...extra].sort((a, b) => a.name.localeCompare(b.name));
+}
+
 /** Registered apps, each { name, dir, url }. `url` is read live from the beats. */
-export function listApps() {
+export function listApps(opts = {}) {
   const reg = loadRegistry();
-  return reg.apps.map((a) => ({ ...a, url: appUrl(a.dir), exists: hasProfile(a.dir) }));
+  const registered = reg.apps.map((a) => ({ ...a, url: appUrl(a.dir), exists: hasProfile(a.dir) }));
+  if (!opts.root) return registered;
+  return mergeAppLists(registered, discoverProfiles(opts.root));
 }
 
 function hasProfile(dir) {

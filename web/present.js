@@ -188,7 +188,7 @@ export function renderPresent(status) {
 export function wirePresent() {
   $('#docheck').onclick = (e) => runStage('check', e.target, chosen('check'));
   $('#dopresent').onclick = (e) => {
-    if (!state.dir) return say('✗ no application selected');
+    if (!state.dir) return say('Connect an application first.');
     const args = chosen('present');
     // Said before the screen is taken over, because once it is, this pane is not
     // visible to explain what just happened.

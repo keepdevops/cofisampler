@@ -27,8 +27,10 @@ is no per-app setup to write first.
 
 The **browser UI** adds a visual element picker: it screenshots your app and
 draws a labelled hotspot over every handle it found, so you can see what herocap
-will drive before scaffolding. It also edits beats (caption, order, hold),
-streams each pipeline stage's log live, and plays the rendered video inline.
+will drive before scaffolding. The happy path is two buttons — **Check setup**,
+then **Make video**. It also edits beats (caption, narration, order, hold),
+streams the log live, and plays the rendered video inline. Extra pipeline
+stages, the agent loop, and a camera take live under **Advanced**.
 
 > It shows a **still** rather than an iframe on purpose: most applications send
 > `X-Frame-Options` or a `frame-ancestors` CSP, so the very apps this is for
@@ -104,9 +106,9 @@ export default {
 };
 ```
 
-`doctor`, the wizard and the web UI all show those steps, so whoever runs the
-capture sees the prerequisites instead of guessing. Two related hooks make it
-enforceable rather than advisory:
+`doctor`, the wizard and the web UI (under **Advanced**) all show those steps,
+so whoever runs the capture sees the prerequisites instead of guessing. Two
+related hooks make it enforceable rather than advisory:
 
 - **`preflight({ url, log })`** — throw to abort *before* recording when the app
   is not actually ready. This is where "is the backend up?" belongs.
@@ -263,23 +265,19 @@ herocap apps            # what is registered
 herocap apps --prune    # drop entries whose directory is gone
 ```
 
-Or from the browser: **+ connect an application** → look at it → tick **Walk the
-whole app** for the full tour, with the length, the dialogue writer, the screen
-budget and the safety opt-ins all on the same dialog. Leave the box unticked and
-you get the original single-screen scaffold, unchanged.
+Or from the browser: **+ connect an application** → look at it. **Walk the
+whole app** is on, aimed at 1:00; uncheck it for the original single-screen
+scaffold. Extra tour flags sit under **More options**.
 
 The registry holds absolute paths to *your* applications, so it lives outside
 the repository — a clone of herocap starts with an empty picker.
 
 ### The picker shows what each video is
 
-Every entry carries its length and how many screens it shows — read from
-`beats.json` and `dist/manifest.json`, so listing them costs no capture:
-
-```
-cofiswarm  ·  1:10, 6 screens        Re-cut to: [0:30] [1:00] [2:00]   rendered: 1:16
-demo-app   ·  0:36, 5 screens
-```
+The picker lists each app by name. Length and screen count sit on the **re-cut**
+chips beside it — read from `beats.json` and `dist/manifest.json`, so listing
+them costs no capture. Entries whose directory is gone are omitted (they still
+show in `herocap apps` until `--prune`).
 
 The **re-cut** chips re-length that app in one click. Re-fitting re-times
 `beats.json` and needs nothing running, so it is a click rather than a stage —
@@ -777,10 +775,10 @@ herocap present --camera-size 1920x1080
 herocap present --takes 5                # more runs at it before R runs out
 ```
 
-Or from the web UI: **Narration take** in `herocap web` has the same device
-pickers, a **Check camera & mic** button that shows the frame and a level meter,
-and a **Record a take** button. Afterwards the panel reports the take's length
-and whether it was aligned by the beep or by the wall clock.
+Or from the web UI: **Record yourself** under **Advanced** in `herocap web` has
+the same device pickers, a **Check camera & mic** button that shows the frame
+and a level meter, and a **Record a take** button. Afterwards the panel reports
+the take's length and whether it was aligned by the beep or by the wall clock.
 
 Every flag above has a control there too, under **Take settings** — countdown,
 runs at it, capture size, hide the prompter, skip the pre-flight. It stays

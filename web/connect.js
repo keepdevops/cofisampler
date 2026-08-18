@@ -15,7 +15,6 @@
  * checkbox about what pressing it would do.
  */
 function connectLabel() {
-  if ($('#doagent')?.checked) return 'Let the agent loop over this app';
   return $('#dotour')?.checked ? 'Tour this app and build a profile' : 'Scaffold this profile';
 }
 
@@ -29,17 +28,6 @@ function wireTourToggle() {
     if (go) go.textContent = connectLabel();
   };
   box.onchange = sync;
-  // The agent box changes what the button says as well, and the lap count is
-  // only a decision once the loop is on.
-  const agent = $('#doagent');
-  if (agent) {
-    agent.onchange = () => {
-      const laps = $('#laps')?.closest('label');
-      if (laps) laps.hidden = !agent.checked;
-      sync();
-    };
-    agent.onchange();
-  }
   sync();
 }
 
@@ -51,7 +39,8 @@ function tourBody() {
     target: val('#target'),
     writer: val('#writer'),
     maxScreens: Number($('#maxscreens')?.value) || undefined,
-    noFollowButtons: !!$('#nofollowbuttons')?.checked,
+    // Positive checkbox: following grids is the default, matching the engine.
+    noFollowButtons: $('#followbuttons') ? !$('#followbuttons').checked : false,
     noPress: !!$('#nopress')?.checked,
     deep: !!$('#deep')?.checked,
     llmExplore: !!$('#llmexplore')?.checked,
@@ -59,11 +48,6 @@ function tourBody() {
     path: val('#path'),
     pathOnly: Boolean(val('#path')),
     refuse: val('#refuse'),
-    // Sent only when asked for, so a plain tour posts exactly the body it always
-    // did. The server refuses a lap count outside 1–5 rather than clamping it,
-    // so a hand-edited number arrives as an error and not as a quiet 5.
-    ...($('#doagent')?.checked
-      ? { agent: true, laps: Number($('#laps')?.value) || undefined } : {}),
   };
 }
 
@@ -81,9 +65,15 @@ import { $, el, api, say, state } from './shared.js';
 
 const KINDS = ['buttons', 'inputs', 'tabs', 'scrollables', 'landmarks'];
 
-export function wireConnect(onConnected) {
+export function wireConnect(onConnected, { refreshList } = {}) {
   wireTourToggle();
-  $('#connect').onclick = () => {
+  $('#connect').onclick = async () => {
+    // Refresh the picker without loading beats: a profile connected from the
+    // CLI (or another tab) while this page sat idle would otherwise be missing
+    // from both the header dropdown and the name suggestions.
+    if (refreshList) await refreshList();
+    const current = state.apps.find((a) => a.dir === state.dir);
+    if (current?.url) $('#url').value = current.url;
     $('#probeout').hidden = true;
     $('#probeform').hidden = false;
     // A clash offer from a previous attempt would otherwise still be sitting
@@ -183,8 +173,7 @@ async function doConnect(onConnected, force = false) {
   // A tour walks the application and takes minutes; "scaffolding…" reads as the
   // one-page-load version and makes a working run look hung.
   btn.textContent = force ? 'overwriting…'
-    : ($('#doagent')?.checked ? 'lapping the app…'
-      : ($('#dotour')?.checked ? 'touring the app…' : 'scaffolding…'));
+    : ($('#dotour')?.checked ? 'touring the app…' : 'scaffolding…');
   $('#clash').hidden = true;
   try {
     const out = await api('/api/connect', {
@@ -237,6 +226,17 @@ function offerClash(info, onConnected) {
   open.onclick = async () => {
     $('#dlg').close();
     row.hidden = true;
+    // Register even if discovery would have listed it: an existing profile
+    // that was never in the registry must still become a picker row, or
+    // "open the existing profile" lands on whatever was already selected.
+    try {
+      await api('/api/apps', {
+        method: 'POST',
+        body: JSON.stringify({ dir: info.dir, name: info.name }),
+      });
+    } catch (err) {
+      say(`⚠ ${err.message}`);
+    }
     await onConnected(info.dir);
     say(`▸ opened the existing "${info.name}" — ${info.dir}`);
   };

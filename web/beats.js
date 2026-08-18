@@ -1,5 +1,5 @@
 /**
- * The beat list: reorder, retime, recaption, remove.
+ * The beat list: reorder, retime, recaption, re-narrate, remove.
  *
  * Deliberately limited to the fields it is safe to edit blind. A beat's
  * `action` and `selector` are load-bearing — change those in beats.json where
@@ -7,6 +7,7 @@
  */
 
 import { $, el, api, say, state, markDirty } from './shared.js';
+import { readNarration, writeNarration } from './beats-fields.js';
 
 export function renderBeats() {
   const list = $('#beatlist');
@@ -16,10 +17,10 @@ export function renderBeats() {
 
   beats.forEach((b, i) => {
     const li = el('li', 'beat');
+    li.title = b.selector || b.url || '';
     const head = el('header');
     head.append(el('span', 'id', b.id));
     head.append(el('span', 'act', b.action));
-    head.append(el('span', 'sel', b.selector || b.url || ''));
 
     const tools = el('div', 'tools');
     tools.append(
@@ -40,6 +41,22 @@ export function renderBeats() {
     cap.oninput = () => { b.caption = cap.value; markDirty(); };
     li.append(cap);
 
+    const spoken = readNarration(b);
+    const mute = el('input');
+    mute.type = 'checkbox';
+    mute.checked = spoken.silent;
+
+    const nar = el('textarea', 'narration');
+    nar.rows = 2;
+    nar.value = spoken.text;
+    nar.placeholder = 'spoken over this beat — blank uses the caption';
+    nar.disabled = spoken.silent;
+    nar.oninput = () => {
+      writeNarration(b, { text: nar.value, silent: mute.checked });
+      markDirty();
+    };
+    li.append(nar);
+
     const row = el('div', 'row');
     const hold = el('input', 'hold');
     hold.type = 'number';
@@ -48,6 +65,16 @@ export function renderBeats() {
     hold.value = b.hold ?? 3;
     hold.oninput = () => { b.hold = Number(hold.value); markDirty(); };
     row.append(el('span', 'muted small', 'hold s'), hold);
+
+    const muteLab = el('label', 'pick check');
+    mute.onchange = () => {
+      nar.disabled = mute.checked;
+      writeNarration(b, { text: nar.value, silent: mute.checked });
+      markDirty();
+    };
+    muteLab.append(mute, document.createTextNode(' silent'));
+    muteLab.title = 'Do not speak this beat — title cards and holds that only need the caption';
+    row.append(muteLab);
     li.append(row);
 
     list.append(li);
