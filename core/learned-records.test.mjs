@@ -12,7 +12,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  observeScreen, observeAnchor, observeRot, observeBeat, observeFlow, observeFlowWorth, flowKey,
+  observeScreen, observeAnchor, observeRot, observeBeat, observeFlow, observeFlowWorth, observeSample, flowKey,
   rottenStrategies, ROT_BEFORE_DEMOTING,
 } from './learned-records.mjs';
 import { emptyLearned } from './learned-store.mjs';
@@ -31,6 +31,8 @@ test('every fold returns a new store and leaves the old one alone', () => {
     () => observeAnchor(before, { label: 'Run', selector: '#run', strategy: 'id' }),
     () => observeRot(before, { label: 'Run', strategy: 'id' }),
     () => observeBeat(before, { id: 'b1', error: 'gone' }),
+    () => observeFlow(before, { screens: ['Home', 'Reports'] }),
+    () => observeSample(before, { kind: 'type', selector: '#ed', text: 'x' }),
   ];
   for (const fold of folds) {
     const after = fold();
@@ -201,4 +203,30 @@ test('a payoff cannot invent a route no walk produced', () => {
   // Ranking must never be able to prefer a sequence no tour ever walked.
   const s = observeFlowWorth(store(), { screens: ['Home', 'Imaginary'] });
   assert.deepEqual(s.flows, {});
+});
+
+test('what an editor held is kept as a sample, not as a verdict', () => {
+  // The next tour types THIS, not a greeting and not a language core invented.
+  // Evidence: the bytes. The planner decides whether to use them.
+  const s = observeSample(store(), {
+    kind: 'type',
+    selector: 'div.cm-content',
+    text: 'def main():\n    pass\n',
+    at: '2026-08-18',
+  });
+  const rec = s.samples['type:div.cm-content'];
+  assert.equal(rec.kind, 'type');
+  assert.match(rec.text, /def main/);
+  assert.equal(rec.seen, 1);
+});
+
+test('seeing the editor again refreshes the sample without duplicating it', () => {
+  let s = observeSample(store(), { kind: 'type', selector: '#ed', text: 'aaa' });
+  s = observeSample(s, { kind: 'type', selector: '#ed', text: 'bbb' });
+  assert.equal(s.samples['type:#ed'].text, 'bbb');
+  assert.equal(s.samples['type:#ed'].seen, 2);
+});
+
+test('an empty sample is not stored', () => {
+  assert.deepEqual(observeSample(store(), { kind: 'type', selector: '#ed', text: '  ' }).samples, {});
 });

@@ -26,7 +26,7 @@
 export function collectControls(maxPerKind) {
   // Everything this needs is declared INSIDE the function: the body is
   // serialised into the browser, where module scope does not exist.
-  const CAP = maxPerKind || 8;
+  const CAP = maxPerKind || 24;
 
   // The first NON-EMPTY line, not simply the first. A flex-layout
   // `<label><input/> Clear KV after each run</label>` renders the input as its

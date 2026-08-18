@@ -94,6 +94,7 @@ test('a file written before the record widened still loads', () => {
   assert.deepEqual(store.anchors, {});
   assert.deepEqual(store.beats, {});
   assert.deepEqual(store.flows, {});
+  assert.deepEqual(store.samples, {});
 });
 
 test('every section survives a round trip', () => {
@@ -104,6 +105,7 @@ test('every section survives a round trip', () => {
     anchors: { Run: { chose: { selector: '#run', strategy: 'id' } } },
     beats: { 'b1': { failures: 1, lastError: 'gone' } },
     flows: { 'Home→Run': { screens: ['Home', 'Run'], seen: 2 } },
+    samples: { 'type:#ed': { kind: 'type', selector: '#ed', text: 'def main():', seen: 1 } },
   };
   saveLearned(store, { dir });
   const back = loadLearned('wide', { dir });

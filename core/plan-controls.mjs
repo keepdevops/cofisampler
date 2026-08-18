@@ -97,14 +97,26 @@ export function shortOption(option) {
   return tail.length > 52 ? `${tail.slice(0, 51).replace(/[\s._-]+$/, '')}…` : tail;
 }
 
-/** Every select that has a REAL option other than the one already showing. */
+/** How many other options a single dropdown is worth filming. */
+const OPTIONS_PER_SELECT = 3;
+
+/**
+ * Real options other than the one already showing, up to OPTIONS_PER_SELECT.
+ *
+ * One option per select is enough to prove the control exists and not enough
+ * to show what it is for: an Example dropdown with Sequence, Class and Pie
+ * behind it filmed as a single "Sequence" beat, which is a click, not a tour
+ * of the product. Length is fit.mjs's problem; this produces the pool.
+ */
 function pickSelects(list = [], refuse = []) {
   const out = [];
   for (const s of list) {
     if (!usable(s, refuse) || NOISE.test(s.text || '')) continue;
-    const other = (s.options || [])
-      .find((o) => o && o !== s.value && !PLACEHOLDER.test(o.trim()));
-    if (other) out.push({ control: s, option: other });
+    const others = (s.options || [])
+      .filter((o) => o && o !== s.value && !PLACEHOLDER.test(String(o).trim()));
+    for (const option of others.slice(0, OPTIONS_PER_SELECT)) {
+      out.push({ control: s, option });
+    }
   }
   return out;
 }

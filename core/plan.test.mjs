@@ -460,3 +460,37 @@ test('inert is a penalty, never a refusal — it is still pressed when it is all
   assert.ok(beats.some((b) => b.action === 'click' && b.selector === 'ax:AllClear'),
     'the only control on the screen was refused rather than ranked last');
 });
+
+test('every work button on a screen is pressed, not just the best one', () => {
+  // Generate used to win pickButton and Fix — the button the video exists to
+  // show on a diagram tool — never ran. Length is fit.mjs's problem.
+  const h = home();
+  h.probe.buttons = [
+    { text: 'Generate ✦', selector: '#gen', disabled: false },
+    { text: 'Fix ✦', selector: '#fix', disabled: false },
+    { text: 'Settings', selector: '#s', disabled: false },
+  ];
+  const { beats } = planTour({ screens: [h], name: 'x' });
+  const labels = beats.filter((b) => b.action === 'click').map((b) => b.label);
+  assert.ok(labels.includes('Generate ✦'), `Generate missing from ${labels}`);
+  assert.ok(labels.includes('Fix ✦'), `Fix missing from ${labels}`);
+  assert.equal(labels.includes('Settings'), false, 'utility chrome is not a press');
+  assert.ok(labels.indexOf('Generate ✦') < labels.indexOf('Fix ✦'),
+    'Generate (the stronger verb) is filmed before Fix');
+});
+
+test('a slash tab is a place, not the work the video exists to show', () => {
+  // "Fix / Convert" starts with a work verb, so workBoost treated it as the
+  // hero shot — and Generate, the button that actually does the work, ran
+  // third. A slash (or a pipe) is the author naming a pair of destinations.
+  const h = home();
+  h.probe.buttons = [
+    { text: 'Fix / Convert', selector: '#tab', disabled: false },
+    { text: 'Generate ✦', selector: '#gen', disabled: false },
+    { text: 'Fix ✦', selector: '#fix', disabled: false },
+  ];
+  const { beats } = planTour({ screens: [h], name: 'x' });
+  const labels = beats.filter((b) => b.action === 'click').map((b) => b.label);
+  assert.equal(labels[0], 'Generate ✦', `hero was ${labels[0]}`);
+  assert.ok(labels.includes('Fix ✦'), `Fix missing from ${labels}`);
+});

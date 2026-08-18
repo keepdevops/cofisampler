@@ -32,21 +32,29 @@ const SCREEN_WEIGHT = 50;
 const SCREEN_STEP = 6;
 
 /**
- * The button most worth filming on a screen, or null.
+ * The buttons worth filming on a screen, best first, or [].
  *
  * Same scoring as scaffold.mjs's pickButton, plus the short refusal check in
  * core/refusals.mjs — which holds back only what would end the session, destroy
- * the subject of the video, or spend money. Deploy, Run and Launch are pressed:
- * they are what the product does.
+ * the subject of the video, or spend money. Deploy, Run, Launch, Generate and
+ * Fix are pressed: they are what the product does.
+ *
+ * **Every scoring survivor is returned, not just the winner.** A screen with
+ * Generate and Fix used to contribute one press (whichever scored highest) and
+ * the other button — often the one the video exists to show — never ran. Length
+ * is fit.mjs's problem; this produces the pool. Capped per screen so a toolbar
+ * of twelve ordinary actions does not become twelve click beats.
  *
  * A refused button is FILTERED, not merely penalised. It used to score -100 and
  * survive on the "> 0" test at the end, which happened to work — but a refusal
  * expressed as a preference is one scoring tweak away from being outvoted.
  *
- * @returns { button, refused } — refusals are returned so the caller can say
+ * @returns { buttons, refused } — refusals are returned so the caller can say
  *   why there is no click beat, rather than leaving the user to guess.
  */
-function pickButton(buttons = [], refuse = [], inert = new Set()) {
+const PRESS_PER_SCREEN = 4;
+
+function pickButtons(buttons = [], refuse = [], inert = new Set()) {
   const refused = [];
   const candidates = buttons.filter((b) => !b.disabled).filter((b) => {
     const verdict = mayOperate(b.text || '', refuse);
@@ -81,7 +89,7 @@ function pickButton(buttons = [], refuse = [], inert = new Set()) {
   });
   scored.sort((x, y) => y.score - x.score);
   return {
-    button: scored.length > 0 && scored[0].score > 0 ? scored[0].b : null,
+    buttons: scored.filter((s) => s.score > 0).slice(0, PRESS_PER_SCREEN).map((s) => s.b),
     refused,
   };
 }
@@ -159,6 +167,7 @@ export function planTour(opts = {}) {
     // Labels the user asked to leave alone. Reaches the control planner too,
     // so --refuse covers a checkbox as well as a button.
     refuse: opts.refuse || [],
+    knowledge: opts.knowledge || null,
   };
   // A press must happen while ITS screen is on screen. Emitting every press at
   // the END of the video is what the first version did, and three of four beats
@@ -208,7 +217,7 @@ export function planTour(opts = {}) {
         alreadyPlaced.push(b.text || place);
         return false;
       });
-    const { button, refused } = pickButton(fresh, opts.refuse, inertLabels);
+    const { buttons, refused } = pickButtons(fresh, opts.refuse, inertLabels);
     // Said out loud, like a refusal. A control skipped for sharing a position
     // with one already filmed looks, from the outside, exactly like a control
     // herocap failed to notice.
@@ -219,48 +228,54 @@ export function planTour(opts = {}) {
     // Say what was held back. A silent absence is indistinguishable from a screen
     // with no buttons, and the difference decides whether --refuse needs changing.
     for (const reason of refused) notes.push(`not pressed: ${reason}`);
-    if (!button) return [];
+    if (buttons.length === 0) return [];
     const n = 80 + i;
-    const click = anchored(button, {
-      id: `${n}-do`,
-      chapter: screen.name || 'Do something',
-      caption: button.text ? `${button.text}` : 'One click does the work.',
-      action: 'click',
-      hold: 2.5,
-      position: 'bottom',
-      // Below the result it produces, above ordinary screen furniture.
-      weight: 45 - i,
-    });
-    if (!click) return [];
-    click.label = button.text || click.selector;
-    // The press only works if the navigation that REACHES this screen survived
-    // the cut. fit.mjs dropped a screen's route to hit 1:30 and left its press
-    // behind, which then clicked at whatever screen the browser was on.
     const arrival = [...made].reverse()
       .find((b) => b.action === 'click' || b.action === 'goto' || b.action === 'tabTo');
-    if (arrival) click.needs = arrival.id;
-    // A button in a persistent sidebar is on every screen. Pressing it once per
-    // screen produces four identical beats, which is the video stuttering rather
-    // than the product doing four things.
-    pressLabels.add(String(button.text || '').toLowerCase().trim());
-    const place = placeOf(button);
-    if (place) pressedAt.add(place);
-    pressed += 1;
-    return [click, awaitBeat({
-      id: `${n}-result`,
-      chapter: screen.name || 'The result',
-      caption: 'And here is the result.',
-      weight: 46 - i,
-      // A result with no press to produce it is a beat waiting for nothing.
-      needs: `${n}-do`,
-      // Work an agent platform does is not a page load. A launch or a run is
-      // still thinking well after 30s, and the default gives up and films the
-      // spinner. Only for the presses that started that kind of work — every
-      // other result keeps the shorter default, so a screen that simply never
-      // changes is not two minutes of dead recording.
-      ...(AGENT_WORK.test(bareLabel(button.text || ''))
-        ? { timeout: AGENT_RESULT_TIMEOUT } : {}),
-    })];
+    const out = [];
+    for (const [k, button] of buttons.entries()) {
+      const click = anchored(button, {
+        id: k === 0 ? `${n}-do` : `${n}-do-${k + 1}`,
+        chapter: screen.name || 'Do something',
+        caption: button.text ? `${button.text}` : 'One click does the work.',
+        action: 'click',
+        hold: 2.5,
+        position: 'bottom',
+        // Below the result it produces, above ordinary screen furniture.
+        // Descend so fit drops the fourth press before the first.
+        weight: 45 - i - k,
+      });
+      if (!click) continue;
+      click.label = button.text || click.selector;
+      // The press only works if the navigation that REACHES this screen survived
+      // the cut. fit.mjs dropped a screen's route to hit 1:30 and left its press
+      // behind, which then clicked at whatever screen the browser was on.
+      if (arrival) click.needs = arrival.id;
+      // A button in a persistent sidebar is on every screen. Pressing it once per
+      // screen produces four identical beats, which is the video stuttering rather
+      // than the product doing four things.
+      pressLabels.add(String(button.text || '').toLowerCase().trim());
+      const place = placeOf(button);
+      if (place) pressedAt.add(place);
+      pressed += 1;
+      out.push(click);
+      out.push(awaitBeat({
+        id: k === 0 ? `${n}-result` : `${n}-result-${k + 1}`,
+        chapter: screen.name || 'The result',
+        caption: 'And here is the result.',
+        weight: 46 - i - k,
+        // A result with no press to produce it is a beat waiting for nothing.
+        needs: click.id,
+        // Work an agent platform does is not a page load. A launch or a run is
+        // still thinking well after 30s, and the default gives up and films the
+        // spinner. Only for the presses that started that kind of work — every
+        // other result keeps the shorter default, so a screen that simply never
+        // changes is not two minutes of dead recording.
+        ...(AGENT_WORK.test(bareLabel(button.text || ''))
+          ? { timeout: AGENT_RESULT_TIMEOUT } : {}),
+      }));
+    }
+    return out;
   };
 
   screens.forEach((screen, i) => {

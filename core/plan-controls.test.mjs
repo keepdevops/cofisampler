@@ -63,6 +63,23 @@ test('a select is skipped when its only option is the current value', () => {
   assert.equal(s.option, 'Pro');
 });
 
+test('a dropdown with several real options films more than one of them', () => {
+  // One option proves the control exists. Sequence, Class and Pie behind an
+  // Example dropdown filmed as a single "Sequence" beat is a click, not a tour
+  // of the product. Cap is 3 so a 12-entry list does not become twelve beats.
+  const beats = controlBeats({
+    selects: [{
+      selector: '#ex',
+      text: 'Example',
+      options: ['— insert —', 'Sequence', 'Component', 'Activity', 'Class', 'State'],
+      value: '',
+      disabled: false,
+    }],
+  });
+  const picked = beats.filter((b) => b.action === 'selectOption').map((b) => b.option);
+  assert.deepEqual(picked, ['Sequence', 'Component', 'Activity']);
+});
+
 test('every control gets a beat — a product with twelve toggles has twelve things to say', () => {
   const boxes = ['Cache results', 'Verbose logging', 'Retry on failure', 'Stream output']
     .map((text, i) => box({ text, selector: `#c${i}` }));

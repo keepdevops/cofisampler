@@ -14,6 +14,7 @@ import { writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { fingerprint } from './fingerprint.mjs';
 import { scaffoldFor } from './driver/index.mjs';
+import { sampleInput, willRepair } from './type-sample.mjs';
 
 const VIDEO = { width: 1600, height: 900, fps: 30, theme: 'dark' };
 
@@ -221,7 +222,7 @@ export function proposeBeats(probe, name) {
     chapter: 'Ask it something',
     caption: 'Type, and it responds.',
     action: 'type',
-    text: 'Hello from herocap',
+    text: sampleInput(input, { repair: willRepair(probe.buttons) }),
     // Not submitting by default: pressing Enter on someone else's app could do
     // anything. Flip `submit` to true once you know what it triggers.
     submit: false,

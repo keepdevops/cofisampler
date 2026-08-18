@@ -1,0 +1,87 @@
+/**
+ * What a type beat should type.
+ *
+ * The RAG is the catalogue. An earlier tour of THIS application saw what the
+ * editor held and wrote it into the learned store; this looks that up and types
+ * it. Core does not keep a list of languages — a Python editor, a JSON blob and
+ * a PlantUML document all take the same path.
+ *
+ * A greeting is the right demo for a search box the store has never seen, and
+ * the wrong demo for a code editor: filling "Hello from herocap" over a
+ * PlantUML document is how a later graph-connect beat failed on a real capture.
+ * First tour of a new app has no sample yet, so the fallback is a short excerpt
+ * of whatever is already in the field.
+ *
+ * If the screen also has a Fix/Repair control, wrapper lines (`@startuml`,
+ * fenced-code fences) are dropped so the press has something to do.
+ */
+
+import { query } from './knowledge/retrieve.mjs';
+
+export const GREETING = 'Hello from herocap';
+
+const CODE_HOST = /(cm-content|monaco|ace_|CodeMirror|contenteditable)/i;
+
+/** `@startuml` / `@enduml` / ```python fences — wrapping, not content. */
+const WRAP = /^\s*(@start\w+|@end\w+|```[\w.-]*)\s*$/i;
+
+/**
+ * Does this field hold source, rather than a name or a search query?
+ *
+ * Looks at what is already in it and at the handle. A one-line value in an
+ * `<input>` is a form field even if it contains an arrow; a contenteditable
+ * with existing text is an editor even if the selector is a positional path.
+ */
+export function looksLikeCode(input = {}) {
+  const had = String(input.text || input.value || '').trim();
+  if (!had) return false;
+  const handle = `${input.selector || ''} ${input.tag || ''}`;
+  if (CODE_HOST.test(handle)) return true;
+  if (input.tag === 'textarea' && had.includes('\n')) return true;
+  if (had.includes('\n') && had.length > 20) return true;
+  return false;
+}
+
+function excerpt(had, { repair = false } = {}) {
+  const lines = String(had).split('\n').map((l) => l.trimEnd()).filter((l) => l.trim());
+  let src = repair ? lines.filter((l) => !WRAP.test(l)) : lines;
+  // The field was only wrappers. Dropping them left nothing, which would
+  // re-type a valid wrapper and make Fix look inert again. Strip the @ / fence
+  // so the press has a keyword to repair — `startuml` from `@startuml`, `python`
+  // from ```python — without inventing a language the field never held.
+  if (repair && src.length === 0) {
+    src = lines
+      .map((l) => l.replace(/^[@`]+/, '').trim())
+      .filter((l) => l && !WRAP.test(l));
+  }
+  const take = (src.length ? src : lines).slice(0, 4);
+  return take.join('\n');
+}
+
+/**
+ * @param input  a probed text field
+ * @param opts.repair     the screen has a Fix/Repair control
+ * @param opts.knowledge  indexed learned store; absent on a first tour
+ */
+export function sampleInput(input = {}, { repair = false, knowledge = null } = {}) {
+  const retrieved = fromKnowledge(knowledge, input);
+  const source = retrieved || (looksLikeCode(input) ? String(input.text || input.value || '') : '');
+  if (!source) return GREETING;
+  return excerpt(source, { repair }) || GREETING;
+}
+
+function fromKnowledge(knowledge, input) {
+  if (!knowledge?.docs) return null;
+  const q = [input.selector, input.tag, 'type', 'editor'].filter(Boolean).join(' ');
+  const hits = query(knowledge, q, { kind: 'sample', k: 1 });
+  return hits[0]?.body || null;
+}
+
+/** A Fix/Repair button on this screen is why the sample may be broken. */
+export function willRepair(buttons = []) {
+  return (buttons || []).some((b) => {
+    const bare = String(b.text || '').replace(/^[^\p{L}\p{N}]+/u, '').trim();
+    if (/\s[/|]\s/.test(bare)) return false;
+    return /^(fix|repair)\b/i.test(bare);
+  });
+}

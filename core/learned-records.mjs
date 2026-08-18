@@ -28,6 +28,11 @@
  *             next walk toward routes that worked before rather than inventing
  *             a new order every time.
  *
+ *   samples   what an editor or field on this app actually held. The next tour
+ *             types THIS rather than a greeting or a language core invented —
+ *             that is why the RAG exists. First tour of a new app has none, so
+ *             the planner falls back to an excerpt of the live field.
+ *
  * Kept out of `learned.mjs` so both files stay near their size budget and so the
  * control rules — the ones that decide whether herocap presses something — stay
  * in one short file worth reading end to end.
@@ -192,6 +197,31 @@ export function observeBeat(store, o = {}) {
     failures: (prev?.failures || 0) + (o.error ? 1 : 0),
     lastError: o.error || prev?.lastError || null,
     repairedTo: o.repairedTo || prev?.repairedTo || null,
+    lastSeen: o.at || prev?.lastSeen || null,
+  }));
+}
+
+/**
+ * What a field on this application actually held.
+ *
+ * Learning adds DATA: the bytes, the selector, how often they were seen. The
+ * planner retrieves them and types them. Core does not keep a catalogue of
+ * languages — a Python editor, a JSON blob and a PlantUML document all take
+ * this one path, and a greeting is only the fallback when the store is empty.
+ *
+ * @param o { kind, selector, text, at }
+ */
+export function observeSample(store, o = {}) {
+  const body = String(o.text ?? '').trim();
+  if (!body) return store;
+  const kind = String(o.kind || 'type').trim() || 'type';
+  const selector = String(o.selector || '').trim();
+  const key = `${kind}:${selector || '_'}`;
+  return fold(store, 'samples', key, (prev) => ({
+    kind,
+    selector: selector || prev?.selector || null,
+    text: body,
+    seen: (prev?.seen || 0) + 1,
     lastSeen: o.at || prev?.lastSeen || null,
   }));
 }

@@ -26,7 +26,7 @@
 
 import { observe, refusalsFrom, derivePatterns } from './learned.mjs';
 import {
-  observeScreen, observeAnchor, observeRot, observeFlow, observeFlowWorth, flowKey,
+  observeScreen, observeAnchor, observeRot, observeFlow, observeFlowWorth, observeSample, flowKey,
 } from './learned-records.mjs';
 import {
   loadLearned, saveLearned, loadAllLearned, loadPatterns, savePatterns,
@@ -76,6 +76,7 @@ export function remember(prior, o = {}) {
   for (const screen of screens) {
     store = observeScreen(store, screenRecord(screen, at));
     for (const anchor of anchorsIn(screen)) store = observeAnchor(store, { ...anchor, at });
+    for (const sample of samplesIn(screen)) store = observeSample(store, { ...sample, at });
   }
   for (const rot of rots) store = observeRot(store, { ...rot, at });
   if (screens.length >= 2) {
@@ -201,6 +202,23 @@ function anchorsIn(screen) {
       if (!el?.selector || !String(el.text ?? '').trim()) continue;
       out.push({ label: el.text, selector: el.selector, strategy: el.selectorHow || null });
     }
+  }
+  return out;
+}
+
+/**
+ * What each text field on a screen actually held.
+ *
+ * Recorded as DATA so the next tour types it. A one-line name box is not a
+ * sample — too short to tell a later planner anything — and an empty field is
+ * absence of evidence, not evidence the field is empty.
+ */
+function samplesIn(screen) {
+  const out = [];
+  for (const el of (screen?.probe?.inputs || [])) {
+    const body = String(el.text ?? el.value ?? '').trim();
+    if (body.length < 8 || !el.selector) continue;
+    out.push({ kind: 'type', selector: el.selector, text: body });
   }
   return out;
 }

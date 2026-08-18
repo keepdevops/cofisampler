@@ -77,7 +77,7 @@ export const NOISE = /(cookie|analytics|newsletter|remember me)/i;
  * Matched against `bareLabel()` — "🚀 Launch Agent Swarm" is the exact shape
  * this has to catch.
  */
-export const DOES_THE_WORK = /^(launch|run|deploy|execute|generate|build|compile|train|simulate|analyse|analyze|evaluate|orchestrate|process|submit|publish|render|send|start|go|play|invoke|trigger|apply)\b/i;
+export const DOES_THE_WORK = /^(launch|run|deploy|execute|generate|build|compile|train|simulate|analyse|analyze|evaluate|orchestrate|process|submit|publish|render|send|start|go|play|invoke|trigger|apply|fix|convert)\b/i;
 
 /**
  * The subset of work that is the WHOLE POINT on an agent platform.
@@ -95,7 +95,7 @@ export const DOES_THE_WORK = /^(launch|run|deploy|execute|generate|build|compile
  * named here, and nothing in it is a refusal.
  */
 export const AGENT_WORK = new RegExp(
-  '^(?:launch|run|deploy|generate|execute|start|orchestrate|train|analyse|analyze)\\b'
+  '^(?:launch|run|deploy|generate|execute|start|orchestrate|train|analyse|analyze|fix|convert)\\b'
   + '|^(?:create|configure|add|spawn|new|build)\\s+(?:\\w+\\s+){0,2}'
   + '(?:agent|agents|swarm|crew|workflow|pipeline|job|task|run)s?\\b',
   'i',
@@ -111,6 +111,11 @@ export const AGENT_WORK = new RegExp(
  */
 export function workBoost(label) {
   const bare = bareLabel(label);
+  // "Fix / Convert" and "Code | Preview" name a PLACE in a tab strip. The
+  // slash is the author saying this is a pair of destinations, not a verb.
+  // Boosting those the same way as "Fix" made a mode tab the hero press on a
+  // real app, and the Generate button next to it ran third.
+  if (/\s[/|]\s/.test(bare)) return 0;
   let boost = 0;
   if (DOES_THE_WORK.test(bare)) boost += 8;
   // On top, so the swarm outranks the generic "Submit" beside it.

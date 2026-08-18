@@ -287,6 +287,22 @@ test('a screen records what each control was anchored to, and how', () => {
   assert.deepEqual(Object.keys(back.anchors), ['Run']);
 });
 
+test('what an editor held is remembered so the next tour can type it', () => {
+  const r = recall('coded', { dir });
+  remember(r.store, {
+    screens: [{
+      name: 'Home',
+      digest: {},
+      probe: {
+        inputs: [{ selector: 'div.cm-content', text: 'def main():\n    pass\n' }],
+      },
+    }],
+    opts: { dir },
+  });
+  const rec = recall('coded', { dir }).store.samples['type:div.cm-content'];
+  assert.match(rec.text, /def main/);
+});
+
 test('a failure on the recorded selector is rot against its strategy', () => {
   const store = { anchors: { Run: { chose: { selector: '#run', strategy: 'id' } } } };
   const beats = [{ id: 'b1', label: 'Run', selector: '#run' }];

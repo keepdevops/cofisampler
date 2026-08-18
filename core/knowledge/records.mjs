@@ -81,5 +81,21 @@ export function recordsFrom(store) {
     });
   }
 
+  for (const [key, rec] of Object.entries(store?.samples || {})) {
+    out.push({
+      id: `sample:${key}`,
+      kind: 'sample',
+      app,
+      // Findable by "type" / "editor" / the selector, and by the bytes
+      // themselves — a later query for what THIS app accepts as input should
+      // hit this record without the caller knowing the selector.
+      text: ['type', 'editor', rec?.selector, rec?.text].filter(Boolean),
+      body: rec?.text ?? null,
+      selector: rec?.selector ?? null,
+      sampleKind: rec?.kind ?? 'type',
+      seen: rec?.seen ?? 0,
+    });
+  }
+
   return out;
 }

@@ -25,7 +25,11 @@ import { resolveSelectors } from './selector-rank.mjs';
 // Candidates for "the app has booted", in descending order of specificity.
 const READY_CANDIDATES = ['#root', '#app', '[role="main"]', 'main', 'body'];
 
-const MAX_PER_KIND = 8;
+// 24, not 8: a toolbar of File / Help / Settings / mode tabs fills eight
+// slots in DOM order before the Generate and Fix buttons a hero video is
+// supposed to press. The cap is a noise bound, not a uniqueness rule — every
+// usable control still has to be *seen* before plan.mjs can film it.
+const MAX_PER_KIND = 24;
 
 // How long to let the page settle before collecting. Override with --settle.
 export const DEFAULT_SETTLE_MS = 1500;
@@ -159,7 +163,16 @@ function collect(maxPerKind) {
     return !el.closest('[aria-hidden="true"], [inert]');
   };
 
-  const text = (el) => (el.innerText || el.value || '').trim().split('\n')[0].slice(0, 60);
+  const text = (el) => {
+    const raw = (el.innerText || el.value || '').trim();
+    const editable = el.getAttribute('contenteditable') === 'true'
+      || el.tagName === 'TEXTAREA';
+    // Buttons stay one line. A code editor's first line is often a wrapper
+    // (`@startuml`, `<?php`) — taking only that is how a type beat had nothing
+    // to excerpt but a greeting or a single keyword.
+    if (editable) return raw.split('\n').slice(0, 8).join('\n').slice(0, 400);
+    return raw.split('\n')[0].slice(0, 60);
+  };
 
   // A control that cannot be driven. Reported rather than dropped — a picker
   // should still show it — but never chosen for a beat, because Playwright will

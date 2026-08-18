@@ -221,7 +221,11 @@ export function collectNav() {
   // to be. "Launch", "Run", "+ Add Agent", "✎ Edit" name something to do — those
   // are pressed by the press planner, on the screen they belong to, not followed
   // as if they were a corridor. A leading verb is what separates the two.
-  const ACTS = /^(launch|run|deploy|execute|generate|build|compile|train|simulate|analyse|analyze|evaluate|process|submit|publish|render|send|start|go|play|invoke|trigger|apply|add|create|new|edit|save|update|import|export|upload|download|copy|duplicate|clone|share|invite|refresh|reload|retry|cancel|back|previous|close)\b/i;
+  //
+  // `fix` and `convert` belong here the same way `generate` does. Without them,
+  // "Fix ✦" was collected as a forward target, toured as its own screen, and
+  // dropped by fit — so the button the video exists to show never ran.
+  const ACTS = /^(launch|run|deploy|execute|generate|build|compile|train|simulate|analyse|analyze|evaluate|process|submit|publish|render|send|start|go|play|invoke|trigger|apply|fix|convert|view|add|create|new|edit|save|update|import|export|upload|download|copy|duplicate|clone|share|invite|refresh|reload|retry|cancel|back|previous|close)\b/i;
   for (const b of document.querySelectorAll('button, [role="button"]')) {
     if (!visible(b)) continue;
     const text = clean(b.innerText);
@@ -230,7 +234,11 @@ export function collectNav() {
     // Strip decoration the same way the refusal rules do, or "▶ Run" reads as a
     // destination because the pattern is anchored and the label starts with ▶.
     const bare = text.replace(/^[^\p{L}\p{N}]+/u, '').trim();
-    if (!bare || ACTS.test(bare)) continue;
+    if (!bare) continue;
+    // A slash or pipe is a tab strip ("Fix / Convert"), not a verb. Those are
+    // places to visit. Without this, adding `fix` to ACTS made the convert
+    // panel unreachable because the tab that opens it was classified as work.
+    if (ACTS.test(bare) && !/\s[/|]\s/.test(bare)) continue;
     // Two words or more, or a single capitalised noun. A one-word lowercase
     // label is far more often a verb this list has not met than a place.
     const words = bare.split(/\s+/);
