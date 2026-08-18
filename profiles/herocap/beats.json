@@ -22,7 +22,7 @@
       "narration": "This is herocap. It films an application you already run.",
       "action": "hold",
       "selector": "#main",
-      "hold": 4,
+      "hold": 2.45,
       "position": "center"
     },
     {
@@ -34,21 +34,8 @@
       "selector": "#apps",
       "label": "the app picker",
       "highlight": "header.bar",
-      "hold": 4.5,
+      "hold": 2.45,
       "position": "bottom"
-    },
-    {
-      "id": "03-beats",
-      "chapter": "The script is a file",
-      "caption": "The script is a file, not code.",
-      "narration": "The beat list is beats dot json — the copy, the timing, the order. It is the single source of truth.",
-      "action": "scroll",
-      "selector": "#beatlist",
-      "scrollSeconds": 6,
-      "highlight": "#beatlist",
-      "hold": 2,
-      "position": "top",
-      "needs": "02-pick"
     },
     {
       "id": "04-caption",
@@ -59,7 +46,7 @@
       "selector": "input.caption",
       "text": "Meet Ledgerly.",
       "submit": false,
-      "hold": 4,
+      "hold": 2.45,
       "position": "bottom",
       "needs": "02-pick"
     },
@@ -71,7 +58,7 @@
       "action": "hover",
       "selector": "#lengths",
       "highlight": "#lengths",
-      "hold": 5,
+      "hold": 2.45,
       "position": "bottom",
       "needs": "02-pick"
     },
@@ -84,58 +71,8 @@
       "selector": "#connect",
       "label": "+ connect an application",
       "expect": "#url",
-      "hold": 2.5,
+      "hold": 2.45,
       "position": "bottom"
-    },
-    {
-      "id": "07-url",
-      "chapter": "Connect anything",
-      "caption": "Give it a URL it can reach.",
-      "narration": "Give it the address. Nothing is written to your app.",
-      "action": "type",
-      "selector": "#url",
-      "text": "http://localhost:5170/",
-      "submit": false,
-      "hold": 4,
-      "position": "top",
-      "needs": "06-connect"
-    },
-    {
-      "id": "08-probe",
-      "chapter": "Connect anything",
-      "caption": "Look at it.",
-      "narration": "Now it looks.",
-      "action": "click",
-      "selector": "#doprobe",
-      "label": "Look at it",
-      "hold": 2,
-      "position": "top",
-      "needs": "07-url"
-    },
-    {
-      "id": "09-found",
-      "chapter": "Connect anything",
-      "caption": "Every handle it can drive.",
-      "narration": "Buttons, inputs, tabs, scrollable regions — every handle a beat can be anchored to. Nothing invents a selector.",
-      "$comment": "A hold, not an awaitResult: the probe answers inside the previous beat's hold, so by the time this beat starts every hotspot is already drawn. awaitResult waits for the selector to GROW, and a count that is already final never grows — the beat could only ever sit out its whole timeout.",
-      "action": "hover",
-      "selector": "#probesum",
-      "highlight": "#shotwrap",
-      "hold": 6,
-      "position": "top",
-      "needs": "08-probe"
-    },
-    {
-      "id": "10-close",
-      "chapter": "Connect anything",
-      "caption": "That probe becomes a profile.",
-      "narration": "One press turns that into a working profile.",
-      "action": "click",
-      "selector": "#probeclose",
-      "label": "Close",
-      "hold": 3.5,
-      "position": "bottom",
-      "needs": "09-found"
     },
     {
       "id": "11-doctor",
@@ -145,7 +82,7 @@
       "action": "click",
       "selector": "[data-stage=\"doctor\"]",
       "label": "doctor",
-      "hold": 3.5,
+      "hold": 2.45,
       "position": "bottom",
       "needs": "02-pick"
     },
@@ -158,23 +95,9 @@
       "text": "profile looks runnable",
       "timeout": 60,
       "highlight": "#log",
-      "hold": 5,
+      "hold": 2.45,
       "position": "top",
       "needs": "11-doctor"
-    },
-    {
-      "id": "13-preview",
-      "chapter": "The finished cut",
-      "caption": "The finished cut, right here.",
-      "narration": "MP4, WebM and AV1, a poster frame, and subtitles for the platforms that take them.",
-      "$comment": "Scrolls the document rather than hovering the player: hovering scrolls it only just into view, and the payoff shot ended on a 40px sliver of video at the bottom edge. `html` is the scroller, not `body`.",
-      "action": "scroll",
-      "selector": "html",
-      "scrollSeconds": 3,
-      "highlight": "#preview",
-      "hold": 5.5,
-      "position": "top",
-      "needs": "02-pick"
     },
     {
       "id": "99-outro",
@@ -183,7 +106,7 @@
       "narration": "herocap. Point it at what you built.",
       "action": "hold",
       "selector": "#main",
-      "hold": 3.5,
+      "hold": 2.45,
       "position": "center"
     }
   ]
