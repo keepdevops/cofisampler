@@ -4,7 +4,7 @@ import { applyScript, beatPlan, CAPTION_HARD, NARRATION_MAX } from './apply.mjs'
 
 const beats = () => [
   { id: '01-open', action: 'hold', selector: '#root', caption: 'Old.', hold: 3 },
-  { id: '05-type', action: 'type', selector: 'input', text: 'Hello from herocap' },
+  { id: '05-type', action: 'type', selector: 'input', text: 'Hello from cofisample' },
   { id: '90-do', action: 'click', selector: '#go', label: 'Publish', caption: 'Click.' },
 ];
 

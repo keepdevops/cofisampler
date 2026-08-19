@@ -163,7 +163,7 @@ export const builtinActions = {
     await glideClick(page, cursor, input, beat.label || sel, 700);
 
     // What this beat is about to discard. `fill('')` is destructive by
-    // construction, so this is a fact about what herocap DID — not a theory
+    // construction, so this is a fact about what cofisample DID — not a theory
     // about the application — and it is the only evidence repair-propose.mjs
     // will accept for "this beat destroyed a later one's precondition". In an
     // app whose editor IS the document, typing a placeholder over it empties

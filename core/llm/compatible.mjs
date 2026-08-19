@@ -1,23 +1,23 @@
 /**
  * Any engine that speaks the OpenAI chat API — which is most of them.
  *
- * This is the "add other LLMs" door, and it is the reason herocap does not need
+ * This is the "add other LLMs" door, and it is the reason cofisample does not need
  * a module per vendor. Point it at a base URL and it works:
  *
- *   Ollama       export HEROCAP_LLM_URL=http://localhost:11434/v1
- *   LM Studio    export HEROCAP_LLM_URL=http://localhost:1234/v1
- *   vLLM         export HEROCAP_LLM_URL=http://localhost:8000/v1
- *   llama.cpp    export HEROCAP_LLM_URL=http://localhost:8080/v1
- *   LiteLLM      export HEROCAP_LLM_URL=http://localhost:4000
- *   Groq         export HEROCAP_LLM_URL=https://api.groq.com/openai/v1
- *   OpenRouter   export HEROCAP_LLM_URL=https://openrouter.ai/api/v1
+ *   Ollama       export COFISAMPLE_LLM_URL=http://localhost:11434/v1
+ *   LM Studio    export COFISAMPLE_LLM_URL=http://localhost:1234/v1
+ *   vLLM         export COFISAMPLE_LLM_URL=http://localhost:8000/v1
+ *   llama.cpp    export COFISAMPLE_LLM_URL=http://localhost:8080/v1
+ *   LiteLLM      export COFISAMPLE_LLM_URL=http://localhost:4000
+ *   Groq         export COFISAMPLE_LLM_URL=https://api.groq.com/openai/v1
+ *   OpenRouter   export COFISAMPLE_LLM_URL=https://openrouter.ai/api/v1
  *
- *   export HEROCAP_LLM_MODEL=llama3.1        # whatever that server serves
- *   export HEROCAP_LLM_KEY=…                 # only if it wants one
+ *   export COFISAMPLE_LLM_MODEL=llama3.1        # whatever that server serves
+ *   export COFISAMPLE_LLM_KEY=…                 # only if it wants one
  *
  * ── Why this one is tried first ───────────────────────────────────────────
  *
- * Setting HEROCAP_LLM_URL is deliberate; an exported ANTHROPIC_API_KEY often is
+ * Setting COFISAMPLE_LLM_URL is deliberate; an exported ANTHROPIC_API_KEY often is
  * not. Someone running a model on their own machine should not have their
  * application's screens sent to a vendor because a key happened to be in the
  * shell. Local wins by default, and --llm names another explicitly.
@@ -38,9 +38,9 @@ export const name = 'compatible';
 /** No sensible default: the model is whatever that particular server serves. */
 export const DEFAULT_MODEL = null;
 
-const baseUrl = (config = {}) => config.url || process.env.HEROCAP_LLM_URL || null;
-const model = (config = {}) => config.model || process.env.HEROCAP_LLM_MODEL || null;
-const key = (config = {}) => config.apiKey || process.env.HEROCAP_LLM_KEY || null;
+const baseUrl = (config = {}) => config.url || process.env.COFISAMPLE_LLM_URL || null;
+const model = (config = {}) => config.model || process.env.COFISAMPLE_LLM_MODEL || null;
+const key = (config = {}) => config.apiKey || process.env.COFISAMPLE_LLM_KEY || null;
 
 export function available(config) {
   return Boolean(baseUrl(config) && model(config));
@@ -48,11 +48,11 @@ export function available(config) {
 
 export function unavailableReason(config) {
   if (!baseUrl(config)) {
-    return 'set HEROCAP_LLM_URL or --llm-url to any OpenAI-compatible server\n'
+    return 'set COFISAMPLE_LLM_URL or --llm-url to any OpenAI-compatible server\n'
       + '      (Ollama http://localhost:11434/v1, LM Studio :1234/v1, vLLM :8000/v1)\n'
-      + '      and HEROCAP_LLM_MODEL / --llm-model to the model it serves';
+      + '      and COFISAMPLE_LLM_MODEL / --llm-model to the model it serves';
   }
-  return `set HEROCAP_LLM_MODEL — ${baseUrl(config)} is configured but no model is named`;
+  return `set COFISAMPLE_LLM_MODEL — ${baseUrl(config)} is configured but no model is named`;
 }
 
 /** `…/v1` and `…/v1/` and `…` all have to end up at one endpoint. */

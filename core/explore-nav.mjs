@@ -1,5 +1,5 @@
 /**
- * What counts as navigation, and what herocap refuses to press.
+ * What counts as navigation, and what cofisample refuses to press.
  *
  * Split out of explore.mjs because these are RULES, not browser driving. They
  * decide which controls are worth visiting and which are refused outright — and
@@ -71,7 +71,7 @@ export function collectNav() {
    * Third copy of this ladder (probe.mjs and probe-controls.mjs have the other
    * two) and it cannot be imported: everything here is serialised into the page,
    * where module scope does not exist. The nav check in
-   * .claude/skills/run-herocap/driver.mjs is what keeps the three from drifting
+   * .claude/skills/run-cofisample/driver.mjs is what keeps the three from drifting
    * — change one, run it.
    *
    * Uniqueness is the whole point. explore.mjs resolves what this returns with
@@ -324,7 +324,7 @@ export function judgeTarget(target, startUrl, opts = {}) {
 /**
  * Is this the "go on" control of a select-then-advance screen?
  *
- * Exported for the same reason judgeTarget is: deciding what herocap is willing
+ * Exported for the same reason judgeTarget is: deciding what cofisample is willing
  * to press is the interesting part, and it should be checkable without a browser.
  */
 export function isAdvance(label, allow = []) {

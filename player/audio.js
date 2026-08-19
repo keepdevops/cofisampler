@@ -4,7 +4,7 @@
  * Split out of player.js, which was already at its size limit — and this is a
  * clean seam: it is the only part of the player that touches video.muted or
  * video.textTracks, and the only part with anything to do when a video has no
- * audio at all (which, until `herocap narrate` existed, was every video).
+ * audio at all (which, until `cofisample narrate` existed, was every video).
  *
  * Two defaults that are deliberate rather than incidental:
  *
@@ -97,5 +97,5 @@
     }
   }
 
-  window.herocapAudio = { attach, appendTracks };
+  window.cofisampleAudio = { attach, appendTracks };
 })();

@@ -145,10 +145,10 @@ test('every flag render() forwards to render.sh is a declared render flag', () =
 test('help renders for the overview and for every command', () => {
   const lines = [];
   usage((m) => lines.push(m));
-  assert.match(lines.join('\n'), /herocap <command>/);
+  assert.match(lines.join('\n'), /cofisample <command>/);
   for (const name of Object.keys(COMMANDS)) {
     const out = [];
     commandHelp(name, (m) => out.push(m));
-    assert.match(out[0], new RegExp(`^herocap ${name} — .`), `${name} has no summary`);
+    assert.match(out[0], new RegExp(`^cofisample ${name} — .`), `${name} has no summary`);
   }
 });

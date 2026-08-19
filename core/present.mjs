@@ -1,7 +1,7 @@
 /**
  * Stage 2.4 of the pipeline, and the only one with a person in it:
  *
- *   herocap present [--profile DIR] [--camera N] [--mic N] [--take 2]
+ *   cofisample present [--profile DIR] [--camera N] [--mic N] [--take 2]
  *
  * Plays the finished silent cut fullscreen and records you narrating over it,
  * writing the take to a date-stamped file next to the profile's presenter.source
@@ -46,7 +46,7 @@ function checkInputs(video, out) {
   if (!existsSync(video)) {
     throw new Error(
       `present: ${video} does not exist — there is nothing to narrate to yet.\n` +
-      '  Build the silent cut first:  herocap build --no-presenter');
+      '  Build the silent cut first:  cofisample build --no-presenter');
   }
 }
 

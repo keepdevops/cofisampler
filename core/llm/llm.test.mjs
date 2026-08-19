@@ -4,7 +4,7 @@ import { resolveLLM, anyLLM, modelOf, ENGINE_NAMES } from './index.mjs';
 import { toObject, schemaHint } from './http.mjs';
 import * as compatible from './compatible.mjs';
 
-const KEYS = ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'HEROCAP_LLM_URL', 'HEROCAP_LLM_MODEL', 'HEROCAP_LLM_KEY'];
+const KEYS = ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'COFISAMPLE_LLM_URL', 'COFISAMPLE_LLM_MODEL', 'COFISAMPLE_LLM_KEY'];
 
 /** Run with a known-empty environment, so a real key cannot skew a test. */
 function bare(fn) {
@@ -20,8 +20,8 @@ test('a local engine is preferred over a cloud one', () => {
   // vendor because a key happened to be exported.
   bare(() => {
     process.env.ANTHROPIC_API_KEY = 'sk-ant-test';
-    process.env.HEROCAP_LLM_URL = 'http://localhost:11434/v1';
-    process.env.HEROCAP_LLM_MODEL = 'llama3.1';
+    process.env.COFISAMPLE_LLM_URL = 'http://localhost:11434/v1';
+    process.env.COFISAMPLE_LLM_MODEL = 'llama3.1';
     assert.equal(resolveLLM('auto').name, 'compatible');
   });
 });
@@ -36,8 +36,8 @@ test('a cloud engine is used when there is no local one', () => {
 test('naming an engine explicitly overrides the order', () => {
   bare(() => {
     process.env.ANTHROPIC_API_KEY = 'sk-ant-test';
-    process.env.HEROCAP_LLM_URL = 'http://localhost:11434/v1';
-    process.env.HEROCAP_LLM_MODEL = 'llama3.1';
+    process.env.COFISAMPLE_LLM_URL = 'http://localhost:11434/v1';
+    process.env.COFISAMPLE_LLM_MODEL = 'llama3.1';
     assert.equal(resolveLLM('anthropic').name, 'anthropic');
   });
 });
@@ -49,7 +49,7 @@ test('with nothing configured, the refusal names every way to fix it', () => {
       resolveLLM('auto');
       assert.fail('should have thrown');
     } catch (err) {
-      assert.match(err.message, /HEROCAP_LLM_URL/);
+      assert.match(err.message, /COFISAMPLE_LLM_URL/);
       assert.match(err.message, /ANTHROPIC_API_KEY/);
       assert.match(err.message, /OPENAI_API_KEY/);
     }
@@ -58,9 +58,9 @@ test('with nothing configured, the refusal names every way to fix it', () => {
 
 test('a base URL without a model is not usable, and says which is missing', () => {
   bare(() => {
-    process.env.HEROCAP_LLM_URL = 'http://localhost:11434/v1';
+    process.env.COFISAMPLE_LLM_URL = 'http://localhost:11434/v1';
     assert.equal(compatible.available({}), false);
-    assert.match(compatible.unavailableReason({}), /HEROCAP_LLM_MODEL/);
+    assert.match(compatible.unavailableReason({}), /COFISAMPLE_LLM_MODEL/);
   });
 });
 

@@ -139,7 +139,7 @@ test('a drop is reported by what the video lost, and names the command that rewr
   const notes = out.notes.join('\n');
   assert.match(notes, /Deep filter output/, 'the scene, not the id');
   assert.match(notes, /SFT is chosen/, 'the reason survives to the report');
-  assert.match(notes, /herocap script/, 'dropping beats leaves the dialogue describing a cut that no longer exists');
+  assert.match(notes, /cofisample script/, 'dropping beats leaves the dialogue describing a cut that no longer exists');
 });
 
 test('a discovered conflict is written into the beats so the next run knows it', async () => {
@@ -207,7 +207,7 @@ test('what the probe offered for a failing beat is what the proposal is shown', 
 test("the first lap's failures survive a converged repair", async () => {
   // A converged run ends with `failures` empty, so a caller recording what
   // broke has to be handed the FIRST lap or it learns nothing. This is how a
-  // successful repair silently taught herocap nothing about a real application.
+  // successful repair silently taught cofisample nothing about a real application.
   const beats = [{ id: 'a', action: 'click', label: 'Run', selector: '#stale' }];
   let lap = 0;
   const out = await repairLoop({

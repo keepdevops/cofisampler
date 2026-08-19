@@ -128,7 +128,7 @@ function pickSelects(list = [], refuse = []) {
 /**
  * Beats for everything this screen can be operated with.
  *
- * **Every usable control gets a beat, not one per kind.** herocap is showing
+ * **Every usable control gets a beat, not one per kind.** cofisample is showing
  * what a product can do; a video that ticks one box out of twelve has shown the
  * viewer a checkbox, not the feature.
  *
@@ -275,7 +275,7 @@ export const AGENT_RESULT_TIMEOUT = 120;
  * it the next beat films a spinner: the application is still thinking, and the
  * hold expired regardless. This is what makes a walkthrough show the RESULT.
  *
- * No selector by default, deliberately. herocap does not know what "finished"
+ * No selector by default, deliberately. cofisample does not know what "finished"
  * looks like in an application it has never seen, but it does know what it
  * looks like in general — the page stops changing. `selector` or `text` narrow
  * it when you do know.

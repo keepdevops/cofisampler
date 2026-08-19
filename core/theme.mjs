@@ -8,7 +8,7 @@
  * the overlay never silently drifts off-brand.
  *
  * The tokens path comes from the profile (`themeTokens`). A profile that does
- * not supply one gets FALLBACK below, so herocap works against an app with no
+ * not supply one gets FALLBACK below, so cofisample works against an app with no
  * token file at all.
  */
 

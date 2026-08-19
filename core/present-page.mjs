@@ -3,7 +3,7 @@
  *
  * Deliberately no self-view. Watching your own face is the fastest way to lose
  * the thread of what you were saying, and framing is a thing to check once
- * before the take — which `herocap present` now does for you, with a real frame
+ * before the take — which `cofisample present` now does for you, with a real frame
  * off the real camera — rather than during it.
  *
  * Everything this page draws is on the presenter's screen, not in the recording:
@@ -35,7 +35,7 @@ export function presentHtml(videoUrl, opts = {}) {
   const prompter = JSON.stringify(opts.prompter || []).replace(/</g, '\\u003c');
 
   return `<!doctype html>
-<html><head><meta charset="utf-8"><title>herocap present</title><style>
+<html><head><meta charset="utf-8"><title>cofisample present</title><style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body { height: 100%; background: #000; overflow: hidden;
     font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
@@ -186,12 +186,12 @@ export function presentHtml(videoUrl, opts = {}) {
     script.innerHTML = '';
     gate.classList.remove('gone');
     rec.classList.remove('on');
-    window.herocapRestart(take + 1);
+    window.cofisampleRestart(take + 1);
     run();
   }
 
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') window.herocapAbort('escape');
+    if (e.key === 'Escape') window.cofisampleAbort('escape');
     if (e.key === 'r' || e.key === 'R') { e.preventDefault(); restart(); }
   });
 
@@ -223,7 +223,7 @@ export function presentHtml(videoUrl, opts = {}) {
     beep(ctx);
     await v.play();
     if (attempt.cancelled) return;
-    window.herocapStarted(Date.now());
+    window.cofisampleStarted(Date.now());
 
     const tick = setInterval(() => {
       if (attempt.cancelled) { clearInterval(tick); return; }
@@ -235,11 +235,11 @@ export function presentHtml(videoUrl, opts = {}) {
       clearInterval(tick);
       rec.classList.remove('on');
       script.innerHTML = '';
-      window.herocapEnded(Date.now());
+      window.cofisampleEnded(Date.now());
     }, { once: true });
   }
 
-  v.addEventListener('error', () => window.herocapAbort('the video could not be decoded'));
+  v.addEventListener('error', () => window.cofisampleAbort('the video could not be decoded'));
   if (v.readyState >= 2) run();
   else v.addEventListener('loadeddata', run, { once: true });
 </script>

@@ -1,34 +1,34 @@
 /**
- * herocap profile: distill
+ * cofisample profile: distill
  *
- * Scaffolded by `herocap init` from a live probe of http://localhost:7860.
+ * Scaffolded by `cofisample init` from a live probe of http://localhost:7860.
  * Every beat uses a built-in action, so this runs as-is:
  *
- *   herocap doctor --profile .
- *   herocap build  --profile .
+ *   cofisample doctor --profile .
+ *   cofisample build  --profile .
  *
  * To make it good, edit beats.json — captions, order and hold times live there.
- * Or have herocap write the dialogue for you from what the app says about
+ * Or have cofisample write the dialogue for you from what the app says about
  * itself, as often as you like — it re-reads the live page each time:
  *
- *   herocap script --profile . --dry-run     see what it would say
- *   herocap script --profile .               write it (keeps a .bak)
+ *   cofisample script --profile . --dry-run     see what it would say
+ *   cofisample script --profile .               write it (keeps a .bak)
  *
  * For anything the built-ins cannot express (a login, a streamed response, a
- * drag gesture), add an `actions` object here; see herocap/README.md.
+ * drag gesture), add an `actions` object here; see cofisample/README.md.
  */
 
 export default {
   name: 'distill',
   beats: './beats.json',
 
-  // How a person brings this app up before a capture. herocap films a LIVE UI,
+  // How a person brings this app up before a capture. cofisample films a LIVE UI,
   // so fill this in — doctor, the wizard and the web UI all show it.
   startup: [
     'start distill and wait for http://localhost:7860 to answer',
   ],
 
-  // No design tokens given, so captions use herocap's neutral palette.
+  // No design tokens given, so captions use cofisample's neutral palette.
   // Point this at your app's CSS custom properties to match your brand:
   // themeTokens: '../path/to/tokens.css',
 
@@ -37,7 +37,7 @@ export default {
 
   // Spoken narration, off by default — the burned-in caption cards already
   // carry the message where video autoplays muted, which is most feeds.
-  // Turn this on and `herocap build` also speaks the captions and writes
+  // Turn this on and `cofisample build` also speaks the captions and writes
   // dist/hero.srt (LinkedIn takes it on upload) and dist/hero.vtt (Cloudflare
   // Stream, and the player's own caption track).
   //

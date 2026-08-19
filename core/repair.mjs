@@ -43,7 +43,7 @@ import { resolveSelectors } from './selector-rank.mjs';
 export const REPAIRABLE = ['selector', 'drop', 'reason', 'excludes', 'moveAfter'];
 
 /**
- * Keys that would loosen what herocap is allowed to press.
+ * Keys that would loosen what cofisample is allowed to press.
  *
  * Called out by name rather than merely falling through to "not repairable",
  * because this is the one class of edit whose consequence escapes the
@@ -84,7 +84,7 @@ export function applyRepair(beats, repair, candidates = {}) {
     for (const key of Object.keys(edit)) {
       if (key === 'id' || REPAIRABLE.includes(key)) continue;
       if (PERMISSION_KEYS.includes(key)) {
-        notes.push(`${id}: refused "${key}" — a repair may not widen what herocap is `
+        notes.push(`${id}: refused "${key}" — a repair may not widen what cofisample is `
           + 'allowed to press. A beat that only passes with a refusal loosened is a '
           + 'beat that should stay failed.');
       } else {

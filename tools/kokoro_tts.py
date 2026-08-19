@@ -10,8 +10,8 @@ It exists in BATCH form for one reason: Kokoro loads a ~300MB ONNX graph at
 construction. Synthesising seven captions as seven processes would load that
 graph seven times and dominate the runtime. One process, one load, N lines.
 
-Not a herocap dependency. herocap never imports Python — it spawns whichever
-interpreter HEROCAP_PYTHON names (default python3), so a virtualenv is a config
+Not a cofisample dependency. cofisample never imports Python — it spawns whichever
+interpreter COFISAMPLE_PYTHON names (default python3), so a virtualenv is a config
 change rather than a code change.
 
 Protocol
@@ -68,7 +68,7 @@ def main():
                 f"the Kokoro {label} file is missing: {path}",
                 "Download kokoro-v1.0.onnx and voices-v1.0.bin from "
                 "https://github.com/thewh1teagle/kokoro-onnx/releases, or point "
-                "HEROCAP_KOKORO_MODEL / HEROCAP_KOKORO_VOICES at them.")
+                "COFISAMPLE_KOKORO_MODEL / COFISAMPLE_KOKORO_VOICES at them.")
 
     # Imported after the file checks so a missing model reports the model rather
     # than an import error that sends you to the wrong problem.
@@ -77,7 +77,7 @@ def main():
     except ImportError as err:
         fail(f"kokoro-onnx is not installed for {sys.executable} — {err}",
              "pip install kokoro-onnx soundfile   "
-             "(or set HEROCAP_PYTHON to an interpreter that has them)")
+             "(or set COFISAMPLE_PYTHON to an interpreter that has them)")
     try:
         import soundfile as sf
     except ImportError as err:

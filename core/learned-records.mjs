@@ -1,5 +1,5 @@
 /**
- * What herocap keeps about an application besides which controls to press.
+ * What cofisample keeps about an application besides which controls to press.
  *
  * `learned.mjs` holds the control half and states the discipline this file
  * inherits: **learning adds DATA, never a mechanism**. Nothing here matches a
@@ -34,7 +34,7 @@
  *             the planner falls back to an excerpt of the live field.
  *
  * Kept out of `learned.mjs` so both files stay near their size budget and so the
- * control rules — the ones that decide whether herocap presses something — stay
+ * control rules — the ones that decide whether cofisample presses something — stay
  * in one short file worth reading end to end.
  */
 

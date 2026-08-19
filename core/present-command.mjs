@@ -1,5 +1,5 @@
 /**
- * `herocap present`, from the command line's point of view: which video, which
+ * `cofisample present`, from the command line's point of view: which video, which
  * devices, which file the take lands in, and what the prompter should say.
  *
  * Split out of cli.mjs because this is the one command with three modes
@@ -100,7 +100,7 @@ function check(flags, work, log, deps) {
   }
   if (report.verdict.level !== 'ok') log(`  ⚠ ${report.verdict.message}`);
   log('');
-  log('✓ ready to record:  herocap present');
+  log('✓ ready to record:  cofisample present');
 }
 
 /**

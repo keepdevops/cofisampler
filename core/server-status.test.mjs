@@ -19,7 +19,7 @@ import { statusFor } from './server-status.mjs';
 
 /** A profile directory holding whatever reports a test needs. */
 function profile(reports = {}, files = []) {
-  const dir = mkdtempSync(join(tmpdir(), 'herocap-status-'));
+  const dir = mkdtempSync(join(tmpdir(), 'cofisample-status-'));
   mkdirSync(join(dir, 'work'), { recursive: true });
   mkdirSync(join(dir, 'dist'), { recursive: true });
   for (const [name, body] of Object.entries(reports)) {
@@ -49,7 +49,7 @@ test('a profile that has run nothing reports absence, not zeroes', () => {
 
 test('a directory that does not exist is answered rather than thrown at', () => {
   // The browser can ask about a profile that has just been moved or deleted.
-  const s = statusFor(join(tmpdir(), 'herocap-nope-does-not-exist'));
+  const s = statusFor(join(tmpdir(), 'cofisample-nope-does-not-exist'));
   assert.equal(s.timeline, null);
   assert.equal(s.files.mp4, false);
 });

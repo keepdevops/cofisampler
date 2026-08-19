@@ -1,7 +1,7 @@
 /**
- * Stage 1 of the herocap pipeline: record a REAL application UI.
+ * Stage 1 of the cofisample pipeline: record a REAL application UI.
  *
- *   herocap capture --profile <dir> [--url ...] [--out work] [--only id,id]
+ *   cofisample capture --profile <dir> [--url ...] [--out work] [--only id,id]
  *
  * Produces, in the work directory:
  *   base.webm      — smooth screen recording of the whole run (Chromium's own)
@@ -78,7 +78,7 @@ export async function runCapture(profile, opts = {}) {
   const unknown = [...new Set(beats.map((b) => b.action))].filter((a) => !actions[a]);
   if (unknown.length > 0) {
     throw new Error(
-      `herocap: unknown action(s) ${unknown.join(', ')} in ${profile.beatsPath}. ` +
+      `cofisample: unknown action(s) ${unknown.join(', ')} in ${profile.beatsPath}. ` +
       `Available: ${Object.keys(actions).sort().join(', ')}`);
   }
 
@@ -148,7 +148,7 @@ export async function runCapture(profile, opts = {}) {
       } else {
         const verdict = compareFingerprint(profile.fingerprint, seen);
         for (const w of verdict.warnings) log(`  ⚠ ${w}`);
-        // No "herocap:" prefix — cli.mjs adds one, and two reads like a bug in
+        // No "cofisample:" prefix — cli.mjs adds one, and two reads like a bug in
         // the tool rather than a problem with the run.
         if (verdict.refuse) throw new Error(verdict.reason);
       }
@@ -255,7 +255,7 @@ export async function runCapture(profile, opts = {}) {
     if (timeline.gaps.length > 0) {
       const dead = timeline.gaps.reduce((a, g) => a + (g.to - g.from), 0);
       log(`  ${timeline.gaps.length} dead-air gap(s), ${dead.toFixed(1)}s total ` +
-          '— run: herocap degap  (before overlay)');
+          '— run: cofisample degap  (before overlay)');
     }
     if (timeline.failures.length > 0) {
       log('  failed beats: ' + timeline.failures.map((f) => f.id).join(', '));
@@ -270,14 +270,14 @@ export async function runCapture(profile, opts = {}) {
  *
  * Overlay, narrate and render still run — the video is in dist/ — but the
  * process exits 1 so a missing scene is not a clean run. Without this, the last
- * lines were render.sh's "preview: herocap serve" plus the manifest tick, and
+ * lines were render.sh's "preview: cofisample serve" plus the manifest tick, and
  * the UI's "exited 1" looked like the player had failed to start.
  */
 export function reportUncleanBuild(log, failures) {
   const ids = (failures || []).map((f) => f.id || f).filter(Boolean);
   if (ids.length) {
     log(`✗ ${ids.length} beat(s) missed on camera: ${ids.join(', ')}`);
-    log('  dist/ has the video anyway. Exit 1 is those missing scenes, not herocap serve.');
+    log('  dist/ has the video anyway. Exit 1 is those missing scenes, not cofisample serve.');
     return;
   }
   log('✗ the run is not clean (a beat never worked). dist/ has the video anyway.');

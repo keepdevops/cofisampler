@@ -49,8 +49,13 @@ test('a live /v1/models is a server; a closed port is named, not omitted', async
   }
 });
 
-test('8765 is probed — that is matrix-safe\'s control plane, not a page to film', () => {
-  assert.equal(LLM_PORTS.includes(8765), true);
+test('the scan is :9000–:9090, not Ollama or the old 8xxx llama-server ports', () => {
+  assert.equal(LLM_PORTS[0], 9000);
+  assert.equal(LLM_PORTS.at(-1), 9090);
+  assert.equal(LLM_PORTS.length, 91);
+  assert.equal(LLM_PORTS.includes(8765), false);
+  assert.equal(LLM_PORTS.includes(8092), false);
+  assert.equal(LLM_PORTS.includes(11434), false);
 });
 
 test('a /api/agents listener is named as matrix-safe, not a generic HTTP 404', async () => {

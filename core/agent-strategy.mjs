@@ -32,8 +32,8 @@
  *
  * Nothing consequential. `--force` is not here, so a lap can never decide to
  * overwrite a profile someone hand-fitted. No rung removes a `--refuse` or
- * touches `core/refusals.mjs`, so the set of things herocap will not press is
- * the same on lap 5 as on lap 1. Widening what herocap NOTICES is the whole
+ * touches `core/refusals.mjs`, so the set of things cofisample will not press is
+ * the same on lap 5 as on lap 1. Widening what cofisample NOTICES is the whole
  * business of this file; what it is willing to DO is not negotiable by a score.
  *
  * **`--llm-explore` is deliberately absent**, though it is the single most

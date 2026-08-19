@@ -83,7 +83,7 @@ function preflightFor(work) {
   const r = readReport(join(work, 'preflight.json'));
   if (!r) return null;
   let frame = null;
-  // basename, not the recorded string. The report is written by herocap itself,
+  // basename, not the recorded string. The report is written by cofisample itself,
   // but this route turns a path in a file into bytes in an HTTP response, and
   // "work/../../.ssh/id_rsa" should not be one edited report away from being
   // inlined. The frame always sits beside the report that names it.

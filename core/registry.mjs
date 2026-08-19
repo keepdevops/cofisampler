@@ -1,12 +1,12 @@
 /**
- * The registry of applications herocap knows about.
+ * The registry of applications cofisample knows about.
  *
  * A profile is self-contained, so the registry is pure convenience: it is what
- * lets `herocap ui` show a list of your apps instead of asking for a path every
+ * lets `cofisample ui` show a list of your apps instead of asking for a path every
  * time. Nothing in the pipeline depends on it — an unregistered profile passed
  * with --profile works exactly the same.
  *
- * Stored at ~/.herocap/registry.json so it follows the user, not the checkout.
+ * Stored at ~/.cofisample/registry.json so it follows the user, not the checkout.
  * The picker also lists `<root>/profiles/*` that have a profile.mjs, so a
  * newly connected app is selectable even if it has not been registered yet.
  */
@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from 
 import { homedir } from 'node:os';
 import { dirname, join, resolve, basename } from 'node:path';
 
-export const REGISTRY_DIR = join(homedir(), '.herocap');
+export const REGISTRY_DIR = join(homedir(), '.cofisample');
 export const REGISTRY_PATH = join(REGISTRY_DIR, 'registry.json');
 
 /** Read the registry, tolerating absence but not corruption. */
@@ -127,7 +127,7 @@ export function findApp(name) {
 export function addApp(dir, name = null) {
   const abs = resolve(dir);
   if (!hasProfile(abs)) {
-    throw new Error(`registry: ${abs} has no profile.mjs — not a herocap profile`);
+    throw new Error(`registry: ${abs} has no profile.mjs — not a cofisample profile`);
   }
   const finalName = name || readProfileName(abs) || basename(abs);
   const reg = loadRegistry();

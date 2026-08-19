@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 #
-# herocap-core.sh — function library for the herocap entrypoint.
-# Sourced by scripts/herocap; not meant to be run directly.
+# cofisample-core.sh — function library for the cofisample entrypoint.
+# Sourced by scripts/cofisample; not meant to be run directly.
 #
 # Every hc_* function assumes REPO_ROOT and SCRIPT_DIR are exported by the
 # dispatcher, and that hc_resolve_profile has set PROFILE_DIR.
 
 # Run directly this file defines functions, calls none, and exits 0 — silence
-# that reads as "herocap is broken". Say which command was meant instead.
+# that reads as "cofisample is broken". Say which command was meant instead.
 if [ "${BASH_SOURCE[0]}" = "${0}" ]; then
-  echo "herocap-core.sh is a library, not a command — scripts/herocap sources it." >&2
-  echo "Run:  ./scripts/herocap help" >&2
+  echo "cofisample-core.sh is a library, not a command — scripts/cofisample sources it." >&2
+  echo "Run:  ./scripts/cofisample help" >&2
   exit 64
 fi
 
@@ -23,7 +23,7 @@ NC='\033[0m'
 
 CLI="$REPO_ROOT/cli.mjs"
 
-hc_die() { echo -e "${RED}herocap: $*${NC}" >&2; exit 1; }
+hc_die() { echo -e "${RED}cofisample: $*${NC}" >&2; exit 1; }
 hc_info() { echo -e "${BLUE}$*${NC}"; }
 hc_ok()   { echo -e "${GREEN}$*${NC}"; }
 hc_warn() { echo -e "${YELLOW}$*${NC}"; }
@@ -33,7 +33,7 @@ hc_require() {
   command -v node >/dev/null 2>&1 || hc_die "node not found (need >= 18)"
   local major
   major="$(node -p 'process.versions.node.split(".")[0]')"
-  [ "$major" -ge 18 ] || hc_die "node $major is too old — herocap needs >= 18"
+  [ "$major" -ge 18 ] || hc_die "node $major is too old — cofisample needs >= 18"
   [ -f "$CLI" ] || hc_die "cannot find cli.mjs at $CLI"
 }
 
@@ -45,8 +45,8 @@ hc_require_ffmpeg() {
 }
 
 # ── Profile resolution ───────────────────────────────────────────────────────
-# Order: --profile flag  >  $HEROCAP_PROFILE  >  .herocap-profile file  >  cwd.
-# The point is that `herocap build` works with no arguments once a default is
+# Order: --profile flag  >  $COFISAMPLE_PROFILE  >  .cofisample-profile file  >  cwd.
+# The point is that `cofisample build` works with no arguments once a default is
 # remembered, the way agent-smith works off its config file.
 hc_resolve_profile() {
   PROFILE_DIR=""
@@ -62,19 +62,19 @@ hc_resolve_profile() {
   # Remaining args are passed through to the CLI untouched.
   PASSTHRU=("${args[@]+"${args[@]}"}")
 
-  if [ -z "$PROFILE_DIR" ] && [ -n "${HEROCAP_PROFILE:-}" ]; then
-    PROFILE_DIR="$HEROCAP_PROFILE"
+  if [ -z "$PROFILE_DIR" ] && [ -n "${COFISAMPLE_PROFILE:-}" ]; then
+    PROFILE_DIR="$COFISAMPLE_PROFILE"
   fi
-  if [ -z "$PROFILE_DIR" ] && [ -f "$REPO_ROOT/.herocap-profile" ]; then
-    PROFILE_DIR="$(tr -d '[:space:]' < "$REPO_ROOT/.herocap-profile")"
+  if [ -z "$PROFILE_DIR" ] && [ -f "$REPO_ROOT/.cofisample-profile" ]; then
+    PROFILE_DIR="$(tr -d '[:space:]' < "$REPO_ROOT/.cofisample-profile")"
   fi
   if [ -z "$PROFILE_DIR" ] && [ -f "$PWD/profile.mjs" ]; then
     PROFILE_DIR="$PWD"
   fi
-  [ -n "$PROFILE_DIR" ] || hc_die "no profile. Pass --profile DIR, set HEROCAP_PROFILE,
-  or remember one:  ./scripts/herocap profile /path/to/profile
-  no profile yet?   ./scripts/herocap init --url http://localhost:5173
-  just looking?     ./scripts/herocap build --profile profiles/demo-app
+  [ -n "$PROFILE_DIR" ] || hc_die "no profile. Pass --profile DIR, set COFISAMPLE_PROFILE,
+  or remember one:  ./scripts/cofisample profile /path/to/profile
+  no profile yet?   ./scripts/cofisample init --url http://localhost:5173
+  just looking?     ./scripts/cofisample build --profile profiles/demo-app
                     (serve it first: python3 -m http.server 5170 --directory examples/demo-app)"
 
   # Expand to an absolute path so the CLI is immune to the caller's cwd. Keep the
@@ -92,18 +92,18 @@ hc_resolve_profile() {
 # Remember (or show) the default profile.
 hc_profile() {
   if [ $# -eq 0 ]; then
-    if [ -f "$REPO_ROOT/.herocap-profile" ]; then
-      hc_info "default profile: $(cat "$REPO_ROOT/.herocap-profile")"
+    if [ -f "$REPO_ROOT/.cofisample-profile" ]; then
+      hc_info "default profile: $(cat "$REPO_ROOT/.cofisample-profile")"
     else
       hc_warn "no default profile remembered"
-      echo "  set one:  ./scripts/herocap profile /path/to/profile"
+      echo "  set one:  ./scripts/cofisample profile /path/to/profile"
     fi
     return
   fi
   local dir
   dir="$(cd "$1" 2>/dev/null && pwd)" || hc_die "no such directory: $1"
   [ -f "$dir/profile.mjs" ] || hc_die "$dir has no profile.mjs"
-  echo "$dir" > "$REPO_ROOT/.herocap-profile"
+  echo "$dir" > "$REPO_ROOT/.cofisample-profile"
   hc_ok "default profile → $dir"
 }
 
@@ -135,7 +135,7 @@ hc_render()  { hc_require_ffmpeg; hc_cli render  "$@"; }
 
 hc_build() {
   hc_require_ffmpeg
-  hc_info "▸ herocap build — profile: $PROFILE_DIR"
+  hc_info "▸ cofisample build — profile: $PROFILE_DIR"
   # Same reason as hc_capture: build starts with a multi-minute recording.
   HC_CAFFEINATE=1 hc_cli build "$@"
 }
@@ -175,7 +175,7 @@ hc_dur() {
 
 hc_status() {
   local work="$PROFILE_DIR/work" dist="$PROFILE_DIR/dist" tl="$PROFILE_DIR/work/timeline.json"
-  hc_info "=== herocap status ==="
+  hc_info "=== cofisample status ==="
   echo "  profile   $PROFILE_DIR"
 
   if [ -f "$tl" ]; then
@@ -189,7 +189,7 @@ hc_status() {
       console.log("  failures  " + (f.length ? f.length + ": " + f.map(x => x.id).join(", ") : "none"));
     ' "$tl"
   else
-    hc_warn "  timeline  none — run: ./scripts/herocap capture"
+    hc_warn "  timeline  none — run: ./scripts/cofisample capture"
   fi
 
   echo -e "${BLUE}  work/${NC}"
@@ -262,9 +262,9 @@ hc_clean() {
 # ── Help ─────────────────────────────────────────────────────────────────────
 hc_help() {
   cat <<'EOF'
-herocap — record a real app UI and composite it into a captioned hero video.
+cofisample — record a real app UI and composite it into a captioned hero video.
 
-Usage: ./scripts/herocap <command> [--profile DIR] [options]
+Usage: ./scripts/cofisample <command> [--profile DIR] [options]
 
 Pipeline:
   doctor              validate the profile + toolchain, record nothing
@@ -292,7 +292,7 @@ Connect an application (no profile needed):
                       from what the last one learned
   unlearn             wipe those lessons and the last video so the next walk
                       starts empty (then Walk overwrites beats at the length you pick)
-  probe --url URL     report the handles herocap can drive on that page
+  probe --url URL     report the handles cofisample can drive on that page
   apps                list connected applications
 
 Other:
@@ -318,17 +318,17 @@ Other:
   help <topic>        how-to: path, llm, beats, unlearn, pipeline, press, wait
 
 Profile resolution:
-  --profile DIR  >  $HEROCAP_PROFILE  >  .herocap-profile  >  ./profile.mjs
+  --profile DIR  >  $COFISAMPLE_PROFILE  >  .cofisample-profile  >  ./profile.mjs
 
 Examples:
-  ./scripts/herocap ui                                  # start here
-  ./scripts/herocap init --url http://localhost:5173    # connect any app
-  ./scripts/herocap profile ~/myapp/hero-video          # remember one
-  ./scripts/herocap doctor
-  ./scripts/herocap build
-  ./scripts/herocap capture --only 06-edge,07-risk
-  ./scripts/herocap render --offset 0.4
-  ./scripts/herocap status
-  ./scripts/herocap help path                       # walk an exact route
+  ./scripts/cofisample ui                                  # start here
+  ./scripts/cofisample init --url http://localhost:5173    # connect any app
+  ./scripts/cofisample profile ~/myapp/hero-video          # remember one
+  ./scripts/cofisample doctor
+  ./scripts/cofisample build
+  ./scripts/cofisample capture --only 06-edge,07-risk
+  ./scripts/cofisample render --offset 0.4
+  ./scripts/cofisample status
+  ./scripts/cofisample help path                       # walk an exact route
 EOF
 }

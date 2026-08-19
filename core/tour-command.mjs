@@ -1,8 +1,8 @@
 /**
- * `herocap tour` and `herocap fit` — the two length-aware commands.
+ * `cofisample tour` and `cofisample fit` — the two length-aware commands.
  *
- *   herocap tour --url http://localhost:3000 --target 1:00
- *   herocap fit  --profile . --target 30
+ *   cofisample tour --url http://localhost:3000 --target 1:00
+ *   cofisample fit  --profile . --target 30
  *
  * `tour` walks the application, plans a video across every screen it found,
  * fits that to the length you asked for, writes the dialogue to the per-beat
@@ -178,7 +178,7 @@ export async function tourCommand(opts = {}) {
   const { screens, skipped, tail, lessons, help } = await walkApp(flags, {
     name, refuse, log,
     // Injected so a test can point the store at a temp dir. Absent in normal
-    // use, which means ~/.herocap/learned — the store follows the user.
+    // use, which means ~/.cofisample/learned — the store follows the user.
     learnedOpts: opts.learnedOpts,
   });
   for (const s of skipped) log(`  · skipped ${s}`);
@@ -253,7 +253,7 @@ export async function tourCommand(opts = {}) {
     beats = written.beats;
     notes.push(...written.notes);
   } else {
-    notes.push('no dialogue written — pass --writer auto, or run herocap script later');
+    notes.push('no dialogue written — pass --writer auto, or run cofisample script later');
   }
 
   // What the video should call this product on its title card — the app's own
@@ -299,7 +299,7 @@ export async function fitCommand(opts = {}) {
   const tight = tightLines(out.beats, pacing);
   if (tight.length > 0) {
     log(`  ⚠ ${tight.length} line(s) no longer fit their beat: ${tight.map((b) => b.id).join(', ')}`);
-    log('    rewrite them to the new length:  herocap script --profile . --writer auto');
+    log('    rewrite them to the new length:  cofisample script --profile . --writer auto');
   }
 
   if (flags['dry-run']) {
@@ -313,7 +313,7 @@ export async function fitCommand(opts = {}) {
     `${JSON.stringify({ ...profile.spec, beats: out.beats }, null, 2)}\n`);
 
   log(`✓ wrote ${profile.beatsPath}  (previous kept as ${backup})`);
-  log('  next:  herocap build --profile .');
+  log('  next:  cofisample build --profile .');
   return {
     changed: out.dropped.length, before: out.before, after: out.after, path: profile.beatsPath,
   };

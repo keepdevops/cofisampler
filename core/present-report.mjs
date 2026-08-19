@@ -65,5 +65,5 @@ export function summarise({ out, got, wanted, sync, attempts, log = () => {} }) 
   if (sync.source !== 'beep') {
     log('  ⚠ this take is aligned by the wall clock and may be ~0.5s out.');
   }
-  log('  next:  herocap narrate && herocap overlay && herocap render');
+  log('  next:  cofisample narrate && cofisample overlay && cofisample render');
 }

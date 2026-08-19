@@ -85,7 +85,7 @@ function checkLine(line, beat) {
   }
 
   // What gets typed is the one non-caption field worth writing: "Hello from
-  // herocap" is a placeholder, and a query the app actually understands makes
+  // cofisample" is a placeholder, and a query the app actually understands makes
   // the beat show a real result. Only on a type beat — anywhere else, `text`
   // is a selector disambiguator and overwriting it breaks the match.
   const typeText = typeof line.typeText === 'string' ? collapse(line.typeText) : '';

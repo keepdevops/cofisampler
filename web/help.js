@@ -1,5 +1,5 @@
 /**
- * Help dialog: the same topics as `herocap help <topic>`, loaded from GET /api/help.
+ * Help dialog: the same topics as `cofisample help <topic>`, loaded from GET /api/help.
  *
  * `.js` rather than `.mjs`: the web server maps .js to text/javascript.
  */

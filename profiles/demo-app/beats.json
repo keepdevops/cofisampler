@@ -1,5 +1,5 @@
 {
-  "$comment": "Scaffolded by herocap init from http://localhost:5170/. Edit captions and timings here.",
+  "$comment": "Scaffolded by cofisample init from http://localhost:5170/. Edit captions and timings here.",
   "video": {
     "width": 1600,
     "height": 900,
@@ -40,7 +40,7 @@
       "chapter": "Ask it something",
       "caption": "Type, and it responds.",
       "action": "type",
-      "text": "Hello from herocap",
+      "text": "Hello from cofisample",
       "submit": false,
       "hold": 3,
       "position": "top",

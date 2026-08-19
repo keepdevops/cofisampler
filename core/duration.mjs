@@ -58,7 +58,7 @@ export const ACTION_COST = {
   awaitResult: 0.04,  // the poll overhead; the wait itself comes from `quiet`
 };
 
-/** An action herocap does not know is assumed to behave like a click. */
+/** An action cofisample does not know is assumed to behave like a click. */
 const DEFAULT_COST = 0.56;
 
 /**
@@ -120,7 +120,7 @@ export function beatSeconds(beat = {}, pacing = {}) {
   // varying it: quiet 1.5 ran 1.53s and quiet 2.5 ran 2.54s, on the same page.
   //
   // This is the TYPICAL cost and deliberately not the worst one. A beat that
-  // waits on a selector waits as long as the application takes, which herocap
+  // waits on a selector waits as long as the application takes, which cofisample
   // cannot know; charging `timeout` instead would predict 30s for a beat that
   // usually costs 1.5. Under-predicting is also the harmless direction here,
   // uniquely: awaitResult hands its wait to degap as a gap (waitMarker), so the

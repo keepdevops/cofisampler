@@ -1,12 +1,12 @@
 /**
- * Where what herocap learned is kept.
+ * Where what cofisample learned is kept.
  *
- *   ~/.herocap/learned/<profile>.json   per app
- *   ~/.herocap/learned/_patterns.json   derived, never hand-written
+ *   ~/.cofisample/learned/<profile>.json   per app
+ *   ~/.cofisample/learned/_patterns.json   derived, never hand-written
  *
  * Beside registry.json, so it follows the user rather than the checkout. Plain
  * JSON and hand-editable on purpose: this file decides which controls are
- * pressed on every future run, so when herocap learns something wrong the fix
+ * pressed on every future run, so when cofisample learns something wrong the fix
  * has to be visible and one line long.
  *
  * All the judgement lives in learned.mjs. This module only reads and writes.
@@ -75,8 +75,8 @@ export function loadLearned(app, opts = {}) {
     parsed = JSON.parse(readFileSync(path, 'utf8'));
   } catch (err) {
     // Loud, not silent-reset. Starting from empty would discard every trap
-    // herocap has learned about this app, and the only symptom would be a tour
-    // walking back into one — which reads as herocap having got worse.
+    // cofisample has learned about this app, and the only symptom would be a tour
+    // walking back into one — which reads as cofisample having got worse.
     throw new Error(
       `learned: ${path} is not valid JSON — ${err.message}. Fix or delete it.`);
   }
@@ -144,7 +144,7 @@ export function loadPatterns(opts = {}) {
   } catch {
     // Unlike a per-app store, nothing is lost: patterns are derived from the
     // per-app files and are rebuilt on the next save. Refusing to start over a
-    // file herocap wrote itself and can regenerate would be theatre.
+    // file cofisample wrote itself and can regenerate would be theatre.
     return [];
   }
 }

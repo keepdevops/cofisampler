@@ -1,5 +1,5 @@
 /**
- * Transcript formats → the one segment shape the rest of herocap speaks.
+ * Transcript formats → the one segment shape the rest of cofisample speaks.
  *
  * Every ASR engine emits something different, and none of them emit what
  * subtitles.mjs wants. Rather than let each provider hand back its own shape and
@@ -56,7 +56,7 @@ export function parseWhisperJson(raw) {
   if (!Array.isArray(list)) {
     throw new Error(
       'asr: whisper JSON has no "transcription" array — the engine wrote a format\n' +
-      '  herocap does not recognise. Check that the command passes --output-json.');
+      '  cofisample does not recognise. Check that the command passes --output-json.');
   }
   return usable(list.map((s) => ({
     start: Number(s.offsets?.from) / 1000,
@@ -95,7 +95,7 @@ export function parseVerboseJson(raw) {
  * SRT, which is the one output format every ASR tool can emit.
  *
  * This is what makes `asr.command` worth having: any engine that can write an
- * SRT is usable without a herocap provider being written for it.
+ * SRT is usable without a cofisample provider being written for it.
  */
 export function parseSrt(raw) {
   const blocks = String(raw).replace(/\r\n/g, '\n').trim().split(/\n{2,}/);

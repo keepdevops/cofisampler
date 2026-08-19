@@ -56,7 +56,7 @@ function tourBody() {
 }
 
 /**
- * Connecting a new application: probe a URL, show what herocap found as
+ * Connecting a new application: probe a URL, show what cofisample found as
  * hotspots over a screenshot, then scaffold a profile from it.
  *
  * The screenshot-with-hotspots approach exists because an iframe would not work:
@@ -137,7 +137,7 @@ function showProbe(p) {
   }
   const img = document.createElement('img');
   img.src = p.shot;
-  img.alt = 'the application as herocap sees it';
+  img.alt = 'the application as cofisample sees it';
   wrap.append(img);
 
   const draw = () => drawHotspots(wrap, img, p);

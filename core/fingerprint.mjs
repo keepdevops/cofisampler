@@ -128,7 +128,7 @@ export function compareFingerprint(recorded, observed) {
     `  the page answering now says "${now.title || '(no title)'}"`,
     `  ${kept.length} of ${wasNav.length} recorded screen(s) are present`
       + (missing.length ? ` — missing ${missing.map((m) => `"${m}"`).join(', ')}` : ''),
-    '  start the right application, or re-scaffold:  herocap init --url <url> --force',
+    '  start the right application, or re-scaffold:  cofisample init --url <url> --force',
   ].join('\n');
   return out;
 }

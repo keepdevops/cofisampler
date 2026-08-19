@@ -1,5 +1,5 @@
 /**
- * What herocap keeps from touring an application.
+ * What cofisample keeps from touring an application.
  *
  * A tour discovers things worth remembering — that pressing one control leaves
  * a state nothing recovers, that another blocks the app in a native modal the
@@ -73,7 +73,7 @@ export function observe(store, o = {}) {
         // Defaulted rather than assumed, because this file is hand-editable ON
         // PURPOSE — that is how a wrong lesson gets fixed in one line. A record
         // trimmed by hand to just a streak used to crash the next tour here,
-        // which turns "I corrected the store" into "herocap stopped working".
+        // which turns "I corrected the store" into "cofisample stopped working".
         attempts: (prev.attempts || 0) + 1,
         outcomes: { ...prev.outcomes, [outcome]: (prev.outcomes?.[outcome] || 0) + 1 },
         // A streak, not a tally. Two failures either side of a success are a
@@ -133,7 +133,7 @@ export function rankOf(store, label, patterns = []) {
  * what pressing it will do — and not a word. That distinction is the whole
  * safety property. Words do not survive the crossing: `Clear` is
  * `unrecoverable` in macOS Calculator and `inert` in cofidiagrams, so a
- * dictionary of words would teach herocap to avoid a harmless button because a
+ * dictionary of words would teach cofisample to avoid a harmless button because a
  * same-named one trapped it somewhere else. A trailing `…` means "this opens a
  * dialog" in every application that uses it, because that is what the
  * convention IS.
@@ -171,7 +171,7 @@ export function shapeOf(label) {
  *
  * `PATTERN_MIN_APPS` says one application's habits are not a pattern, and that
  * guard counted store FILES. It was defeated by the ordinary act of touring an
- * app twice: ~/.herocap/learned held `calculator`, `calculator2` and
+ * app twice: ~/.cofisample/learned held `calculator`, `calculator2` and
  * `calculator3`, all of them one macOS Calculator with identical `ax:` selectors
  * and `Clear` unrecoverable in all three. Enriching the shape table without
  * fixing this would have promoted that to a cross-app pattern immediately.

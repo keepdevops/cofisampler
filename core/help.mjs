@@ -1,8 +1,8 @@
 /**
- * How-to topics for herocap itself — not the filmed app's Help page
+ * How-to topics for cofisample itself — not the filmed app's Help page
  * (that is core/help-page.mjs).
  *
- * One list. `herocap help <topic>` and GET /api/help both read it, so a feature
+ * One list. `cofisample help <topic>` and GET /api/help both read it, so a feature
  * cannot exist in the UI and be missing from the CLI (or the other way around).
  */
 
@@ -11,13 +11,13 @@ export const TOPICS = [
     id: 'path',
     title: 'Show a flow by naming the buttons',
     lines: [
-      'You name the buttons, tabs and links in press order. herocap clicks those labels and skips hunting.',
+      'You name the buttons, tabs and links in press order. cofisample clicks those labels and skips hunting.',
       '',
       'UI: Connect → More options → Or walk an exact route',
       '    Fix / Convert, Convert',
       '',
       'CLI:',
-      '    herocap tour --url URL --path "Fix / Convert, Convert" --path-only --target 1:00',
+      '    cofisample tour --url URL --path "Fix / Convert, Convert" --path-only --target 1:00',
       '',
       'Filling the route field already films only that path (same as --path-only).',
       '',
@@ -35,19 +35,23 @@ export const TOPICS = [
     id: 'llm',
     title: 'Point at a local model',
     lines: [
-      'herocap talks to any OpenAI-shaped POST /v1/chat/completions. A compatible',
+      'cofisample talks to any OpenAI-shaped POST /v1/chat/completions. A compatible',
       'server is tried before cloud vendors, so a local URL never accidentally sends',
       'screens to Anthropic or OpenAI.',
       '',
       'UI: Advanced → LLM server, or Connect → Connect an LLM server.',
-      'Picks are machines answering GET /v1/models on known ports. Click one to fill',
+      'Picks are machines answering GET /v1/models on :9000–:9090. Click one to fill',
       'both fields.',
       '',
       'Both URL and model, or both blank. One without the other is refused.',
       '',
-      'CLI: --llm-url http://127.0.0.1:8092/v1 --llm-model <the id that server lists>',
+      'CLI: --llm-url http://127.0.0.1:9000/v1 --llm-model <the id GET /v1/models lists>',
       '',
-      ':5173 and :5180 are apps you film, not model servers. An embeddings port is skipped.',
+      'A port in that range that serves /api/agents is matrix-safe (agents / generate).',
+      'It is not a writer — OpenAI chat is the llama-server next to it. The model is',
+      'often a .gguf path, not an agent name. Embeddings ids are skipped.',
+      '',
+      ':5173 and :5180 are apps you film, not model servers.',
     ],
   },
   {
@@ -65,7 +69,7 @@ export const TOPICS = [
       'a bad generation cannot break a selector.',
       '',
       'Dropdowns need selectOption. A click whose selector is a path',
-      '(button:nth-child(3)) is a position, not an id — herocap uses the beat\'s',
+      '(button:nth-child(3)) is a position, not an id — cofisample uses the beat\'s',
       'label to hit the right control.',
       '',
       'label is reused as click text unless the selector is an #id or aria-label.',
@@ -77,12 +81,12 @@ export const TOPICS = [
     id: 'unlearn',
     title: 'Forget lessons, drop the last cut',
     lines: [
-      'Walks remember selectors and screens in ~/.herocap/learned/<name>.json.',
+      'Walks remember selectors and screens in ~/.cofisample/learned/<name>.json.',
       'A bad lesson (clicking the tab named Convert instead of the Convert button)',
       'will be reused.',
       '',
       'UI: Advanced → Forget lessons',
-      'CLI: herocap unlearn --profile DIR',
+      'CLI: cofisample unlearn --profile DIR',
       '',
       'That wipes the learned file (keeps .bak) and deletes work/ and dist/ so the',
       'old video is not previewed as the next cut. beats.json stays until the next',
@@ -106,8 +110,8 @@ export const TOPICS = [
       'Make video is capture → degap → overlay → narrate → render. Stages hand off',
       'through work/; a leftover file from another run is refused rather than composited.',
       '',
-      'CLI: herocap doctor --profile P',
-      '     herocap build --profile P',
+      'CLI: cofisample doctor --profile P',
+      '     cofisample build --profile P',
       '',
       'Record the app (capture) writes work/base.webm. Make video needs that; a tour',
       'that only wrote beats.json has not filmed yet.',
@@ -117,7 +121,7 @@ export const TOPICS = [
     id: 'press',
     title: 'Tabs vs work buttons, and what is refused',
     lines: [
-      'herocap presses things — that is the product. Deploy, Run, Generate, Submit,',
+      'cofisample presses things — that is the product. Deploy, Run, Generate, Submit,',
       'Create and Convert are pressed by default. --no-press (or the connect checkbox)',
       'films navigation only.',
       '',
@@ -171,13 +175,13 @@ export function lookupTopic(id) {
 }
 
 export function formatTopic(topic) {
-  const lines = [`herocap help ${topic.id} — ${topic.title}`, ''];
+  const lines = [`cofisample help ${topic.id} — ${topic.title}`, ''];
   for (const line of topic.lines) lines.push(line ? `  ${line}` : '');
   return lines.join('\n');
 }
 
 export function topicsUsage(log) {
-  log('  How to (herocap help <topic>):');
+  log('  How to (cofisample help <topic>):');
   const width = Math.max(...TOPICS.map((t) => t.id.length));
   for (const t of TOPICS) log(`    ${t.id.padEnd(width)}  ${t.title}`);
 }

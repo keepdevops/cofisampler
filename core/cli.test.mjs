@@ -1,7 +1,7 @@
 /**
  * cli.mjs is the only place that wires command names to handlers. A dropped
  * import is a ReferenceError the first time someone actually runs that command
- * — `herocap agent --help` still works, so help and the wrapper tests stay green.
+ * — `cofisample agent --help` still works, so help and the wrapper tests stay green.
  *
  *   node --test core/cli.test.mjs
  */

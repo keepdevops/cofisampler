@@ -1,5 +1,5 @@
 /**
- * `herocap capture --repair` — the loop, wired to a real profile on disk.
+ * `cofisample capture --repair` — the loop, wired to a real profile on disk.
  *
  * The loop itself (core/repair-loop.mjs) knows nothing about profiles, files or
  * browsers; this is the thin layer that gives it a capture to run and a place to
@@ -62,7 +62,7 @@ export async function repairCommand(opts = {}) {
     // The first lap, against the beats as they were written — see initialFailures.
     // This used to pass `out.beats, out.failures`, which on a converged run is a
     // repaired cut and an empty failure list, so a successful repair taught
-    // herocap nothing at all. Found by repairing a real application.
+    // cofisample nothing at all. Found by repairing a real application.
     rots: rotsFrom(known.store, out.initialBeats, out.initialFailures),
     opts: opts.learnedOpts,
     log,

@@ -1,5 +1,5 @@
 /*
- * herocap web UI.
+ * cofisample web UI.
  *
  * Tokens first, no raw hex below :root — the same rule the overlay follows. The
  * palette mirrors core/theme.mjs's fallback so the UI and the captions it
@@ -156,7 +156,7 @@ label input { margin-top: var(--space-xs); }
 .beat.failed { border-color: var(--danger); }
 .beat .hold { width: 70px; }
 
-/* App startup steps — declared by the profile, since herocap cannot know how to
+/* App startup steps — declared by the profile, since cofisample cannot know how to
    start someone else's application. */
 .startup {
   margin-top: var(--space-md);

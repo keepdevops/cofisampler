@@ -112,7 +112,7 @@ test('a code editor is typed a snippet, not a greeting', () => {
   });
   const t = screenBeats(s, 0, 50, {}).find((b) => b.action === 'type');
   assert.ok(t, 'expected a type beat');
-  assert.equal(/Hello from herocap/.test(t.text), false);
+  assert.equal(/Hello from cofisample/.test(t.text), false);
   assert.match(t.text, /A -> B/);
 });
 

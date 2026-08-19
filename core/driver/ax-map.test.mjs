@@ -39,7 +39,7 @@ test('a radio group becomes radios, not buttons', () => {
   // Seven, not the eight AXRadioButtons in the tree: the "Add "" label" swatch
   // is 0x0 at (0,1117) — the same parking coordinate aigui's 125 closed menu
   // items report — so the zero-rect rule drops it. Asserting the property
-  // rather than the count is the point: every radio herocap offers must be
+  // rather than the count is the point: every radio cofisample offers must be
   // something a cursor can actually be sent to.
   const probe = probeFromTree(FINDER);
   assert.equal(probe.radios.length, 7);
@@ -212,14 +212,14 @@ test('every selector resolves to exactly one node', () => {
   }
 });
 
-test('a control herocap cannot locate is dropped AND reported, never silently omitted', () => {
+test('a control cofisample cannot locate is dropped AND reported, never silently omitted', () => {
   // Reaching the drop branch needs a node whose parent is missing from the
   // payload: pathOf breaks, the path is empty, and no strategy names it. A
   // truncated or malformed tree does exactly this.
   //
   // The report is the point. A control that vanished with no entry in `skipped`
   // would leave a thinner video and nothing to explain it — which reads as
-  // herocap having got worse, rather than as an app it could not name.
+  // cofisample having got worse, rather than as an app it could not name.
   const probe = probeFromTree({
     pid: 1, app: 'x',
     nodes: [

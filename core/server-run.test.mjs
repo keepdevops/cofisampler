@@ -24,7 +24,7 @@ test('a camera and mic become their flags, by index or by name', () => {
     ['--camera', '1', '--mic', 'MacBook']);
 });
 
-test('nothing chosen is no flags — herocap picks its own defaults', () => {
+test('nothing chosen is no flags — cofisample picks its own defaults', () => {
   assert.deepEqual(stageArgs(PRESENT, {}), []);
   assert.deepEqual(stageArgs(PRESENT, { camera: '', mic: null }), []);
 });
@@ -122,7 +122,7 @@ test('an option this server does not implement is refused, not ignored', () => {
 
 // ── the table itself ────────────────────────────────────────────────────────
 
-test('every stage the browser can run is a herocap command, not a shell string', () => {
+test('every stage the browser can run is a cofisample command, not a shell string', () => {
   for (const [name, spec] of Object.entries(STAGES)) {
     assert.equal(Array.isArray(spec.argv), true, `${name} has no argv`);
     for (const a of spec.argv) {
@@ -213,7 +213,7 @@ test('a caption offset may be negative — captions can need pulling earlier', (
   assert.throws(() => stageArgs(['offset'], { offset: 999 }), /-10–10/);
 });
 
-test('a writer must be one herocap has, not free text bound for argv', () => {
+test('a writer must be one cofisample has, not free text bound for argv', () => {
   assert.deepEqual(stageArgs(['writer'], { writer: 'cloud' }), ['--writer', 'cloud']);
   assert.throws(() => stageArgs(['writer'], { writer: '--exec' }), /must be auto, heuristic or cloud/);
   assert.throws(() => stageArgs(['writer'], { writer: 'gpt' }), /must be auto/);

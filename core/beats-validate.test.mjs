@@ -189,7 +189,7 @@ test('an unknown driver kind checks nothing driver-specific', () => {
 
 /* ── the schema itself ──────────────────────────────────────────────────── */
 
-test('every action herocap ships has a schema entry', async () => {
+test('every action cofisample ships has a schema entry', async () => {
   const { builtinActions } = await import('../actions/builtin.mjs');
   for (const name of Object.keys(builtinActions)) {
     assert.ok(ACTIONS[name], `action "${name}" has no entry in beats-schema.mjs`);

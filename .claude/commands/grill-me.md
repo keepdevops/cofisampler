@@ -24,7 +24,7 @@ When I say something that contradicts an earlier answer, or that the code says i
 already true, say so.
 
 In this repository, keep dragging the conversation toward these, because they are
-where herocap's designs usually go wrong:
+where cofisample's designs usually go wrong:
 
 - **Where does it live?** Anything app-specific belongs in a profile, never in
   `core/`. If the answer needs a branch for a named application, the design is

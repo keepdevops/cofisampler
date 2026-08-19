@@ -1,5 +1,5 @@
 /**
- * `herocap present` from the command line's side: three modes, and the paths a
+ * `cofisample present` from the command line's side: three modes, and the paths a
  * take lands on.
  *
  * Nothing here touches a camera — the point is the routing and the defaults.
@@ -158,7 +158,7 @@ test('a profile with no presenter source stamps a file in its capture directory'
 });
 
 test('the stamped take is also copied to presenter.source, where overlay already looks', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'herocap-present-'));
+  const dir = mkdtempSync(join(tmpdir(), 'cofisample-present-'));
   const capture = join(dir, 'capture');
   mkdirSync(capture);
   const canonical = join(capture, 'presenter.mp4');

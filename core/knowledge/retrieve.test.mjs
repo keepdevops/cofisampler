@@ -1,5 +1,5 @@
 /**
- * Lexical retrieval over what herocap has learned.
+ * Lexical retrieval over what cofisample has learned.
  *
  * Every case here is plain strings in and ranked strings out — no browser, no
  * app, no key — which is the property that has to survive whatever this grows

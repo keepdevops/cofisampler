@@ -82,7 +82,7 @@ function intField(sel, label, min, max) {
 }
 
 /**
- * What the panel will pass to the stage. Absent means "let herocap choose".
+ * What the panel will pass to the stage. Absent means "let cofisample choose".
  *
  * The check takes only the three settings that change what it samples: a
  * countdown or a retry budget means nothing to a run that never asks anyone to

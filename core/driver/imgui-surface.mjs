@@ -36,7 +36,7 @@ export async function exploreLive(opts = {}) {
   if (!pid) {
     throw new Error(
       `imgui: nothing is listening on :${port}, so there is no application to tour.\n`
-      + '  Start it with HEROCAP_BRIDGE_PORT set, and leave its window on screen.');
+      + '  Start it with COFISAMPLE_BRIDGE_PORT set, and leave its window on screen.');
   }
 
   const cursor = await openCursor(log);

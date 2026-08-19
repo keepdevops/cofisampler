@@ -27,7 +27,7 @@ let child;
 before(async () => {
   child = spawn(process.execPath, [join(ROOT, 'player', 'serve.mjs'), String(PORT)], {
     cwd: ROOT,
-    env: { ...process.env, HEROCAP_DIST: join(ROOT, 'profiles', 'demo-app', 'dist') },
+    env: { ...process.env, COFISAMPLE_DIST: join(ROOT, 'profiles', 'demo-app', 'dist') },
     stdio: 'ignore',
   });
   // Poll rather than sleep a fixed amount: a fixed wait is either flaky on a

@@ -1,7 +1,7 @@
 /**
  * Look at an application and report what could be filmed.
  *
- * This is the "connect to any app" step: herocap opens the URL headless and
+ * This is the "connect to any app" step: cofisample opens the URL headless and
  * reports the handles it can drive — a readiness selector, buttons, tabs, text
  * inputs, and scrollable regions — each with a selector stable enough to put in
  * a beat. scaffold.mjs turns that into a working profile.
@@ -201,7 +201,7 @@ function collect(maxPerKind) {
       // `tag` matters: it is the only sane fallback selector when nothing stable
       // exists, and it differs per kind (an input is not a button).
       // `rect` lets a UI draw a hotspot over a screenshot of the page — which is
-      // how herocap offers visual element picking without iframing the app (most
+      // how cofisample offers visual element picking without iframing the app (most
       // apps send X-Frame-Options and cannot be framed at all).
       const r = el.getBoundingClientRect();
       const off = disabled(el);
@@ -272,7 +272,7 @@ export async function probeUrl(url, opts = {}) {
     } catch (err) {
       throw new Error(
         `probe: cannot reach ${url} — ${err.message}\n` +
-        '  Is the app running? herocap films a live UI; there is nothing to probe otherwise.');
+        '  Is the app running? cofisample films a live UI; there is nothing to probe otherwise.');
     }
     return await probePage(page, { ...opts, url });
   } finally {
@@ -308,7 +308,7 @@ export async function probePage(page, opts = {}) {
     const found = await page.evaluate(collect, MAX_PER_KIND);
 
     // The words on the page, which is a different question from the handles on
-    // it: this is what `herocap script` writes dialogue from. Main frame only —
+    // it: this is what `cofisample script` writes dialogue from. Main frame only —
     // a cross-origin frame's copy is unreadable, and a same-origin one's is
     // rarely what the page is about.
     const copy = await page.evaluate(collectCopy);

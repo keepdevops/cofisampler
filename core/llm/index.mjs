@@ -26,12 +26,12 @@
  *
  *   1. It speaks the OpenAI chat API (Ollama, vLLM, LM Studio, LiteLLM, Groq,
  *      Together, Azure, OpenRouter…) — nothing to write:
- *          export HEROCAP_LLM_URL=http://localhost:11434/v1
- *          export HEROCAP_LLM_MODEL=llama3.1
+ *          export COFISAMPLE_LLM_URL=http://localhost:11434/v1
+ *          export COFISAMPLE_LLM_MODEL=llama3.1
  *   2. It speaks something else — a profile supplies its own engine object,
  *      the same way it supplies custom actions:
  *          llm: { name: 'mine', available: () => true, complete: async (o) => ({…}) }
- *   3. It deserves to ship with herocap — add a module here and list it below.
+ *   3. It deserves to ship with cofisample — add a module here and list it below.
  */
 
 import * as anthropic from './anthropic.mjs';
@@ -41,7 +41,7 @@ import * as compatible from './compatible.mjs';
 /**
  * Order matters: 'auto' takes the first available.
  *
- * `compatible` is FIRST on purpose. Pointing HEROCAP_LLM_URL at a local engine
+ * `compatible` is FIRST on purpose. Pointing COFISAMPLE_LLM_URL at a local engine
  * is an explicit, deliberate act — nobody sets it by accident — whereas an
  * ANTHROPIC_API_KEY is commonly just present in a shell. Someone running a
  * model on their own machine should not silently have their pages sent to a
@@ -126,5 +126,5 @@ export function anyLLM(config = {}, extra = []) {
  * someone is running on a laptop.
  */
 export function modelOf(engine, config = {}) {
-  return config.model || process.env.HEROCAP_LLM_MODEL || engine.DEFAULT_MODEL || 'default';
+  return config.model || process.env.COFISAMPLE_LLM_MODEL || engine.DEFAULT_MODEL || 'default';
 }

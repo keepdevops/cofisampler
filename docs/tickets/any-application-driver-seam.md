@@ -47,9 +47,9 @@ avfoundation delivers frame 1 roughly 1.5s after spawn (same trap as
 `core/present-recorder.mjs:73`). Write down what the bridge JSON actually looked
 like; T8 maps it.
 
-**Touches.** `~/aigui/src/herocap_bridge.cpp` (new, ~250 LOC), `PinScreenRect()`
+**Touches.** `~/aigui/src/cofisample_bridge.cpp` (new, ~250 LOC), `PinScreenRect()`
 in `~/aigui/src/graph_executor.h`, `~/aigui/extern/cpp-httplib` (vendored, server
-half currently unused), a scratch driver script. Nothing in `herocap/core/`.
+half currently unused), a scratch driver script. Nothing in `cofisample/core/`.
 
 **Blocked by.** Nothing.
 
@@ -63,7 +63,7 @@ widget list, but imgui.cpp already carries the seam for imgui_test_engine: with
 `IMGUI_ENABLE_TEST_ENGINE` defined, `ItemAdd()` calls
 `ImGuiTestEngineHook_ItemAdd(id, bb, item_data)` for **every** widget, and the
 widget code calls `ImGuiTestEngineHook_ItemInfo(id, label, flags)`.
-`src/herocap_bridge.cpp` implements those four hook symbols itself — no test-engine
+`src/cofisample_bridge.cpp` implements those four hook symbols itself — no test-engine
 dependency, and **no instrumentation in aigui's own UI code**. `PinScreenRect()`
 was never needed: the bounding box arrives with every item.
 
@@ -86,9 +86,9 @@ is Screen Recording. Both are System Settings → Privacy & Security grants for
 whichever terminal runs the driver. Until then unknowns 2 (real cursor), 3
 (avfoundation time alignment) and 4 (does it look operated) stay open.
 
-*Left in place:* `~/aigui/src/herocap_bridge.{h,cpp}` (new), +15 lines in
+*Left in place:* `~/aigui/src/cofisample_bridge.{h,cpp}` (new), +15 lines in
 `CMakeLists.txt`, +19 in `src/main.cpp`. The bridge is inert unless
-`HEROCAP_BRIDGE_PORT` is set.
+`COFISAMPLE_BRIDGE_PORT` is set.
 
 **2026-08-10, permissions granted — unknowns 2 and 3 now answered, 4 outstanding.**
 `AXIsProcessTrusted()` is true and avfoundation records, so the spike ran for
@@ -175,7 +175,7 @@ passed `uniq()` — and a new pure `pickSelector()` ranks them, preferring
 then generated names. `node --test core/selector-rank.test.mjs` covers the ranking
 including the Gradio and NiceGUI shapes. Re-scaffolding `profiles/distill` against
 a running `distill.launch_ui` produces `label[data-testid="…-radio-label"]`-style
-selectors rather than `input[name="radio-N"]`, and `herocap capture` reports **0
+selectors rather than `input[name="radio-N"]`, and `cofisample capture` reports **0
 failed** without the hand edits currently in `beats.json`. Candidates found inside
 `pre`/`code` are never offered as connection ports.
 
@@ -188,7 +188,7 @@ The rule is expressed as *shapes*. No branch names Gradio, NiceGUI, Quasar or Im
 
 **⚠ Partly verifiable by `npm test`.** The ranking is pure and fully covered. The
 collector runs inside `page.evaluate` and the suite never executes it — verify by
-driving a browser (`node .claude/skills/run-herocap/driver.mjs smoke`) and by the
+driving a browser (`node .claude/skills/run-cofisample/driver.mjs smoke`) and by the
 real re-scaffold above.
 
 **DONE.** Uniqueness was never the problem — `input[name="radio-8"]` passed
@@ -210,13 +210,13 @@ unchecked. A driver makes this worse, not better: `driver/imgui.mjs` attaching t
 the wrong running binary has no URL to eyeball.
 
 **Done when.** `scaffold` writes a fingerprint (title, ready selector, navigation
-labels) into the profile, and `herocap doctor --profile P` against the wrong app
+labels) into the profile, and `cofisample doctor --profile P` against the wrong app
 exits non-zero with the shape:
 
 ```
-herocap: this profile was scaffolded against "Distillation Launcher".
+cofisample: this profile was scaffolded against "Distillation Launcher".
          http://localhost:7860 is serving "Universal Model Evaluator".
-         Start the right app, or re-scaffold:  herocap init --url ...
+         Start the right app, or re-scaffold:  cofisample init --url ...
 ```
 
 Reproduce it: start `distill.eval_gradio` on 7860, run doctor against
@@ -246,7 +246,7 @@ run says so instead of passing quietly.
 
 **Why.** "Build a narrated video" is in the user story and is not true today:
 `core/scaffold.mjs:274` writes the narration block **commented out**, so every
-application herocap scaffolds is silent — no voice, no `hero.srt`, no `hero.vtt`.
+application cofisample scaffolds is silent — no voice, no `hero.srt`, no `hero.vtt`.
 The decision is aim high and fail loudly. Almost nothing has to be built for the
 second half: `core/doctor.mjs:23-36` already resolves the configured provider and
 reports `UNUSABLE — <reason>`, and line 105 already makes it a **problem**. The
@@ -255,8 +255,8 @@ otherwise fails partway through `build`, after the expensive part.
 
 **Done when.** A freshly scaffolded profile contains a live
 `narration: { enabled: true, provider: 'local', … }`. On a machine without
-kokoro-onnx, `herocap doctor --profile P` exits non-zero naming the install, and
-does so **before** any recording. On a machine with it, `herocap build --profile P`
+kokoro-onnx, `cofisample doctor --profile P` exits non-zero naming the install, and
+does so **before** any recording. On a machine with it, `cofisample build --profile P`
 produces `work/narration.m4a`, `dist/hero.srt` and `dist/hero.vtt`. `--provider say`
 still overrides. `auto` is not the scaffold default: it takes the first available
 provider, so an exported key would silently choose the voice of something being
@@ -369,8 +369,8 @@ act(), record()`, and **throws naming the fix** rather than falling back —
 `resolveDriver('imgui', {})` on a machine with no bridge says so and says what to
 do. `core/driver/cdp.mjs` holds today's Playwright path. `npm test` is green with
 **no test edited to accommodate the move**, and
-`node .claude/skills/run-herocap/driver.mjs smoke` still exits 0. A real
-`herocap build --profile profiles/distill` produces a video indistinguishable from
+`node .claude/skills/run-cofisample/driver.mjs smoke` still exits 0. A real
+`cofisample build --profile profiles/distill` produces a video indistinguishable from
 before. `--driver` exists in `core/flags.mjs` (never in `cli.mjs`) and has an
 `OPTIONS` validator in `core/server-run.mjs` — `core/server-run.test.mjs:140`
 already fails any stage option that nothing validates.
@@ -421,23 +421,23 @@ pattern exists to prevent.
 
 ---
 
-## T8 — `herocap tour` scaffolds a native ImGui application
+## T8 — `cofisample tour` scaffolds a native ImGui application
 
 **Why.** The user story that motivated all of it, and the point at which "any
 application, one by one" becomes true rather than planned. Everything downstream of
 the probe object already works for it unchanged.
 
-**Done when.** `herocap tour --driver imgui …` against a running `~/aigui` produces
-a runnable profile; `herocap doctor` passes; `herocap build` produces a narrated
+**Done when.** `cofisample tour --driver imgui …` against a running `~/aigui` produces
+a runnable profile; `cofisample doctor` passes; `cofisample build` produces a narrated
 video in which controls are visibly operated by a moving cursor. `ImGuiID` is
 carried as the durable identity through `pickSelector` (T2), so two identical
 labels in different windows do not collapse. Refusals are enforced against the
-display label (T5). The vendored `vendor/herocap_imgui.h` contains **no branch for
+display label (T5). The vendored `vendor/cofisample_imgui.h` contains **no branch for
 a named application**; aigui's `GraphSnapshot` reaches `pickConnection` through a
 profile hook, the same way `actions` merge over the built-ins — and a graph
 connection is actually filmed.
 
-**Touches.** `core/driver/imgui.mjs` (new), `vendor/herocap_imgui.h` (new, generic),
+**Touches.** `core/driver/imgui.mjs` (new), `vendor/cofisample_imgui.h` (new, generic),
 `~/aigui` profile + `GraphSnapshot` hook, `core/flags.mjs`.
 
 **Blocked by.** T1, T7. (T2 and T5 are not strictly blocking but this is wrong
@@ -494,7 +494,7 @@ matters more than the mechanism: an agent scored on "0 failed" deletes its way t
 empty video that reports success — which is why `fit.mjs` drops by `weight`,
 transitively, and says so.
 
-**Done when.** `herocap build --repair` captures, reads `timeline.failures`,
+**Done when.** `cofisample build --repair` captures, reads `timeline.failures`,
 proposes edits through `applyRepair` (T9), re-captures, and converges — proven by
 checking out the pre-fix `profiles/distill/beats.json.bak` against a running
 `distill.launch_ui` and watching it reach 0 failed on its own, reporting each drop

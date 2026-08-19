@@ -7,7 +7,7 @@ import { summariseApp, currentPreset, PRESET_LENGTHS } from './app-summary.mjs';
 
 /** A throwaway profile directory. */
 function profile(spec, { manifest, video } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'herocap-summary-'));
+  const dir = mkdtempSync(join(tmpdir(), 'cofisample-summary-'));
   writeFileSync(join(dir, 'profile.mjs'), "export default { name:'x', beats:'./beats.json' };");
   writeFileSync(join(dir, 'beats.json'), JSON.stringify(spec));
   if (manifest || video) {
@@ -68,7 +68,7 @@ test('a manifest can outlive the files it names', () => {
 
 test('a broken or missing profile is a row, not an exception', () => {
   assert.equal(summariseApp('/nope/not/here').error, 'directory is missing');
-  const dir = mkdtempSync(join(tmpdir(), 'herocap-empty-'));
+  const dir = mkdtempSync(join(tmpdir(), 'cofisample-empty-'));
   try {
     assert.match(summariseApp(dir).error, /no readable beats\.json/);
     assert.equal(summariseApp(dir).beats, 0);

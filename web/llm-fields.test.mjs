@@ -12,7 +12,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   llmSpawnArgs, llmConnectBody, loadLlm, saveLlm, LLM_URL_KEY, LLM_MODEL_KEY,
-  llmPicks, shortModel,
+  llmPicks, shortModel, llmEmptyHint,
 } from './llm-fields.js';
 
 test('blank fields send nothing — the tour stays the offline path', () => {
@@ -77,4 +77,16 @@ test('discovered servers become buttons labelled by the short model and port', (
     model: '/Users/Shared/llama/models/large/Qwen2.5-14B-Instruct-Q4_K_M.gguf',
     label: 'Qwen2.5-14B-Instruct-Q4_K_M · :8092',
   }]);
+});
+
+test('an empty scan names matrix-safe as the control plane, not a missing writer', () => {
+  assert.match(llmEmptyHint([]), /9000/);
+  assert.match(llmEmptyHint([]), /9090/);
+  assert.match(llmEmptyHint([]), /matrix-safe/);
+  const hint = llmEmptyHint([
+    { port: 9001, error: 'matrix-safe control plane — OpenAI chat is on the llama-server it spawned, not this port' },
+  ]);
+  assert.match(hint, /9001/);
+  assert.match(hint, /not a writer/);
+  assert.doesNotMatch(hint, /No LLM server answered on :9000/);
 });

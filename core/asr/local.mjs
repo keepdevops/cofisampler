@@ -16,7 +16,7 @@
  * ASR tool can emit, so the contract costs the user nothing to satisfy.
  *
  * Commands are ALWAYS spawned as argv, never through a shell. The input path is
- * herocap's own, but the model and language come from a profile, and a profile
+ * cofisample's own, but the model and language come from a profile, and a profile
  * is not a trust boundary worth betting a shell on.
  */
 
@@ -29,13 +29,13 @@ import { parseWhisperJson, parseSrt } from './parse.mjs';
 
 export const name = 'local';
 
-const MODEL_DIR = join(homedir(), '.herocap', 'models');
+const MODEL_DIR = join(homedir(), '.cofisample', 'models');
 
 /** whisper.cpp renamed its binary; both spellings are still in the wild. */
 const BINARIES = ['whisper-cli', 'main', 'whisper'];
 
 const modelPath = (c = {}) => untilde(
-  c.model || process.env.HEROCAP_WHISPER_MODEL || join(MODEL_DIR, 'ggml-base.en.bin'));
+  c.model || process.env.COFISAMPLE_WHISPER_MODEL || join(MODEL_DIR, 'ggml-base.en.bin'));
 
 function onPath(bin) {
   return spawnSync('which', [bin], { stdio: 'ignore' }).status === 0;
@@ -81,13 +81,13 @@ export function unavailableReason(config = {}) {
   return `missing the model ${modelPath(config)}. Download one with\n` +
     `    curl -L -o ${MODEL_DIR}/ggml-small.en.bin \\\n` +
     '      https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.en.bin\n' +
-    '    then point narration.asr.model at it (or set HEROCAP_WHISPER_MODEL).\n' +
+    '    then point narration.asr.model at it (or set COFISAMPLE_WHISPER_MODEL).\n' +
     '    ggml-base.en.bin is smaller and works; avoid tiny, which drops product names.';
 }
 
 /** A configured command template, which must write an SRT to {out}. */
 function runCommand(audioPath, config, language) {
-  const dir = mkdtempSync(join(tmpdir(), 'herocap-asr-'));
+  const dir = mkdtempSync(join(tmpdir(), 'cofisample-asr-'));
   const out = join(dir, 'transcript.srt');
   try {
     const argv = expand(tokenize(config.command), {
@@ -135,7 +135,7 @@ export async function transcribe(opts = {}) {
   const bin = whisperBinary(config);
   if (!bin) throw new Error(`asr(local): ${unavailableReason(config)}`);
 
-  const dir = mkdtempSync(join(tmpdir(), 'herocap-asr-'));
+  const dir = mkdtempSync(join(tmpdir(), 'cofisample-asr-'));
   const wav = join(dir, 'in.wav');
   const prefix = join(dir, 'out');
   try {

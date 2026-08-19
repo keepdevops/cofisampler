@@ -18,8 +18,8 @@
  * button gets nothing; a model that picks "Delete workspace" gets refused with
  * the reason recorded.
  *
- * The LLM widens what herocap can NOTICE, and changes nothing about what it is
- * willing to DO. That list is short by design — herocap presses Launch, Run and
+ * The LLM widens what cofisample can NOTICE, and changes nothing about what it is
+ * willing to DO. That list is short by design — cofisample presses Launch, Run and
  * Deploy, because those are the product. See core/refusals.mjs.
  */
 
@@ -28,7 +28,7 @@ import { query as queryKnowledge } from './knowledge/retrieve.mjs';
 import { mayOperate, bareLabel } from './refusals.mjs';
 
 // The refusal list lives in core/refusals.mjs so this path, the click planner
-// and the control planner cannot disagree about what herocap will operate. They
+// and the control planner cannot disagree about what cofisample will operate. They
 // did disagree once, with three separate copies that had drifted apart.
 export { bareLabel };
 
@@ -83,7 +83,7 @@ person demonstrating this product would take to reach a part not yet shown.
  * one of the three words. Refusing that would make local engines look broken
  * when they had understood the question perfectly.
  *
- * This maps synonyms onto the three things herocap can do. It is a rename, not
+ * This maps synonyms onto the three things cofisample can do. It is a rename, not
  * a reinterpretation: the CONTROL the model chose is still checked against the
  * page and the refusal rules, so a forgiving verb cannot widen what gets done.
  */
@@ -102,7 +102,7 @@ export function normalizeAction(raw) {
  * Check a model's choice against what is really there.
  *
  * Exported because this is the part that matters, and it must be testable
- * without an LLM: every refusal below is a rule about what herocap will do, and
+ * without an LLM: every refusal below is a rule about what cofisample will do, and
  * a rule you cannot test is a rule you do not have.
  *
  * @param choice    the model's reply
@@ -121,7 +121,7 @@ export function vetChoice(choice, controls = [], tried = [], refuse = []) {
 
   if (action === 'done') return { ok: false, action: 'done', reason: 'nothing further from here' };
   if (action !== 'click' && action !== 'type' && action !== 'select') {
-    return { ok: false, reason: `not an action herocap can take: "${choice?.action}"` };
+    return { ok: false, reason: `not an action cofisample can take: "${choice?.action}"` };
   }
   if (!label) return { ok: false, reason: 'no control named' };
 
@@ -165,7 +165,7 @@ export function vetChoice(choice, controls = [], tried = [], refuse = []) {
  *
  * This widens what the model KNOWS, never what it may do. `vetChoice` still
  * re-matches every answer against the controls the page actually offered and
- * still runs `mayOperate`, so a lesson cannot talk herocap into anything — the
+ * still runs `mayOperate`, so a lesson cannot talk cofisample into anything — the
  * same division this module already draws for the reply itself.
  */
 function lessonLines(controls, knowledge) {

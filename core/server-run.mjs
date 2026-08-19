@@ -168,7 +168,7 @@ export const OPTIONS = {
 
   // ── script ───────────────────────────────────────────────────────────────
   llm: oneOf('llm', ['compatible', 'anthropic', 'openai', 'auto']),
-  // A base URL herocap POSTs chat/completions to. http(s) only — this becomes
+  // A base URL cofisample POSTs chat/completions to. http(s) only — this becomes
   // argv, and a javascript: or --profile value must never reach spawn.
   'llm-url': (v) => {
     try { return ['--llm-url', parseLlmUrl(v)]; } catch (err) { return err.message; }

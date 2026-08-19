@@ -2,7 +2,7 @@
  * The registry endpoints: what applications exist, and managing that list.
  *
  * Split from server.mjs so that module stays the router and this stays the one
- * place the browser's app list is assembled. It is also where `herocap apps`
+ * place the browser's app list is assembled. It is also where `cofisample apps`
  * and the picker are held to the same story: both read the registry plus
  * profiles sitting in the checkout, and both must agree that forgetting an
  * app never touches its files.
@@ -64,7 +64,7 @@ export async function appsRoute(req, url, ctx) {
     // Refused rather than registered-and-broken: an entry pointing at something
     // that is not a profile is a row in the picker that fails on every click.
     if (!existsSync(join(dir, 'profile.mjs'))) {
-      json(res, 400, { error: `no profile.mjs in ${dir} — that is not a herocap profile` });
+      json(res, 400, { error: `no profile.mjs in ${dir} — that is not a cofisample profile` });
       return true;
     }
     json(res, 200, addApp(dir, body.name || null));

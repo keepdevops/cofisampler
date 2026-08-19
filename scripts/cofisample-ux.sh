@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
-# herocap-ux.sh — the interactive wizard. Sourced by scripts/herocap; run as
-# `./scripts/herocap ui`.
+# cofisample-ux.sh — the interactive wizard. Sourced by scripts/cofisample; run as
+# `./scripts/cofisample ui`.
 #
 # Application-agnostic by construction: everything it knows about an app comes
 # from the registry, a live probe, or the profile itself. There is no hardcoded
@@ -10,14 +10,14 @@
 # Run directly this file defines functions, calls none, and exits 0 — silence
 # that reads as "the wizard is broken". Name the command that starts it.
 if [ "${BASH_SOURCE[0]}" = "${0}" ]; then
-  echo "herocap-ux.sh is a library, not a command — scripts/herocap sources it." >&2
-  echo "Run:  ./scripts/herocap ui" >&2
+  echo "cofisample-ux.sh is a library, not a command — scripts/cofisample sources it." >&2
+  echo "Run:  ./scripts/cofisample ui" >&2
   exit 64
 fi
 
 # ── Small helpers ────────────────────────────────────────────────────────────
 ux_rule() { echo -e "${BLUE}────────────────────────────────────────────────────────────${NC}"; }
-ux_head() { clear 2>/dev/null || true; echo; echo -e "${BLUE}  herocap${NC}  ${YELLOW}$*${NC}"; ux_rule; }
+ux_head() { clear 2>/dev/null || true; echo; echo -e "${BLUE}  cofisample${NC}  ${YELLOW}$*${NC}"; ux_rule; }
 
 # Read a line with a prompt; returns empty on EOF rather than looping forever.
 ux_ask() {
@@ -55,7 +55,7 @@ ux_list_apps() {
 # ── Connect a new application ────────────────────────────────────────────────
 ux_connect() {
   ux_head "connect an application"
-  echo "  herocap will open the URL, look at the page, and scaffold a profile"
+  echo "  cofisample will open the URL, look at the page, and scaffold a profile"
   echo "  from what it finds. Nothing is written to your app."
   echo
   local url name dir
@@ -68,7 +68,7 @@ ux_connect() {
 
   echo
   echo "  An OpenAI-compatible server writes better captions. Leave blank to stay offline."
-  echo "  llama.cpp: http://127.0.0.1:8092/v1   Ollama: http://127.0.0.1:11434/v1"
+  echo "  llama.cpp: http://127.0.0.1:9000/v1   Ollama: http://127.0.0.1:11434/v1"
   local llmurl llmmodel extra=()
   llmurl="$(ux_ask 'LLM server URL (blank = offline)' '')" || return 0
   if [ -n "$llmurl" ]; then
@@ -91,7 +91,7 @@ ux_connect() {
 
   echo
   hc_warn "  Note: a scaffolded click beat really does click your app, and this"
-  hc_warn "  single-screen scaffold does NOT apply herocap's refusal list — it"
+  hc_warn "  single-screen scaffold does NOT apply cofisample's refusal list — it"
   hc_warn "  picks the best-scoring button, which can be a destructive one."
   echo    "  Read $dir/beats.json before capturing. Every beat is editable."
   echo
@@ -140,7 +140,7 @@ ux_app_menu() {
   done
 }
 
-# The app's own startup steps, straight from the profile. herocap cannot start
+# The app's own startup steps, straight from the profile. cofisample cannot start
 # someone else's application, so it shows what the profile declares instead.
 # Delegated to the CLI: an inline node script here needs backticks, which bash
 # would treat as command substitution inside $( ).
@@ -251,7 +251,7 @@ hc_ui() {
     nm="$(printf '%s' "$line" | cut -f2)"
     dir="$(printf '%s' "$line" | cut -f5)"
     if [ ! -f "$dir/profile.mjs" ]; then
-      hc_warn "  $dir no longer has a profile.mjs (herocap apps --prune to drop it)"
+      hc_warn "  $dir no longer has a profile.mjs (cofisample apps --prune to drop it)"
       ux_ask 'press enter' >/dev/null || true
       continue
     fi

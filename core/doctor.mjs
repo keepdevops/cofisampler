@@ -1,5 +1,5 @@
 /**
- * `herocap doctor` — validate a profile and the toolchain without recording.
+ * `cofisample doctor` — validate a profile and the toolchain without recording.
  *
  * Exists so a typo costs a second instead of a whole take: an unknown action, a
  * missing tokens file, a missing ffmpeg or an absent login session all surface
@@ -18,7 +18,7 @@ import { validateBeats } from './beats-validate.mjs';
  * Which voice `narrate` would actually use, or why it could not.
  *
  * Worth a line here specifically because a broken TTS setup otherwise surfaces
- * partway through `herocap build` — after the capture has already run, which is
+ * partway through `cofisample build` — after the capture has already run, which is
  * the expensive part. Reported rather than thrown: narration is optional, and a
  * profile that never enables it should still pass doctor.
  */
@@ -101,7 +101,7 @@ export async function doctor(profile, flags = {}, log = (m) => process.stdout.wr
   log(`presenter    ${pip.line}`);
   if (profile.storageState) {
     const ok = existsSync(profile.storageState);
-    log(`session      ${profile.storageState} ${ok ? '(present)' : '(MISSING — run: herocap login)'}`);
+    log(`session      ${profile.storageState} ${ok ? '(present)' : '(MISSING — run: cofisample login)'}`);
   }
   if (profile.startup.length > 0) {
     log('');
@@ -140,7 +140,7 @@ export async function doctor(profile, flags = {}, log = (m) => process.stdout.wr
   } else if (chosen?.kind === 'native') {
     // Asked of the DRIVER. This used to import the ImGui bridge's checks for any
     // native driver, so an ax profile — which has no bridge and no port — was
-    // told to "start the app with HEROCAP_BRIDGE_PORT=undefined". Each driver
+    // told to "start the app with COFISAMPLE_BRIDGE_PORT=undefined". Each driver
     // knows what its own layers are; doctor only prints them.
     const { screenSize, machineReport } = await import('./driver/native-preflight.mjs');
     const seen = await chosen.observe({

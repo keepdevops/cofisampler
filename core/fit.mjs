@@ -259,7 +259,7 @@ export function fitToTarget(opts = {}) {
       notes.push(
         `every beat is at its ${HOLD_CEILING}s ceiling and the cut is still `
         + `${clock(under)} short — it needs more to show, not longer to show it.\n`
-        + '    Give it more screens: herocap tour --url … --target …');
+        + '    Give it more screens: cofisample tour --url … --target …');
     }
   }
 

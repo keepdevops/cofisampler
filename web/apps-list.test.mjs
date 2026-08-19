@@ -1,7 +1,7 @@
 /**
  * Which applications the picker offers.
  *
- * Missing directories stay in the registry so `herocap apps --prune` can see
+ * Missing directories stay in the registry so `cofisample apps --prune` can see
  * them, but they are not a thing you can video — selecting one used to open
  * a row that failed on every click.
  *

@@ -1,23 +1,20 @@
 /**
  * Find OpenAI-compatible servers already running on this machine.
  *
- * herocap does not start them. It asks /v1/models on the ports local engines
+ * cofisample does not start them. It asks /v1/models on the ports local engines
  * actually bind, and the panel offers whatever answered. A closed port is a
  * named miss, not a silent skip — an empty picker with no reason looks like
  * discovery never ran.
  *
- * 8765 is matrix-safe's control plane (`/api/agents`, `/api/generate`). It is
- * probed so a running instance is visible, but it is not offered as a writer:
- * chat/completions lives on the llama-server that matrix-safe spawned, not here.
+ * Scan is :9000–:9090 — the band local llama-server / matrix-safe writers bind.
+ * A port that serves `/api/agents` is matrix-safe's control plane: visible, not
+ * a writer. chat/completions is the llama-server in the same range.
  *
  * Not probed: app ports (4180, 5173, 5180…). Those are pages to film, and a
  * Vite index.html is not a chat/completions server.
  */
 
-export const LLM_PORTS = [
-  8092, 8084, 8085, 8086, 8087, 8083, 8080, 8081, 8082, 8088, 8089, 8091,
-  11434, 1234, 8000, 4000, 8090, 8765,
-];
+export const LLM_PORTS = Array.from({ length: 91 }, (_, i) => 9000 + i);
 
 export function parseModels(body) {
   if (Array.isArray(body?.data)) {

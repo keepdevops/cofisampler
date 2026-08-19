@@ -18,7 +18,7 @@ const ROOT = join(HERE, '..');
 
 /** A throwaway checkout with one or more profiles/<name>/ trees. */
 function checkout(names) {
-  const root = mkdtempSync(join(tmpdir(), 'herocap-apps-'));
+  const root = mkdtempSync(join(tmpdir(), 'cofisample-apps-'));
   for (const name of names) {
     const dir = join(root, 'profiles', name);
     mkdirSync(dir, { recursive: true });
@@ -51,7 +51,7 @@ test('a folder without profile.mjs is not an app', () => {
 });
 
 test('an empty or missing profiles/ is an empty list, not an error', () => {
-  const root = mkdtempSync(join(tmpdir(), 'herocap-empty-'));
+  const root = mkdtempSync(join(tmpdir(), 'cofisample-empty-'));
   try {
     assert.deepEqual(discoverProfiles(root), []);
     assert.deepEqual(discoverProfiles(join(root, 'nope')), []);

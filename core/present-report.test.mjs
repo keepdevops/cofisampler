@@ -72,7 +72,7 @@ test('a pre-flight is carried into the report with its level and verdict', () =>
 });
 
 test('the report is written as JSON the web panel can read back', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'herocap-report-'));
+  const dir = mkdtempSync(join(tmpdir(), 'cofisample-report-'));
   const path = join(dir, 'present.json');
   assert.equal(writeTakeReport(path, { out: '/p/me.mp4', duration: 36.1 }), true);
   assert.equal(JSON.parse(readFileSync(path, 'utf8')).duration, 36.1);
@@ -98,7 +98,7 @@ test('a clean take reports its length and says nothing alarming', () => {
   }));
   assert.match(out, /36\.10s, aligned by beep/);
   assert.equal(/⚠/.test(out), false);
-  assert.match(out, /herocap narrate/);
+  assert.match(out, /cofisample narrate/);
 });
 
 test('a take that needed retries says which one was kept', () => {

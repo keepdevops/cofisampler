@@ -11,7 +11,7 @@ async function hold(port) {
   return s;
 }
 
-/** Any free port, so these tests never collide with a real herocap. */
+/** Any free port, so these tests never collide with a real cofisample. */
 async function freePort() {
   const s = createServer(() => {});
   await new Promise((r) => s.listen(0, '127.0.0.1', r));

@@ -91,7 +91,7 @@ test('the profile it writes is valid JavaScript that carries the fingerprint', a
   // scaffoldProfile GENERATES source, and nothing used to parse what it
   // generated — a template that emitted a stray quote would ship a profile
   // that fails at import time, long after the scaffold reported success.
-  const dir = mkdtempSync(join(tmpdir(), 'herocap-scaffold-'));
+  const dir = mkdtempSync(join(tmpdir(), 'cofisample-scaffold-'));
   scaffoldProfile({
     dir,
     name: 'launcher',
@@ -111,7 +111,7 @@ test('the profile it writes is valid JavaScript that carries the fingerprint', a
 test('an app name carrying a quote does not break the profile it writes', () => {
   // The title comes off someone else's page, so it is untrusted input to a
   // code generator. An apostrophe is the everyday case.
-  const dir = mkdtempSync(join(tmpdir(), 'herocap-scaffold-'));
+  const dir = mkdtempSync(join(tmpdir(), 'cofisample-scaffold-'));
   scaffoldProfile({
     dir,
     name: 'quoted',
@@ -131,7 +131,7 @@ test('an app name carrying a quote does not break the profile it writes', () => 
 /* ── Narration ────────────────────────────────────────────────────────────── */
 
 const scaffoldTo = (over = {}) => {
-  const dir = mkdtempSync(join(tmpdir(), 'herocap-scaffold-'));
+  const dir = mkdtempSync(join(tmpdir(), 'cofisample-scaffold-'));
   scaffoldProfile({
     dir,
     name: 'launcher',
@@ -143,7 +143,7 @@ const scaffoldTo = (over = {}) => {
 
 test('a scaffolded profile is narrated, not silent', () => {
   // "Scaffold any application and build a NARRATED video" was not true: the
-  // narration block was written as a comment, so every profile herocap
+  // narration block was written as a comment, so every profile cofisample
   // produced had no voice, no hero.srt and no hero.vtt.
   const dir = scaffoldTo();
   const src = readFileSync(join(dir, 'profile.mjs'), 'utf8');
@@ -167,7 +167,7 @@ test('the scaffold does not pin a voice id', () => {
   // A voice that is not in the installed voices file fails at NARRATE — after
   // the capture, which is the expensive part. The provider's own default is
   // always present, so not choosing is the safer choice. This is the trap
-  // .claude/skills/run-herocap/SKILL.md already records against the demo
+  // .claude/skills/run-cofisample/SKILL.md already records against the demo
   // profile's pinned Kokoro voice.
   const dir = scaffoldTo();
   const src = readFileSync(join(dir, 'profile.mjs'), 'utf8');
@@ -216,11 +216,11 @@ test('the browser driver writes no block, because it is the default', () => {
 
 test('a native profile tells you the ONE thing that makes it filmable', () => {
   // "start aigui and wait for the url to answer" is useless for a native app:
-  // the bridge is inert unless HEROCAP_BRIDGE_PORT is set, so an app started
+  // the bridge is inert unless COFISAMPLE_BRIDGE_PORT is set, so an app started
   // the normal way answers nothing and doctor reports a dead port with no hint
   // that an env var was the whole problem.
   const steps = startupSteps({ name: 'imgui', port: 7788 }, 'aigui', 'http://127.0.0.1:7788/widgets');
-  assert.match(steps.join('\n'), /HEROCAP_BRIDGE_PORT=7788/);
+  assert.match(steps.join('\n'), /COFISAMPLE_BRIDGE_PORT=7788/);
 });
 
 test('a browser profile keeps the step it always had', () => {
@@ -229,7 +229,7 @@ test('a browser profile keeps the step it always had', () => {
 });
 
 test('overwriting a profile sheds the last video so the preview is not the old cut', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'herocap-scaffold-shed-'));
+  const dir = mkdtempSync(join(tmpdir(), 'cofisample-scaffold-shed-'));
   writeFileSync(join(dir, 'profile.mjs'), 'export default { name: "old" }\n');
   writeFileSync(join(dir, 'beats.json'), '{"beats":[{"id":"old"}]}');
   mkdirSync(join(dir, 'work'));

@@ -12,7 +12,7 @@ Build this test-first.
 4. Repeat.
 
 Start with the **refusals**, not the happy path. In this repo the valuable tests
-are the ones that pin what herocap will not do: a control it will not press, a
+are the ones that pin what cofisample will not do: a control it will not press, a
 selector a writer cannot set, a length it will not silently miss, a stale file it
 will not trust. A rule you cannot test is a rule you do not have.
 

@@ -54,7 +54,7 @@ export const scaffold = {
 };
 
 /**
- * A Chromium herocap can drive — the Playwright cache or a local Chrome.
+ * A Chromium cofisample can drive — the Playwright cache or a local Chrome.
  *
  * Checked at call time rather than at import: a machine that grows a browser
  * between two runs should not need a restart to be noticed.

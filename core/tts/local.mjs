@@ -33,28 +33,28 @@ export const name = 'local';
 
 export const DEFAULT_VOICE = 'af_heart';
 
-/** `say`'s words-per-minute is herocap's rate unit; Kokoro wants a multiplier. */
+/** `say`'s words-per-minute is cofisample's rate unit; Kokoro wants a multiplier. */
 const BASE_WPM = 170;
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const HELPER = resolve(HERE, '..', '..', 'tools', 'kokoro_tts.py');
-const MODEL_DIR = join(homedir(), '.herocap', 'models');
+const MODEL_DIR = join(homedir(), '.cofisample', 'models');
 
 /**
  * Expand a leading `~/`. Model files usually live somewhere global rather than
- * beside the profile, so `~/.herocap/models/…` is the natural way to write them
- * — and it is not the shell doing the expanding when herocap spawns argv.
+ * beside the profile, so `~/.cofisample/models/…` is the natural way to write them
+ * — and it is not the shell doing the expanding when cofisample spawns argv.
  */
 export function untilde(p) {
   if (typeof p !== 'string' || !p.startsWith('~/')) return p;
   return join(homedir(), p.slice(2));
 }
 
-const python = () => process.env.HEROCAP_PYTHON || 'python3';
+const python = () => process.env.COFISAMPLE_PYTHON || 'python3';
 const modelPath = (c = {}) => untilde(
-  c.model || process.env.HEROCAP_KOKORO_MODEL || join(MODEL_DIR, 'kokoro-v1.0.onnx'));
+  c.model || process.env.COFISAMPLE_KOKORO_MODEL || join(MODEL_DIR, 'kokoro-v1.0.onnx'));
 const voicesPath = (c = {}) => untilde(
-  c.voices || process.env.HEROCAP_KOKORO_VOICES || join(MODEL_DIR, 'voices-v1.0.bin'));
+  c.voices || process.env.COFISAMPLE_KOKORO_VOICES || join(MODEL_DIR, 'voices-v1.0.bin'));
 
 /** rate (wpm) → Kokoro speed multiplier, bounded to what stays intelligible. */
 export function speedFor(rate) {
@@ -141,7 +141,7 @@ export function unavailableReason(config = {}) {
   }
   if (!onPath(python())) {
     return `${python()} is not on PATH. Install Python 3.10-3.13, or set ` +
-      'HEROCAP_PYTHON to an interpreter (a virtualenv works).';
+      'COFISAMPLE_PYTHON to an interpreter (a virtualenv works).';
   }
   const missing = [
     [modelPath(config), 'kokoro-v1.0.onnx'],
@@ -150,8 +150,8 @@ export function unavailableReason(config = {}) {
   if (missing.length > 0) {
     return `missing ${missing.map(([, n]) => n).join(' and ')}. Download from\n` +
       '    https://github.com/thewh1teagle/kokoro-onnx/releases\n' +
-      `    and put them in ${MODEL_DIR} (or set HEROCAP_KOKORO_MODEL / ` +
-      'HEROCAP_KOKORO_VOICES).';
+      `    and put them in ${MODEL_DIR} (or set COFISAMPLE_KOKORO_MODEL / ` +
+      'COFISAMPLE_KOKORO_VOICES).';
   }
   return `kokoro-onnx is not installed for ${python()}. Run:\n` +
     '    pip install kokoro-onnx soundfile';

@@ -63,7 +63,7 @@ test('a repair may not change what a beat DOES', () => {
   assert.match(out.notes.join('\n'), /action/);
 });
 
-test('a repair may not widen what herocap is allowed to press', () => {
+test('a repair may not widen what cofisample is allowed to press', () => {
   // Making a beat pass by loosening a refusal is the one move that turns a
   // failed capture into a real-world consequence. Refusals are not the repair
   // loop's to negotiate with.

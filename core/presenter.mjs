@@ -219,7 +219,7 @@ export function presenterGraph(opts) {
  */
 export function normalizePresenter(cfg, profileName) {
   const p = { ...DEFAULTS, ...(cfg || {}) };
-  const where = `herocap: profile ${profileName}`;
+  const where = `cofisample: profile ${profileName}`;
 
   if (!CORNERS.includes(p.corner)) {
     throw new Error(

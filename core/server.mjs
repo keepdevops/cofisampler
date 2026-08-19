@@ -14,7 +14,7 @@
  *   GET  /api/status?dir=             work/ + dist/ state
  *   GET  /api/devices                 cameras and microphones this machine has
  *   GET  /api/llm                     OpenAI-compatible servers answering locally
- *   GET  /api/help                    how-to topics (same list as herocap help)
+ *   GET  /api/help                    how-to topics (same list as cofisample help)
  *   POST /api/run      {dir,stage,args?}  run a stage, streaming its log as SSE
  *   GET  /dist/*?dir=                 the rendered video, Range-capable
  */
@@ -81,7 +81,7 @@ function profileDir(value) {
   if (!value) throw new Error('no profile dir given');
   const dir = resolve(value);
   if (!existsSync(join(dir, 'profile.mjs'))) {
-    throw new Error(`${dir} is not a herocap profile (no profile.mjs)`);
+    throw new Error(`${dir} is not a cofisample profile (no profile.mjs)`);
   }
   return dir;
 }
@@ -278,7 +278,7 @@ export function startServer({ port = 4180, log = console.log, explicit = false }
         if (server.v6) server.v6.close();
         return close(cb);
       };
-      log(`herocap web → http://localhost:${actual}`);
+      log(`cofisample web → http://localhost:${actual}`);
       return actual;
     });
   return server;

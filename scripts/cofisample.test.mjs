@@ -1,12 +1,12 @@
 /**
  * The shell wrapper must not carry its own list of commands.
  *
- * scripts/herocap is package.json's `bin` — for most people it IS herocap. It
+ * scripts/cofisample is package.json's `bin` — for most people it IS cofisample. It
  * used to dispatch from a hand-written `case`, and that list drifted from
  * core/flags.mjs: `narrate`, `script`, `fit` and `present` all existed in the
  * CLI and were answered with "Unknown: fit" here. `narrate` was the worst of
  * them, because hc_help ADVERTISED it — the wrapper's own help told you to run
- * a command the wrapper refused, and `hc_narrate` sat in herocap-core.sh as
+ * a command the wrapper refused, and `hc_narrate` sat in cofisample-core.sh as
  * unreachable code.
  *
  * Two properties keep that from coming back:
@@ -28,7 +28,7 @@ import { COMMAND_NAMES } from '../core/flags.mjs';
 import { topicIds } from '../core/help.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const wrapper = join(here, 'herocap');
+const wrapper = join(here, 'cofisample');
 
 /** The labels of every `case` arm in the wrapper, e.g. `capture|record)`. */
 function caseLabels(src) {
@@ -49,7 +49,7 @@ test('the wrapper dispatches every command core/flags.mjs knows', () => {
   const missing = COMMAND_NAMES.filter((c) => !labels.has(c));
   assert.ok(
     passesThrough || missing.length === 0,
-    `these commands are unreachable through scripts/herocap: ${missing.join(', ')}\n` +
+    `these commands are unreachable through scripts/cofisample: ${missing.join(', ')}\n` +
     '  either give each one a case arm, or add a `*) hc_cli "$cmd" "$@"` fallback',
   );
 });
@@ -59,7 +59,7 @@ test('the wrapper help names every command core/flags.mjs knows', () => {
   const missing = COMMAND_NAMES.filter((c) => !new RegExp(`(^|\\s)${c}(\\s|$|\\b)`, 'm').test(help));
   assert.deepEqual(
     missing, [],
-    `./scripts/herocap help does not mention: ${missing.join(', ')}`,
+    `./scripts/cofisample help does not mention: ${missing.join(', ')}`,
   );
 });
 
@@ -68,13 +68,13 @@ test('the wrapper help names every how-to topic', () => {
   const missing = topicIds().filter((id) => !new RegExp(`(^|\\s)${id}(\\s|$|\\b)`, 'm').test(help));
   assert.deepEqual(
     missing, [],
-    `./scripts/herocap help does not mention topics: ${missing.join(', ')}`,
+    `./scripts/cofisample help does not mention topics: ${missing.join(', ')}`,
   );
 });
 
-test('herocap help path prints the route how-to, not the command list', () => {
+test('cofisample help path prints the route how-to, not the command list', () => {
   const out = execFileSync(wrapper, ['help', 'path'], { encoding: 'utf8' });
   assert.match(out, /--path/);
   assert.match(out, /selectOption/);
-  assert.doesNotMatch(out, /Usage: \.\/scripts\/herocap/);
+  assert.doesNotMatch(out, /Usage: \.\/scripts\/cofisample/);
 });

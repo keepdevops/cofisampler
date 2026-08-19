@@ -42,7 +42,7 @@ const SPEC = {
 };
 
 before(async () => {
-  dir = mkdtempSync(join(tmpdir(), 'herocap-beats-'));
+  dir = mkdtempSync(join(tmpdir(), 'cofisample-beats-'));
   writeFileSync(join(dir, 'profile.mjs'), "export default { name: 'temp', beats: './beats.json' };\n");
   beatsPath = join(dir, 'beats.json');
   writeFileSync(beatsPath, `${JSON.stringify(SPEC, null, 2)}\n`);

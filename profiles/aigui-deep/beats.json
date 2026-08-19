@@ -250,7 +250,7 @@
       "hold": 14,
       "position": "center",
       "weight": 61,
-      "_why-long": "The next beat needs the reply's code block to exist. Generation speed varies run to run — one take had code on screen 8s in, the next had not reached it by 12s and Forge Code was absent. herocap has no wait-for-control action, so the hold has to cover the slow case.",
+      "_why-long": "The next beat needs the reply's code block to exist. Generation speed varies run to run — one take had code on screen 8s in, the next had not reached it by 12s and Forge Code was absent. cofisample has no wait-for-control action, so the hold has to cover the slow case.",
       "_why-order": "Forge Code needs the reply's code block to exist. Rather than pad this hold, the Settings and Simple-mode beats now play while the model is still generating — about 25s of real content instead of dead air."
     },
     {
@@ -428,7 +428,7 @@
       "label": "Flowchart",
       "verify": false,
       "_why-unverified": "Switching mode redraws the canvas. The diagram is drawn, not built from controls, so nothing appears, goes, ticks or changes availability.",
-      "_why-reachable": "Reachable only because herocap_bridge.cpp repairs tab items. TabItemEx reports the label BEFORE the item is indexed (ITEM_INFO then ItemAdd(ImRect(),...)), so the hook loses the name; a later ItemAdd gives the tab a real rect but never a label, and the emitter drops it as unnameable. The bridge now repairs rect and label independently.",
+      "_why-reachable": "Reachable only because cofisample_bridge.cpp repairs tab items. TabItemEx reports the label BEFORE the item is indexed (ITEM_INFO then ItemAdd(ImRect(),...)), so the hook loses the name; a later ItemAdd gives the tab a real rect but never a label, and the emitter drops it as unnameable. The bridge now repairs rect and label independently.",
       "hold": 7,
       "position": "bottom",
       "weight": 58

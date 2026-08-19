@@ -1,7 +1,7 @@
 /**
  * Finding and reading the application's own help.
  *
- * `readHelp` drives a page and is exercised by the run-herocap skill rather than
+ * `readHelp` drives a page and is exercised by the run-cofisample skill rather than
  * here; what is tested here is every decision made WITHOUT a browser — which
  * link counts as help, and what prose is worth keeping from it.
  *

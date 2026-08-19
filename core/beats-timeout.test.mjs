@@ -22,7 +22,7 @@ test('a long native-style wait is accepted', () => {
 
 test('a value that can only be milliseconds is refused, naming the fix', () => {
   // Accepting it would wait eight hours with the camera running — a hang, which
-  // reads as herocap having frozen rather than as a beats.json that needs an edit.
+  // reads as cofisample having frozen rather than as a beats.json that needs an edit.
   assert.throws(() => timeoutMs(30000, 30, beat), (err) => {
     assert.match(err.message, /SECONDS/);
     assert.match(err.message, /Write 30 for 30s/);

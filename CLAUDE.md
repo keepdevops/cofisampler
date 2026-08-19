@@ -9,13 +9,13 @@ npm test                              # the whole suite (~460 tests, node:test)
 node --test core/fit.test.mjs         # one file
 node --test --test-name-pattern "shortening" core/fit.test.mjs   # one test
 
-./scripts/herocap help                # every command, grouped
-./scripts/herocap doctor --profile P  # validate a profile + toolchain, records nothing
-./scripts/herocap build  --profile P  # capture → degap → overlay → narrate → render
+./scripts/cofisample help                # every command, grouped
+./scripts/cofisample doctor --profile P  # validate a profile + toolchain, records nothing
+./scripts/cofisample build  --profile P  # capture → degap → overlay → narrate → render
 node cli.mjs <command> [flags]        # same CLI without the shell wrapper
 
-./scripts/herocap up web              # browser UI, detached (stop web | servers)
-./scripts/herocap up serve            # preview player for the current profile
+./scripts/cofisample up web              # browser UI, detached (stop web | servers)
+./scripts/cofisample up serve            # preview player for the current profile
 ```
 
 Requires Node >= 18, a Chromium (Playwright cache or local Chrome, found
@@ -77,7 +77,7 @@ free voice instead of the paid one ships a public video in the wrong voice.
 
 `core/llm/` is the one all model calls go through; nothing else names a vendor.
 `compatible.mjs` (any OpenAI-shaped `/chat/completions`) is tried *before* the
-cloud engines on purpose: setting `HEROCAP_LLM_URL` is deliberate, an exported
+cloud engines on purpose: setting `COFISAMPLE_LLM_URL` is deliberate, an exported
 `ANTHROPIC_API_KEY` often is not, and a local-first user must not have their
 screens sent to a vendor by accident. Adding a vendor should usually mean adding
 nothing — profiles can also supply an engine object directly.
@@ -94,7 +94,7 @@ clamping or dropping. Every option a stage declares must have an entry — a tes
 asserts this. A `-`-leading value must never survive; a regex like
 `/^[\w-]+$/` lets `--profile` through because `-` is inside the class.
 
-## What herocap will and will not press
+## What cofisample will and will not press
 
 Autonomous exploration is deliberately *permissive*, and the rules live in four
 files. Only the first owns a list — the others import it:
@@ -102,11 +102,11 @@ files. Only the first owns a list — the others import it:
 - `core/refusals.mjs` — the whole refusal list; the other three import it
 - `core/explore-nav.mjs` — what counts as navigation; links, tabs and card grids
 - `core/navigate.mjs` — vets an LLM's chosen control against the page and the
-  refusal lists. **The model proposes; code disposes.** It widens what herocap
+  refusal lists. **The model proposes; code disposes.** It widens what cofisample
   *notices*, never what it *does*
 - `core/plan-controls.mjs` — a beat for every checkbox/radio/select/connection
 
-**herocap presses things — that is the product.** A hero video of an agent
+**cofisample presses things — that is the product.** A hero video of an agent
 platform that never clicks "Launch Agent Swarm" is a tour of a settings page, so
 Deploy, Run, Generate, Submit and Create are all pressed by default. Exploration
 follows links, tabs *and* card grids, and every screen contributes a press.
@@ -116,8 +116,8 @@ operate a control imports it — `navigate.mjs` (LLM), `plan.mjs` (the per-scree
 press), `plan-controls.mjs` (ticking), `explore-nav.mjs` (navigation). Three
 copies used to exist and had drifted: only the navigate copy had the
 consequential verbs, so a `--allow-click` tour pressed "Deploy to production"
-while the docs promised it would not. One module is what makes "herocap refuses
-X" a statement about herocap rather than about one code path.
+while the docs promised it would not. One module is what makes "cofisample refuses
+X" a statement about cofisample rather than about one code path.
 
 Three things are refused, each because it breaks the **recording**, not because
 it is momentous:
@@ -218,13 +218,13 @@ selector.
 
 ## Working on this repo with Claude Code
 
-**`/run-herocap`** (`.claude/skills/run-herocap/`) builds, runs and screenshots
+**`/run-cofisample`** (`.claude/skills/run-cofisample/`) builds, runs and screenshots
 the whole thing headlessly — pipeline, web UI and preview player — against the
 bundled demo app, so it needs nothing of yours running:
 
 ```bash
-node .claude/skills/run-herocap/driver.mjs smoke        # 60–70s, exit 0/1
-node .claude/skills/run-herocap/driver.mjs shoot URL out.png
+node .claude/skills/run-cofisample/driver.mjs smoke        # 60–70s, exit 0/1
+node .claude/skills/run-cofisample/driver.mjs shoot URL out.png
 ```
 
 Its `SKILL.md` carries the traps that only show up when you actually run the

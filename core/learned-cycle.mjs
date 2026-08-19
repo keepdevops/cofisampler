@@ -1,5 +1,5 @@
 /**
- * What every tour does with what herocap has learned, in one place.
+ * What every tour does with what cofisample has learned, in one place.
  *
  * load the store → turn it into refusals → walk → fold this walk in → save.
  *
@@ -19,7 +19,7 @@
  * `refusalsFrom` returns plain strings for the `refuse` array that `--refuse`
  * already feeds, so a learned refusal and a typed one are indistinguishable
  * downstream, on purpose. Nothing here matches a label against anything. The
- * guard against one bad run blinding herocap for ever is in `learned.mjs` — two
+ * guard against one bad run blinding cofisample for ever is in `learned.mjs` — two
  * CONSECUTIVE observations, any success clearing the streak — not in whether the
  * evidence gets written.
  */
@@ -40,7 +40,7 @@ const today = () => new Date().toISOString().slice(0, 10);
  * What earlier tours of this application found out.
  *
  * @param name  the profile name — the store is keyed on it
- * @param opts  { dir } for tests; absent means ~/.herocap/learned
+ * @param opts  { dir } for tests; absent means ~/.cofisample/learned
  * @returns { store, patterns, refuse } — refuse is plain labels, ready to merge
  *          with whatever the operator typed
  */
@@ -49,7 +49,7 @@ export function recall(name, opts = {}, log = () => {}) {
   const patterns = loadPatterns(opts);
   const refuse = refusalsFrom(store, patterns);
   for (const label of refuse) {
-    log(`  · leaving "${label}" alone — herocap learned it the hard way`);
+    log(`  · leaving "${label}" alone — cofisample learned it the hard way`);
   }
   return { store, patterns, refuse };
 }
@@ -103,7 +103,7 @@ export function remember(prior, o = {}) {
   if (screens.length >= 2) {
     const walked = screens.map((s) => s.name);
     const routed = declaredRoute(screens);
-    // A route the operator typed is the strongest evidence herocap ever gets
+    // A route the operator typed is the strongest evidence cofisample ever gets
     // about an application, and it arrives on the FIRST run — when every
     // discovered order still looks equally good. So it is kept as its own flow.
     // When the route was the whole tour (--path-only) the two sequences are one
@@ -129,7 +129,7 @@ export function remember(prior, o = {}) {
     savePatterns(derivePatterns(loadAllLearned(o.opts)), o.opts);
   } catch (err) {
     // A tour that produced a video must not fail because a cache could not be
-    // written. Loud, though — silence here is how herocap would appear to stop
+    // written. Loud, though — silence here is how cofisample would appear to stop
     // learning with nobody able to say when it started.
     log(`  ⚠ could not write what this tour learned: ${err.message}`);
   }
@@ -160,7 +160,7 @@ export function reinforce(name, o = {}) {
     saveLearned(next, o.opts);
   } catch (err) {
     // Same rule as remember(): a lap that produced a video must not fail because
-    // a cache could not be written, but silence here is how herocap would appear
+    // a cache could not be written, but silence here is how cofisample would appear
     // to stop learning with nobody able to say when it started.
     log(`  ⚠ could not write what this lap was worth: ${err.message}`);
   }

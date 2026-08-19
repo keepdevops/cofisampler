@@ -1,7 +1,7 @@
 /**
  * Bind a server to a port that is actually free.
  *
- * Both of herocap's servers had the same defect: they called `listen()` on a
+ * Both of cofisample's servers had the same defect: they called `listen()` on a
  * fixed default and, when something already held it, died on an unhandled
  * 'error' event with a raw Node stack trace —
  *
@@ -9,7 +9,7 @@
  *         at Server.setupListenHandle [as _listen2] (node:net:2008:16)
  *
  * There is nothing in that for a person to act on, and the cause is usually
- * mundane: a second herocap in another terminal, a previous run that has not
+ * mundane: a second cofisample in another terminal, a previous run that has not
  * let go of the socket yet, or an unrelated dev server. None of those are
  * reasons to refuse to start — the port a preview server happens to sit on is
  * an implementation detail, not a thing anyone chose.

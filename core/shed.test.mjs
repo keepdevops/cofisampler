@@ -14,7 +14,7 @@ import { join } from 'node:path';
 import { shedCut } from './shed.mjs';
 
 function withProfile() {
-  const dir = mkdtempSync(join(tmpdir(), 'herocap-shed-'));
+  const dir = mkdtempSync(join(tmpdir(), 'cofisample-shed-'));
   writeFileSync(join(dir, 'beats.json'), '{"beats":[]}');
   writeFileSync(join(dir, 'profile.mjs'), 'export default { name: "x" }\n');
   mkdirSync(join(dir, 'work'));
@@ -39,7 +39,7 @@ test('shedCut removes work/ and dist/ and leaves the script', () => {
 });
 
 test('shedCut is a no-op when there is no last cut', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'herocap-shed-empty-'));
+  const dir = mkdtempSync(join(tmpdir(), 'cofisample-shed-empty-'));
   try {
     assert.deepEqual(shedCut(dir).removed, []);
   } finally {

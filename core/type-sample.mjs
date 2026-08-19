@@ -7,7 +7,7 @@
  * a PlantUML document all take the same path.
  *
  * A greeting is the right demo for a search box the store has never seen, and
- * the wrong demo for a code editor: filling "Hello from herocap" over a
+ * the wrong demo for a code editor: filling "Hello from cofisample" over a
  * PlantUML document is how a later graph-connect beat failed on a real capture.
  * First tour of a new app has no sample yet, so the fallback is a short excerpt
  * of whatever is already in the field.
@@ -18,7 +18,7 @@
 
 import { query } from './knowledge/retrieve.mjs';
 
-export const GREETING = 'Hello from herocap';
+export const GREETING = 'Hello from cofisample';
 
 export const CODE_HOST = /(cm-content|monaco|ace_|CodeMirror|contenteditable)/i;
 

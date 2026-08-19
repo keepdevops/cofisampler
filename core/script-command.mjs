@@ -1,7 +1,7 @@
 /**
- * `herocap script` — look at the application again, and rewrite what it says.
+ * `cofisample script` — look at the application again, and rewrite what it says.
  *
- *   herocap script [--profile .] [--writer auto] [--dry-run]
+ *   cofisample script [--profile .] [--writer auto] [--dry-run]
  *
  * Reads beats.json, re-probes the live app for what it says about itself, and
  * rewrites each beat's caption and narration from that evidence. Selectors,
@@ -240,6 +240,6 @@ export async function scriptCommand(opts = {}) {
     `${JSON.stringify({ ...profile.spec, beats: out.beats }, null, 2)}\n`);
 
   log(`✓ wrote ${profile.beatsPath}  (previous kept as ${backup})`);
-  log('  next:  herocap build --profile .');
+  log('  next:  cofisample build --profile .');
   return { changed: out.changed, notes: out.notes, path: profile.beatsPath };
 }

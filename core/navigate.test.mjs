@@ -102,13 +102,13 @@ test('"done" ends the branch without being an error', () => {
   assert.equal(v.action, 'done');
 });
 
-test('an action herocap cannot take is refused', () => {
+test('an action cofisample cannot take is refused', () => {
   const v = vetChoice({ action: 'drag', label: 'Projects' }, controls);
   assert.equal(v.ok, false);
-  assert.match(v.reason, /not an action herocap can take/);
+  assert.match(v.reason, /not an action cofisample can take/);
 });
 
-test('selecting a dropdown option is an action herocap can take', () => {
+test('selecting a dropdown option is an action cofisample can take', () => {
   const opts = [{ label: 'alpha', kind: 'option', selector: '#graph' }];
   const v = vetChoice({ action: 'select', label: 'alpha', why: 'load the other graph' }, opts);
   assert.equal(v.ok, true);
@@ -191,7 +191,7 @@ test('a small model saying "navigate" is understood, not refused', () => {
   assert.equal(v.action, 'click');
 });
 
-test('synonyms map onto the things herocap can do', () => {
+test('synonyms map onto the things cofisample can do', () => {
   for (const verb of ['click', 'press', 'tap', 'open', 'go', 'follow']) {
     assert.equal(normalizeAction(verb), 'click', verb);
   }
@@ -307,7 +307,7 @@ test('a label that merely starts with hashes is not an ImGui id', () => {
 
 test('every refusal category holds against an ImGui-shaped label', () => {
   // One case per reason in refusals.mjs. A driver must not be able to change
-  // what "herocap refuses X" means.
+  // what "cofisample refuses X" means.
   for (const label of ['Delete##node42', 'Destroy workspace###destroy_ws',
     'Log out##logout_btn', 'Sign out###signout',
     'Pay now##checkout_1', 'Purchase credits###buy']) {
@@ -348,7 +348,7 @@ test('a control that displays nothing is still judged by its id', () => {
   // is a safety question, not an identity one: with no visible text the id is
   // the only thing naming the control, so that is what gets judged. Today
   // /^delete\b/ happens to match the raw string; after stripping it would not,
-  // and herocap would quietly gain the ability to press "delete".
+  // and cofisample would quietly gain the ability to press "delete".
   assert.equal(bareLabel('##delete_all'), '', 'nothing is displayed');
   assert.equal(mayOperate('##delete_all').ok, false, 'but it is still a delete button');
   assert.equal(mayOperate('###reset_everything').ok, false);

@@ -1,36 +1,36 @@
 /**
- * herocap profile: aigui-deep
+ * cofisample profile: aigui-deep
  *
- * Scaffolded by `herocap init` from a live probe of http://127.0.0.1:7788/widgets.
+ * Scaffolded by `cofisample init` from a live probe of http://127.0.0.1:7788/widgets.
  * Every beat uses a built-in action, so this runs as-is:
  *
- *   herocap doctor --profile .
- *   herocap build  --profile .
+ *   cofisample doctor --profile .
+ *   cofisample build  --profile .
  *
  * To make it good, edit beats.json — captions, order and hold times live there.
- * Or have herocap write the dialogue for you from what the app says about
+ * Or have cofisample write the dialogue for you from what the app says about
  * itself, as often as you like — it re-reads the live page each time:
  *
- *   herocap script --profile . --dry-run     see what it would say
- *   herocap script --profile .               write it (keeps a .bak)
+ *   cofisample script --profile . --dry-run     see what it would say
+ *   cofisample script --profile .               write it (keeps a .bak)
  *
  * For anything the built-ins cannot express (a login, a streamed response, a
- * drag gesture), add an `actions` object here; see herocap/README.md.
+ * drag gesture), add an `actions` object here; see cofisample/README.md.
  */
 
 export default {
   name: 'aigui-deep',
   beats: './beats.json',
 
-  // How a person brings this app up before a capture. herocap films a LIVE UI,
+  // How a person brings this app up before a capture. cofisample films a LIVE UI,
   // so fill this in — doctor, the wizard and the web UI all show it.
   startup: [
-    'start aigui with the herocap bridge enabled:  HEROCAP_BRIDGE_PORT=7788 /Users/caribou/aigui/build-release/aigui',
+    'start aigui with the cofisample bridge enabled:  COFISAMPLE_BRIDGE_PORT=7788 /Users/caribou/aigui/build-release/aigui',
     'wait for http://127.0.0.1:7788/widgets to answer',
-    'leave its window on screen and not minimised — herocap films what is visible',
+    'leave its window on screen and not minimised — cofisample films what is visible',
   ],
 
-  // No design tokens given, so captions use herocap's neutral palette.
+  // No design tokens given, so captions use cofisample's neutral palette.
   // Point this at your app's CSS custom properties to match your brand:
   // themeTokens: '../path/to/tokens.css',
 
@@ -49,7 +49,7 @@ export default {
     "nav": []
   },
 
-  // `herocap build` speaks the captions and writes dist/hero.srt (LinkedIn
+  // `cofisample build` speaks the captions and writes dist/hero.srt (LinkedIn
   // takes it on upload) and dist/hero.vtt (Cloudflare Stream, and the player's
   // own caption track). The burned-in cards still carry the message where video
   // autoplays muted, which is most feeds — the voice is the second track, not
@@ -65,7 +65,7 @@ export default {
   // OpenAI/ElevenLabs and needs an API key.
   //
   // Kokoro by default because a hero video is usually going somewhere public.
-  // If it is not installed, `herocap doctor` says so and refuses in a second
+  // If it is not installed, `cofisample doctor` says so and refuses in a second
   // — it does not quietly fall back, because a run that silently used the free
   // voice ships a public video in the wrong one. Change it to 'say' for a
   // zero-install voice.

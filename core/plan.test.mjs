@@ -194,7 +194,7 @@ test('agent work outranks ordinary work, which still outranks furniture', () => 
 });
 
 test('the ranking is a boost, never a refusal', () => {
-  // Nothing here may narrow what herocap presses: a screen whose only button is
+  // Nothing here may narrow what cofisample presses: a screen whose only button is
   // ordinary still gets pressed.
   const screens = [home({ buttons: [{ text: 'Export to CSV', selector: '#x', disabled: false }] })];
   const { beats } = planTour({ screens, name: 'app' });
@@ -355,7 +355,7 @@ test('every card branch replays its own card, not just the shared last step', ()
 });
 
 test('the button that RUNS the product outranks the one that configures it', () => {
-  // The point of an application is to run it. herocap scored on length, word
+  // The point of an application is to run it. cofisample scored on length, word
   // count and DOM order, so given "Configure Agents" first and "Launch Agent
   // Swarm" second it filmed the configuration screen and never the swarm.
   const h = home();
@@ -416,7 +416,7 @@ test('one physical control is pressed once, even when it renames itself', () => 
     .filter((b) => b.selector === 'ax:Clear' || b.selector === 'ax:AllClear');
   assert.equal(clears.length, 1, `the same key was filmed twice: ${clears.map((b) => b.selector)}`);
   assert.ok(notes.some((n) => /same control as one already filmed/.test(n)),
-    `held back silently — indistinguishable from a control herocap never saw:\n${notes.join('\n')}`);
+    `held back silently — indistinguishable from a control cofisample never saw:\n${notes.join('\n')}`);
 });
 
 test('two controls at different positions are both still pressable', () => {

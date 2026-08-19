@@ -1,5 +1,5 @@
 /**
- * herocap web UI — top level: app selection, status, running stages, preview.
+ * cofisample web UI — top level: app selection, status, running stages, preview.
  *
  * Talks only to /api/*, so it drives any profile without knowing anything about
  * the application behind it.
@@ -18,7 +18,7 @@ import { wireHelp } from './help.js';
 // ── Apps ────────────────────────────────────────────────────────────────────
 async function fetchApps() {
   state.apps = await api('/api/apps');
-  // Fetched once: the offered lengths are a property of herocap, not of an app.
+  // Fetched once: the offered lengths are a property of cofisample, not of an app.
   if (!state.presets) state.presets = await api('/api/presets');
 }
 
@@ -264,7 +264,7 @@ function renderNarration(s, add) {
 }
 
 /**
- * The app's own startup steps. herocap cannot bring someone else's application
+ * The app's own startup steps. cofisample cannot bring someone else's application
  * up — that is per-app knowledge — so the profile declares it and the UI shows
  * it rather than pretending a Capture button is all you need.
  */
@@ -424,7 +424,9 @@ async function loadLlmServers() {
     if (out.error) throw new Error(out.error);
     const picks = llmPicks(out.servers);
     for (const host of [$('#llmpicks'), $('#tourllmpicks')]) {
-      fillLlmPicks(host, picks, { urlEls, modelEls, storage: window.localStorage });
+      fillLlmPicks(host, picks, {
+        urlEls, modelEls, storage: window.localStorage, missed: out.missed,
+      });
     }
     if (picks.length) {
       for (const id of ['#llmopts', '#llmbox']) {

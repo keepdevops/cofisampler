@@ -3,7 +3,7 @@
  *
  * The engine has always honoured config.url / config.model. Nothing in the CLI
  * or the UI used to pass them, so a llama-server sitting on :8092 was invisible
- * unless you exported HEROCAP_LLM_URL in the shell that started herocap.
+ * unless you exported COFISAMPLE_LLM_URL in the shell that started cofisample.
  *
  *   node --test core/llm/config.test.mjs
  */

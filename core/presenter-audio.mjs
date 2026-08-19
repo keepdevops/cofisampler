@@ -228,6 +228,6 @@ export async function runPresenterNarration(opts) {
   writeFileSync(join(work, NARRATION_REPORT), `${JSON.stringify(out, null, 2)}\n`);
 
   log(`✓ work/${NARRATION_AUDIO} — the presenter's voice, ${duration.toFixed(3)}s`);
-  log('  next:  herocap render');
+  log('  next:  cofisample render');
   return out;
 }

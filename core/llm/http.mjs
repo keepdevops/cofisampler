@@ -23,7 +23,7 @@ export async function postJson(url, headers, body, who) {
   } catch (err) {
     throw new Error(
       `llm(${who}): cannot reach ${url} — ${err.message}\n`
-      + '  Is the engine running? For a local one, check HEROCAP_LLM_URL.');
+      + '  Is the engine running? For a local one, check COFISAMPLE_LLM_URL.');
   }
   if (!res.ok) {
     const detail = (await res.text().catch(() => '')).slice(0, 300);

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# herocap — single entrypoint. Run: ./scripts/herocap help
+# cofisample — single entrypoint. Run: ./scripts/cofisample help
 set -euo pipefail
 
 # This file is package.json's `bin`, so it is normally reached through a symlink
@@ -20,10 +20,10 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 unset _self _target
 export REPO_ROOT SCRIPT_DIR
 # shellcheck disable=SC1091
-source "$SCRIPT_DIR/herocap-core.sh"
-source "$SCRIPT_DIR/herocap-ux.sh"
-source "$SCRIPT_DIR/herocap-servers.sh"
-source "$SCRIPT_DIR/herocap-shutdown.sh"
+source "$SCRIPT_DIR/cofisample-core.sh"
+source "$SCRIPT_DIR/cofisample-ux.sh"
+source "$SCRIPT_DIR/cofisample-servers.sh"
+source "$SCRIPT_DIR/cofisample-shutdown.sh"
 
 cmd="${1:-help}"
 shift || true
@@ -90,7 +90,7 @@ case "$cmd" in
   # Everything else the CLI owns runs straight through. This wrapper must NOT
   # keep a second list of commands: the arms above exist only because they add
   # something (an ffmpeg check, caffeinate, a profile that must not be
-  # resolved), not to enumerate what herocap can do. While this was a closed
+  # resolved), not to enumerate what cofisample can do. While this was a closed
   # list it drifted from core/flags.mjs and answered "Unknown: fit" for four
   # real commands — one of which, narrate, this file's own help advertised.
   # cli.mjs already names every command it knows when it does not recognise

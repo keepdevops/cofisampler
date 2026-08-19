@@ -1,5 +1,5 @@
 /**
- * Subtitles are the one output that leaves herocap and gets parsed by someone
+ * Subtitles are the one output that leaves cofisample and gets parsed by someone
  * else's software — LinkedIn's SRT reader, Cloudflare's VTT reader, a browser's
  * <track>. A malformed timestamp there does not throw; it silently shows no
  * captions at all. So the arithmetic is tested directly, including the rounding

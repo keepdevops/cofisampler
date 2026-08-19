@@ -1,7 +1,7 @@
 /**
  * LLM server fields in the web UI.
  *
- * Two text boxes, not env vars: a URL herocap can POST chat/completions to,
+ * Two text boxes, not env vars: a URL cofisample can POST chat/completions to,
  * and the model that server lists. Blank is the offline writer. Filling only
  * one of them is a misconfiguration that should name the fix before a tour
  * starts, not two minutes in.
@@ -9,8 +9,8 @@
  * `.js` rather than `.mjs`: the web server maps .js to text/javascript.
  */
 
-export const LLM_URL_KEY = 'herocap.llmUrl';
-export const LLM_MODEL_KEY = 'herocap.llmModel';
+export const LLM_URL_KEY = 'cofisample.llmUrl';
+export const LLM_MODEL_KEY = 'cofisample.llmModel';
 
 function trim(v) {
   return String(v ?? '').trim();
@@ -96,6 +96,20 @@ export function shortModel(id) {
   return base.replace(/\.gguf$/i, '');
 }
 
+/**
+ * Empty picker copy. matrix-safe answering in :9000–:9090 is a hit for "is the
+ * swarm up?", not a writer — treating it as "no LLM" hid the llama-server.
+ */
+export function llmEmptyHint(missed) {
+  const ms = (missed || []).find((m) => /matrix-safe/i.test(m.error || ''));
+  if (ms) {
+    return `matrix-safe is on :${ms.port} — that is agents, not a writer. `
+      + 'Start llama-server on :9000–:9090 and pick the chat model GET /v1/models lists.';
+  }
+  return 'No LLM server answered on :9000–:9090. Type a URL below, or start llama-server. '
+    + 'A matrix-safe /api/agents port in that range is the swarm control plane, not /v1/chat/completions.';
+}
+
 /** Buttons the panel can render from /api/llm's `servers`. */
 export function llmPicks(servers) {
   const out = [];
@@ -115,13 +129,13 @@ export function llmPicks(servers) {
  * Render discovered servers as buttons that fill the URL/model fields.
  * An empty list is a sentence, not a blank row that looks like a loading state.
  */
-export function fillLlmPicks(host, picks, { urlEls, modelEls, storage } = {}) {
+export function fillLlmPicks(host, picks, { urlEls, modelEls, storage, missed } = {}) {
   if (!host) return;
   host.replaceChildren();
   if (!picks.length) {
     const p = document.createElement('p');
     p.className = 'muted small';
-    p.textContent = 'No LLM server answered on this machine. Type a URL below, or start llama-server / Ollama.';
+    p.textContent = llmEmptyHint(missed);
     host.append(p);
     return;
   }

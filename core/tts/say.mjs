@@ -1,10 +1,10 @@
 /**
  * The offline voice: macOS's built-in `say`.
  *
- * Chosen as the default because it matches herocap's shape — no API key, no
+ * Chosen as the default because it matches cofisample's shape — no API key, no
  * network, no npm dependency, and it is already on every Mac. The voices are
  * synthetic enough that a public-facing cut usually wants the cloud provider
- * instead, but this is what makes `herocap narrate` work the first time someone
+ * instead, but this is what makes `cofisample narrate` work the first time someone
  * types it, with nothing to sign up for.
  *
  * `say` writes AIFF, so ffmpeg normalises to the mono 48kHz WAV that

@@ -154,7 +154,7 @@ test('a driver with no reveal, and a probe with no reference rect, is unaffected
 /* ── awaitResult ──────────────────────────────────────────────────────────── */
 
 test('awaitResult needs no selector — it waits for the app to settle', async () => {
-  // The normal case, and the reason it works on an app herocap has never seen:
+  // The normal case, and the reason it works on an app cofisample has never seen:
   // whatever "done" looks like, it looks like the app settling down. Before
   // this, a native awaitResult fell through to aimAt and failed with "no
   // selector, so there is nothing to aim at" — on a beat designed not to have one.

@@ -18,7 +18,7 @@ import { resolveDriver, DRIVERS, DRIVER_NAMES, scaffoldFor, kindFor } from './in
 const broken = {
   name: 'imgui',
   available: () => false,
-  unavailableReason: () => 'no bridge answered on HEROCAP_BRIDGE_PORT',
+  unavailableReason: () => 'no bridge answered on COFISAMPLE_BRIDGE_PORT',
   probe: async () => ({}),
   act: async () => {},
   record: async () => ({}),
@@ -51,7 +51,7 @@ test('a driver that exists but cannot run says what to do about it', () => {
     return chosen;
   };
   assert.throws(pick, /not usable here/);
-  assert.throws(pick, /HEROCAP_BRIDGE_PORT/, 'the reason must name the fix');
+  assert.throws(pick, /COFISAMPLE_BRIDGE_PORT/, 'the reason must name the fix');
 });
 
 test('asking for a driver by name never silently returns a different one', () => {
@@ -213,19 +213,19 @@ test('a pid that is not running gets a real diagnosis, not "opaque to accessibil
   });
 });
 
-test('a dead pid names where it came from — driver.pid vs a stale HEROCAP_APP_PID', () => {
+test('a dead pid names where it came from — driver.pid vs a stale COFISAMPLE_APP_PID', () => {
   const ax = DRIVERS.find((d) => d.name === 'ax');
   assert.throws(() => ax.resolveTarget({ pid: 2147483647 }), /driver\.pid/);
 
-  const prior = process.env.HEROCAP_APP_PID;
-  process.env.HEROCAP_APP_PID = '2147483647';
+  const prior = process.env.COFISAMPLE_APP_PID;
+  process.env.COFISAMPLE_APP_PID = '2147483647';
   try {
-    assert.throws(() => ax.resolveTarget({}), /HEROCAP_APP_PID/);
+    assert.throws(() => ax.resolveTarget({}), /COFISAMPLE_APP_PID/);
   } finally {
     // Restored even on failure — an env var leaking out of one test and into
     // the next is exactly the kind of stale-pid confusion this driver refuses.
-    if (prior === undefined) delete process.env.HEROCAP_APP_PID;
-    else process.env.HEROCAP_APP_PID = prior;
+    if (prior === undefined) delete process.env.COFISAMPLE_APP_PID;
+    else process.env.COFISAMPLE_APP_PID = prior;
   }
 });
 
@@ -233,7 +233,7 @@ test('a driver owns its own scaffolding text', () => {
   // startupSteps used to branch on the name inside scaffold.mjs, so adding a
   // driver meant editing a file that has nothing to do with drivers.
   const imgui = scaffoldFor('imgui').startupSteps({ name: 'imgui', port: 7788, command: '/x/aigui' }, 'aigui', null);
-  assert.match(imgui[0], /HEROCAP_BRIDGE_PORT=7788 \/x\/aigui/);
+  assert.match(imgui[0], /COFISAMPLE_BRIDGE_PORT=7788 \/x\/aigui/);
   const cdp = scaffoldFor('cdp').startupSteps({ name: 'cdp' }, 'app', 'http://localhost:3000');
   assert.deepEqual(cdp, ['start app and wait for http://localhost:3000 to answer']);
 });

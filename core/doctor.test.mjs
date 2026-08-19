@@ -94,7 +94,7 @@ test('a voice that is enabled but cannot speak is a problem, not a note', () => 
   // partway through `build` — after the capture, which is the expensive part —
   // and the run looks like it worked right up until it does not.
   const out = narrationCheck(profile({
-    enabled: true, provider: 'local', command: 'herocap-no-such-tts-binary {out}',
+    enabled: true, provider: 'local', command: 'cofisample-no-such-tts-binary {out}',
   }));
   assert.ok(out.problem, 'must fail doctor, not merely be reported');
   assert.match(out.line, /UNUSABLE/);
@@ -104,9 +104,9 @@ test('the reason names the fix, not just the fault', () => {
   // "not usable here" tells someone nothing they can act on. The binary or the
   // install command has to be in the message.
   const out = narrationCheck(profile({
-    enabled: true, provider: 'local', command: 'herocap-no-such-tts-binary {out}',
+    enabled: true, provider: 'local', command: 'cofisample-no-such-tts-binary {out}',
   }));
-  assert.match(out.problem, /herocap-no-such-tts-binary/);
+  assert.match(out.problem, /cofisample-no-such-tts-binary/);
   assert.doesNotMatch(out.line, /^tts:/, 'the registry prefix is noise to a reader');
 });
 

@@ -7,12 +7,12 @@
 
 ## The problem
 
-herocap films exactly two kinds of application: anything with a URL (`cdp`), and
-a Dear ImGui app that has vendored `herocap_bridge.cpp` (`imgui`). A native macOS
+cofisample films exactly two kinds of application: anything with a URL (`cdp`), and
+a Dear ImGui app that has vendored `cofisample_bridge.cpp` (`imgui`). A native macOS
 app that has not been instrumented cannot be filmed at all.
 
 That is the stated gap. Reading the learning loop while designing for it turned
-up a second one that is worse, because it is silent and already live: **herocap
+up a second one that is worse, because it is silent and already live: **cofisample
 cannot observe the single most important thing that happens to it during a
 native tour**, and it records that event as evidence of the opposite.
 
@@ -64,7 +64,7 @@ as a fixture so the driver's error message can name the cause.
 - The dialog is owned by **another pid**. An AX driver scoped to the app's pid
   would see nothing. It needs `AXUIElementCreateSystemWide` and
   `kAXFocusedApplicationAttribute`.
-- `herocap_bridge.cpp` serves from its own `std::thread`, and its comment at
+- `cofisample_bridge.cpp` serves from its own `std::thread`, and its comment at
   line 83 says `/help` is served lock-free *specifically so it survives this
   freeze*. The widget snapshot is published between frames under `g_mutex`;
   with no frames, the mutex is uncontended and `/widgets` keeps answering with
@@ -205,7 +205,7 @@ on-screen node rects; else the main display bounds. Whichever is used is
 unanswerable, and a silently wrong denominator drops either everything or
 nothing.
 
-herocap films a window, so an app in this state is also a `record` problem, not
+cofisample films a window, so an app in this state is also a `record` problem, not
 only a mapping one — `native-record` crops to a window frame. An app with no
 window is refused at `probe` with that named as the reason, rather than filmed
 as a full-screen grab of whatever else is on the desktop.
@@ -247,7 +247,7 @@ of that is ImGui-specific.
 
 `AXUIElementPerformAction(el, kAXPressAction)` is more reliable and needs no
 raised window, and it **films nothing**: no pointer travel, no hover state, the
-button simply changes. herocap makes videos. So the cursor moves to the
+button simply changes. cofisample makes videos. So the cursor moves to the
 AX-reported frame and clicks, exactly as the ImGui path does, with the window
 raised before **every** press — the app can lose focus mid-capture, and a click
 eaten activating the window still leaves the control highlighted, which films as
@@ -291,7 +291,7 @@ AX tree. Subject to the existing rule — nothing invents a selector; it must be
 one a probe of that dialog actually reported.
 
 **Slice 3 never dismisses a dialog on its own.** Slice 4 adds Escape-based
-recovery, and it is deliberately later: herocap must first be able to *see* the
+recovery, and it is deliberately later: cofisample must first be able to *see* the
 modal and record having met one, or "Escape cleared it" is a claim with nothing
 behind it. Neither slice ever presses a control inside a dialog.
 
@@ -306,16 +306,16 @@ frames. `imgui.mjs` can then separate two things it currently cannot:
 
 Deliberately **not** a blanket "refuse any non-advancing frame" rule: an ImGui
 app with power-saving redraws on events, so an idle counter is normal and a
-general check would fail honest runs. It fires only where herocap demands
+general check would fail honest runs. It fires only where cofisample demands
 freshness — after a press that `expectsChange()`, and during `waitFor` polling.
 Frozen counter **plus** stolen focus is conclusive; frozen counter alone warns.
 
 Back-compat: a vendored bridge with no `frame` field warns once and carries on.
-Copies of `herocap_bridge.cpp` exist in other checkouts and failing them on an
+Copies of `cofisample_bridge.cpp` exist in other checkouts and failing them on an
 upgrade would be gratuitous.
 
 **This slice spans two repositories.** The C++ half lands in
-`~/aigui/src/herocap_bridge.cpp`; the herocap half must work against both old
+`~/aigui/src/cofisample_bridge.cpp`; the cofisample half must work against both old
 and new bridges.
 
 ## Slice 4 — The learning loop
@@ -350,7 +350,7 @@ pressed → `learn()` is never called for it (deliberately: "recording them woul
 let a refusal reinforce itself into permanence") → **the streak can never be
 cleared**. `learned.mjs` documents the entry condition with care — two
 consecutive — and provides no exit. Two transient failures on a busy afternoon
-blind herocap to that control for ever. `lastSeen` is written and never read.
+blind cofisample to that control for ever. `lastSeen` is written and never read.
 
 Not AX-specific. True on the browser path today.
 
@@ -441,13 +441,13 @@ where it can be carried:
 - **`ax-modal` / staleness** are pure decisions over `{focusPid, targetPid,
   frameBefore, frameAfter}`; the judgement is testable, the probing is not.
 - **The shim, `ax-walk` and `record`** cannot be unit-tested. They get a smoke
-  driver, as `.claude/skills/run-herocap/driver.mjs` provides for the browser
+  driver, as `.claude/skills/run-cofisample/driver.mjs` provides for the browser
   path.
 
 **And a fixture app**, because the smoke driver needs something to point at:
 ~80 lines of SwiftUI in `core/driver/ax-fixture.swift` — one window with a
 button, a checkbox, a radio group, a popup, a tab view and a text field, one per
-branch of the role table. Built on demand into `~/.herocap/bin` exactly as the
+branch of the role table. Built on demand into `~/.cofisample/bin` exactly as the
 shim is, so it adds no dependency (`swiftc` is already required) and no vendored
 binary. Touring a real app such as Finder was the alternative, and it means the
 smoke test clicks things in the operator's actual Finder.

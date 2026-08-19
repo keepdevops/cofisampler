@@ -2,7 +2,7 @@
  * Hosted transcription: OpenAI's Whisper endpoint, over plain `fetch`.
  *
  * Dependency-free for the same reason core/tts/cloud.mjs is — this is one
- * multipart POST returning JSON, and a vendor SDK would be herocap's second npm
+ * multipart POST returning JSON, and a vendor SDK would be cofisample's second npm
  * dependency for it.
  *
  * `verbose_json` rather than the default: the plain response is a wall of text
@@ -41,7 +41,7 @@ export function unavailableReason() {
  */
 export async function transcribe(opts = {}) {
   const config = opts.config || {};
-  const model = config.model || process.env.HEROCAP_ASR_MODEL || DEFAULT_MODEL;
+  const model = config.model || process.env.COFISAMPLE_ASR_MODEL || DEFAULT_MODEL;
 
   const form = new FormData();
   // Blob rather than the stream: FormData needs a known size, and a narration
@@ -64,7 +64,7 @@ export async function transcribe(opts = {}) {
   } catch (err) {
     throw new Error(
       `asr(cloud): request failed — ${err.message}\n` +
-      '  For an offline transcript: herocap narrate --asr local');
+      '  For an offline transcript: cofisample narrate --asr local');
   }
   if (!res.ok) {
     const detail = (await res.text().catch(() => '')).slice(0, 300);
@@ -75,4 +75,4 @@ export async function transcribe(opts = {}) {
 
 /** What actually ran, for the provenance stamped into narration.json. */
 export const describe = (config = {}) =>
-  `openai ${config.model || process.env.HEROCAP_ASR_MODEL || DEFAULT_MODEL}`;
+  `openai ${config.model || process.env.COFISAMPLE_ASR_MODEL || DEFAULT_MODEL}`;

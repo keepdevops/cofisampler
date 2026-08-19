@@ -1,5 +1,5 @@
 /**
- * A profile is everything about ONE application that herocap cannot know:
+ * A profile is everything about ONE application that cofisample cannot know:
  * which URL, which DOM handles, which beats, how to tell the app is ready, and
  * where its design tokens live.
  *
@@ -16,12 +16,12 @@
  *     work: './work',                     // optional, defaults to <profile>/work
  *     dist: './dist',                     // optional
  *     startup: [                          // optional: how a HUMAN brings this
- *       'cd ~/app && npm run dev',        //   app up. herocap cannot know this,
+ *       'cd ~/app && npm run dev',        //   app up. cofisample cannot know this,
  *       'press Launch in the UI',         //   and it differs per app, so the UX
  *     ],                                  //   shows it instead of guessing.
- *     storageState: './auth.json',        // optional: session from `herocap login`
+ *     storageState: './auth.json',        // optional: session from `cofisample login`
  *     narration: {                        // optional; off unless enabled
- *       enabled: true,                    //   include narrate in `herocap build`
+ *       enabled: true,                    //   include narrate in `cofisample build`
  *       provider: 'say',                  //   'say' (offline) | 'cloud' | 'auto'
  *       voice: 'Samantha',                //   provider-specific voice
  *       rate: 170,                        //   words per minute (say only)
@@ -72,34 +72,34 @@ export async function loadProfile(profilePath) {
     mod = await import(pathToFileURL(target).href);
   } catch (err) {
     throw new Error(
-      `herocap: could not load profile ${target} — ${err.message}\n` +
-      '  A profile is an ES module with a default export; see herocap/README.md.');
+      `cofisample: could not load profile ${target} — ${err.message}\n` +
+      '  A profile is an ES module with a default export; see cofisample/README.md.');
   }
 
   const p = mod.default;
   if (!p || typeof p !== 'object') {
-    throw new Error(`herocap: profile ${target} has no default export object`);
+    throw new Error(`cofisample: profile ${target} has no default export object`);
   }
 
   const dir = dirname(target);
   const missing = ['name', 'beats'].filter((k) => !p[k]);
   if (missing.length > 0) {
     throw new Error(
-      `herocap: profile ${target} is missing required field(s): ${missing.join(', ')}`);
+      `cofisample: profile ${target} is missing required field(s): ${missing.join(', ')}`);
   }
   if (p.actions !== undefined
       && (typeof p.actions !== 'object' || Array.isArray(p.actions))) {
-    throw new Error(`herocap: profile ${p.name}: "actions" must be an object of named functions`);
+    throw new Error(`cofisample: profile ${p.name}: "actions" must be an object of named functions`);
   }
   if (p.startup !== undefined
       && !(typeof p.startup === 'string' || Array.isArray(p.startup))) {
     throw new Error(
-      `herocap: profile ${p.name}: "startup" must be a string or an array of steps`);
+      `cofisample: profile ${p.name}: "startup" must be a string or an array of steps`);
   }
   if (p.narration !== undefined
       && (typeof p.narration !== 'object' || p.narration === null || Array.isArray(p.narration))) {
     throw new Error(
-      `herocap: profile ${p.name}: "narration" must be an object ` +
+      `cofisample: profile ${p.name}: "narration" must be an object ` +
       '({ enabled, provider, voice, rate, maxTempo })');
   }
   // The local provider spawns `command` as argv. A non-string here would reach
@@ -107,18 +107,18 @@ export async function loadProfile(profilePath) {
   for (const key of ['command', 'model', 'vocoder', 'voices']) {
     if (p.narration?.[key] !== undefined && typeof p.narration[key] !== 'string') {
       throw new Error(
-        `herocap: profile ${p.name}: "narration.${key}" must be a string`);
+        `cofisample: profile ${p.name}: "narration.${key}" must be a string`);
     }
   }
   if (p.presenter !== undefined
       && (typeof p.presenter !== 'object' || p.presenter === null || Array.isArray(p.presenter))) {
     throw new Error(
-      `herocap: profile ${p.name}: "presenter" must be an object ` +
+      `cofisample: profile ${p.name}: "presenter" must be an object ` +
       '({ enabled, source, corner, size, margin, shape, audio })');
   }
   for (const fn of ['preflight', 'assertSelectors']) {
     if (p[fn] !== undefined && typeof p[fn] !== 'function') {
-      throw new Error(`herocap: profile ${p.name}: "${fn}" must be a function`);
+      throw new Error(`cofisample: profile ${p.name}: "${fn}" must be a function`);
     }
   }
 
@@ -127,7 +127,7 @@ export async function loadProfile(profilePath) {
   try {
     spec = JSON.parse(readFileSync(beatsPath, 'utf8'));
   } catch (err) {
-    throw new Error(`herocap: profile ${p.name}: cannot read beats ${beatsPath} — ${err.message}`);
+    throw new Error(`cofisample: profile ${p.name}: cannot read beats ${beatsPath} — ${err.message}`);
   }
   // A URL is required only for a driver that opens one. A native app has no URL
   // at all — the ax driver finds its application by bundle id or pid, and imgui
@@ -139,15 +139,15 @@ export async function loadProfile(profilePath) {
   // fourth driver needs no edit here. Absent means the browser, which is the
   // default and does need a URL.
   if (!spec.video?.url && !spec.driver?.name) {
-    throw new Error(`herocap: ${beatsPath} has no video.url — the engine has no page to open`);
+    throw new Error(`cofisample: ${beatsPath} has no video.url — the engine has no page to open`);
   }
   if (!Array.isArray(spec.beats) || spec.beats.length === 0) {
-    throw new Error(`herocap: ${beatsPath} defines no beats`);
+    throw new Error(`cofisample: ${beatsPath} defines no beats`);
   }
   const unnamed = spec.beats.filter((b) => !b.id || !b.action);
   if (unnamed.length > 0) {
     throw new Error(
-      `herocap: ${beatsPath} has ${unnamed.length} beat(s) missing "id" or "action"`);
+      `cofisample: ${beatsPath} has ${unnamed.length} beat(s) missing "id" or "action"`);
   }
 
   return {

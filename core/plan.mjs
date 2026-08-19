@@ -219,7 +219,7 @@ export function planTour(opts = {}) {
     const { buttons, refused } = pickButtons(fresh, opts.refuse, inertLabels);
     // Said out loud, like a refusal. A control skipped for sharing a position
     // with one already filmed looks, from the outside, exactly like a control
-    // herocap failed to notice.
+    // cofisample failed to notice.
     for (const label of alreadyPlaced) {
       notes.push(`not pressed again: "${label}" is the same control as one already filmed, `
         + 'in a different state');

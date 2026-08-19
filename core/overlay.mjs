@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * Stage 2 of the herocap pipeline: render the overlay layer.
+ * Stage 2 of the cofisample pipeline: render the overlay layer.
  *
- *   herocap overlay [--work work]
+ *   cofisample overlay [--work work]
  *
  * Reads work/timeline.json (from capture.mjs) and writes:
  *   work/overlays/<id>.png  — one transparent 1600x900 layer per beat
@@ -13,7 +13,7 @@
  *
  * This stage never touches the browser recording, so copy changes are cheap:
  * edit capture/beats.json, re-run capture ONLY if actions changed — otherwise
- * re-run this plus `herocap render` and the video updates in seconds.
+ * re-run this plus `cofisample render` and the video updates in seconds.
  */
 
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -124,7 +124,7 @@ export async function runOverlay(opts = {}) {
     timeline = JSON.parse(readFileSync(tlPath, 'utf8'));
   } catch (err) {
     throw new Error(
-      `cannot read ${tlPath} — ${err.message}. Run "herocap capture" first.`);
+      `cannot read ${tlPath} — ${err.message}. Run "cofisample capture" first.`);
   }
   if (!Array.isArray(timeline.beats) || timeline.beats.length === 0) {
     throw new Error(`${tlPath} contains no beats — the capture run produced nothing.`);
@@ -170,7 +170,7 @@ export async function runOverlay(opts = {}) {
       throw new Error(
         `overlay: presenter clip not found: ${pcfg.source}\n` +
         '  Point "presenter.source" in the profile at the webcam recording, or\n' +
-        '  render without it:  herocap overlay --no-presenter');
+        '  render without it:  cofisample overlay --no-presenter');
     }
     presenter = { cfg: pcfg, source: pcfg.source };
   }

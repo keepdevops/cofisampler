@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
- * herocap — record a real application UI and composite it into a captioned
+ * cofisample — record a real application UI and composite it into a captioned
  * hero video.
  *
- *   herocap <command> [--profile <dir-or-file>] [options]
+ *   cofisample <command> [--profile <dir-or-file>] [options]
  *
  * Commands:
  *   capture   record the app, writing work/base.webm + work/timeline.json
@@ -16,7 +16,7 @@
  *   serve     preview server that honours HTTP Range (needed for seeking)
  *   doctor    validate the profile and the toolchain without recording
  *
- * Flags are declared in core/flags.mjs and printed by `herocap <command>
+ * Flags are declared in core/flags.mjs and printed by `cofisample <command>
  * --help`; they are deliberately NOT listed again here, because a second copy
  * is a copy that goes stale.
  *
@@ -135,7 +135,7 @@ async function nativeCommand(driver, config) {
   try {
     const { executableOf } = await import('./core/driver/native-preflight.mjs');
     const { findPid } = await import('./core/driver/imgui-preflight.mjs');
-    const pid = findPid(config.port || process.env.HEROCAP_BRIDGE_PORT);
+    const pid = findPid(config.port || process.env.COFISAMPLE_BRIDGE_PORT);
     return pid ? executableOf(pid) : null;
   } catch {
     return null;
@@ -165,7 +165,7 @@ function buildForAgent(dir) {
 async function main() {
   const { command, flags } = parseArgs(process.argv);
   if (!command || command === 'help') {
-    // `herocap help path` — tokenize keeps only the first positional, so the
+    // `cofisample help path` — tokenize keeps only the first positional, so the
     // topic is read from argv rather than flags. Unknown names throw listing
     // the ones that exist, instead of printing the overview and looking like a success.
     const topic = process.argv.slice(3).find((a) => a && !a.startsWith('-'));
@@ -218,7 +218,7 @@ async function main() {
     }
     const name = flags.name || new URL(flags.url).hostname.replace(/[^a-z0-9]+/gi, '-');
     const dir = resolve(flags.dir || join(HERE, 'profiles', name));
-    log(`\u25b8 connecting "${name}" at ${flags.url || config.bundleId || `bridge ${config.port || process.env.HEROCAP_BRIDGE_PORT}`}`);
+    log(`\u25b8 connecting "${name}" at ${flags.url || config.bundleId || `bridge ${config.port || process.env.COFISAMPLE_BRIDGE_PORT}`}`);
     const found = await driver.probe(flags.url, {
       log, settleMs: settleMs(flags), storageState: flags['storage-state'], config,
     });
@@ -245,14 +245,14 @@ async function main() {
       // So `capture` picks the same driver that was used to look at the app.
       // `command` makes the startup hint name something that can actually be run.
       driver: driverSpec(driver, flags,
-        { port: config.port || process.env.HEROCAP_BRIDGE_PORT }, command),
+        { port: config.port || process.env.COFISAMPLE_BRIDGE_PORT }, command),
     });
     const entry = addApp(out.dir, name);
     log(`\u2713 registered "${entry.name}" \u2014 ${entry.dir}`);
     log('');
     log('  next:');
-    log(`    herocap doctor --profile ${out.dir}`);
-    log(`    herocap build  --profile ${out.dir}`);
+    log(`    cofisample doctor --profile ${out.dir}`);
+    log(`    cofisample build  --profile ${out.dir}`);
     return;
   }
 
@@ -284,8 +284,8 @@ async function main() {
     log(`✓ registered "${entry.name}" — ${entry.dir}`);
     log('');
     log('  next:');
-    log(`    herocap doctor --profile ${scaffolded.dir}`);
-    log(`    herocap build  --profile ${scaffolded.dir}`);
+    log(`    cofisample doctor --profile ${scaffolded.dir}`);
+    log(`    cofisample build  --profile ${scaffolded.dir}`);
     return;
   }
 
@@ -342,8 +342,8 @@ async function main() {
       log(`✓ registered "${entry.name}" — ${entry.dir}`);
       log('');
       log('  next:');
-      log(`    herocap doctor --profile ${entry.dir}`);
-      log(`    herocap build  --profile ${entry.dir}`);
+      log(`    cofisample doctor --profile ${entry.dir}`);
+      log(`    cofisample build  --profile ${entry.dir}`);
     }
     return;
   }
@@ -367,7 +367,7 @@ async function main() {
     const apps = listApps({ root: HERE });
     if (apps.length === 0) {
       log('no applications registered yet.');
-      log('  connect one:  herocap init --url http://localhost:3000');
+      log('  connect one:  cofisample init --url http://localhost:3000');
       return;
     }
     if (flags.json) {
@@ -379,7 +379,7 @@ async function main() {
       log(`${mark} ${a.name.padEnd(18)} ${(a.url || '?').padEnd(34)} ${a.dir}`);
     }
     if (apps.some((a) => !a.exists)) {
-      log('\n! = profile directory is missing — herocap apps --prune to drop them');
+      log('\n! = profile directory is missing — cofisample apps --prune to drop them');
     }
     return;
   }
@@ -392,7 +392,7 @@ async function main() {
       log,
     });
     server.ready.catch((err) => {
-      log(`herocap: ${err.message}`);
+      log(`cofisample: ${err.message}`);
       server.close();
       process.exit(2);
     });
@@ -405,7 +405,7 @@ async function main() {
     const args = [join(HERE, 'player', 'serve.mjs')];
     if (flags.port) args.push(String(flags.port));
     const r = spawnSync(process.execPath, args,
-      { stdio: 'inherit', env: { ...process.env, HEROCAP_DIST: flags.dist || '' } });
+      { stdio: 'inherit', env: { ...process.env, COFISAMPLE_DIST: flags.dist || '' } });
     process.exitCode = r.status ?? 0;
     return;
   }
@@ -571,7 +571,7 @@ async function main() {
     writeManifest({ work, dist, log });
     // Capture already set exitCode 1 on a missed beat, then overlay/narrate/render
     // still ran. Name those beats here so the last line is not render.sh's
-    // "preview: herocap serve" followed by a bare "exited 1".
+    // "preview: cofisample serve" followed by a bare "exited 1".
     if (process.exitCode) {
       let failures = [];
       try {
@@ -583,6 +583,6 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.error(`\nherocap: ${err.message}`);
+  console.error(`\ncofisample: ${err.message}`);
   process.exit(2);
 });

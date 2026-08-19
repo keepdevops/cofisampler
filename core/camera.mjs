@@ -1,5 +1,5 @@
 /**
- * The camera half of `herocap present`: what to record from, and where the
+ * The camera half of `cofisample present`: what to record from, and where the
  * recording actually starts.
  *
  * Pure by design, like core/presenter.mjs and core/subtitles.mjs. Device parsing

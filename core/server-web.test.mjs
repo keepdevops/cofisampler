@@ -28,7 +28,7 @@ test('Node will not drop a request that runs longer than five minutes', async ()
 test('localhost over IPv6 reaches the same UI', async () => {
   const res = await fetch(`http://[::1]:${port}/`);
   assert.equal(res.status, 200);
-  assert.match(await res.text(), /herocap/);
+  assert.match(await res.text(), /cofisample/);
 });
 
 test('/api/llm reports servers and misses, never a 500', async () => {
@@ -40,7 +40,7 @@ test('/api/llm reports servers and misses, never a 500', async () => {
   assert.equal(body.error, null);
 });
 
-test('/api/help is the same topics as herocap help', async () => {
+test('/api/help is the same topics as cofisample help', async () => {
   const { topicIds } = await import('./help.mjs');
   const res = await fetch(`${base}/api/help`);
   assert.equal(res.status, 200);

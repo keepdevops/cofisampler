@@ -172,7 +172,7 @@ export async function exploreApp(url, opts = {}) {
     } catch (err) {
       throw new Error(
         `explore: cannot reach ${url} — ${err.message}\n`
-        + '  Is the app running? herocap films a live UI; there is nothing to tour otherwise.');
+        + '  Is the app running? cofisample films a live UI; there is nothing to tour otherwise.');
     }
 
     const home = await probePage(page, { ...opts, url, log });

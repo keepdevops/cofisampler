@@ -1,5 +1,5 @@
 /**
- * Shared plumbing for the herocap web UI: DOM helpers, the API client, the log
+ * Shared plumbing for the cofisample web UI: DOM helpers, the API client, the log
  * pane, and the one piece of mutable state the panels coordinate through.
  *
  * Kept in its own module so beats.js and connect.js need not import each other.

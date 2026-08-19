@@ -1,7 +1,7 @@
 /**
- * The short list of things herocap will not press, in one place.
+ * The short list of things cofisample will not press, in one place.
  *
- * **herocap's job is to press things.** It films a product demonstrating
+ * **cofisample's job is to press things.** It films a product demonstrating
  * itself, and a demonstration that never deploys, launches, runs, submits or
  * generates anything is a tour of a settings page. So this list is deliberately
  * tiny, and every entry earns its place by breaking the *recording* — not by
@@ -65,12 +65,12 @@ export const NOISE = /(cookie|analytics|newsletter|remember me)/i;
  * The whole point of an application is to run it. "Launch Agent Swarm" is the
  * shot the video exists for, and "Configure Agents" is the paperwork before it —
  * so this is scored far above ordinary controls, high enough to beat both the
- * multi-word bonus and DOM order. Without it herocap pressed whichever button
+ * multi-word bonus and DOM order. Without it cofisample pressed whichever button
  * came first in the markup, which on a real agent platform meant filming the
  * configuration screen and never the swarm.
  *
  * Note what this list is: the same vocabulary that used to REFUSE these verbs,
- * inverted. Deploy, Run, Launch and Generate went from the thing herocap would
+ * inverted. Deploy, Run, Launch and Generate went from the thing cofisample would
  * not touch to the thing it goes looking for, which is the correct reading of
  * what a hero video is.
  *
@@ -169,7 +169,7 @@ export function bareLabel(label) {
  * question rather than an identity one, and with no visible text the id is the
  * only thing that says what the control does. Falling back to it keeps the
  * refusal list meaning the same thing in a native app as in a browser —
- * otherwise stripping the id would quietly hand herocap the ability to press
+ * otherwise stripping the id would quietly hand cofisample the ability to press
  * "delete", which is the exact failure the stripping exists to prevent.
  *
  * Separators become spaces so the anchored patterns can see a word boundary:
@@ -196,7 +196,7 @@ export function refusedByUser(refuse, label) {
 }
 
 /**
- * May herocap operate this control?
+ * May cofisample operate this control?
  *
  * The single question every path asks. Returns a reason rather than a boolean,
  * because a control that silently did not make it into the video is

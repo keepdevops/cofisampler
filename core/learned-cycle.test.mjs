@@ -21,7 +21,7 @@ import { index } from './knowledge/retrieve.mjs';
 import { flowRankBoost } from './knowledge/flows.mjs';
 
 let dir;
-before(() => { dir = mkdtempSync(join(tmpdir(), 'herocap-cycle-')); });
+before(() => { dir = mkdtempSync(join(tmpdir(), 'cofisample-cycle-')); });
 after(() => rmSync(dir, { recursive: true, force: true }));
 
 const lines = () => { const out = []; return { out, log: (m) => out.push(m) }; };
@@ -226,7 +226,7 @@ test('a route named once steers the tour that follows it', () => {
 
 test('a store that cannot be written warns and does not throw', () => {
   // A tour that produced a video must not fail because a cache could not be
-  // written — but silence is how herocap would appear to stop learning with
+  // written — but silence is how cofisample would appear to stop learning with
   // nobody able to say when it started.
   const { log, out } = lines();
   const r = recall('unwritable', { dir });
@@ -317,7 +317,7 @@ test('a failure on some OTHER selector is not blamed on the anchor', () => {
   assert.deepEqual(rotsFrom(store, [{ id: 'b1', label: 'Run', selector: '#other' }], [{ id: 'b1' }]), []);
 });
 
-test('a failure herocap has no anchor for teaches nothing', () => {
+test('a failure cofisample has no anchor for teaches nothing', () => {
   assert.deepEqual(rotsFrom({}, [{ id: 'b1', label: 'Run', selector: '#run' }], [{ id: 'b1' }]), []);
 });
 

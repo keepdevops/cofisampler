@@ -75,14 +75,14 @@
       video.appendChild(node);
     }
     // Tracks must be in the DOM before load() for the browser to pick them up.
-    window.herocapAudio.appendTracks(video, captions);
+    window.cofisampleAudio.appendTracks(video, captions);
     if (poster) video.poster = poster;
     video.load();
   }
 
   /**
    * Adopt the application's brand colours. Only the two accents: the page's own
-   * neutrals stay herocap's and keep adapting to light/dark, and every other
+   * neutrals stay cofisample's and keep adapting to light/dark, and every other
    * primary-family token is derived from --color-primary in player.css, so these
    * two values re-tint the whole chrome.
    */
@@ -95,7 +95,7 @@
 
   /** Put the resolved content on the page. */
   async function loadMedia() {
-    const c = await window.herocapViewer.resolveContent(readFallback);
+    const c = await window.cofisampleViewer.resolveContent(readFallback);
     applySources(c.sources, c.poster, c.captions);
     applyIdentity(c);
     applyTheme(c.theme);
@@ -239,7 +239,7 @@
     if (chapters[i + 1]) seek(chapters[i + 1].start, true);
   });
 
-  const audio = window.herocapAudio.attach({
+  const audio = window.cofisampleAudio.attach({
     video, muteBtn: $('mute'), ccBtn: $('cc'), say,
   });
 
@@ -294,15 +294,15 @@
     const src = video.currentSrc || '(no source resolved)';
     const n = video.querySelectorAll('source').length;
     say(`cannot load the video (${src}) — none of the ${n} source(s) played. `
-        + 'Run `herocap render` to produce the encodes and dist/manifest.json.', 'error');
+        + 'Run `cofisample render` to produce the encodes and dist/manifest.json.', 'error');
     $('bigplay').hidden = true;
   });
 
-  if (!window.herocapViewer) {
+  if (!window.cofisampleViewer) {
     // manifest.js failed to load — without it there is no way to find the video,
     // so say so rather than sit on an empty <video> forever.
     say('player/manifest.js did not load — the page cannot find the video. '
-        + 'Open this page with `herocap serve`.', 'error');
+        + 'Open this page with `cofisample serve`.', 'error');
   } else {
     loadMedia().catch((err) => say(`loading failed: ${err.message}`, 'error'));
   }

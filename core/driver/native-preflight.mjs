@@ -41,7 +41,7 @@ export function commandFromLsof(stdout) {
 /**
  * The startup command as reported by `ps`, so the startup hint can be RUN.
  *
- * The first version of that hint said `HEROCAP_BRIDGE_PORT=7788 aigui`, and
+ * The first version of that hint said `COFISAMPLE_BRIDGE_PORT=7788 aigui`, and
  * `aigui` is on nobody's PATH — the one instruction doctor gives could not be
  * followed. Scaffolding has a live process in front of it, so the honest thing
  * is to ask that process what it is.
@@ -78,7 +78,7 @@ export function screenSize() {
  *
  * `config.pid` is a given, not discovered here — resolving one from a bridge
  * port is `imgui-preflight.mjs`'s job, and a future ax driver will have its
- * own way of finding a pid too (Task 6). Falling back to HEROCAP_APP_PID
+ * own way of finding a pid too (Task 6). Falling back to COFISAMPLE_APP_PID
  * stays here because that variable is generic: it removes the same "look the
  * pid up by hand" step for any native driver, not only one with a bridge.
  *
@@ -93,7 +93,7 @@ export async function observeMachine(config = {}) {
 
   seen.swiftc = spawnSync('swiftc', ['--version'], { encoding: 'utf8' }).status === 0;
 
-  seen.pid = Number(config.pid || process.env.HEROCAP_APP_PID) || null;
+  seen.pid = Number(config.pid || process.env.COFISAMPLE_APP_PID) || null;
 
   if (seen.swiftc && seen.pid) {
     try {
@@ -144,7 +144,7 @@ export async function observeMachine(config = {}) {
  *
  * A problem stops the run; a warning is said and carried on with. The split
  * matters: refusing a window that hangs off the edge of a display would be
- * herocap deciding how someone arranges their desktop, but saying nothing means
+ * cofisample deciding how someone arranges their desktop, but saying nothing means
  * a silently cropped recording.
  */
 export function machineReport(seen = {}, opts = {}) {
@@ -184,7 +184,7 @@ export function machineReport(seen = {}, opts = {}) {
     problems.push(
       `could not read a window frame for pid ${seen.pid}`
       + (seen.windowReason ? `: ${seen.windowReason}. ` : '. ')
-      + 'herocap films what is on screen — an unhidden, un-minimised window on '
+      + 'cofisample films what is on screen — an unhidden, un-minimised window on '
       + 'the Space you are looking at is what it needs');
   }
 

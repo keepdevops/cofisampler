@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * Stage 1.5 of the herocap pipeline: cut the dead air out.
+ * Stage 1.5 of the cofisample pipeline: cut the dead air out.
  *
- *   herocap degap [--work work] [--dry-run]
+ *   cofisample degap [--work work] [--dry-run]
  *
  * Reads work/timeline.json's `gaps` — spans capture.mjs recorded as "the film
  * was waiting on the stack, not on anything worth watching" (weight loading
@@ -137,9 +137,9 @@ export function runDegap(opts = {}) {
   const out = join(args.work, 'base.degapped.mp4');
 
   if (!existsSync(tlPath)) {
-    throw new Error(`missing ${tlPath} — run: herocap capture`);
+    throw new Error(`missing ${tlPath} — run: cofisample capture`);
   }
-  if (!existsSync(base)) throw new Error(`missing ${base} — run: herocap capture`);
+  if (!existsSync(base)) throw new Error(`missing ${base} — run: cofisample capture`);
 
   const timeline = JSON.parse(readFileSync(tlPath, 'utf8'));
   if (timeline.degapped) {

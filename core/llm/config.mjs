@@ -2,7 +2,7 @@
  * CLI / UI flags → the `{ url, model }` bag `core/llm/compatible.mjs` already
  * reads. The engine has honoured config.url for as long as it has existed;
  * nothing used to pass one, so a llama-server on the machine was invisible
- * unless HEROCAP_LLM_URL was exported in the process that started herocap.
+ * unless COFISAMPLE_LLM_URL was exported in the process that started cofisample.
  */
 
 function trim(v) {

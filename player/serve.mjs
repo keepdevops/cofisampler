@@ -17,11 +17,11 @@ import { listenOnFreePort, alsoListenIpv6 } from '../core/listen.mjs';
 import { join, normalize, extname, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// Two roots: the player ships with herocap, the rendered video belongs to the
+// Two roots: the player ships with cofisample, the rendered video belongs to the
 // profile. index.html asks for ../dist/hero.webm, so /dist/* is mapped to the
-// profile's dist directory (HEROCAP_DIST, or ./dist relative to the cwd).
+// profile's dist directory (COFISAMPLE_DIST, or ./dist relative to the cwd).
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const DIST = resolve(process.env.HEROCAP_DIST || join(process.cwd(), 'dist'));
+const DIST = resolve(process.env.COFISAMPLE_DIST || join(process.cwd(), 'dist'));
 const PORT = Number(process.argv[2]) || 4173;
 
 const TYPES = {
@@ -62,7 +62,7 @@ function onRequest(req, res) {
 
   // Contain every request inside ROOT — normalize() collapses any ../ escape.
   const rel = normalize(url).replace(/^(\.\.[/\\])+/, '');
-  // /dist/* comes from the profile, everything else from herocap itself.
+  // /dist/* comes from the profile, everything else from cofisample itself.
   const inDist = rel === '/dist' || rel.startsWith('/dist/');
   const base = inDist ? DIST : ROOT;
   const file = inDist ? join(DIST, rel.slice('/dist'.length)) : join(ROOT, rel);
@@ -124,10 +124,10 @@ listenOnFreePort(server, {
   log: (m) => console.log(m),
 }).then(async (actual) => {
   await alsoListenIpv6(() => createServer(onRequest), actual);
-  console.log(`herocap preview → http://localhost:${actual}/player/index.html`);
+  console.log(`cofisample preview → http://localhost:${actual}/player/index.html`);
   console.log(`  serving video from ${DIST}`);
   console.log('(Range requests supported, so scrubbing and chapter jumps work.)');
 }).catch((err) => {
-  console.error(`\nherocap: ${err.message}`);
+  console.error(`\ncofisample: ${err.message}`);
   process.exit(2);
 });

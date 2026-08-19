@@ -1,5 +1,5 @@
 /**
- * The three record kinds herocap keeps besides controls.
+ * The three record kinds cofisample keeps besides controls.
  *
  * Every one of these is EVIDENCE — what was seen, when, how often. No verdict
  * is stored, because a store whose wrong lesson you can find is a store you can

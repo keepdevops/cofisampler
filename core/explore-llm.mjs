@@ -12,7 +12,7 @@
  *
  * It is a separate module for two reasons: explore.mjs is already at its size
  * budget, and — more usefully — this makes the LLM strictly additive. Delete
- * this file and herocap still tours applications; it just sees fewer of them.
+ * this file and cofisample still tours applications; it just sees fewer of them.
  */
 
 import { probePage } from './probe.mjs';

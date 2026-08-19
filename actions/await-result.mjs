@@ -20,7 +20,7 @@ import { timeoutMs } from '../core/beats-schema.mjs';
  *   quiet      the page's text stopped changing for `quiet` seconds
  *
  * The last is the general one, and the reason this works on an application
- * herocap knows nothing about: whatever "done" looks like, it looks like the
+ * cofisample knows nothing about: whatever "done" looks like, it looks like the
  * page settling down. `timeout` bounds it, and a timeout is REPORTED rather
  * than thrown — a result that never came is a fact about the run worth seeing
  * in the video, not a reason to throw the whole capture away.
@@ -109,7 +109,7 @@ export async function awaitResult(page, { beat, pacing, log, since, gaps }) {
  * capture.mjs has offered every action a `gaps` array since the beginning and
  * nothing ever pushed to it, which made `degap` a stage that reliably reported
  * "no dead-air gaps recorded". awaitResult is the action that produces dead air
- * by definition: filming herocap's own connect dialog, a probe that normally
+ * by definition: filming cofisample's own connect dialog, a probe that normally
  * answers in two seconds took forty-five under a live recording, and the cut
  * carried forty-five seconds of an unchanged screen with a caption sitting on
  * it. The result was worth filming; the wait for it never is.

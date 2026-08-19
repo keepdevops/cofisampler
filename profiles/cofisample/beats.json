@@ -1,12 +1,12 @@
 {
-  "$comment": "herocap filming its own web UI. The camera is on the browser UI at :4180; every run it presses is aimed at the bundled demo app on :5170 — never at :4180, or herocap records itself recording itself. The ?app= in the url matters: without it the opening frame is whatever profile happens to be first in your registry.",
+  "$comment": "cofisample filming its own web UI. The camera is on the browser UI at :4180; every run it presses is aimed at the bundled demo app on :5170 — never at :4180, or cofisample records itself recording itself. The ?app= in the url matters: without it the opening frame is whatever profile happens to be first in your registry.",
   "video": {
     "width": 1600,
     "height": 900,
     "fps": 30,
     "theme": "dark",
     "url": "http://localhost:4180/?app=demo-app",
-    "title": "herocap",
+    "title": "cofisample",
     "tagline": "Record a real app. Ship the video."
   },
   "pacing": {
@@ -17,9 +17,9 @@
   "beats": [
     {
       "id": "01-open",
-      "chapter": "herocap",
+      "chapter": "cofisample",
       "caption": "Record a real app. Ship the video.",
-      "narration": "This is herocap. It films an application you already run.",
+      "narration": "This is cofisample. It films an application you already run.",
       "action": "hold",
       "selector": "#main",
       "hold": 2.45,
@@ -29,7 +29,7 @@
       "id": "02-pick",
       "chapter": "Point it at an app",
       "caption": "Point it at an app you already run.",
-      "narration": "Everything herocap knows about your app lives in a profile directory.",
+      "narration": "Everything cofisample knows about your app lives in a profile directory.",
       "action": "hover",
       "selector": "#apps",
       "label": "the app picker",
@@ -101,9 +101,9 @@
     },
     {
       "id": "99-outro",
-      "chapter": "herocap",
-      "caption": "herocap",
-      "narration": "herocap. Point it at what you built.",
+      "chapter": "cofisample",
+      "caption": "cofisample",
+      "narration": "cofisample. Point it at what you built.",
       "action": "hold",
       "selector": "#main",
       "hold": 2.45,

@@ -1,5 +1,5 @@
 /**
- * How-to topics are one list, read by `herocap help <topic>` and GET /api/help.
+ * How-to topics are one list, read by `cofisample help <topic>` and GET /api/help.
  * A second copy in the wrapper or the web page is the copy that goes stale.
  *
  *   node --test core/help.test.mjs
@@ -45,6 +45,10 @@ test('the llm topic requires both fields and refuses treating an app port as a m
   assert.match(body, /\/v1\/chat\/completions/);
   assert.match(body, /both/i);
   assert.match(body, /--llm-url/);
+  assert.match(body, /matrix-safe/);
+  assert.match(body, /9000/);
+  assert.match(body, /9090/);
+  assert.match(body, /\/v1\/models/);
 });
 
 test('unlearn sheds the last video; pipeline names Check setup then Make video', () => {
@@ -81,14 +85,14 @@ test('unknown topic names the ones that exist', () => {
   assert.throws(() => lookupTopic('telepathy'), new RegExp(topicIds().join(', ')));
 });
 
-test('lookup is case-insensitive so herocap help PATH still works', () => {
+test('lookup is case-insensitive so cofisample help PATH still works', () => {
   assert.equal(lookupTopic('PATH').id, 'path');
 });
 
 test('formatTopic is what the CLI prints', () => {
   const t = lookupTopic('path');
   const out = formatTopic(t);
-  assert.match(out, /^herocap help path — /);
+  assert.match(out, /^cofisample help path — /);
   assert.match(out, /--path/);
 });
 
@@ -96,7 +100,7 @@ test('topicsUsage lists every id for the overview', () => {
   const lines = [];
   topicsUsage((m) => lines.push(m));
   const text = lines.join('\n');
-  assert.match(text, /herocap help <topic>/);
+  assert.match(text, /cofisample help <topic>/);
   for (const id of topicIds()) assert.match(text, new RegExp(`\\b${id}\\b`));
 });
 
@@ -105,17 +109,17 @@ test('helpPayload is the JSON GET /api/help returns', () => {
   assert.deepEqual(body.topics.map((t) => t.id), topicIds());
 });
 
-test('herocap help lists topics; herocap help path prints one', () => {
+test('cofisample help lists topics; cofisample help path prints one', () => {
   const overview = execFileSync(process.execPath, [cli, 'help'], { encoding: 'utf8' });
-  assert.match(overview, /herocap help <topic>/);
+  assert.match(overview, /cofisample help <topic>/);
   for (const id of topicIds()) assert.match(overview, new RegExp(`\\b${id}\\b`));
 
   const path = execFileSync(process.execPath, [cli, 'help', 'path'], { encoding: 'utf8' });
   assert.match(path, /--path/);
-  assert.doesNotMatch(path, /herocap <command>/);
+  assert.doesNotMatch(path, /cofisample <command>/);
 });
 
-test('herocap help telepathy names the topics rather than printing the overview', () => {
+test('cofisample help telepathy names the topics rather than printing the overview', () => {
   let err;
   try {
     execFileSync(process.execPath, [cli, 'help', 'telepathy'], {

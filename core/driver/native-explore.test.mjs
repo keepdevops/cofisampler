@@ -198,7 +198,7 @@ test('when Escape does not close a menu, the opener is pressed again to close it
   // menu bar item a second time closed it immediately.
   //
   // Without this fallback the walk stops at the FIRST menu on such an app, so
-  // the tour is one screen long and the reason looks like a herocap bug.
+  // the tour is one screen long and the reason looks like a cofisample bug.
   const app = fakeApp({
     escapeWorks: false,
     home: [ctl(1, 'File'), ctl(2, 'View')],

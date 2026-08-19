@@ -2,11 +2,11 @@
  * The ImGui bridge half of native preflight — everything `native-preflight.mjs`
  * does NOT know: finding a pid by the port a bridge listens on, fetching
  * `/widgets` to see whether it is answering, and the diagnostics that mention
- * `HEROCAP_BRIDGE_PORT` by name.
+ * `COFISAMPLE_BRIDGE_PORT` by name.
  *
  * This is genuinely ImGui's: a driver with no bridge (ax, Task 6 onward) has
  * no port to probe and no `/widgets` to fetch, so telling it to set
- * `HEROCAP_BRIDGE_PORT` would be telling it to fix a problem it does not have.
+ * `COFISAMPLE_BRIDGE_PORT` would be telling it to fix a problem it does not have.
  * `nativeChecks` here composes this module's bridge checks with
  * `native-preflight.mjs`'s machine checks so the combined report doctor
  * prints for an ImGui profile is exactly what it printed before the split.
@@ -18,7 +18,7 @@ import { executableOf, observeMachine, machineReport } from './native-preflight.
 /**
  * Which process is serving the bridge port.
  *
- * Removes HEROCAP_APP_PID from the common case. Requiring it meant looking a
+ * Removes COFISAMPLE_APP_PID from the common case. Requiring it meant looking a
  * pid up by hand before every run, and a stale one silently films whatever
  * process has since inherited that number — the port is already in the profile,
  * and whoever is listening on it IS the application.
@@ -36,7 +36,7 @@ export function pidFromLsof(stdout) {
     throw new Error(
       `imgui: ${pids.size} processes are listening on that port (${[...pids].join(', ')}). `
       + 'Filming the wrong one of two is silent and total, so pick one with '
-      + 'HEROCAP_APP_PID or driver.pid');
+      + 'COFISAMPLE_APP_PID or driver.pid');
   }
   return [...pids][0];
 }
@@ -56,7 +56,7 @@ export function findPid(port) {
  * and records nothing.
  */
 export async function observe(config = {}) {
-  const port = config.port || process.env.HEROCAP_BRIDGE_PORT;
+  const port = config.port || process.env.COFISAMPLE_BRIDGE_PORT;
   const seen = { port, bridge: { reachable: false }, discovered: false };
 
   try {
@@ -75,7 +75,7 @@ export async function observe(config = {}) {
     if (first) seen.running = { pid: first, command: executableOf(first) || config.name };
   }
 
-  let pid = Number(config.pid || process.env.HEROCAP_APP_PID) || null;
+  let pid = Number(config.pid || process.env.COFISAMPLE_APP_PID) || null;
   if (!pid && port) {
     try {
       pid = findPid(port);
@@ -128,11 +128,11 @@ export function nativeChecks(seen = {}, opts = {}) {
         `${seen.running.command} is already running (pid ${seen.running.pid}) but nothing is `
         + `answering the bridge on :${port}. The bridge is inert unless the variable was set `
         + 'at startup, and it cannot be enabled on a running process. Quit it and restart:\n'
-        + `         HEROCAP_BRIDGE_PORT=${port} ${seen.running.command}`);
+        + `         COFISAMPLE_BRIDGE_PORT=${port} ${seen.running.command}`);
     } else {
       problems.push(
         `nothing is answering the ImGui bridge on :${port} (${seen.bridge?.reason || 'no reason given'}). `
-        + `Start the app with HEROCAP_BRIDGE_PORT=${port}`);
+        + `Start the app with COFISAMPLE_BRIDGE_PORT=${port}`);
     }
   }
 
