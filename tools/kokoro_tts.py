@@ -79,6 +79,7 @@ def main():
              "pip install kokoro-onnx soundfile   "
              "(or set COFISAMPLE_PYTHON to an interpreter that has them)")
     try:
+        import numpy as np
         import soundfile as sf
     except ImportError as err:
         fail(f"soundfile is not installed for {sys.executable} — {err}",
@@ -88,6 +89,24 @@ def main():
         kokoro = Kokoro(model, voices)
     except Exception as err:                      # noqa: BLE001 — reported, not swallowed
         fail(f"could not load the Kokoro model — {err}")
+
+    # kokoro-onnx 0.4.x always sends speed as int32 on the input_ids export
+    # path. The v1.1 ONNX graphs expect float32 (and the reverse exists on
+    # older graphs). Cast to whatever this session actually declared so a
+    # working model is not rejected as a missing voice.
+    speed_type = next(
+        (i.type for i in kokoro.sess.get_inputs() if i.name == "speed"),
+        "tensor(float)")
+    speed_dtype = np.int32 if "int" in speed_type else np.float32
+    _sess_run = kokoro.sess.run
+
+    def _run(output_names, input_feed, **kwargs):
+        feed = dict(input_feed)
+        if "speed" in feed:
+            feed["speed"] = np.asarray(feed["speed"], dtype=speed_dtype)
+        return _sess_run(output_names, feed, **kwargs)
+
+    kokoro.sess.run = _run
 
     voice = req.get("voice") or "af_heart"
     speed = float(req.get("speed") or 1.0)
