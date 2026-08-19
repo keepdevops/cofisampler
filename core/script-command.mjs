@@ -23,6 +23,7 @@ import { digestEvidence, evidenceIsUsable } from './evidence.mjs';
 import { resolveWriter } from './script/index.mjs';
 import { applyScript, beatPlan } from './script/apply.mjs';
 import { overBudget, spokenWords } from './word-budget.mjs';
+import { llmConfigFrom, llmEngineFrom } from './llm/config.mjs';
 
 export const BACKUP_SUFFIX = '.bak';
 
@@ -117,7 +118,8 @@ export async function composeScript(opts = {}) {
   const usable = evidenceIsUsable(digest);
   if (!usable.ok) throw new Error(`script: ${usable.reason}`);
 
-  const writer = resolveWriter(opts.writer ?? 'auto');
+  const llm = opts.llm || {};
+  const writer = resolveWriter(opts.writer ?? 'auto', { llm });
   log(`▸ writer: ${writer.name}`);
 
   // Per-beat word budgets are how a length target reaches the DIALOGUE. Without
@@ -146,6 +148,8 @@ export async function composeScript(opts = {}) {
     // the default, and it is the one whose lines are thinnest without it.
     appHelp: opts.appHelp || null,
     log,
+    llm,
+    engine: opts.engine,
   };
   const script = await writer.write({ ...ctx, plan });
   const merged = applyScript(beats, script);
@@ -208,6 +212,8 @@ export async function scriptCommand(opts = {}) {
   const before = profile.spec.beats;
   const out = await composeScript({
     probe, beats: before, name: profile.name, writer: flags.writer, log,
+    llm: llmConfigFrom(flags),
+    engine: llmEngineFrom(flags),
   });
 
   if (out.changed === 0) {

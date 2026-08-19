@@ -17,8 +17,8 @@ import assert from 'node:assert/strict';
 import { screenBeats } from './plan-screen.mjs';
 
 const nav = (beats) => beats
-  .filter((b) => ['goto', 'click', 'tabTo'].includes(b.action))
-  .map((b) => `${b.action}:${b.url || b.text}`);
+  .filter((b) => ['goto', 'click', 'tabTo', 'selectOption'].includes(b.action))
+  .map((b) => `${b.action}:${b.option || b.url || b.text}`);
 
 const screen = (over = {}) => ({
   name: 'Graph', text: 'Graph', selector: 'button', probe: {}, ...over,
@@ -68,6 +68,17 @@ test('a screen reached by pressing a button replays that press', () => {
   assert.deepEqual(nav(screenBeats(s, 1, 50, { homeUrl: 'http://localhost:5180' })), ['click:Graph']);
 });
 
+test('a screen reached by picking a dropdown option is replayed as selectOption', () => {
+  // Clicking the picker label would only re-open the closed menu. The capture
+  // has to choose the same option the explorer did, or the graph never loads.
+  const s = screen({
+    kind: 'option', url: 'http://localhost:5180/',
+    steps: [{ selector: '#graph', text: 'alpha', action: 'selectOption', option: 'alpha' }],
+  });
+  assert.deepEqual(nav(screenBeats(s, 1, 50, { homeUrl: 'http://localhost:5180' })),
+    ['selectOption:alpha']);
+});
+
 test('a tab is still switched to, not clicked blind', () => {
   const s = screen({ kind: 'tab', url: 'http://localhost:5180/', selector: '[role=tab]' });
   assert.deepEqual(nav(screenBeats(s, 1, 50, { homeUrl: 'http://localhost:5180' })), ['tabTo:Graph']);
@@ -103,6 +114,37 @@ test('a code editor is typed a snippet, not a greeting', () => {
   assert.ok(t, 'expected a type beat');
   assert.equal(/Hello from herocap/.test(t.text), false);
   assert.match(t.text, /A -> B/);
+});
+
+test('a full code editor is not typed over unless this screen is Fix', () => {
+  // fill('') then 27 chars is how Graph connect lost User/App ports: the tour
+  // probed the default PlantUML, capture typed over it, then the ports were gone.
+  const plantuml = {
+    selector: 'div.cm-content',
+    tag: 'div',
+    disabled: false,
+    text: '@startuml\nUser -> App\n@enduml',
+  };
+  const tab = screen({
+    kind: 'home',
+    probe: {
+      inputs: [plantuml],
+      buttons: [{ text: 'Fix / Convert', selector: 'button', disabled: false }],
+      landmarks: [{ selector: 'main', tag: 'main' }],
+    },
+  });
+  assert.equal(screenBeats(tab, 0, 50, {}).some((b) => b.action === 'type'), false,
+    'Fix / Convert is a tab, not a repair control');
+
+  const empty = screen({
+    kind: 'home',
+    probe: {
+      inputs: [{ selector: 'div.cm-content', tag: 'div', disabled: false, text: '' }],
+      landmarks: [{ selector: 'main', tag: 'main' }],
+    },
+  });
+  assert.ok(screenBeats(empty, 0, 50, {}).some((b) => b.action === 'type'),
+    'an empty editor still gets a type beat');
 });
 
 

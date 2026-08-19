@@ -83,10 +83,10 @@ test('a field that is only a wrapper still types something broken', () => {
   assert.match(typed, /startuml/);
 });
 
-test('a retrieved sample is what gets typed, not the live field and not a greeting', () => {
+test('a retrieved sample is what gets typed when the field is empty', () => {
   // That is why the RAG exists: the last tour of THIS app saw Python in the
-  // editor, so the next one types Python even if the field currently holds
-  // something else. Core does not keep a language catalogue.
+  // editor, so the next one types Python into an empty field. Core does not
+  // keep a language catalogue.
   const knowledge = index(recordsFrom({
     app: 'x',
     samples: {
@@ -97,9 +97,29 @@ test('a retrieved sample is what gets typed, not the live field and not a greeti
     },
   }));
   const typed = sampleInput(
-    { selector: 'div.cm-content', tag: 'div', text: '@startuml\nA -> B' },
+    { selector: 'div.cm-content', tag: 'div', text: '' },
     { knowledge },
   );
   assert.match(typed, /def main/);
-  assert.equal(/@startuml/.test(typed), false);
+});
+
+test('a live code document wins over a prompt sitting in the store', () => {
+  // "Generate a sequence diagram" (27 chars) replacing 149 of PlantUML is how
+  // Graph connect lost its ports. The field already holds the document.
+  const knowledge = index(recordsFrom({
+    app: 'x',
+    samples: {
+      'type:div.cm-content': {
+        kind: 'type', selector: 'div.cm-content',
+        text: 'Generate a sequence diagram',
+      },
+    },
+  }));
+  const typed = sampleInput(
+    { selector: 'div.cm-content', tag: 'div', text: '@startuml\nUser -> App\n@enduml' },
+    { knowledge },
+  );
+  assert.match(typed, /@startuml/);
+  assert.match(typed, /User -> App/);
+  assert.equal(/Generate a sequence diagram/.test(typed), false);
 });

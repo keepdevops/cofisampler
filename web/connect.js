@@ -48,6 +48,10 @@ function tourBody() {
     path: val('#path'),
     pathOnly: Boolean(val('#path')),
     refuse: val('#refuse'),
+    ...llmConnectBody({
+      url: $('#tourllmurl')?.value,
+      model: $('#tourllmmodel')?.value,
+    }),
   };
 }
 
@@ -62,6 +66,7 @@ function tourBody() {
  */
 
 import { $, el, api, say, state } from './shared.js';
+import { llmConnectBody } from './llm-fields.js';
 
 const KINDS = ['buttons', 'inputs', 'tabs', 'scrollables', 'landmarks'];
 

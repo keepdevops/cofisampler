@@ -264,3 +264,21 @@ export async function runCapture(profile, opts = {}) {
 
   return timeline;
 }
+
+/**
+ * Last word of a `build` that encoded anyway after a beat failed on camera.
+ *
+ * Overlay, narrate and render still run — the video is in dist/ — but the
+ * process exits 1 so a missing scene is not a clean run. Without this, the last
+ * lines were render.sh's "preview: herocap serve" plus the manifest tick, and
+ * the UI's "exited 1" looked like the player had failed to start.
+ */
+export function reportUncleanBuild(log, failures) {
+  const ids = (failures || []).map((f) => f.id || f).filter(Boolean);
+  if (ids.length) {
+    log(`✗ ${ids.length} beat(s) missed on camera: ${ids.join(', ')}`);
+    log('  dist/ has the video anyway. Exit 1 is those missing scenes, not herocap serve.');
+    return;
+  }
+  log('✗ the run is not clean (a beat never worked). dist/ has the video anyway.');
+}

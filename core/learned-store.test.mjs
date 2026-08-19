@@ -14,7 +14,7 @@ import { mkdtempSync, writeFileSync, readFileSync, existsSync, rmSync, mkdirSync
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import {
-  loadLearned, saveLearned, loadAllLearned, BACKUP_SUFFIX, SECTIONS,
+  loadLearned, saveLearned, loadAllLearned, forgetLearned, BACKUP_SUFFIX, SECTIONS,
 } from './learned-store.mjs';
 
 let dir;
@@ -119,6 +119,33 @@ test('a section that is not an object is replaced rather than trusted', () => {
     JSON.stringify({ app: 'odd', controls: [], screens: 'no', anchors: null }));
   const store = loadLearned('odd', { dir });
   for (const section of SECTIONS) assert.deepEqual(store[section], {});
+});
+
+test('forgetting an app deletes its store and keeps a .bak', () => {
+  saveLearned({ app: 'wipe-me', controls: { Debug: { attempts: 2 } } }, { dir });
+  const path = join(dir, 'wipe-me.json');
+  assert.equal(forgetLearned('wipe-me', { dir }), path);
+  assert.equal(existsSync(path), false, 'the live store is gone');
+  const bak = JSON.parse(readFileSync(`${path}${BACKUP_SUFFIX}`, 'utf8'));
+  assert.ok(bak.controls.Debug, 'the undo holds what was forgotten');
+  assert.deepEqual(loadLearned('wipe-me', { dir }).controls, {},
+    'a later recall starts empty');
+});
+
+test('forgetting an app herocap never toured is a no-op, not an error', () => {
+  assert.equal(forgetLearned('never-toured', { dir }), null);
+});
+
+test('forgetting one app does not touch another', () => {
+  saveLearned({ app: 'keep', controls: { Run: { attempts: 1 } } }, { dir });
+  saveLearned({ app: 'drop', controls: { Debug: { attempts: 1 } } }, { dir });
+  forgetLearned('drop', { dir });
+  assert.ok(loadLearned('keep', { dir }).controls.Run);
+  assert.deepEqual(loadLearned('drop', { dir }).controls, {});
+});
+
+test('a profile name that is a path cannot delete files outside the store', () => {
+  assert.throws(() => forgetLearned('../escape', { dir }), /name/i);
 });
 
 test('saving a store that predates a section does not write undefined', () => {

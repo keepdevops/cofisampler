@@ -80,7 +80,7 @@ function pickRadios(list = [], refuse = []) {
  * caption reads "No saved graphs" — technically an option, obviously not a
  * demonstration.
  */
-const PLACEHOLDER = /^(\s*[-—–]\s*$|none\b|no\s|select\b|choose\b|pick\b|please\s|\(.*\)$|—)/i;
+export const PLACEHOLDER = /^(\s*[-—–]\s*$|none\b|no\s|select\b|choose\b|pick\b|please\s|\(.*\)$|—)/i;
 
 /**
  * An option, as a caption.
@@ -95,6 +95,11 @@ export function shortOption(option) {
   const raw = String(option || '').trim();
   const tail = raw.includes('/') ? raw.split('/').filter(Boolean).pop() : raw;
   return tail.length > 52 ? `${tail.slice(0, 51).replace(/[\s._-]+$/, '')}…` : tail;
+}
+
+export function otherOptions(s) {
+  return (s.options || [])
+    .filter((o) => o && o !== s.value && !PLACEHOLDER.test(String(o).trim()));
 }
 
 /** How many other options a single dropdown is worth filming. */
@@ -112,8 +117,7 @@ function pickSelects(list = [], refuse = []) {
   const out = [];
   for (const s of list) {
     if (!usable(s, refuse) || NOISE.test(s.text || '')) continue;
-    const others = (s.options || [])
-      .filter((o) => o && o !== s.value && !PLACEHOLDER.test(String(o).trim()));
+    const others = otherOptions(s);
     for (const option of others.slice(0, OPTIONS_PER_SELECT)) {
       out.push({ control: s, option });
     }

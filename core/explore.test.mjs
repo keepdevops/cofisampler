@@ -17,7 +17,8 @@ import { judgeTarget } from './explore-nav.mjs';
 
 /** A probe, with only the fields signature() has any business reading. */
 const probe = ({ title = 'Console', h1 = 'Console', h2, h3, buttons = 2,
-  inputs = 0, checkboxes = 0, radios = 0, selects = 0 } = {}) => ({
+  inputs = 0, checkboxes = 0, radios = 0, selects = 0, ports = 0,
+  selectValue } = {}) => ({
   copy: {
     title,
     h1: h1 ? [h1] : [],
@@ -28,7 +29,11 @@ const probe = ({ title = 'Console', h1 = 'Console', h2, h3, buttons = 2,
   inputs: Array.from({ length: inputs }, (_, i) => ({ selector: `#i${i}` })),
   checkboxes: Array.from({ length: checkboxes }, (_, i) => ({ selector: `#c${i}` })),
   radios: Array.from({ length: radios }, (_, i) => ({ selector: `#r${i}` })),
-  selects: Array.from({ length: selects }, (_, i) => ({ selector: `#s${i}` })),
+  selects: Array.from({ length: selects }, (_, i) => ({
+    selector: `#s${i}`,
+    value: selectValue ?? null,
+  })),
+  ports: Array.from({ length: ports }, (_, i) => ({ selector: `#p${i}` })),
 });
 
 // ── the refusal: two different screens must never share a key ────────────────
@@ -50,6 +55,19 @@ test('two screens that differ only in how many controls they carry are not the s
   const sparse = probe({ inputs: 1 });
   const dense = probe({ inputs: 7 });
   assert.notEqual(signature(sparse), signature(dense));
+});
+
+test('two graphs that share the chrome but not the picker value are not the same screen', () => {
+  // A graph dropdown keeps title, headings and control *counts* identical;
+  // only the selected option changes. That used to hash as "nothing happened"
+  // and every graph after the first was dropped.
+  const a = probe({ selects: 1, selectValue: 'pipeline-a' });
+  const b = probe({ selects: 1, selectValue: 'pipeline-b' });
+  assert.notEqual(signature(a), signature(b));
+});
+
+test('two graphs that differ only in how many ports they expose are not the same screen', () => {
+  assert.notEqual(signature(probe({ ports: 0 })), signature(probe({ ports: 4 })));
 });
 
 test('a screen of checkboxes and a screen of radios are not the same screen', () => {
@@ -144,6 +162,12 @@ test('a repeated h1 with no label to fall back on still yields a usable name', (
 
 test('a card is sent home first, because it led away from the picker', () => {
   assert.equal(needsHome({ kind: 'card' }, { atHome: false }), true);
+});
+
+test('a dropdown option collected at home is sent home first', () => {
+  // Same as a card: the selector describes the home picker, and trying it from
+  // a tab where that picker is gone burns 8s saying "could not open".
+  assert.equal(needsHome({ kind: 'option' }, { atHome: false }), true);
 });
 
 test('a lone forward button is sent home first, for exactly the same reason', () => {

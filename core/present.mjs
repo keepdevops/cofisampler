@@ -4,7 +4,8 @@
  *   herocap present [--profile DIR] [--camera N] [--mic N] [--take 2]
  *
  * Plays the finished silent cut fullscreen and records you narrating over it,
- * writing the take to the profile's presenter.source.
+ * writing the take to a date-stamped file next to the profile's presenter.source
+ * (and copying it to that source so overlay still finds the latest).
  *
  * Why narrate to the FINISHED cut rather than during capture: the demo drives
  * itself at fixed hold times you cannot slow down, so narrating live means

@@ -25,6 +25,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 import { COMMAND_NAMES } from '../core/flags.mjs';
+import { topicIds } from '../core/help.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const wrapper = join(here, 'herocap');
@@ -60,4 +61,20 @@ test('the wrapper help names every command core/flags.mjs knows', () => {
     missing, [],
     `./scripts/herocap help does not mention: ${missing.join(', ')}`,
   );
+});
+
+test('the wrapper help names every how-to topic', () => {
+  const help = execFileSync(wrapper, ['help'], { encoding: 'utf8' });
+  const missing = topicIds().filter((id) => !new RegExp(`(^|\\s)${id}(\\s|$|\\b)`, 'm').test(help));
+  assert.deepEqual(
+    missing, [],
+    `./scripts/herocap help does not mention topics: ${missing.join(', ')}`,
+  );
+});
+
+test('herocap help path prints the route how-to, not the command list', () => {
+  const out = execFileSync(wrapper, ['help', 'path'], { encoding: 'utf8' });
+  assert.match(out, /--path/);
+  assert.match(out, /selectOption/);
+  assert.doesNotMatch(out, /Usage: \.\/scripts\/herocap/);
 });

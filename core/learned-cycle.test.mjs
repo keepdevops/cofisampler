@@ -15,7 +15,7 @@ import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
-import { recall, remember, lessonsInto, rotsFrom } from './learned-cycle.mjs';
+import { recall, remember, forget, lessonsInto, rotsFrom } from './learned-cycle.mjs';
 import { recordsFrom } from './knowledge/records.mjs';
 import { index } from './knowledge/retrieve.mjs';
 import { flowRankBoost } from './knowledge/flows.mjs';
@@ -324,4 +324,35 @@ test('a failure herocap has no anchor for teaches nothing', () => {
 test('a failure naming no beat is ignored', () => {
   const store = { anchors: { Run: { chose: { selector: '#run', strategy: 'id' } } } };
   assert.deepEqual(rotsFrom(store, [], [{ id: 'gone' }]), []);
+});
+
+/* ── forget ─────────────────────────────────────────────────────────────── */
+
+test('forgetting wipes the store so the next recall starts empty', () => {
+  let r = recall('amnesia', { dir });
+  remember(r.store, {
+    lessons: [{ label: 'Debug', selector: 'x', outcome: 'unrecoverable' }],
+    screens: [{ name: 'Home', digest: {} }],
+    opts: { dir },
+  });
+  r = recall('amnesia', { dir });
+  remember(r.store, {
+    lessons: [{ label: 'Debug', selector: 'x', outcome: 'unrecoverable' }],
+    opts: { dir },
+  });
+  assert.deepEqual(recall('amnesia', { dir }).refuse, ['Debug']);
+
+  const { log, out } = lines();
+  const result = forget('amnesia', { dir }, log);
+  assert.equal(result.wiped, true);
+  assert.match(out.join('\n'), /forgot.*amnesia/i);
+  assert.deepEqual(recall('amnesia', { dir }).refuse, []);
+  assert.deepEqual(recall('amnesia', { dir }).store.screens, {});
+});
+
+test('forgetting an app never toured says so rather than pretending to wipe', () => {
+  const { log, out } = lines();
+  const result = forget('ghost', { dir }, log);
+  assert.equal(result.wiped, false);
+  assert.match(out.join('\n'), /nothing learned/i);
 });

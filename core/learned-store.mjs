@@ -12,7 +12,7 @@
  * All the judgement lives in learned.mjs. This module only reads and writes.
  */
 
-import { readFileSync, writeFileSync, mkdirSync, existsSync, copyFileSync, readdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync, copyFileSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { REGISTRY_DIR } from './registry.mjs';
 
@@ -102,6 +102,25 @@ export function saveLearned(store, opts = {}) {
   if (existsSync(path)) copyFileSync(path, `${path}${BACKUP_SUFFIX}`);
   const out = { app: store.app, ...Object.fromEntries(SECTIONS.map((s) => [s, mapOr(store?.[s])])) };
   writeFileSync(path, `${JSON.stringify(out, null, 2)}\n`);
+  return path;
+}
+
+/**
+ * Delete one app's store so the next walk starts empty.
+ *
+ * Keeps a .bak, the same way save does: forgetting a wrong lesson must be
+ * undoable, and "start over" is not the same as "destroy the evidence".
+ * Absence is a no-op — there is nothing to forget.
+ *
+ * Does not touch `_patterns.json`. Callers that own the cycle (`forget` in
+ * learned-cycle.mjs) rebuild that from whatever stores remain.
+ */
+export function forgetLearned(app, opts = {}) {
+  const dir = opts.dir || LEARNED_DIR;
+  const path = fileFor(app, dir);
+  if (!existsSync(path)) return null;
+  copyFileSync(path, `${path}${BACKUP_SUFFIX}`);
+  rmSync(path);
   return path;
 }
 

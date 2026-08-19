@@ -1,0 +1,187 @@
+/**
+ * How-to topics for herocap itself — not the filmed app's Help page
+ * (that is core/help-page.mjs).
+ *
+ * One list. `herocap help <topic>` and GET /api/help both read it, so a feature
+ * cannot exist in the UI and be missing from the CLI (or the other way around).
+ */
+
+export const TOPICS = [
+  {
+    id: 'path',
+    title: 'Show a flow by naming the buttons',
+    lines: [
+      'You name the buttons, tabs and links in press order. herocap clicks those labels and skips hunting.',
+      '',
+      'UI: Connect → More options → Or walk an exact route',
+      '    Fix / Convert, Convert',
+      '',
+      'CLI:',
+      '    herocap tour --url URL --path "Fix / Convert, Convert" --path-only --target 1:00',
+      '',
+      'Filling the route field already films only that path (same as --path-only).',
+      '',
+      'A path only presses buttons, tabs and links. Dropdowns (Example, as, To) are',
+      'selectOption beats in beats.json — they are not path steps.',
+      '',
+      'Labels match loosely (case, glyphs, partial text). "Convert" can also hit',
+      '"Fix / Convert" or "Convert with AI". Prefer the label as it appears, or pin',
+      'the click in beats.json with button:text-is("Convert").',
+      '',
+      'Destructive labels (log out, delete, pay) are still refused.',
+    ],
+  },
+  {
+    id: 'llm',
+    title: 'Point at a local model',
+    lines: [
+      'herocap talks to any OpenAI-shaped POST /v1/chat/completions. A compatible',
+      'server is tried before cloud vendors, so a local URL never accidentally sends',
+      'screens to Anthropic or OpenAI.',
+      '',
+      'UI: Advanced → LLM server, or Connect → Connect an LLM server.',
+      'Picks are machines answering GET /v1/models on known ports. Click one to fill',
+      'both fields.',
+      '',
+      'Both URL and model, or both blank. One without the other is refused.',
+      '',
+      'CLI: --llm-url http://127.0.0.1:8092/v1 --llm-model <the id that server lists>',
+      '',
+      ':5173 and :5180 are apps you film, not model servers. An embeddings port is skipped.',
+    ],
+  },
+  {
+    id: 'beats',
+    title: 'Captions, narration, and dropdowns',
+    lines: [
+      'beats.json is what the video says and how long it lasts. Edit captions there,',
+      'not in code.',
+      '',
+      'caption is burned into the picture (≤52 chars — most feeds autoplay muted).',
+      'narration is spoken over the same beat. narration: false keeps it silent;',
+      'absent, it falls back to the caption.',
+      '',
+      'A writer may only change caption, narration, chapter and a type beat\'s text —',
+      'a bad generation cannot break a selector.',
+      '',
+      'Dropdowns need selectOption. A click whose selector is a path',
+      '(button:nth-child(3)) is a position, not an id — herocap uses the beat\'s',
+      'label to hit the right control.',
+      '',
+      'label is reused as click text unless the selector is an #id or aria-label.',
+      'A History button that only says "History" will miss if the beat labels it',
+      '"KV History". Put the visible words in text.',
+    ],
+  },
+  {
+    id: 'unlearn',
+    title: 'Forget lessons, drop the last cut',
+    lines: [
+      'Walks remember selectors and screens in ~/.herocap/learned/<name>.json.',
+      'A bad lesson (clicking the tab named Convert instead of the Convert button)',
+      'will be reused.',
+      '',
+      'UI: Advanced → Forget lessons',
+      'CLI: herocap unlearn --profile DIR',
+      '',
+      'That wipes the learned file (keeps .bak) and deletes work/ and dist/ so the',
+      'old video is not previewed as the next cut. beats.json stays until the next',
+      'walk, which overwrites it at the length you picked (Re-cut to chips) with new',
+      'captions.',
+      '',
+      'Walk the app again does the same overwrite without wiping lessons.',
+      'Connect → Overwrite also leaves learned JSON alone — unlearn is the command',
+      'that forgets.',
+    ],
+  },
+  {
+    id: 'pipeline',
+    title: 'Check setup, then Make video',
+    lines: [
+      'The happy path in the browser: Check setup, then Make video.',
+      '',
+      'Check setup is doctor — a bad selector or missing ffmpeg fails in a second,',
+      'not 40s into a recording.',
+      '',
+      'Make video is capture → degap → overlay → narrate → render. Stages hand off',
+      'through work/; a leftover file from another run is refused rather than composited.',
+      '',
+      'CLI: herocap doctor --profile P',
+      '     herocap build --profile P',
+      '',
+      'Record the app (capture) writes work/base.webm. Make video needs that; a tour',
+      'that only wrote beats.json has not filmed yet.',
+    ],
+  },
+  {
+    id: 'press',
+    title: 'Tabs vs work buttons, and what is refused',
+    lines: [
+      'herocap presses things — that is the product. Deploy, Run, Generate, Submit,',
+      'Create and Convert are pressed by default. --no-press (or the connect checkbox)',
+      'films navigation only.',
+      '',
+      'It will not press log out, delete/destroy/reset, or pay/checkout — those end',
+      'the session, remove what later beats need, or spend money.',
+      '',
+      'A label with a slash or pipe (Fix / Convert, Code | Preview) is a place — a',
+      'tab — not the work. The Convert button on that panel is the work. Path steps',
+      'and click beats should name the control you actually want.',
+      '',
+      'Add extra refusals with --refuse "Reindex everything" rather than widening',
+      'the built-in list. Shutdown is not refused — it does not match log out.',
+    ],
+  },
+  {
+    id: 'wait',
+    title: 'Wait for the result, then film it',
+    lines: [
+      'awaitResult is how a Launch or Submit becomes a demo of the result, not a',
+      'spinner. timeout is in seconds (120 for a swarm, 30 for a page).',
+      '',
+      'text waits until that string is visible. selector waits until MORE matches',
+      'than when the beat started — a toast that replaces another is not "more".',
+      'Streaming into the same bubble never grows the count; wait until the reply',
+      'is committed (typing dots gone, a coordinator message after the user one).',
+      '',
+      'quiet is how long the page must stop changing. 2.5s of quiet before the',
+      'agents start answering films the greeting and calls it done.',
+      '',
+      'Type with submit: true only after the gate that says the engine is up.',
+      'connect drags graph handles. A click-to-connect canvas (Add Edge, then two',
+      'nodes) needs a profile connect override — centre-click hits the handle.',
+      '',
+      'CLI: the beat lives in beats.json. Capture reports a finished reply, or a',
+      'warning that it filmed what was there.',
+    ],
+  },
+];
+
+export function topicIds() {
+  return TOPICS.map((t) => t.id);
+}
+
+export function lookupTopic(id) {
+  const key = String(id || '').trim().toLowerCase();
+  const t = TOPICS.find((x) => x.id === key);
+  if (!t) {
+    throw new Error(`unknown help topic "${id}". One of: ${topicIds().join(', ')}`);
+  }
+  return t;
+}
+
+export function formatTopic(topic) {
+  const lines = [`herocap help ${topic.id} — ${topic.title}`, ''];
+  for (const line of topic.lines) lines.push(line ? `  ${line}` : '');
+  return lines.join('\n');
+}
+
+export function topicsUsage(log) {
+  log('  How to (herocap help <topic>):');
+  const width = Math.max(...TOPICS.map((t) => t.id.length));
+  for (const t of TOPICS) log(`    ${t.id.padEnd(width)}  ${t.title}`);
+}
+
+export function helpPayload() {
+  return { topics: TOPICS };
+}

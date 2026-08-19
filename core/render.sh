@@ -321,4 +321,4 @@ for f in hero.mp4 hero.webm hero.av1.webm poster.jpg chapters.json hero.vtt hero
   [[ -f "$DIST/$f" ]] && printf '   %-16s %s\n' "$f" "$(du -h "$DIST/$f" | cut -f1)"
 done
 echo
-echo "  preview:  herocap serve"
+echo "  to watch: herocap serve"

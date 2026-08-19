@@ -30,7 +30,17 @@ draws a labelled hotspot over every handle it found, so you can see what herocap
 will drive before scaffolding. The happy path is two buttons — **Check setup**,
 then **Make video**. It also edits beats (caption, narration, order, hold),
 streams the log live, and plays the rendered video inline. Extra pipeline
-stages, the agent loop, and a camera take live under **Advanced**.
+stages, the agent loop, and a camera take live under **Advanced**. **Walk the
+app again** and **Forget lessons** overwrite `beats.json` at the length you
+picked (the Re-cut chips) and delete the last video in `work/` and `dist/`, so
+the next cut is not the previous length and captions. Forget also wipes what
+the agent learned about that app (`herocap unlearn` does the wipe and sheds
+the video; the next walk writes the new script).
+
+How-to for walking an exact route, pointing at a local model, waiting for a
+result, and the rest: `herocap help` lists the topics; `herocap help wait`
+prints how awaitResult films a finished reply. The browser UI has the same text
+under **Help**.
 
 > It shows a **still** rather than an iframe on purpose: most applications send
 > `X-Frame-Options` or a `frame-ancestors` CSP, so the very apps this is for
@@ -462,12 +472,20 @@ export HEROCAP_LLM_MODEL=llama3.1
 herocap tour --url http://localhost:3000 --writer cloud --llm-explore
 ```
 
+Same thing without env vars — the web UI's **Connect an LLM server** fields, or:
+
+```bash
+herocap tour --url http://localhost:3000 --writer auto \
+  --llm-url http://127.0.0.1:8092/v1 \
+  --llm-model /path/to/model.gguf
+```
+
 That works for Ollama, LM Studio, vLLM, llama.cpp, LiteLLM, Groq, OpenRouter,
 Azure — anything with an OpenAI-shaped `/chat/completions`.
 
 | Engine | Configure with |
 |---|---|
-| `compatible` | `HEROCAP_LLM_URL` + `HEROCAP_LLM_MODEL` (+ `HEROCAP_LLM_KEY` if it wants one) |
+| `compatible` | `--llm-url` + `--llm-model`, or `HEROCAP_LLM_URL` + `HEROCAP_LLM_MODEL` (+ `HEROCAP_LLM_KEY` if it wants one) |
 | `anthropic` | `ANTHROPIC_API_KEY` |
 | `openai` | `OPENAI_API_KEY` |
 | `auto` | the first of those that is configured |

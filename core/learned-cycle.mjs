@@ -30,6 +30,7 @@ import {
 } from './learned-records.mjs';
 import {
   loadLearned, saveLearned, loadAllLearned, loadPatterns, savePatterns,
+  forgetLearned,
 } from './learned-store.mjs';
 
 /** Today, as the store writes dates. */
@@ -51,6 +52,26 @@ export function recall(name, opts = {}, log = () => {}) {
     log(`  · leaving "${label}" alone — herocap learned it the hard way`);
   }
   return { store, patterns, refuse };
+}
+
+/**
+ * Wipe one app's lessons so the next walk starts empty.
+ *
+ * beats.json is not touched — this is the store, not the script. The previous
+ * file is kept as a .bak, same as a save. Cross-app patterns are rebuilt from
+ * whatever stores remain, because leaving them in place would keep ranking
+ * controls from an application we have just agreed to forget.
+ */
+export function forget(name, opts = {}, log = () => {}) {
+  const path = forgetLearned(name, opts);
+  try {
+    savePatterns(derivePatterns(loadAllLearned(opts)), opts);
+  } catch (err) {
+    log(`  ⚠ could not rebuild patterns after forgetting: ${err.message}`);
+  }
+  if (path) log(`✓ forgot what was learned about ${name} — next walk starts empty`);
+  else log(`nothing learned about ${name} yet`);
+  return { wiped: Boolean(path), path };
 }
 
 /**

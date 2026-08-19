@@ -12,9 +12,11 @@
 
 import { writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { shedCut } from './shed.mjs';
 import { fingerprint } from './fingerprint.mjs';
 import { scaffoldFor } from './driver/index.mjs';
 import { sampleInput, willRepair } from './type-sample.mjs';
+import { isSpecific } from './selector-rank.mjs';
 
 const VIDEO = { width: 1600, height: 900, fps: 30, theme: 'dark' };
 
@@ -66,11 +68,6 @@ export function videoBlock(probe = {}, opts = {}) {
   };
 }
 const PACING = { settle: 0.45, captionFade: 0.35, typeDelay: 45 };
-
-// An id / test id / aria-label already identifies one element. Adding a text
-// filter on top can only narrow it to nothing — which is exactly what happened
-// to a theme toggle whose label is a glyph: selector matched, hasText did not.
-const isSpecific = (sel) => /^#|^\[data-testid|^\[aria-label/.test(sel || '');
 
 // Chrome and utility controls make a poor headline action for a hero video.
 // Scoring only — a utility button is still pressed when it is the only one.
@@ -406,6 +403,10 @@ export function scaffoldProfile(opts) {
       `scaffold: ${clash.join(' and ')} already exist(s). ` +
       'Pass --force to overwrite, or choose another --dir.');
   }
+  // The last capture and render belong to the beats we are about to replace.
+  // Leaving them is how the preview player keeps showing the old video after
+  // a walk that wrote a new script.
+  if (force && clash.length > 0) shedCut(dir, log);
 
   const ready = probe.ready || 'body';
   const { beats, notes } = opts.proposal || proposeBeats(probe, name);

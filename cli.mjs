@@ -24,10 +24,11 @@
  */
 
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadProfile } from './core/profile.mjs';
+import { lookupTopic, formatTopic, topicsUsage } from './core/help.mjs';
 import { resolveDriver } from './core/driver/index.mjs';
 import { repairCommand } from './core/repair-command.mjs';
 import { runDegap } from './core/degap.mjs';
@@ -35,11 +36,15 @@ import { runOverlay } from './core/overlay.mjs';
 import { runNarrate } from './core/narrate.mjs';
 import { presentCommand } from './core/present-command.mjs';
 import { writeManifest } from './core/manifest.mjs';
+import { reportUncleanBuild } from './core/capture.mjs';
 import { probeUrl } from './core/probe.mjs';
 import { scaffoldProfile, proposeBeats } from './core/scaffold.mjs';
 import { composeScript, scriptCommand } from './core/script-command.mjs';
+import { llmConfigFrom, llmEngineFrom } from './core/llm/config.mjs';
 import { tourCommand, fitCommand } from './core/tour-command.mjs';
 import { agentCommand } from './core/agent-command.mjs';
+import { forget } from './core/learned-cycle.mjs';
+import { shedCut } from './core/shed.mjs';
 import { statusFor } from './core/server-status.mjs';
 import { listApps, addApp, removeApp, pruneApps } from './core/registry.mjs';
 import { startServer } from './core/server.mjs';
@@ -160,7 +165,17 @@ function buildForAgent(dir) {
 async function main() {
   const { command, flags } = parseArgs(process.argv);
   if (!command || command === 'help') {
+    // `herocap help path` — tokenize keeps only the first positional, so the
+    // topic is read from argv rather than flags. Unknown names throw listing
+    // the ones that exist, instead of printing the overview and looking like a success.
+    const topic = process.argv.slice(3).find((a) => a && !a.startsWith('-'));
+    if (topic) {
+      log(formatTopic(lookupTopic(topic)));
+      return;
+    }
     usage(log);
+    log('');
+    topicsUsage(log);
     return;
   }
   if (!COMMAND_NAMES.includes(command)) {
@@ -214,6 +229,8 @@ async function main() {
     if (flags.writer) {
       const written = await composeScript({
         probe: found, beats: proposal.beats, name, writer: flags.writer, log,
+        llm: llmConfigFrom(flags),
+        engine: llmEngineFrom(flags),
       });
       proposal.beats = written.beats;
       proposal.notes.push(...written.notes);
@@ -368,11 +385,16 @@ async function main() {
   }
 
   if (command === 'web') {
-    startServer({
+    const server = startServer({
       port: Number(flags.port) || 4180,
       // --port is a decision; the default is not. See core/listen.mjs.
       explicit: flags.port != null,
       log,
+    });
+    server.ready.catch((err) => {
+      log(`herocap: ${err.message}`);
+      server.close();
+      process.exit(2);
     });
     return;   // the server keeps the process alive
   }
@@ -415,6 +437,14 @@ async function main() {
 
   if (command === 'doctor') {
     await doctor(profile, flags);
+    return;
+  }
+
+  if (command === 'unlearn') {
+    forget(profile.name, {}, log);
+    // The last video was made from those lessons. Leaving it in dist/ is how
+    // Forget looks like it did nothing — the preview is still the old cut.
+    shedCut(profile.dir, log);
     return;
   }
 
@@ -539,6 +569,16 @@ async function main() {
     // succeeded and dist holds real files to describe. The manifest is written
     // here rather than in render.sh because bash has no business emitting JSON.
     writeManifest({ work, dist, log });
+    // Capture already set exitCode 1 on a missed beat, then overlay/narrate/render
+    // still ran. Name those beats here so the last line is not render.sh's
+    // "preview: herocap serve" followed by a bare "exited 1".
+    if (process.exitCode) {
+      let failures = [];
+      try {
+        failures = JSON.parse(readFileSync(join(work, 'timeline.json'), 'utf8')).failures || [];
+      } catch { /* overlay already refused a missing timeline */ }
+      reportUncleanBuild(log, failures);
+    }
   }
 }
 

@@ -8,8 +8,8 @@
  * has not been named yet.
  */
 
-import { existsSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { basename, dirname, extname, join, resolve } from 'node:path';
 import { runPresent } from './present.mjs';
 import { listDevices, resolveDevices } from './present-devices.mjs';
 import { runCheck } from './preflight.mjs';
@@ -45,6 +45,19 @@ export function prompterCues(work, log) {
  * will not record at.
  */
 const REAL = { runPresent, listDevices, resolveDevices, runCheck };
+
+/**
+ * A take filename that will not collide with the previous one: the original
+ * stem, then the local date and time. Overlay still looks at the unstamped
+ * path; the command copies the take there after it lands.
+ */
+export function stampClipPath(path, now = new Date()) {
+  const pad = (n) => String(n).padStart(2, '0');
+  const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}-`
+    + `${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+  const ext = extname(path) || '.mp4';
+  return join(dirname(path), `${basename(path, ext)}-${stamp}${ext}`);
+}
 
 /** `--camera-size WxH`, or undefined. Rejects anything else rather than ignoring it. */
 export function cameraSize(flags) {
@@ -103,13 +116,17 @@ export async function presentCommand(opts) {
 
   const dist = flags.dist ? resolve(flags.dist) : profile.dist;
   const size = cameraSize(flags);
-  return deps.runPresent({
+  // --out is an exact path. Without it, each take gets a date-stamped name so a
+  // retry cannot erase the last good one; overlay still reads the unstamped
+  // presenter.source, so a copy is made there after the take lands.
+  const latest = flags.out
+    ? resolve(flags.out)
+    : (profile.presenter?.source || join(profile.dir, 'capture', 'presenter.mp4'));
+  const out = flags.out ? latest : stampClipPath(latest);
+  const result = await deps.runPresent({
     video: flags.video ? resolve(flags.video) : join(dist, 'hero.mp4'),
-    // Defaults to the profile's own presenter clip, so the take lands exactly
-    // where overlay and narrate already look for it.
-    out: flags.out
-      ? resolve(flags.out)
-      : (profile.presenter.source || join(profile.dir, 'capture', 'presenter.mp4')),
+    out,
+    latest,
     camera: flags.camera,
     mic: flags.mic,
     countdown: flags.countdown,
@@ -124,4 +141,10 @@ export async function presentCommand(opts) {
     ...(size || {}),
     log,
   });
+  const written = result?.out || out;
+  if (written && latest && resolve(written) !== resolve(latest) && existsSync(written)) {
+    mkdirSync(dirname(latest), { recursive: true });
+    copyFileSync(written, latest);
+  }
+  return result;
 }

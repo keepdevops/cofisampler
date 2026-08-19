@@ -290,6 +290,8 @@ Connect an application (no profile needed):
                       length you pick (--target 1:30)
   agent --url URL     tour it again and again (--laps 3), each lap starting
                       from what the last one learned
+  unlearn             wipe those lessons and the last video so the next walk
+                      starts empty (then Walk overwrites beats at the length you pick)
   probe --url URL     report the handles herocap can drive on that page
   apps                list connected applications
 
@@ -313,6 +315,7 @@ Other:
   profile [DIR]       show or remember the default profile
   clean [--yes]       remove work/ (add --all to also remove dist/)
   help                this
+  help <topic>        how-to: path, llm, beats, unlearn, pipeline, press, wait
 
 Profile resolution:
   --profile DIR  >  $HEROCAP_PROFILE  >  .herocap-profile  >  ./profile.mjs
@@ -326,5 +329,6 @@ Examples:
   ./scripts/herocap capture --only 06-edge,07-risk
   ./scripts/herocap render --offset 0.4
   ./scripts/herocap status
+  ./scripts/herocap help path                       # walk an exact route
 EOF
 }

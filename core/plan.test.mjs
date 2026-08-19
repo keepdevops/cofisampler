@@ -83,6 +83,14 @@ test('buttons are followed when asked, and --no-follow-buttons turns it off', ()
   }
 });
 
+test('a dropdown option is a place to look even when following buttons is off', () => {
+  // It is not a button. Turning --no-follow-buttons off must not hide graphs
+  // that live behind a <select>.
+  const t = { kind: 'option', text: 'alpha', selector: '#graph' };
+  assert.equal(judgeTarget(t, 'http://app.test/').ok, true);
+  assert.equal(judgeTarget(t, 'http://app.test/', { followButtons: false }).ok, true);
+});
+
 test('a lone forward button ranks below a link, so surer routes go first', () => {
   const link = judgeTarget({ kind: 'goto', text: 'Invoices', href: 'http://app.test/i' },
     'http://app.test/', { followButtons: true });
@@ -493,4 +501,61 @@ test('a slash tab is a place, not the work the video exists to show', () => {
   const labels = beats.filter((b) => b.action === 'click').map((b) => b.label);
   assert.equal(labels[0], 'Generate ✦', `hero was ${labels[0]}`);
   assert.ok(labels.includes('Fix ✦'), `Fix missing from ${labels}`);
+});
+
+test('a #root nth-child path keeps the button label so capture clicks the named one', () => {
+  // profiles/localhost: Graph's selector was `#root > … > button:nth-child(3)`.
+  // isSpecific used to treat anything starting with `#` as an id and drop
+  // `text`, so capture clicked that child index with no label check. The
+  // timeline recorded success; the Graph view never opened.
+  const h = home();
+  h.probe.buttons = [{
+    text: 'Graph',
+    selector: '#root > div:nth-child(1) > header:nth-child(1) > div:nth-child(2) > button:nth-child(3)',
+    disabled: false,
+  }];
+  const { beats } = planTour({ screens: [h], name: 'x' });
+  const click = beats.find((b) => b.action === 'click');
+  assert.equal(click.label, 'Graph');
+  assert.equal(click.text, 'Graph');
+});
+
+test('a true id press does not add a text filter that can miss a glyph', () => {
+  const { beats } = planTour({ screens: [home()], name: 'x' });
+  const click = beats.find((b) => b.action === 'click');
+  assert.equal(click.selector, '#new');
+  assert.equal(click.text, undefined);
+});
+
+test('a later connect drops an earlier type into the code editor', () => {
+  // Connect is the product; typing over the source is decoration. Capture that
+  // typed first then wired ports found nothing — the document was gone.
+  const h = home();
+  h.probe.inputs = [{
+    selector: 'div.cm-content', tag: 'div', disabled: false,
+    text: '@startuml\nUser -> App\n@enduml',
+  }];
+  h.probe.buttons = [{ text: 'Fix ✦', selector: '#fix', disabled: false }];
+  const graph = {
+    ...screen('Graph'),
+    kind: 'tab',
+    text: 'Graph',
+    selector: '[role="tab"]',
+    url: 'http://app.test/',
+    probe: {
+      ready: '#root',
+      landmarks: [{ selector: 'main', tag: 'main', text: 'Graph' }],
+      buttons: [],
+      inputs: [],
+      scrollables: [],
+      ports: [
+        { selector: '[data-id=user-source]', side: 'source', node: 'User', disabled: false },
+        { selector: '[data-id=app-target]', side: 'target', node: 'App', disabled: false },
+      ],
+    },
+  };
+  const { beats } = planTour({ screens: [h, graph], name: 'x' });
+  assert.ok(beats.some((b) => b.action === 'connect'), 'expected a connect beat');
+  assert.equal(beats.some((b) => b.action === 'type'), false,
+    'type into the editor would destroy the ports connect needs');
 });

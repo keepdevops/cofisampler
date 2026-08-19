@@ -30,7 +30,16 @@ shift || true
 
 # help and profile need no profile resolved; everything else does.
 case "$cmd" in
-  help|-h|--help) hc_help; exit 0 ;;
+  help|-h|--help)
+    # A topic goes to the CLI so wrapper and `node cli.mjs help path` print the
+    # same text. Bare help stays the wrapper overview (up/stop/shutdown live here).
+    if [ -n "${1:-}" ] && [ "${1#-}" = "$1" ]; then
+      node "$REPO_ROOT/cli.mjs" help "$1"
+      exit 0
+    fi
+    hc_help
+    exit 0
+    ;;
   profile)        hc_profile "$@"; exit 0 ;;
   # These create or list profiles, so they must not require one.
   ui|ux|menu|wizard) hc_require; hc_ui; exit 0 ;;

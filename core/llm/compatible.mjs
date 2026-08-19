@@ -48,9 +48,9 @@ export function available(config) {
 
 export function unavailableReason(config) {
   if (!baseUrl(config)) {
-    return 'set HEROCAP_LLM_URL to any OpenAI-compatible server\n'
+    return 'set HEROCAP_LLM_URL or --llm-url to any OpenAI-compatible server\n'
       + '      (Ollama http://localhost:11434/v1, LM Studio :1234/v1, vLLM :8000/v1)\n'
-      + '      and HEROCAP_LLM_MODEL to the model it serves';
+      + '      and HEROCAP_LLM_MODEL / --llm-model to the model it serves';
   }
   return `set HEROCAP_LLM_MODEL — ${baseUrl(config)} is configured but no model is named`;
 }

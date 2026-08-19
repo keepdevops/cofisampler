@@ -17,6 +17,7 @@ import { scaffoldProfile } from './scaffold.mjs';
 import { tourCommand } from './tour-command.mjs';
 import { agentCommand } from './agent-command.mjs';
 import { describe } from './agent-strategy.mjs';
+import { parseLlmUrl, parseLlmModel } from './llm/config.mjs';
 
 /**
  * Every registered application, with what its video amounts to.
@@ -122,7 +123,9 @@ export async function appsRoute(req, url, ctx) {
         'path-only': !!body.pathOnly,
         'llm-explore': !!body.llmExplore,
         'read-help': !!body.readHelp,
-        llm: body.llm || undefined,
+        llm: body.llm || (body.llmUrl ? 'compatible' : undefined),
+        'llm-url': body.llmUrl ? parseLlmUrl(body.llmUrl) : undefined,
+        'llm-model': body.llmModel ? parseLlmModel(body.llmModel) : undefined,
         settle: body.settle || undefined,
       };
 

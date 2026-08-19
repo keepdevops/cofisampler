@@ -19,6 +19,7 @@
          and needs no capture, so it belongs next to the picker rather than
          buried in the stage list. -->
     <span id="lengths" class="lengths"></span>
+    <button id="help" class="ghost" type="button">Help</button>
   </header>
 
   <div id="welcome" class="welcome">
@@ -60,6 +61,20 @@
           <button data-stage="narrate" class="ghost">Speak it</button>
           <button data-stage="render" class="ghost">Export</button>
         </div>
+        <details class="opts" id="llmopts">
+          <summary>LLM server (optional)</summary>
+          <div id="llmpicks" class="llmpicks"></div>
+          <label>OpenAI-compatible URL
+            <input id="llmurl" type="url" placeholder="http://127.0.0.1:8092/v1" autocomplete="off">
+          </label>
+          <label>Model name or path
+            <input id="llmmodel" type="text" placeholder="the model that server lists" autocomplete="off">
+          </label>
+          <p class="muted small">Walks overwrite the last cut at the Re-cut length
+            above, with new captions. Fill both fields to write them with this
+            model; leave blank to stay offline. Same fields as Connect — the last
+            URL is remembered.</p>
+        </details>
         <div class="row wrap" id="agentrow">
           <label class="pick">Walks
             <input id="agentlaps" type="number" min="1" max="5" step="1" value="3">
@@ -68,8 +83,12 @@
             <input id="agentbuild" type="checkbox"> Make a video each walk
           </label>
           <button id="doagentrun" class="ghost">Walk the app again</button>
+          <button id="dounlearn" class="ghost">Forget lessons</button>
         </div>
-        <p class="muted small">Walks the live app and leaves your beats alone.
+        <p class="muted small">Walk the app again overwrites beats.json at the
+          length you picked (Re-cut to) and deletes the last video in work/ and
+          dist/. Forget lessons does the same after wiping what herocap learned
+          about this app — the previous store is kept as a .bak.
           Record / Cut silence / Add captions / Speak it / Export are the same
           steps Make video runs, one at a time.</p>
 
@@ -165,13 +184,26 @@
           <label>How long should the video be?
             <input id="target" type="text" value="1:00" placeholder="1:00, 45s, 2m — blank for as long as it takes">
           </label>
+          <details class="opts" id="llmbox">
+            <summary>Connect an LLM server (optional)</summary>
+            <div id="tourllmpicks" class="llmpicks"></div>
+            <label>OpenAI-compatible URL
+              <input id="tourllmurl" type="url" placeholder="http://127.0.0.1:8092/v1" autocomplete="off">
+            </label>
+            <label>Model name or path
+              <input id="tourllmmodel" type="text" placeholder="the model that server lists" autocomplete="off">
+            </label>
+            <p class="muted small">llama.cpp, Ollama, LM Studio, Groq, OpenRouter —
+              anything with <code>/v1/chat/completions</code>. A localhost URL
+              keeps screens on this machine. Leave blank to stay offline.</p>
+          </details>
           <details class="opts" id="tourmore">
             <summary>More options</summary>
             <label>Write the captions and narration
               <select id="writer">
                 <option value="">no — leave the generic ones</option>
                 <option value="heuristic" selected>from the app's own words (offline)</option>
-                <option value="auto">with an LLM if one is configured</option>
+                <option value="auto">with an LLM (server above, or env)</option>
               </select>
             </label>
             <label>How many screens at most
@@ -193,7 +225,7 @@
             <label class="check">
               <input id="llmexplore" type="checkbox">
               Let a model find screens the patterns missed
-              <span class="muted small">— needs an LLM configured</span>
+              <span class="muted small">— needs a server URL and model above, or HEROCAP_LLM_URL</span>
             </label>
             <label class="check">
               <input id="readhelp" type="checkbox">
@@ -201,6 +233,7 @@
             </label>
             <label>Or walk an exact route
               <input id="path" type="text" placeholder="Orchestrator, Configure Agents, Workspace Prompt">
+              <span class="muted small">comma-separated labels, in press order — Help → path</span>
             </label>
             <label>Labels to leave alone
               <input id="refuse" type="text" placeholder="Reindex everything">
@@ -224,6 +257,17 @@
       <p class="muted small">Hotspots are the handles herocap found. A scaffolded
         click beat really does click your app.</p>
     </div>
+  </dialog>
+
+  <dialog id="helpdlg">
+    <form method="dialog">
+      <h2>How to</h2>
+      <nav id="helptopics" class="helptopics"></nav>
+      <div id="helpbody" class="helpbody"></div>
+      <div class="row">
+        <button value="close" class="ghost">Close</button>
+      </div>
+    </form>
   </dialog>
 
   <script src="/app.js" type="module"></script>

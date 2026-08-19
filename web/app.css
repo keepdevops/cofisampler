@@ -123,6 +123,9 @@ button:hover:not(:disabled) { border-color: var(--primary-dim); }
 button:disabled { opacity: 0.45; cursor: not-allowed; }
 button.primary { background: var(--primary); border-color: var(--primary); color: #08111f; font-weight: 600; }
 button.ghost { background: transparent; }
+button.on { border-color: var(--primary); color: var(--primary); }
+.llmpicks { display: flex; flex-wrap: wrap; gap: var(--space-sm); margin-top: var(--space-sm); }
+.llmpicks button { font-size: 12px; }
 /* Destructive, and coloured like it — overwriting a profile discards every
    caption and timing edited since it was scaffolded. */
 button.danger { color: var(--danger); border-color: var(--danger); }
@@ -284,6 +287,19 @@ dialog {
   padding: var(--space-lg);
 }
 dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
+
+#helpdlg { max-width: min(42em, 94vw); }
+.helptopics { display: flex; flex-wrap: wrap; gap: var(--space-sm); margin: var(--space-md) 0; }
+.helpbody { max-height: 60vh; overflow: auto; }
+.helpbody h3 {
+  font-size: 16px;
+  text-transform: none;
+  letter-spacing: -0.02em;
+  color: var(--text);
+  margin: 0 0 var(--space-sm);
+}
+.helpbody p { margin: 0 0 0.35em; white-space: pre-wrap; }
+.helpgap { height: 0.65em; }
 
 /* The screenshot picker: hotspots over a still of the app, because most apps
    cannot be iframed (X-Frame-Options) — see core/probe.mjs. */

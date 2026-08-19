@@ -1,0 +1,38 @@
+/**
+ * cli.mjs is the only place that wires command names to handlers. A dropped
+ * import is a ReferenceError the first time someone actually runs that command
+ * — `herocap agent --help` still works, so help and the wrapper tests stay green.
+ *
+ *   node --test core/cli.test.mjs
+ */
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const src = readFileSync(new URL('../cli.mjs', import.meta.url), 'utf8');
+
+test('every function cli.mjs awaits is imported or declared in the file', () => {
+  const known = new Set();
+  for (const m of src.matchAll(/^import \{([^}]+)\} from /gm)) {
+    for (const part of m[1].split(',')) {
+      const name = part.trim().split(/\s+as\s+/).pop();
+      if (name) known.add(name);
+    }
+  }
+  for (const m of src.matchAll(/^(?:async )?function ([A-Za-z]+)/gm)) known.add(m[1]);
+  const missing = [];
+  for (const m of src.matchAll(/\bawait ([A-Za-z]+)\(/g)) {
+    const name = m[1];
+    if (name === 'import') continue;
+    if (!known.has(name)) missing.push(name);
+  }
+  assert.deepEqual(missing, [], `cli.mjs awaits these without importing them: ${missing.join(', ')}`);
+});
+
+test('unlearn sheds the last video so Forget does not leave the old cut on screen', () => {
+  assert.match(src, /shedCut/);
+  const unlearn = src.slice(src.indexOf("command === 'unlearn'"), src.indexOf("command === 'script'"));
+  assert.match(unlearn, /shedCut/);
+  assert.match(unlearn, /forget\(/);
+});

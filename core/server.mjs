@@ -13,6 +13,8 @@
  *   PUT  /api/beats    {dir,spec}      overwrite them (validated)
  *   GET  /api/status?dir=             work/ + dist/ state
  *   GET  /api/devices                 cameras and microphones this machine has
+ *   GET  /api/llm                     OpenAI-compatible servers answering locally
+ *   GET  /api/help                    how-to topics (same list as herocap help)
  *   POST /api/run      {dir,stage,args?}  run a stage, streaming its log as SSE
  *   GET  /dist/*?dir=                 the rendered video, Range-capable
  */
@@ -31,7 +33,9 @@ import { BACKUP_SUFFIX } from './script-command.mjs';
 import { statusFor } from './server-status.mjs';
 import { runStage } from './server-run.mjs';
 import { listDevices } from './present-devices.mjs';
-import { listenOnFreePort } from './listen.mjs';
+import { listenOnFreePort, alsoListenIpv6 } from './listen.mjs';
+import { discoverLlms } from './llm/discover.mjs';
+import { helpPayload } from './help.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..');
@@ -114,11 +118,19 @@ function sendFile(req, res, file) {
       'content-length': end - start + 1,
       'content-range': `bytes ${start}-${end}/${size}`,
       'accept-ranges': 'bytes',
+      'cache-control': 'no-store',
     });
     createReadStream(file, { start, end }).pipe(res);
     return;
   }
-  res.writeHead(200, { 'content-type': type, 'content-length': size, 'accept-ranges': 'bytes' });
+  res.writeHead(200, {
+    'content-type': type,
+    'content-length': size,
+    'accept-ranges': 'bytes',
+    // A stale tab mixed old HTML with new JS (or the reverse) and looked like
+    // the server had disconnected. This is a local tool; never cache the UI.
+    'cache-control': 'no-store',
+  });
   createReadStream(file).pipe(res);
 }
 
@@ -143,6 +155,20 @@ async function route(req, res, url) {
       console.error(`devices: ${err.message}`);
       return json(res, 200, { video: [], audio: [], error: err.message });
     }
+  }
+  if (req.method === 'GET' && url.pathname === '/api/llm') {
+    // Same shape as /api/devices: a property of the machine, never a 500.
+    // Missed ports ride along so an empty list is "nothing answered", not a
+    // blank picker that looks like the scan never ran.
+    try {
+      return json(res, 200, { ...await discoverLlms(), error: null });
+    } catch (err) {
+      console.error(`llm: ${err.message}`);
+      return json(res, 200, { servers: [], missed: [], error: err.message });
+    }
+  }
+  if (req.method === 'GET' && url.pathname === '/api/help') {
+    return json(res, 200, helpPayload());
   }
   if (req.method === 'GET' && url.pathname === '/api/beats') {
     const dir = profileDir(q.get('dir'));
@@ -220,7 +246,7 @@ export function startServer({ port = 4180, log = console.log, explicit = false }
   // The port is not known until the bind succeeds, so anything that needs it
   // reads `bound` rather than closing over the requested value.
   let bound = port;
-  const server = createServer((req, res) => {
+  const onRequest = (req, res) => {
     let url;
     try {
       url = new URL(req.url, `http://localhost:${bound}`);
@@ -234,11 +260,24 @@ export function startServer({ port = 4180, log = console.log, explicit = false }
       if (!res.headersSent) json(res, 400, { error: err.message });
       else res.end();
     });
-  });
+  };
+  const server = createServer(onRequest);
   // Localhost only: this API runs processes and writes files.
+  // 127.0.0.1 *and* ::1, because browsers resolve localhost to ::1 first.
   server.ready = listenOnFreePort(server, { port, host: '127.0.0.1', explicit, log })
-    .then((actual) => {
+    .then(async (actual) => {
       bound = actual;
+      try {
+        server.v6 = await alsoListenIpv6(() => createServer(onRequest), actual);
+      } catch (err) {
+        server.close();
+        throw err;
+      }
+      const close = server.close.bind(server);
+      server.close = (cb) => {
+        if (server.v6) server.v6.close();
+        return close(cb);
+      };
       log(`herocap web → http://localhost:${actual}`);
       return actual;
     });

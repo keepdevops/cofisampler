@@ -11,6 +11,9 @@ import { wireConnect } from './connect.js';
 import { renderPresent, wirePresent } from './present.js';
 import { wireStages, onAfterRun, runStage } from './runner.js';
 import { listedApps, resolvePick } from './apps-list.js';
+import { bindLlmFields, llmPicks, fillLlmPicks } from './llm-fields.js';
+import { chosenTarget, lengthLabel, walkSpawnArgs, recutConfirm } from './walk-args.js';
+import { wireHelp } from './help.js';
 
 // ── Apps ────────────────────────────────────────────────────────────────────
 async function fetchApps() {
@@ -108,12 +111,12 @@ function appShape(a) {
 }
 
 /**
- * The one-click re-cuts, and what the app currently is.
+ * The one-click re-cuts, and the length Walk / Forget will overwrite at.
  *
  * Re-fitting needs no capture — it re-times beats.json — so offering it per app
- * is offering the thing you would otherwise run a command for. The current
- * length is shown as selected rather than as another button, because asking for
- * the length you already have should not look like an action.
+ * is offering the thing you would otherwise run a command for. The chip they
+ * last picked is selected even when it already matches the video, because Walk
+ * and Forget use that pick instead of the last cut's measured length.
  */
 async function renderLengths(app) {
   const box = $('#lengths');
@@ -121,18 +124,30 @@ async function renderLengths(app) {
   box.innerHTML = '';
   if (!app?.exists || app.error) return;
 
+  const chosen = state.wantTarget || app.preset || null;
   box.append(el('span', 'muted small', 'Re-cut to:'));
   for (const p of state.presets || []) {
     const isNow = app.preset === p.target;
-    const b = el('button', isNow ? 'chip chip-on' : 'chip', p.label);
-    b.title = isNow ? `already about ${p.label}` : `re-time this video to ${p.label}`;
-    b.disabled = isNow;
-    b.onclick = () => refit(app.dir, p.target, p.label);
+    const isChosen = chosen === p.target;
+    const b = el('button', isChosen ? 'chip chip-on' : 'chip', p.label);
+    b.title = isNow
+      ? `already about ${p.label} — Walk / Forget will recut at this length`
+      : `re-time this video to ${p.label}`;
+    b.onclick = () => pickLength(app, p);
     box.append(b);
   }
   if (app.renderedLength) {
     box.append(el('span', 'muted small', `rendered: ${app.renderedLength}`));
   }
+}
+
+function pickLength(app, p) {
+  state.wantTarget = p.target;
+  if (app.preset === p.target) {
+    renderLengths(app);
+    return;
+  }
+  refit(app.dir, p.target, p.label);
 }
 
 /**
@@ -332,30 +347,115 @@ function source(src, type) {
 /**
  * The autonomous loop for the app that is open.
  *
- * runStage, not a bare fetch: /api/run answers with an SSE stream and already
- * owns the running-lock, the button state and pumping the log — see refit above.
- * The laps and the build box are sent as args because the server validates them
- * (core/server-run.mjs's OPTIONS) and refuses anything outside 1–5 rather than
- * clamping, so a number typed past the input's max arrives as an error in the log
- * instead of silently becoming something else.
+ * Overwrites beats.json at the Re-cut chip they picked and sheds the last
+ * video, so a walk with AI is not a re-time of the previous narrative.
  */
+function currentApp() {
+  return (state.apps || []).find((a) => a.dir === state.dir) || null;
+}
+
+function recutArgs() {
+  const app = currentApp();
+  const target = chosenTarget({
+    wantTarget: state.wantTarget,
+    preset: app?.preset,
+    presets: state.presets,
+  });
+  return walkSpawnArgs({
+    laps: Number($('#agentlaps').value) || 3,
+    build: !!$('#agentbuild').checked,
+    target,
+    url: $('#llmurl')?.value,
+    model: $('#llmmodel')?.value,
+  });
+}
+
+function recutLabel() {
+  const app = currentApp();
+  return lengthLabel(chosenTarget({
+    wantTarget: state.wantTarget,
+    preset: app?.preset,
+    presets: state.presets,
+  }), state.presets);
+}
+
 function wireAgent() {
   const btn = $('#doagentrun');
   if (!btn) return;
-  btn.onclick = () => runStage('agent', btn, {
-    laps: Number($('#agentlaps').value) || 3,
-    build: !!$('#agentbuild').checked,
-  });
+  btn.onclick = () => {
+    try {
+      if (state.dirty) {
+        say('Save your beat edits first — this would discard what is on screen.');
+        return;
+      }
+      const ok = window.confirm(recutConfirm({ action: 'walk', label: recutLabel() }));
+      if (!ok) return;
+      runStage('agent', btn, recutArgs());
+    } catch (err) {
+      say(`✗ ${err.message}`);
+    }
+  };
+}
+
+function wireUnlearn() {
+  const btn = $('#dounlearn');
+  if (!btn) return;
+  btn.onclick = async () => {
+    try {
+      if (state.dirty) {
+        say('Save your beat edits first — this would discard what is on screen.');
+        return;
+      }
+      const ok = window.confirm(recutConfirm({ action: 'forget', label: recutLabel() }));
+      if (!ok) return;
+      await runStage('unlearn', btn);
+      await runStage('agent', btn, recutArgs());
+    } catch (err) {
+      say(`✗ ${err.message}`);
+    }
+  };
+}
+
+async function loadLlmServers() {
+  const urlEls = [$('#tourllmurl'), $('#llmurl')];
+  const modelEls = [$('#tourllmmodel'), $('#llmmodel')];
+  try {
+    const out = await api('/api/llm');
+    if (out.error) throw new Error(out.error);
+    const picks = llmPicks(out.servers);
+    for (const host of [$('#llmpicks'), $('#tourllmpicks')]) {
+      fillLlmPicks(host, picks, { urlEls, modelEls, storage: window.localStorage });
+    }
+    if (picks.length) {
+      for (const id of ['#llmopts', '#llmbox']) {
+        const box = $(id);
+        if (box) box.open = true;
+      }
+    }
+  } catch (err) {
+    say(`✗ LLM scan: ${err.message}`);
+    for (const host of [$('#llmpicks'), $('#tourllmpicks')]) {
+      fillLlmPicks(host, [], { urlEls, modelEls, storage: window.localStorage });
+    }
+  }
 }
 
 // ── Wiring ──────────────────────────────────────────────────────────────────
 $('#apps').onchange = (e) => selectApp(e.target.value);
 wireStages();
 wireAgent();
+wireUnlearn();
+bindLlmFields(
+  [$('#tourllmurl'), $('#llmurl')],
+  [$('#tourllmmodel'), $('#llmmodel')],
+  window.localStorage,
+);
+loadLlmServers();
 onAfterRun(refreshStatus);
 wirePresent();
 wireSave();
 wireConnect(loadApps, { refreshList: rebuildPicker });
+wireHelp();
 const welcomeGo = $('#welcomeconnect');
 if (welcomeGo) welcomeGo.onclick = () => $('#connect').click();
 window.addEventListener('beforeunload', (e) => {

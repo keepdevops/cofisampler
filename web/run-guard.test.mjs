@@ -15,7 +15,9 @@ test('unsaved caption edits block recording and export, not a setup check', () =
   assert.equal(dirtyBlocks('overlay', true), true);
   assert.equal(dirtyBlocks('fit', true), true);
   assert.equal(dirtyBlocks('doctor', true), false);
-  assert.equal(dirtyBlocks('agent', true), false);
+  // Walk / Forget now overwrite beats.json at the chosen length, so unsaved
+  // panel edits would be discarded underneath the editor.
+  assert.equal(dirtyBlocks('agent', true), true);
 });
 
 test('a saved panel never blocks', () => {

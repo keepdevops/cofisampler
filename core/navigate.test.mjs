@@ -108,6 +108,22 @@ test('an action herocap cannot take is refused', () => {
   assert.match(v.reason, /not an action herocap can take/);
 });
 
+test('selecting a dropdown option is an action herocap can take', () => {
+  const opts = [{ label: 'alpha', kind: 'option', selector: '#graph' }];
+  const v = vetChoice({ action: 'select', label: 'alpha', why: 'load the other graph' }, opts);
+  assert.equal(v.ok, true);
+  assert.equal(v.action, 'select');
+  assert.equal(v.control.selector, '#graph');
+});
+
+test('clicking an option-shaped control is still a select', () => {
+  // Small models say "click" for everything. The kind is what we observed.
+  const opts = [{ label: 'alpha', kind: 'option', selector: '#graph' }];
+  const v = vetChoice({ action: 'click', label: 'alpha' }, opts);
+  assert.equal(v.ok, true);
+  assert.equal(v.action, 'select');
+});
+
 test('a typing choice carries its text, bounded', () => {
   const v = vetChoice({ action: 'type', label: 'Search', text: 'x'.repeat(500) }, controls);
   assert.equal(v.ok, true);
@@ -175,9 +191,12 @@ test('a small model saying "navigate" is understood, not refused', () => {
   assert.equal(v.action, 'click');
 });
 
-test('synonyms map onto the three things herocap can do', () => {
-  for (const verb of ['click', 'press', 'tap', 'select', 'open', 'go', 'follow']) {
+test('synonyms map onto the things herocap can do', () => {
+  for (const verb of ['click', 'press', 'tap', 'open', 'go', 'follow']) {
     assert.equal(normalizeAction(verb), 'click', verb);
+  }
+  for (const verb of ['select', 'pick', 'choose']) {
+    assert.equal(normalizeAction(verb), 'select', verb);
   }
   for (const verb of ['type', 'enter', 'fill', 'input']) {
     assert.equal(normalizeAction(verb), 'type', verb);

@@ -8,10 +8,8 @@
  */
 
 import { controlBeats } from './plan-controls.mjs';
-import { sampleInput, willRepair } from './type-sample.mjs';
-
-/** An id/testid/aria selector already identifies one element; see scaffold.mjs. */
-const isSpecific = (sel) => /^#|^\[data-testid|^\[aria-label/.test(sel || '');
+import { sampleInput, willRepair, looksLikeCode } from './type-sample.mjs';
+import { isSpecific } from './selector-rank.mjs';
 
 /** A beat anchored to a probed element, or null when nothing is usable. */
 function anchored(el, beat, { matchByText = true } = {}) {
@@ -80,7 +78,7 @@ export function screenBeats(screen, index, weight, opts) {
     const recorded = screen.steps?.length ? screen.steps : null;
     const sameUrlAsHome = !screen.url || sameUrl(screen.url, opts.homeUrl);
 
-    if (recorded || screen.kind === 'card') {
+    if (recorded || screen.kind === 'card' || screen.kind === 'option') {
       // Only the steps this screen adds. They are stored cumulatively from the
       // front door, so replaying all of them for every screen would walk the
       // whole route again per scene.
@@ -123,13 +121,15 @@ export function screenBeats(screen, index, weight, opts) {
       opts.replayed = all.length;
       steps.forEach((step, s) => {
         const id = steps.length > 1 ? `${n}-to-${index}-${s + 1}` : `${n}-to-${index}`;
+        const pick = step.action === 'selectOption' || screen.kind === 'option';
         out.push({
           id,
           chapter: screen.name,
           caption: step.text,
-          action: 'click',
+          action: pick ? 'selectOption' : 'click',
           selector: step.selector,
           text: step.text,
+          ...(pick ? { option: step.option || step.text } : {}),
           label: step.text,
           // The intermediate clicks are plumbing; only the last one arrives.
           hold: s === steps.length - 1 ? 2.5 : 1.6,
@@ -222,24 +222,31 @@ export function screenBeats(screen, index, weight, opts) {
   }));
 
   // Typing is only worth a beat on the screen built for it.
+  // A CodeMirror that already holds a document is the document: fill('') then
+  // a greeting (or even an excerpt) is how a later graph-connect beat found no
+  // ports. Skip unless this screen has a real Fix/Repair control, which needs
+  // something broken to press.
   const input = (p.inputs || []).find((i) => !i.disabled);
   if (input && opts.typedOn !== true) {
-    const typed = anchored(input, {
-      id: `${n}-ask-${index}`,
-      chapter: screen.name,
-      caption: 'Type, and it responds.',
-      action: 'type',
-      text: sampleInput(input, { repair: willRepair(p.buttons), knowledge: opts.knowledge }),
-      // Not submitting by default: pressing Enter on someone else's app could
-      // do anything. Same reasoning as scaffold.mjs.
-      submit: false,
-      hold: 3,
-      position: 'top',
-      weight: weight - 1,
-    }, { matchByText: false });
-    if (typed) {
-      out.push(typed);
-      opts.typedOn = true;
+    const repair = willRepair(p.buttons);
+    if (!(looksLikeCode(input) && !repair)) {
+      const typed = anchored(input, {
+        id: `${n}-ask-${index}`,
+        chapter: screen.name,
+        caption: 'Type, and it responds.',
+        action: 'type',
+        text: sampleInput(input, { repair, knowledge: opts.knowledge }),
+        // Not submitting by default: pressing Enter on someone else's app could
+        // do anything. Same reasoning as scaffold.mjs.
+        submit: false,
+        hold: 3,
+        position: 'top',
+        weight: weight - 1,
+      }, { matchByText: false });
+      if (typed) {
+        out.push(typed);
+        opts.typedOn = true;
+      }
     }
   }
 

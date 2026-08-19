@@ -27,6 +27,7 @@ import { resolveExecutable } from './browser.mjs';
 import { probePage, DEFAULT_SETTLE_MS } from './probe.mjs';
 import { digestEvidence } from './evidence.mjs';
 import { collectNav, judgeTarget, isAdvance, FORBIDDEN } from './explore-nav.mjs';
+import { optionTargets, pickOption } from './explore-options.mjs';
 import { findHelpLink, readHelp } from './help-page.mjs';
 import { flowRankBoost } from './knowledge/flows.mjs';
 import { lessonsInto } from './learned-cycle.mjs';
@@ -41,6 +42,7 @@ export const DEFAULT_MAX_SCREENS = 12;
 /** One navigation target, deduped across home and per-screen rescans. */
 function targetKey(t) {
   if (t?.kind === 'goto') return `goto:${t.href}`;
+  if (t?.kind === 'option') return `option:${t.selector}:${t.text}`;
   return `${t?.kind}:${t?.text}`;
 }
 
@@ -85,7 +87,7 @@ export function needsHome(target, state = {}) {
   // THIS page's DOM, not the front door's.
   if (target?.fromHere) return false;
   if (state.atHome) return false;
-  return target?.kind === 'card' || target?.kind === 'forward';
+  return target?.kind === 'card' || target?.kind === 'forward' || target?.kind === 'option';
 }
 
 /**
@@ -122,9 +124,11 @@ export function screenName(probe, target, taken = new Set()) {
 export function signature(probe) {
   const copy = probe.copy || {};
   const n = (kind) => (probe[kind] || []).length;
+  const picked = (probe.selects || []).map((s) => s.value ?? '').join(',');
   return [
     copy.title, copy.h1?.[0], copy.h2?.[0], copy.h3?.[0],
     n('buttons'), n('inputs'), n('checkboxes'), n('radios'), n('selects'),
+    n('ports'), picked,
   ].join('|');
 }
 
@@ -234,6 +238,7 @@ export async function exploreApp(url, opts = {}) {
     };
 
     offerTargets(await page.evaluate(collectNav));
+    offerTargets(optionTargets(home));
     log(`  ${queue.length} place(s) to look, ${skipped.length} skipped`);
 
     // Tracked by what the walk DID, not by the address bar — see needsHome().
@@ -274,6 +279,8 @@ export async function exploreApp(url, opts = {}) {
 
         if (t.kind === 'goto') {
           await page.goto(t.href, { waitUntil: 'domcontentloaded', timeout: 20000 });
+        } else if (t.kind === 'option') {
+          await pickOption(page, t);
         } else {
           await page.locator(t.selector).filter({ hasText: t.text }).first()
             .click({ timeout: 8000 });
@@ -297,8 +304,12 @@ export async function exploreApp(url, opts = {}) {
       // after it films the wrong screen: on a real React app that was 5 of 19
       // beats, all downstream of three such gotos. `tab` is excluded because
       // plan-screen has a tabTo branch that already returns to one properly.
-      const steps = t.kind === 'card' || t.kind === 'forward'
-        ? [{ selector: t.selector, text: t.text }] : [];
+      const steps = t.kind === 'card' || t.kind === 'forward' || t.kind === 'option'
+        ? [{
+          selector: t.selector,
+          text: t.text,
+          ...(t.kind === 'option' ? { action: 'selectOption', option: t.option || t.text } : {}),
+        }] : [];
 
       // Select-then-advance: the card changed nothing, so look for the control
       // that moves the wizard on before concluding this is a dead end.
@@ -347,6 +358,7 @@ export async function exploreApp(url, opts = {}) {
 
       const before = queue.length;
       offerTargets(await page.evaluate(collectNav), { fromHere: true });
+      offerTargets(optionTargets(probe), { fromHere: true });
       if (queue.length > before) {
         log(`  · ${queue.length - before} more place(s) from ${arrived.name}`);
       }

@@ -51,6 +51,23 @@ export const RANK = {
   path: 9,
 };
 
+/**
+ * Does this selector already name one element by itself?
+ *
+ * `#save` and `[data-testid="go"]` do. `#root > header > button:nth-child(3)`
+ * does not — it is a path that happens to start at #root. Treating that path
+ * as an id dropped the label filter, so capture clicked whatever currently
+ * sat in that child index. Graph and Fix filmed as success and changed nothing.
+ *
+ * A combinator is the tell. Shared because plan, plan-screen and scaffold
+ * each had a copy that only looked at the first character.
+ */
+export function isSpecific(sel) {
+  if (!sel) return false;
+  if (/[\s>+~]/.test(sel)) return false;
+  return /^#|^\[data-testid|^\[aria-label/.test(sel);
+}
+
 /** A strategy this module has not been taught: usable, never preferred. */
 const UNKNOWN = 90;
 

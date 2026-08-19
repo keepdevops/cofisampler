@@ -20,6 +20,7 @@ import { chromium } from 'playwright-core';
 import { resolveExecutable } from './browser.mjs';
 import { collectCopy } from './evidence.mjs';
 import { collectControls } from './probe-controls.mjs';
+import { harvestSelectOptions } from './explore-options.mjs';
 import { resolveSelectors } from './selector-rank.mjs';
 
 // Candidates for "the app has booted", in descending order of specificity.
@@ -316,6 +317,7 @@ export async function probePage(page, opts = {}) {
     // ports of a node graph. An application is operated with these, so a
     // walkthrough that cannot see them can only ever film navigation.
     const controls = await page.evaluate(collectControls, MAX_PER_KIND);
+    await harvestSelectOptions(page, controls.selects || []);
 
     // Iframes are separate documents: nothing above sees inside them. Walk the
     // child frames too, tagging each element with the frame selector a beat needs

@@ -36,6 +36,11 @@ const BUNDLE_ID = { arg: 'ID', doc: 'macOS bundle identifier for --driver ax' };
 // an app with no bundle id at all (a plain swiftc binary, for one). Shared
 // across probe/init/tour for the same reason BUNDLE_ID is.
 const PID = { type: 'number', arg: 'N', doc: 'process id for --driver ax — beats --bundle-id, for an app with no bundle id' };
+// A local llama-server (or any OpenAI-shaped /v1) instead of exporting
+// HEROCAP_LLM_URL in the shell that started herocap. Shared because tour,
+// init and script all reach the same engine.
+const LLM_URL = { arg: 'URL', doc: 'OpenAI-compatible base URL, e.g. http://127.0.0.1:8092/v1' };
+const LLM_MODEL = { arg: 'M', doc: 'model that server serves — a name or a .gguf path' };
 
 export const COMMANDS = {
   // ── Pipeline ───────────────────────────────────────────────────────────────
@@ -109,6 +114,8 @@ export const COMMANDS = {
       url: { arg: 'URL', doc: "override the profile's video.url" },
       writer: { arg: 'W', doc: 'dialogue writer: heuristic, cloud, or auto' },
       llm: { arg: 'E', doc: 'LLM engine: compatible (local/any OpenAI API), anthropic, openai, auto' },
+      'llm-url': LLM_URL,
+      'llm-model': LLM_MODEL,
       settle: { type: 'number', arg: 'N', doc: 'seconds to let the app render first (default 1.5)' },
       'dry-run': { type: 'boolean', doc: 'print the rewrite without saving it' },
     },
@@ -196,6 +203,9 @@ export const COMMANDS = {
       // Reuses the probe init already ran, so writing the dialogue costs no
       // second visit to the app.
       writer: { arg: 'W', doc: 'write the dialogue too: heuristic, cloud, or auto' },
+      llm: { arg: 'E', doc: 'LLM engine: compatible (local/any OpenAI API), anthropic, openai, auto' },
+      'llm-url': LLM_URL,
+      'llm-model': LLM_MODEL,
       'theme-tokens': { arg: 'FILE', doc: 'CSS/JSON design tokens to style captions from' },
       'storage-state': { arg: 'FILE', doc: 'a session saved by login, for apps behind auth' },
     },
@@ -227,6 +237,8 @@ export const COMMANDS = {
       // is the default now, so passing it changes nothing.
       'allow-click': { type: 'boolean', doc: 'deprecated — herocap presses buttons by default' },
       llm: { arg: 'E', doc: 'LLM engine: compatible (local/any OpenAI API), anthropic, openai, auto' },
+      'llm-url': LLM_URL,
+      'llm-model': LLM_MODEL,
       'llm-explore': { type: 'boolean', doc: 'let the model find screens the patterns missed' },
       deep: { type: 'boolean', doc: "follow the app's flow forward, not just out from the home screen" },
       'read-help': { type: 'boolean', doc: "read the app's own Help/Docs page for what it says it does" },
@@ -245,6 +257,11 @@ export const COMMANDS = {
     summary: 'tour it again and again, each lap starting from what the last one learned',
     // flags filled in below: a lap IS a tour, so it takes tour's flags plus the
     // three that are about the loop. Spelled once, for the reason `build` is.
+  },
+  unlearn: {
+    group: 'connect',
+    summary: 'wipe lessons and the last video, so the next walk starts empty',
+    flags: { profile: PROFILE },
   },
   probe: {
     group: 'connect',

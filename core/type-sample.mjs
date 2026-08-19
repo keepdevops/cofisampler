@@ -20,7 +20,7 @@ import { query } from './knowledge/retrieve.mjs';
 
 export const GREETING = 'Hello from herocap';
 
-const CODE_HOST = /(cm-content|monaco|ace_|CodeMirror|contenteditable)/i;
+export const CODE_HOST = /(cm-content|monaco|ace_|CodeMirror|contenteditable)/i;
 
 /** `@startuml` / `@enduml` / ```python fences — wrapping, not content. */
 const WRAP = /^\s*(@start\w+|@end\w+|```[\w.-]*)\s*$/i;
@@ -64,9 +64,15 @@ function excerpt(had, { repair = false } = {}) {
  * @param opts.knowledge  indexed learned store; absent on a first tour
  */
 export function sampleInput(input = {}, { repair = false, knowledge = null } = {}) {
-  const retrieved = fromKnowledge(knowledge, input);
-  const source = retrieved || (looksLikeCode(input) ? String(input.text || input.value || '') : '');
-  if (!source) return GREETING;
+  const live = String(input.text || input.value || '');
+  // A live code document is what later screens (Graph connect) were probed
+  // against. A prompt in the store ("Generate a sequence diagram") must not
+  // replace it — that is how 27 chars overwrote 149 of PlantUML. Knowledge
+  // still fills an empty editor.
+  const source = (looksLikeCode(input) && live.trim())
+    ? live
+    : (fromKnowledge(knowledge, input) || (looksLikeCode(input) ? live : ''));
+  if (!source.trim()) return GREETING;
   return excerpt(source, { repair }) || GREETING;
 }
 

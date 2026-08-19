@@ -67,8 +67,22 @@ ux_connect() {
   dir="$(ux_ask 'profile directory' "$REPO_ROOT/profiles/$name")" || return 0
 
   echo
+  echo "  An OpenAI-compatible server writes better captions. Leave blank to stay offline."
+  echo "  llama.cpp: http://127.0.0.1:8092/v1   Ollama: http://127.0.0.1:11434/v1"
+  local llmurl llmmodel extra=()
+  llmurl="$(ux_ask 'LLM server URL (blank = offline)' '')" || return 0
+  if [ -n "$llmurl" ]; then
+    llmmodel="$(ux_ask 'LLM model name or path' '')" || return 0
+    if [ -z "$llmmodel" ]; then
+      hc_warn "no model named — staying offline. Pass both a URL and a model, or neither."
+    else
+      extra+=(--writer auto --llm-url "$llmurl" --llm-model "$llmmodel")
+    fi
+  fi
+
+  echo
   hc_info "▸ probing $url"
-  if ! node "$CLI" init --url "$url" --name "$name" --dir "$dir"; then
+  if ! node "$CLI" init --url "$url" --name "$name" --dir "$dir" "${extra[@]}"; then
     echo
     hc_warn "could not connect. Is the app running at that URL?"
     ux_ask 'press enter' >/dev/null || true

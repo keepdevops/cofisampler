@@ -6,7 +6,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, existsSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -226,4 +226,27 @@ test('a native profile tells you the ONE thing that makes it filmable', () => {
 test('a browser profile keeps the step it always had', () => {
   const steps = startupSteps({ name: 'cdp' }, 'shop', 'http://localhost:3000');
   assert.deepEqual(steps, ['start shop and wait for http://localhost:3000 to answer']);
+});
+
+test('overwriting a profile sheds the last video so the preview is not the old cut', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'herocap-scaffold-shed-'));
+  writeFileSync(join(dir, 'profile.mjs'), 'export default { name: "old" }\n');
+  writeFileSync(join(dir, 'beats.json'), '{"beats":[{"id":"old"}]}');
+  mkdirSync(join(dir, 'work'));
+  writeFileSync(join(dir, 'work', 'base.webm'), 'old');
+  mkdirSync(join(dir, 'dist'));
+  writeFileSync(join(dir, 'dist', 'hero.mp4'), 'old');
+  try {
+    scaffoldProfile({
+      dir,
+      name: 'fresh',
+      probe: { ...base, buttons: [btn('Run')] },
+      force: true,
+    });
+    assert.equal(existsSync(join(dir, 'work')), false, 'work/ is the last capture');
+    assert.equal(existsSync(join(dir, 'dist')), false, 'dist/ is the last render');
+    assert.equal(existsSync(join(dir, 'beats.json')), true);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

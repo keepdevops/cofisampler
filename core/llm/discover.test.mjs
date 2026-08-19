@@ -1,0 +1,78 @@
+/**
+ * What a local OpenAI-compatible server looks like when we ask /v1/models.
+ *
+ *   node --test core/llm/discover.test.mjs
+ */
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { parseModels, isChatModel, discoverLlms, LLM_PORTS } from './discover.mjs';
+
+test('OpenAI { data: [{ id }] } and llama.cpp { models: [{ name }] } both parse', () => {
+  assert.deepEqual(parseModels({ data: [{ id: 'llama3.1' }, { id: 'qwen' }] }),
+    [{ id: 'llama3.1' }, { id: 'qwen' }]);
+  assert.deepEqual(parseModels({
+    models: [{ name: '/models/Qwen.gguf' }, { model: 'gemma' }],
+  }), [{ id: '/models/Qwen.gguf' }, { id: 'gemma' }]);
+});
+
+test('an embeddings model is not offered as a writer', () => {
+  assert.equal(isChatModel('nomic-embed-text-v1.5.f16.gguf'), false);
+  assert.equal(isChatModel('/Users/Shared/llama/models/large/Qwen2.5-14B-Instruct-Q4_K_M.gguf'), true);
+});
+
+test('a live /v1/models is a server; a closed port is named, not omitted', async () => {
+  const s = createServer((req, res) => {
+    if (req.url === '/v1/models') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ data: [{ id: 'qwen2.5' }] }));
+      return;
+    }
+    res.writeHead(404).end();
+  });
+  await new Promise((r) => s.listen(0, '127.0.0.1', r));
+  const port = s.address().port;
+  const closed = port + 1;
+  try {
+    const out = await discoverLlms({ ports: [port, closed], timeoutMs: 200 });
+    assert.deepEqual(out.servers, [{
+      port,
+      url: `http://127.0.0.1:${port}/v1`,
+      models: [{ id: 'qwen2.5' }],
+    }]);
+    assert.equal(out.missed.length, 1);
+    assert.equal(out.missed[0].port, closed);
+    assert.match(out.missed[0].error, /no answer|ECONNREFUSED|fetch/i);
+  } finally {
+    await new Promise((r) => s.close(r));
+  }
+});
+
+test('8765 is probed — that is matrix-safe\'s control plane, not a page to film', () => {
+  assert.equal(LLM_PORTS.includes(8765), true);
+});
+
+test('a /api/agents listener is named as matrix-safe, not a generic HTTP 404', async () => {
+  const s = createServer((req, res) => {
+    if (req.url === '/api/agents') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({
+        agents: [{ file: 'developer.json', name: 'Developer' }],
+      }));
+      return;
+    }
+    res.writeHead(404).end();
+  });
+  await new Promise((r) => s.listen(0, '127.0.0.1', r));
+  const port = s.address().port;
+  try {
+    const out = await discoverLlms({ ports: [port], timeoutMs: 400 });
+    assert.equal(out.servers.length, 0);
+    assert.equal(out.missed[0].port, port);
+    assert.match(out.missed[0].error, /matrix-safe/);
+    assert.match(out.missed[0].error, /llama-server/i);
+  } finally {
+    await new Promise((r) => s.close(r));
+  }
+});

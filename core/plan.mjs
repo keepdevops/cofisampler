@@ -23,9 +23,8 @@ import { screenBeats } from './plan-screen.mjs';
 import { orderScreensByFlow } from './knowledge/flows.mjs';
 
 import { mayOperate, bareLabel, UTILITY, AGENT_WORK, workBoost } from './refusals.mjs';
-
-/** An id/testid/aria selector already identifies one element; see scaffold.mjs. */
-const isSpecific = (sel) => /^#|^\[data-testid|^\[aria-label/.test(sel || '');
+import { isSpecific } from './selector-rank.mjs';
+import { CODE_HOST } from './type-sample.mjs';
 
 /** Weight of the first screen's beats; each later screen is worth less. */
 const SCREEN_WEIGHT = 50;
@@ -334,5 +333,18 @@ export function planTour(opts = {}) {
 
   const toured = screens.length;
   notes.push(`${toured} screen(s) toured: ${screens.map((s) => s.name).join(', ')}`);
-  return { beats, notes };
+  return { beats: preserveConnect(beats), notes };
+}
+
+/**
+ * A connect beat is anchored to ports that exist because of the document on
+ * screen. A type beat into a code editor fill('')s that document first. Drop
+ * those types when a connect is in the cut — connect is the product, typing
+ * over the source is decoration.
+ */
+function preserveConnect(beats) {
+  if (!beats.some((b) => b.action === 'connect')) return beats;
+  return beats.filter((b) => !(
+    b.action === 'type' && CODE_HOST.test(String(b.selector || ''))
+  ));
 }

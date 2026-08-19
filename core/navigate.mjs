@@ -37,8 +37,8 @@ export const ACTION_SCHEMA = {
   properties: {
     action: {
       type: 'string',
-      enum: ['click', 'type', 'done'],
-      description: 'click a control, type into a field, or done if there is nowhere further to go',
+      enum: ['click', 'type', 'select', 'done'],
+      description: 'click a control, type into a field, pick a dropdown option, or done if there is nowhere further to go',
     },
     label: {
       type: 'string',
@@ -66,6 +66,8 @@ person demonstrating this product would take to reach a part not yet shown.
 - Prefer the control that SHOWS THE PRODUCT WORKING. "Launch", "Run",
   "Generate", "Deploy", "Analyse" are the point of the video — choose them.
   A settings toggle is a weaker step than the button that does the work.
+  A dropdown option that loads another graph or dataset is a real next screen.
+- Follow the app's primary forward path, not a side branch.
 - Follow the app's primary forward path, not a side branch.
 - Never choose: log out, delete, or anything that pays for something. Those end
   the recording, destroy what later steps need, or spend real money.
@@ -87,9 +89,10 @@ person demonstrating this product would take to reach a part not yet shown.
  */
 export function normalizeAction(raw) {
   const verb = String(raw ?? '').toLowerCase().trim();
-  if (/^(click|press|tap|select|choose|navigate|open|go|goto|visit|follow|activate)$/.test(verb)) {
+  if (/^(click|press|tap|navigate|open|go|goto|visit|follow|activate)$/.test(verb)) {
     return 'click';
   }
+  if (/^(select|pick|choose)$/.test(verb)) return 'select';
   if (/^(type|enter|fill|input|write|search)$/.test(verb)) return 'type';
   if (/^(done|finish|stop|none|end|complete|nothing)$/.test(verb)) return 'done';
   return verb;
@@ -117,7 +120,7 @@ export function vetChoice(choice, controls = [], tried = [], refuse = []) {
   const action = normalizeAction(choice?.action) || (label ? 'click' : '');
 
   if (action === 'done') return { ok: false, action: 'done', reason: 'nothing further from here' };
-  if (action !== 'click' && action !== 'type') {
+  if (action !== 'click' && action !== 'type' && action !== 'select') {
     return { ok: false, reason: `not an action herocap can take: "${choice?.action}"` };
   }
   if (!label) return { ok: false, reason: 'no control named' };
@@ -136,11 +139,17 @@ export function vetChoice(choice, controls = [], tried = [], refuse = []) {
   const verdict = mayOperate(control.label, refuse);
   if (!verdict.ok) return { ok: false, reason: verdict.reason };
 
+  // The kind we observed wins over the verb. Small models say "click" for a
+  // dropdown option; "select" on a button is just click with a synonym.
+  const act = control.kind === 'option' ? 'select'
+    : action === 'select' ? 'click'
+      : action;
+
   return {
     ok: true,
-    action,
+    action: act,
     control,
-    text: action === 'type' ? String(choice?.text ?? '').slice(0, 120) : null,
+    text: act === 'type' ? String(choice?.text ?? '').slice(0, 120) : null,
     why: String(choice?.why ?? '').slice(0, 160),
   };
 }

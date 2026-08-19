@@ -34,6 +34,7 @@ import { budgets, tightLines } from './word-budget.mjs';
 import { estimate, parseTarget, clock } from './duration.mjs';
 import { composeScript } from './script-command.mjs';
 import { BACKUP_SUFFIX } from './script-command.mjs';
+import { llmConfigFrom, llmEngineFrom } from './llm/config.mjs';
 
 /**
  * Which kind of app this tour is walking: 'browser' or 'native'.
@@ -145,8 +146,8 @@ function walkBrowser(flags, { refuse, log, rotted, knowledge }) {
     refuse,
     route: flags.path ? String(flags.path).split(',').map((x) => x.trim()).filter(Boolean) : [],
     routeOnly: !!flags['path-only'],
-    llm: flags.llm,
-    llmConfig: {},
+    llm: llmEngineFrom(flags),
+    llmConfig: llmConfigFrom(flags),
     log,
   });
 }
@@ -237,6 +238,8 @@ export async function tourCommand(opts = {}) {
       beats,
       name,
       writer: flags.writer,
+      llm: llmConfigFrom(flags),
+      engine: llmEngineFrom(flags),
       budgets: budgets(beats, pacing),
       // Each screen's own words, so a beat is described by the screen it is
       // actually on. Keyed by name, which planTour used as the chapter.
