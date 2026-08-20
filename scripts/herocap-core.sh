@@ -6,6 +6,14 @@
 # Every hc_* function assumes REPO_ROOT and SCRIPT_DIR are exported by the
 # dispatcher, and that hc_resolve_profile has set PROFILE_DIR.
 
+# Run directly this file defines functions, calls none, and exits 0 — silence
+# that reads as "herocap is broken". Say which command was meant instead.
+if [ "${BASH_SOURCE[0]}" = "${0}" ]; then
+  echo "herocap-core.sh is a library, not a command — scripts/herocap sources it." >&2
+  echo "Run:  ./scripts/herocap help" >&2
+  exit 64
+fi
+
 # Colors
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -211,17 +219,35 @@ Pipeline:
   capture             record the app       → work/base.webm, work/timeline.json
   degap               cut recorded dead air and re-time every beat
   overlay             render caption/ring layers
+  narrate             speak the captions   → work/narration.m4a, hero.srt/.vtt
   render              composite + encode   → dist/hero.mp4, hero.webm, poster.jpg
-  build | all         all four, in order
+  build | all         all of them, in order
+
+Change the cut without re-recording:
+  fit --target LEN    make it shorter or longer: squeezes holds, then drops the
+                      lightest beats — 45, 1:30, 2m
+  script              re-read the app and rewrite every caption and narration
+  present             play the finished cut fullscreen and record you narrating
 
 Connect an application (no profile needed):
   ui | menu           interactive wizard: pick an app, or connect a new one
+  web | gui           browser UI on :4180
   init --url URL      probe a running app and scaffold a working profile
+  tour --url URL      walk the whole app and scaffold a video of it, at a
+                      length you pick (--target 1:30)
+  agent --url URL     tour it again and again (--laps 3), each lap starting
+                      from what the last one learned
+  unlearn             wipe those lessons and the last video so the next walk
+                      starts empty
   probe --url URL     report the handles herocap can drive on that page
   apps                list connected applications
 
 Other:
+  login               open a browser, sign in by hand, save the session so
+                      captures of an app behind auth are filmed logged-in
   serve | preview     preview server on :4173 (Range-aware, so seeking works)
+  startup             print the profile's manual startup steps — what to bring
+                      up before a capture films an empty page
   loop                render a seamless silent loop (trims the outro)
   status              what is in work/ and dist/, and whether it is consistent
   profile [DIR]       show or remember the default profile
