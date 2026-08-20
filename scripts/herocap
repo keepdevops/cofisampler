@@ -19,6 +19,13 @@ case "$cmd" in
   ui|menu)        hc_require; hc_ui; exit 0 ;;
   init|connect)   hc_require; node "$REPO_ROOT/cli.mjs" init "$@"; exit 0 ;;
   probe)          hc_require; node "$REPO_ROOT/cli.mjs" probe "$@"; exit 0 ;;
+  # Like init, tour SCAFFOLDS a profile — resolving one first would refuse the
+  # only command whose job is to create the thing being resolved.
+  tour)           hc_require; node "$REPO_ROOT/cli.mjs" tour "$@"; exit 0 ;;
+  # A lap of the agent IS a tour, so it scaffolds too and must not have a profile
+  # resolved for it — and it accepts --profile itself, for looping over an app
+  # that is already connected, which the resolver would rewrite.
+  agent)          hc_require; node "$REPO_ROOT/cli.mjs" agent "$@"; exit 0 ;;
   apps|list)      hc_require; node "$REPO_ROOT/cli.mjs" apps "$@"; exit 0 ;;
 esac
 
@@ -31,11 +38,23 @@ case "$cmd" in
   capture|record)    hc_capture "$@" ;;
   degap|cut)         hc_degap   "$@" ;;
   overlay|captions)  hc_overlay "$@" ;;
+  narrate|speak)     hc_narrate "$@" ;;
   render|encode)     hc_render  "$@" ;;
   build|all)         hc_build   "$@" ;;
   loop)              hc_loop    "$@" ;;
   serve|preview)     hc_serve   "$@" ;;
   status)            hc_status ;;
   clean)             hc_clean   "$@" ;;
-  *)                 echo "Unknown: $cmd" >&2; hc_help; exit 1 ;;
+  # present spawns ffmpeg to record the camera; the others above that need it
+  # have their own arm. Checked here rather than 40s in, mid-take.
+  present)           hc_require_ffmpeg; hc_cli present "$@" ;;
+  # Everything else the CLI owns runs straight through. This wrapper must NOT
+  # keep a second list of commands: the arms above exist only because they add
+  # something (an ffmpeg check, caffeinate, a profile that must not be
+  # resolved), not to enumerate what herocap can do. While this was a closed
+  # list it drifted from core/flags.mjs and answered "Unknown: fit" for four
+  # real commands — one of which, narrate, this file's own help advertised.
+  # cli.mjs already names every command it knows when it does not recognise
+  # one, which is a better message than this case could write.
+  *)                 hc_cli "$cmd" "$@" ;;
 esac
