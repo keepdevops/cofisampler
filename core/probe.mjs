@@ -232,8 +232,16 @@ function collect(maxPerKind) {
     inputs: take([...q('input[type="text"]'), ...q('input:not([type])'),
       ...q('input[type="search"]'), ...q('textarea'), ...q('[contenteditable="true"]')]),
     // Regions worth a scroll beat: they actually overflow.
-    scrollables: take(q('*').filter((el) => el.scrollHeight > el.clientHeight + 40
-      && el.clientHeight > 120)),
+    scrollables: take(q('*').filter((el) => {
+      if (el === document.documentElement || el === document.body) return false;
+      const box = el.getBoundingClientRect();
+      // The app shell that fills the viewport is a pan of the whole product,
+      // not a document. That beat was the dead scroll on a node editor.
+      if (box.height >= window.innerHeight * 0.9 && box.width >= window.innerWidth * 0.9) {
+        return false;
+      }
+      return el.scrollHeight > el.clientHeight + 40 && el.clientHeight > 120;
+    })),
     // Landmarks make good hover/hold targets.
     landmarks: take([...q('header'), ...q('main'), ...q('aside'), ...q('section'),
       ...q('[role="main"]')]),

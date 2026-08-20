@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { signature, screenName, needsHome } from './explore.mjs';
-import { judgeTarget } from './explore-nav.mjs';
+import { signature, screenName, needsHome, preferDirected, skipSiblingPicker } from './explore.mjs';
+import { judgeTarget, isAdvance, isPlaceName, pickExclusiveMember, pickAdvance } from './explore-nav.mjs';
 
 /**
  * `signature()` is the dedupe key for the whole tour: explore.mjs,
@@ -251,4 +251,70 @@ test('a destructive label is refused whether or not a list was given', () => {
   // The shared list from core/refusals.mjs, not the caller's — this is the half
   // that already worked, and it must keep working with refuse absent.
   assert.equal(judgeTarget(link('Delete workspace'), 'http://x/', { followButtons: true }).ok, false);
+});
+
+test('the next screen on THIS page is tried before going back to the picker', () => {
+  // After Configure Agents, Workspace Prompt is fromHere. Sibling coordinator
+  // cards are still in the queue at a better rank. Sorting by rank alone goes
+  // home and clicks another card, undoing the directed walk.
+  const card = { t: { kind: 'card', text: 'Hierarchical' }, rank: 1 };
+  const next = { t: { kind: 'forward', text: 'Workspace Prompt', fromHere: true }, rank: 3 };
+  const q = [card, next].sort(preferDirected);
+  assert.equal(q[0].t.text, 'Workspace Prompt');
+});
+
+test('a second picker card is skipped once one card is already a screen', () => {
+  const screens = [{ kind: 'card', name: 'Fan-Out' }];
+  assert.equal(skipSiblingPicker({ kind: 'card', text: 'Hierarchical' }, screens), true);
+  assert.equal(skipSiblingPicker({ kind: 'forward', text: 'Workspace Prompt' }, screens), false);
+  assert.equal(skipSiblingPicker({ kind: 'card', text: 'Fan-Out' }, []), false);
+});
+
+test('a trailing arrow is the corridor; Save and Launch are work on this screen', () => {
+  assert.equal(isAdvance('Configure Agents →'), true);
+  assert.equal(isAdvance('Workspace Prompt →'), true);
+  assert.equal(isAdvance('Continue'), true);
+  assert.equal(isAdvance('💾 Save…'), false);
+  assert.equal(isAdvance('Launch Agent Swarm'), false);
+});
+
+test('Choose Coordinator is a verb, not the next place after the graph', () => {
+  // pressForward used to click the first destination-shaped button. That label
+  // is the picker heading and undoes Configure Agents before Workspace Prompt.
+  assert.equal(isPlaceName('Choose Coordinator'), false);
+  assert.equal(isPlaceName('Choose Agent'), false);
+  assert.equal(isPlaceName('Workspace Prompt'), true);
+  assert.equal(isPlaceName('Workspace Prompt →'), true);
+});
+
+test('Edit is a form opener, not a destination', () => {
+  assert.equal(isPlaceName('Edit'), false);
+  assert.equal(isPlaceName('Edit Agent'), false);
+  assert.equal(isPlaceName('Save changes'), false);
+});
+
+test('the current step is not pressed again as the way forward', () => {
+  const next = pickAdvance(
+    [
+      { text: 'Configure Agents' },
+      { text: 'Workspace Prompt →' },
+    ],
+    ['Fan-Out / Map-Reduce', 'Configure Agents'],
+  );
+  assert.equal(next.text, 'Workspace Prompt →');
+});
+
+test('an exclusive grid contributes one card, not every sibling', () => {
+  // Choose Coordinator: eight radios, one choice. Visiting Orchestrator then
+  // Hierarchical then Router is the same screen eight times; pick one unselected
+  // member and advance.
+  const grid = [
+    { text: 'Orchestrator', checked: true },
+    { text: 'Fan-Out / Map-Reduce', checked: false },
+    { text: 'Hierarchical', checked: false },
+  ];
+  assert.equal(pickExclusiveMember(grid).text, 'Fan-Out / Map-Reduce');
+  assert.equal(pickExclusiveMember(grid.filter((m) => !m.checked)).text, 'Fan-Out / Map-Reduce');
+  assert.equal(pickExclusiveMember([{ text: 'Only' }]).text, 'Only');
+  assert.equal(pickExclusiveMember([]), null);
 });

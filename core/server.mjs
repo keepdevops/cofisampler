@@ -228,6 +228,12 @@ async function route(req, res, url) {
     return sendFile(req, res, file);
   }
 
+  // The beat-path mapper is the same module the CLI tests. Serving it here
+  // keeps the graph in the UI from growing a second grouping rule.
+  if (url.pathname === '/core/tour-map.mjs') {
+    return sendFile(req, res, join(HERE, 'tour-map.mjs'));
+  }
+
   // Static UI.
   const rel = url.pathname === '/' ? '/index.html' : url.pathname;
   const file = join(WEB, rel);

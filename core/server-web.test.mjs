@@ -55,3 +55,14 @@ test('the HTML ships a Help control', async () => {
   assert.match(html, /id="help"/);
   assert.match(html, /id="helpdlg"/);
 });
+
+test('the HTML ships a tour path map', async () => {
+  const html = await (await fetch(`${base}/`)).text();
+  assert.match(html, /id="tourmap"/);
+});
+
+test('the beat-path mapper is the same file the tests import', async () => {
+  const res = await fetch(`${base}/core/tour-map.mjs`);
+  assert.equal(res.status, 200);
+  assert.match(await res.text(), /export function tourMap/);
+});

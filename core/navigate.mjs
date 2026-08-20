@@ -227,7 +227,7 @@ export function buildPrompt(opts = {}) {
   const tried = opts.tried || [];
   return [
     'SCREEN:',
-    JSON.stringify(opts.digest ?? {}, null, 2),
+    JSON.stringify(opts.digest ?? {}),
     '',
     'CONTROLS (choose one label exactly):',
     ...controls.map((c) => `  - ${c.label}   (${c.kind})`),
@@ -266,7 +266,7 @@ export async function chooseNext(opts = {}) {
   let reply;
   try {
     reply = await engine.complete({
-      system: SYSTEM, prompt, schema: ACTION_SCHEMA, maxTokens: 1000, config: opts.config || {},
+      system: SYSTEM, prompt, schema: ACTION_SCHEMA, maxTokens: 250, config: opts.config || {},
     });
   } catch (err) {
     // A navigator that cannot reach its model must not end the tour: the

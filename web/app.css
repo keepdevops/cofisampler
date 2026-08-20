@@ -137,6 +137,39 @@ label input { margin-top: var(--space-xs); }
 
 /* ── Beat list ───────────────────────────────────────────────────────────── */
 #beatlist { list-style: none; margin: 0; padding: 0; max-height: 62vh; overflow-y: auto; }
+.tourmap {
+  overflow-x: auto;
+  padding: var(--space-sm) 0 var(--space-md);
+  margin-bottom: var(--space-sm);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.tour-graph { display: block; }
+.tour-rect { fill: var(--surface-2); stroke: var(--border); stroke-width: 1.25; }
+.tour-box.screen .tour-rect { stroke: var(--primary); }
+.tour-box.bookend .tour-rect { stroke: var(--muted); }
+.tour-port { fill: var(--accent); }
+.tour-title {
+  fill: var(--text);
+  font: 600 12px var(--ui);
+}
+.tour-act {
+  fill: var(--muted);
+  font: 10px/1 var(--mono);
+}
+.tour-edge-line {
+  fill: none;
+  stroke: var(--primary);
+  stroke-width: 1.5;
+}
+.tour-head { fill: var(--primary); }
+.tour-edge-label {
+  fill: var(--muted);
+  font: 9px var(--mono);
+}
+.tour-box:focus { outline: none; }
+.tour-box:focus .tour-rect { stroke: var(--accent); }
 .beat {
   border: 1px solid var(--border);
   border-radius: var(--radius);

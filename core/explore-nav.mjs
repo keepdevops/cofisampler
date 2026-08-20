@@ -8,7 +8,7 @@
  */
 // Shared with every other path — see core/refusals.mjs. Kept exported under the
 // old name because explore-walk.mjs and the tests import it from here.
-import { mayOperate } from './refusals.mjs';
+import { mayOperate, workBoost, isTeardown } from './refusals.mjs';
 
 export { mayOperate };
 export const FORBIDDEN = /^(log ?out|sign ?out|exit|quit|delete|destroy|remove|uninstall|revoke|wipe|purge|reset|deactivate|cancel subscription|close account|pay|purchase|buy|checkout|subscribe)\b/i;
@@ -20,19 +20,13 @@ const LOW_VALUE = /(settings|preferences|profile|account|billing|admin|help|supp
 /**
  * "Now go on" — the second half of a select-then-advance screen.
  *
- * Plenty of applications are wizards: the cards on a "Choose a coordinator"
- * screen SELECT, and a separate control ADVANCES. Pressing a card alone leaves
- * the page exactly as it was, so an explorer that stops there concludes the app
- * has one screen when it has five.
- *
- * Widened deliberately. This used to be navigational verbs ONLY, with a comment
- * explaining that "Deploy", "Run", "Launch" and "Submit" must not be reachable
- * this way. That was the right call when a tour was not supposed to press
- * things; it is the wrong one now. Those verbs are what the product DOES, and a
- * wizard whose last step is "Generate" has its payoff behind exactly that
- * button. What must not be reachable is in core/refusals.mjs, and it is short.
+ * Cards SELECT; a separate control ADVANCES. Pressing a card alone leaves the
+ * page as it was. The verbs here are corridor verbs (Continue, Next, Configure,
+ * a trailing →). Deploy / Save / Launch are work ON the current screen — the
+ * press planner films those. If they counted as advance, a deep walk clicked
+ * Save and never reached the next directed screen.
  */
-const ADVANCE = /^(continue|next|proceed|configure|review|get started|start|choose|select|deploy|run|launch|execute|submit|generate|build|create|analyse|analyze|apply|save|send|publish|import|upgrade|confirm)\b|→\s*$/i;
+const ADVANCE = /^(continue|next|proceed|configure|review|get started)\b|→\s*$/i;
 
 /**
  * Navigation targets, in the page's own order.
@@ -197,15 +191,17 @@ export function collectNav() {
   for (const [cls, members] of groups) {
     const labels = new Set(members.map((m) => m.text));
     if (members.length < 3 || labels.size !== members.length) continue;
-    for (const m of members) {
-      if (seen.has(`card:${m.text}`)) continue;
-      seen.add(`card:${m.text}`);
-      // The shared class is what MAKES this a card grid, so it is never unique
-      // on its own. Falling back to it is still right for an ordinary grid —
-      // explore.mjs disambiguates with the label — but a hidden twin carrying
-      // the same class AND the same label defeats that, so prefer a proven one.
-      out.push({ kind: 'card', text: m.text, selector: sel(m.el) || `${m.tag}.${cls}` });
-    }
+    // Exclusive: one pick, then the advance control. Enqueueing every sibling
+    // is "one then another" on the same picker.
+    const chosen = members.find((x) => {
+      const on = x.el.getAttribute('aria-checked') === 'true'
+        || x.el.getAttribute('aria-pressed') === 'true'
+        || x.el.getAttribute('aria-selected') === 'true';
+      return !on;
+    }) || members[0];
+    if (seen.has(`card:${chosen.text}`)) continue;
+    seen.add(`card:${chosen.text}`);
+    out.push({ kind: 'card', text: chosen.text, selector: sel(chosen.el) || `${chosen.tag}.${cls}` });
   }
 
   // A LONE button that names a place.
@@ -225,7 +221,7 @@ export function collectNav() {
   // `fix` and `convert` belong here the same way `generate` does. Without them,
   // "Fix ✦" was collected as a forward target, toured as its own screen, and
   // dropped by fit — so the button the video exists to show never ran.
-  const ACTS = /^(launch|run|deploy|execute|generate|build|compile|train|simulate|analyse|analyze|evaluate|process|submit|publish|render|send|start|go|play|invoke|trigger|apply|fix|convert|view|add|create|new|edit|save|update|import|export|upload|download|copy|duplicate|clone|share|invite|refresh|reload|retry|cancel|back|previous|close)\b/i;
+  const ACTS = /^(launch|run|deploy|execute|generate|build|compile|train|simulate|analyse|analyze|evaluate|process|submit|publish|render|send|start|go|play|invoke|trigger|apply|fix|convert|view|add|create|new|edit|save|update|import|export|upload|download|copy|duplicate|clone|share|invite|refresh|reload|retry|cancel|back|previous|close|choose|pick|select|restore|reset|auto-tune|shutdown|stop)\b/i;
   for (const b of document.querySelectorAll('button, [role="button"]')) {
     if (!visible(b)) continue;
     const text = clean(b.innerText);
@@ -322,11 +318,44 @@ export function judgeTarget(target, startUrl, opts = {}) {
 }
 
 /**
+ * One member of an exclusive grid (radio cards, coordinator picker).
+ *
+ * The walk used to enqueue every sibling, so Choose Coordinator filmed
+ * Orchestrator then Hierarchical then Router — the same screen, one selection
+ * at a time, never Configure Agents. Prefer a member that is not already on.
+ */
+export function pickExclusiveMember(members) {
+  if (!Array.isArray(members) || members.length === 0) return null;
+  return members.find((m) => m && m.checked === false) || members[0];
+}
+
+/**
  * Is this the "go on" control of a select-then-advance screen?
  *
  * Exported for the same reason judgeTarget is: deciding what cofisample is willing
  * to press is the interesting part, and it should be checkable without a browser.
  */
+/**
+ * A lone button that names somewhere to BE, not something to DO.
+ *
+ * Keep the verb list in collectNav's ACTS in the same shape — that copy cannot
+ * import this (it runs in the page). "Choose Coordinator" is a verb; treating
+ * it as a place made the deep walk click it and undo the picker.
+ */
+export function isPlaceName(label) {
+  const text = String(label || '').replace(/\s+/g, ' ').trim();
+  const bare = text.replace(/^[^\p{L}\p{N}]+/u, '').trim();
+  if (!bare || text.length < 3 || text.length > 40) return false;
+  if (!mayOperate(label).ok) return false;
+  if (workBoost(label) > 0) return false;
+  if (isTeardown(label)) return false;
+  const ACTS = /^(launch|run|deploy|execute|generate|build|compile|train|simulate|analyse|analyze|evaluate|process|submit|publish|render|send|start|go|play|invoke|trigger|apply|fix|convert|view|add|create|new|edit|save|update|import|export|upload|download|copy|duplicate|clone|share|invite|refresh|reload|retry|cancel|back|previous|close|choose|pick|select|restore|reset|auto-tune|shutdown|stop)\b/i;
+  if (ACTS.test(bare) && !/\s[/|]\s/.test(bare)) return false;
+  const words = bare.split(/\s+/);
+  if (words.length < 2 && !/^[A-Z]/.test(bare)) return false;
+  return true;
+}
+
 export function isAdvance(label, allow = []) {
   const raw = String(label || '').replace(/\s+/g, ' ').trim();
   // Decoration off before matching: a leading glyph must not be able to sneak a
@@ -345,5 +374,21 @@ export function isAdvance(label, allow = []) {
 
   if (FORBIDDEN.test(text)) return false;
   return ADVANCE.test(text);
+}
+
+/**
+ * Which advance control to press, given labels already used to get here.
+ *
+ * DOM order used to win: on Configure Agents the stepper still says
+ * "Configure Agents", that matches ^configure, and the walk clicked the
+ * current step, saw the same screen, and stopped — never Workspace Prompt →.
+ */
+export function pickAdvance(candidates = [], tried = []) {
+  const done = new Set((tried || []).map((t) => String(t).toLowerCase().trim()).filter(Boolean));
+  return (candidates || []).find((c) => {
+    const text = String(c?.text || '').trim();
+    if (!text || done.has(text.toLowerCase())) return false;
+    return isAdvance(text);
+  }) || null;
 }
 

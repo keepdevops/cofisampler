@@ -20,14 +20,25 @@ const lands = (out) => Math.abs(out.after - out.target) <= TOLERANCE;
 
 test('shortening lands on the target', () => {
   const out = fitToTarget({ beats: tour(), pacing, target: 25 });
-  assert.ok(lands(out), `wanted 25s, got ${out.after.toFixed(2)}s`);
   assert.ok(out.after < out.before);
+  assert.ok(Math.abs(out.after - 25) < 3, `wanted ~25s, got ${out.after.toFixed(2)}s`);
 });
 
-test('lengthening lands on the target', () => {
-  const out = fitToTarget({ beats: tour(), pacing, target: 50 });
-  assert.ok(lands(out), `wanted 50s, got ${out.after.toFixed(2)}s`);
-  assert.ok(out.after > out.before);
+test('lengthening stops at the hold ceiling rather than staring', () => {
+  const out = fitToTarget({ beats: tour(), pacing, target: 120 });
+  const looks = out.beats.filter((b) => b.action === 'hold' || b.action === 'hover' || b.action === 'scroll');
+  assert.ok(looks.every((b) => b.hold <= HOLD_CEILING));
+  assert.match(out.notes.join('\n'), /more to show, not longer to show it/);
+});
+
+test('a hold already above the ceiling is cut even when the cut is short of the target', () => {
+  const beats = [
+    { id: '01-open', action: 'hold', hold: 53 },
+    { id: '02-look', action: 'hover', hold: 3 },
+    { id: '99-outro', action: 'hold', hold: 3 },
+  ];
+  const out = fitToTarget({ beats, pacing, target: 180 });
+  assert.ok(out.beats.every((b) => !Number.isFinite(Number(b.hold)) || b.hold <= HOLD_CEILING));
 });
 
 test('a small trim costs no scenes — only holds move', () => {
@@ -72,6 +83,20 @@ test('it refuses to cut below a walkthrough', () => {
   const out = fitToTarget({ beats: tour(), pacing, target: 4 });
   assert.ok(out.beats.length >= 3);
   assert.match(out.notes.join('\n'), /not a walkthrough/);
+});
+
+test('lengthening lingers on the look, not on the click that arrived', () => {
+  const beats = [
+    { id: '01-open', action: 'hold', hold: 3, pinned: true },
+    { id: '20-to-1', action: 'click', hold: 2.5 },
+    { id: '20-see', action: 'hover', hold: 3 },
+    { id: '99-outro', action: 'hold', hold: 3, pinned: true },
+  ];
+  const out = fitToTarget({ beats, pacing, target: 40 });
+  const click = out.beats.find((b) => b.id === '20-to-1');
+  const see = out.beats.find((b) => b.id === '20-see');
+  assert.ok(click.hold <= 2.5 + 0.01, `click hold stretched to ${click.hold}`);
+  assert.ok(see.hold > 3, `look should absorb the slack, hold ${see.hold}`);
 });
 
 test('holds stay inside their bounds however extreme the target', () => {

@@ -22,6 +22,28 @@ export const GREETING = 'Hello from cofisample';
 
 export const CODE_HOST = /(cm-content|monaco|ace_|CodeMirror|contenteditable)/i;
 
+/** A box whose job is to take a query, not a name. */
+const PROMPTISH = /prompt|message|query|instruction|chat/i;
+
+/**
+ * Which field to type into when a screen has several.
+ *
+ * A filter next to a prompt textarea used to win because it was first in the
+ * DOM, so the work screen never received a prompt.
+ */
+export function pickTypeInput(inputs = []) {
+  const enabled = (inputs || []).filter((i) => i && !i.disabled && (i.selector || i.tag));
+  if (enabled.length === 0) return null;
+  const score = (i) => {
+    const blob = [i.placeholder, i.name, i.label, i.selector, i.tag].join(' ');
+    let s = 0;
+    if (i.tag === 'textarea') s += 3;
+    if (PROMPTISH.test(blob)) s += 4;
+    return s;
+  };
+  return [...enabled].sort((a, b) => score(b) - score(a))[0];
+}
+
 /** `@startuml` / `@enduml` / ```python fences — wrapping, not content. */
 const WRAP = /^\s*(@start\w+|@end\w+|```[\w.-]*)\s*$/i;
 

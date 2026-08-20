@@ -39,7 +39,7 @@ const PID = { type: 'number', arg: 'N', doc: 'process id for --driver ax — bea
 // A local llama-server (or any OpenAI-shaped /v1) instead of exporting
 // COFISAMPLE_LLM_URL in the shell that started cofisample. Shared because tour,
 // init and script all reach the same engine.
-const LLM_URL = { arg: 'URL', doc: 'OpenAI-compatible base URL, e.g. http://127.0.0.1:9000/v1' };
+const LLM_URL = { arg: 'URL', doc: 'OpenAI-compatible base URL, e.g. http://127.0.0.1:8080/v1' };
 const LLM_MODEL = { arg: 'M', doc: 'model that server serves — a name or a .gguf path' };
 
 export const COMMANDS = {
@@ -227,7 +227,7 @@ export const COMMANDS = {
       name: { arg: 'N', doc: "profile name (default: the url's hostname)" },
       dir: { arg: 'D', doc: 'where to write it (default: profiles/<name>)' },
       writer: { arg: 'W', doc: 'write the dialogue too: heuristic, cloud, or auto' },
-      'max-screens': { type: 'number', arg: 'N', doc: 'how many screens to visit (default 12)' },
+      'max-screens': { type: 'number', arg: 'N', doc: 'how many screens to visit (default: from --target, else 12)' },
       // Pressing is ON by default: a hero video exists to show what a product
       // does, and what it does lives behind its buttons. See core/plan.mjs.
       'no-press': { type: 'boolean', doc: 'do not press any button (film navigation only)' },
@@ -241,6 +241,7 @@ export const COMMANDS = {
       'llm-model': LLM_MODEL,
       'llm-explore': { type: 'boolean', doc: 'let the model find screens the patterns missed' },
       deep: { type: 'boolean', doc: "follow the app's flow forward, not just out from the home screen" },
+      'no-deep': { type: 'boolean', doc: 'stay at the front door even when --target is long' },
       'read-help': { type: 'boolean', doc: "read the app's own Help/Docs page for what it says it does" },
       refuse: { arg: 'A,B', doc: 'labels to leave alone, e.g. "Reindex everything"' },
       allow: { arg: 'A,B', doc: 'deprecated — cofisample presses by default; use --refuse to hold something back' },

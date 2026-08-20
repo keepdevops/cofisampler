@@ -31,10 +31,29 @@ import { index as indexKnowledge } from './knowledge/retrieve.mjs';
 import { recordsFrom } from './knowledge/records.mjs';
 import { fitToTarget, resolveExclusions } from './fit.mjs';
 import { budgets, tightLines } from './word-budget.mjs';
-import { estimate, parseTarget, clock } from './duration.mjs';
+import { estimate, parseTarget, clock, screensForTarget } from './duration.mjs';
 import { composeScript } from './script-command.mjs';
 import { BACKUP_SUFFIX } from './script-command.mjs';
 import { llmConfigFrom, llmEngineFrom } from './llm/config.mjs';
+
+/**
+ * How far a tour walks, derived from --target unless the operator typed a budget.
+ *
+ * Fit cannot invent selectors. A long target with a short walk only stretches
+ * holds, which is linger. So the target owns max-screens and turns on `deep`
+ * (follow the flow) unless --no-deep.
+ */
+export function walkBudget(flags = {}) {
+  const target = parseTarget(flags.target);
+  const typed = flags['max-screens'] != null && flags['max-screens'] !== '';
+  const maxScreens = typed
+    ? Number(flags['max-screens'])
+    : (screensForTarget(target) ?? DEFAULT_MAX_SCREENS);
+  const deep = flags['no-deep']
+    ? false
+    : (flags.deep === false ? false : true);
+  return { maxScreens, deep };
+}
 
 /**
  * Which kind of app this tour is walking: 'browser' or 'native'.
@@ -109,6 +128,7 @@ async function walkApp(flags, { name, refuse, log, learnedOpts }) {
 /** The native explorers, which find the app rather than a URL. */
 async function walkNative(chosen, flags, { name, refuse, log }) {
   const { exploreLive } = await chosen.surface();
+  const budget = walkBudget(flags);
   return exploreLive({
     url: flags.url,
     port: flags.port,
@@ -117,7 +137,7 @@ async function walkNative(chosen, flags, { name, refuse, log }) {
       pid: flags.pid,
       port: flags['bridge-port'] || flags.port,
     },
-    maxScreens: Number(flags['max-screens'] ?? DEFAULT_MAX_SCREENS),
+    maxScreens: budget.maxScreens,
     maxDepth: flags.depth == null ? undefined : Number(flags.depth),
     name,
     refuse,
@@ -127,10 +147,11 @@ async function walkNative(chosen, flags, { name, refuse, log }) {
 
 /** The Chromium explorer. */
 function walkBrowser(flags, { refuse, log, rotted, knowledge }) {
+  const budget = walkBudget(flags);
   return exploreApp(flags.url, {
     rotted,
     knowledge,
-    maxScreens: Number(flags['max-screens'] ?? DEFAULT_MAX_SCREENS),
+    maxScreens: budget.maxScreens,
     settleMs: flags.settle == null ? undefined : Math.round(Number(flags.settle) * 1000),
     storageState: flags['storage-state'],
     // Button grids are navigation by default now: plenty of applications have
@@ -138,8 +159,11 @@ function walkBrowser(flags, { refuse, log, rotted, knowledge }) {
     followButtons: !flags['no-follow-buttons'],
     // The model widens what gets NOTICED; core/navigate.mjs still decides what
     // may be done, so this does not loosen any of the refusal rules.
-    useLLM: flags.llm != null || !!flags['llm-explore'],
-    deep: !!flags.deep,
+    // Filling --llm-url so the *writer* can talk to a local model must not
+    // also send every leftover screen to that model. --llm-explore is the
+    // switch; --llm / --llm-url only name the engine when that switch is on.
+    useLLM: !!flags['llm-explore'],
+    deep: budget.deep,
     // Go and read the app's own Help or Docs page for prose about the product.
     // Costs one page load before anything is filmed, so it is asked for.
     readHelp: !!flags['read-help'],
@@ -175,6 +199,11 @@ export async function tourCommand(opts = {}) {
     ? String(flags.refuse).split(',').map((x) => x.trim()).filter(Boolean) : [];
 
   log(`▸ touring "${name}" at ${flags.url}`);
+  const budget = walkBudget(flags);
+  if (flags.target) {
+    log(`  · ${clock(parseTarget(flags.target))} → up to ${budget.maxScreens} screen(s)`
+      + (budget.deep ? ', following the flow' : ''));
+  }
   const { screens, skipped, tail, lessons, help } = await walkApp(flags, {
     name, refuse, log,
     // Injected so a test can point the store at a temp dir. Absent in normal
@@ -233,25 +262,26 @@ export async function tourCommand(opts = {}) {
 
   // Dialogue LAST, and to the budgets the fit produced.
   if (flags.writer) {
-    const written = await composeScript({
-      probe: screens[0].probe,
-      beats,
-      name,
-      writer: flags.writer,
-      llm: llmConfigFrom(flags),
-      engine: llmEngineFrom(flags),
-      budgets: budgets(beats, pacing),
-      // Each screen's own words, so a beat is described by the screen it is
-      // actually on. Keyed by name, which planTour used as the chapter.
-      digests: Object.fromEntries(screens.map((s) => [s.name, s.digest])),
-      // What the app's own Help page says it is for, when one was read. Global
-      // rather than per-screen: it describes the product, not a screen, and both
-      // writers are told the video never shows it.
-      appHelp: help?.text || null,
-      log,
-    });
-    beats = written.beats;
-    notes.push(...written.notes);
+    try {
+      const written = await composeScript({
+        probe: screens[0].probe,
+        beats,
+        name,
+        writer: flags.writer,
+        llm: llmConfigFrom(flags),
+        engine: llmEngineFrom(flags),
+        budgets: budgets(beats, pacing),
+        digests: Object.fromEntries(screens.map((s) => [s.name, s.digest])),
+        appHelp: help?.text || null,
+        log,
+      });
+      beats = written.beats;
+      notes.push(...written.notes);
+    } catch (err) {
+      const msg = String(err.message || err).split('\n')[0];
+      log(`  · dialogue skipped — ${msg}`);
+      notes.push(`dialogue skipped — ${msg}`);
+    }
   } else {
     notes.push('no dialogue written — pass --writer auto, or run cofisample script later');
   }

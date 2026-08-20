@@ -11,8 +11,8 @@
  * anyone would notice while it happened.
  */
 
-import { $, say, state, networkError } from './shared.js';
-import { dirtyBlocks } from './run-guard.js';
+import { $, say, state, networkError, api } from './shared.js';
+import { dirtyAction, needsTake } from './run-guard.js';
 
 const after = [];
 
@@ -96,47 +96,70 @@ export function runStage(stage, btn, args) {
     say('A video is already being made — wait for it to finish.');
     return Promise.resolve();
   }
-  if (dirtyBlocks(stage, state.dirty)) {
-    say('Save your beat edits first — this would use the last saved copy, not what is on screen.');
-    return Promise.resolve();
-  }
-  state.running = true;
-  if (btn) btn.classList.add('running');
-  say(`▸ ${STAGE_SAY[stage] || stage}`);
 
-  return fetch('/api/run', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ dir: state.dir, stage, args }),
-  }).then(async (res) => {
-    if (!res.ok) {
-      throw new Error((await res.json().catch(() => ({}))).error || `${res.status}`);
+  const gate = async () => {
+    const act = dirtyAction(stage, state.dirty);
+    if (act === 'block') {
+      say('Save your beat edits first — this would discard what is on screen.');
+      return false;
     }
-    const reader = res.body.getReader();
-    const dec = new TextDecoder();
-    let buf = '';
-    let sawDone = false;
-    for (;;) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buf += dec.decode(value, { stream: true });
-      const frames = buf.split('\n\n');
-      buf = frames.pop();
-      for (const f of frames) handleFrame(f, () => { sawDone = true; });
+    if (act === 'save') {
+      const { saveBeats } = await import('./beats.js');
+      await saveBeats();
+      say('saved beat edits');
     }
-    const drop = closedWithoutDone(sawDone, buf);
-    if (drop) throw new Error(drop);
+    if (needsTake(stage)) {
+      const s = await api(`/api/status?dir=${encodeURIComponent(state.dir)}`);
+      if (!s.files?.base) {
+        say('Nothing recorded yet — press Make video (that records, then cuts silence).');
+        return false;
+      }
+    }
+    return true;
+  };
+
+  return gate().then((ok) => {
+    if (!ok) return;
+    state.running = true;
+    if (btn) btn.classList.add('running');
+    say(`▸ ${STAGE_SAY[stage] || stage}`);
+
+    return fetch('/api/run', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ dir: state.dir, stage, args }),
+    }).then(async (res) => {
+      if (!res.ok) {
+        throw new Error((await res.json().catch(() => ({}))).error || `${res.status}`);
+      }
+      const reader = res.body.getReader();
+      const dec = new TextDecoder();
+      let buf = '';
+      let sawDone = false;
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        const frames = buf.split('\n\n');
+        buf = frames.pop();
+        for (const f of frames) handleFrame(f, () => { sawDone = true; });
+      }
+      const drop = closedWithoutDone(sawDone, buf);
+      if (drop) throw new Error(drop);
+    }).catch((err) => {
+      const named = /Failed to fetch|Load failed|NetworkError/i.test(err.message)
+        ? networkError('/api/run', err)
+        : err;
+      say(`✗ ${named.message}`);
+    }).finally(() => {
+      state.running = false;
+      if (btn) btn.classList.remove('running');
+      for (const fn of after) {
+        Promise.resolve(fn()).catch((e) => say(`✗ ${e.message}`));
+      }
+    });
   }).catch((err) => {
-    const named = /Failed to fetch|Load failed|NetworkError/i.test(err.message)
-      ? networkError('/api/run', err)
-      : err;
-    say(`✗ ${named.message}`);
-  }).finally(() => {
-    state.running = false;
-    if (btn) btn.classList.remove('running');
-    for (const fn of after) {
-      Promise.resolve(fn()).catch((e) => say(`✗ ${e.message}`));
-    }
+    say(`✗ ${err.message}`);
   });
 }
 

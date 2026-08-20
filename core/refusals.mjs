@@ -77,7 +77,7 @@ export const NOISE = /(cookie|analytics|newsletter|remember me)/i;
  * Matched against `bareLabel()` — "🚀 Launch Agent Swarm" is the exact shape
  * this has to catch.
  */
-export const DOES_THE_WORK = /^(launch|run|deploy|execute|generate|build|compile|train|simulate|analyse|analyze|evaluate|orchestrate|process|submit|publish|render|send|start|go|play|invoke|trigger|apply|fix|convert)\b/i;
+export const DOES_THE_WORK = /^(launch|run|deploy|execute|generate|build|compile|train|simulate|analyse|analyze|evaluate|orchestrate|process|submit|publish|render|send|start|go|play|invoke|trigger|apply|fix|convert|auto-tune)\b/i;
 
 /**
  * The subset of work that is the WHOLE POINT on an agent platform.
@@ -124,6 +124,17 @@ export function workBoost(label) {
 }
 
 /**
+ * A screen with several work verbs is where the product is run, not configured.
+ * The tour types a prompt and presses more than one button there.
+ */
+export function isWorkSurface(probe) {
+  if ((probe?.ports || []).length >= 2) return true;
+  const buttons = probe?.buttons || [];
+  if (buttons.some((b) => isStarter(b.text || '')) && (probe?.inputs || []).length) return true;
+  return buttons.filter((b) => workBoost(b.text || '') > 0).length >= 2;
+}
+
+/**
  * Real controls that are not the point: chrome, navigation furniture, and the
  * theme switcher every app has.
  *
@@ -133,7 +144,32 @@ export function workBoost(label) {
  * button is "Settings" gets no press. Deliberate — a hero video opening on a
  * settings dialog is not a demonstration — but it is a floor, not a preference.
  */
-export const UTILITY = /(theme|dark mode|light mode|close|dismiss|menu|settings|toggle|expand|collapse|help|search|sign in|log ?in)/i;
+export const UTILITY = /(theme|dark mode|light mode|close|dismiss|cancel|menu|settings|toggle|expand|collapse|help|search|sign in|log ?in)/i;
+
+/** Opens a blank card or dialog that still has to be filled and saved. */
+export function isFormOpener(label) {
+  const bare = bareLabel(label);
+  if (/^(add|create|new|spawn)\b/i.test(bare) && AGENT_WORK.test(bare)) return true;
+  // "Edit" / "Edit Agent" / "Edit agent card" — the card is already on the
+  // graph; leaving it open was the last cut. Not "Edit settings".
+  if (/^edit\b/i.test(bare) && !UTILITY.test(bare)) return true;
+  return false;
+}
+
+/** Commits that dialog. Not the opener — "+ Add Agent" is not Save. */
+export function isCommit(label) {
+  return /^(save|done|ok|apply|confirm)\b/i.test(bareLabel(label));
+}
+
+/** Starts the product so later beats have something to talk to. */
+export function isStarter(label) {
+  return /^(launch|run|deploy|start|execute)\b/i.test(bareLabel(label));
+}
+
+/** Stops the product. Pressed last so the demo is not torn down mid-shot. */
+export function isTeardown(label) {
+  return /^(shut\s?down|shutdown|stop)\b/i.test(bareLabel(label));
+}
 
 /**
  * A label with its decoration removed, for matching.

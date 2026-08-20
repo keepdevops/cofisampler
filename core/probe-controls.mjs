@@ -327,7 +327,7 @@ export function collectControls(maxPerKind) {
       const r = el.getBoundingClientRect();
       // A port is small and roughly square. Without this, every element whose
       // class merely contains "handle" — panel handles, drag bars — is a port.
-      return r.width <= 40 && r.height <= 40 && Math.abs(r.width - r.height) <= 12;
+      return r.width <= 48 && r.height <= 48 && Math.abs(r.width - r.height) <= 24;
     }), (el) => ({
       node: nodeOf(el),
       side: (() => {

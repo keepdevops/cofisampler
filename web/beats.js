@@ -8,15 +8,18 @@
 
 import { $, el, api, say, state, markDirty } from './shared.js';
 import { readNarration, writeNarration } from './beats-fields.js';
+import { renderTourMap } from './tour-map.js';
 
 export function renderBeats() {
   const list = $('#beatlist');
   list.innerHTML = '';
   const beats = state.spec?.beats || [];
   $('#beatcount').textContent = `(${beats.length})`;
+  renderTourMap();
 
   beats.forEach((b, i) => {
     const li = el('li', 'beat');
+    if (b.id) li.dataset.beatId = b.id;
     li.title = b.selector || b.url || '';
     const head = el('header');
     head.append(el('span', 'id', b.id));
@@ -99,18 +102,24 @@ function move(i, delta) {
 }
 
 /** Save, and report a refusal rather than losing the edit silently. */
+export async function saveBeats() {
+  if (!state.dir || !state.spec) throw new Error('Connect an application first.');
+  const out = await api('/api/beats', {
+    method: 'PUT',
+    body: JSON.stringify({ dir: state.dir, spec: state.spec }),
+  });
+  state.dirty = false;
+  $('#save').disabled = true;
+  // Naming the backup is what makes it an undo. A .bak nobody is told about
+  // is a file on disk, not a way back from having removed the wrong beat.
+  $('#savenote').textContent = `saved ${out.beats} beats — previous kept as beats.json.bak`;
+  return out;
+}
+
 export function wireSave() {
   $('#save').onclick = async () => {
     try {
-      const out = await api('/api/beats', {
-        method: 'PUT',
-        body: JSON.stringify({ dir: state.dir, spec: state.spec }),
-      });
-      state.dirty = false;
-      $('#save').disabled = true;
-      // Naming the backup is what makes it an undo. A .bak nobody is told about
-      // is a file on disk, not a way back from having removed the wrong beat.
-      $('#savenote').textContent = `saved ${out.beats} beats — previous kept as beats.json.bak`;
+      await saveBeats();
     } catch (err) {
       $('#savenote').textContent = '';
       say(`✗ save refused: ${err.message}`);

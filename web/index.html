@@ -33,6 +33,8 @@
   <main id="main" hidden>
     <!-- Left: the beat list -->
     <section class="pane beats">
+      <h2>Path</h2>
+      <div id="tourmap" class="tourmap" hidden></div>
       <h2>Beats <span id="beatcount" class="muted"></span></h2>
       <ol id="beatlist"></ol>
       <div class="row">
@@ -65,7 +67,7 @@
           <summary>LLM server (optional)</summary>
           <div id="llmpicks" class="llmpicks"></div>
           <label>OpenAI-compatible URL
-            <input id="llmurl" type="url" placeholder="http://127.0.0.1:9000/v1" autocomplete="off">
+              <input id="llmurl" type="url" placeholder="http://127.0.0.1:8080/v1" autocomplete="off">
           </label>
           <label>Model name or path
             <input id="llmmodel" type="text" placeholder="the model that server lists" autocomplete="off">
@@ -188,7 +190,7 @@
             <summary>Connect an LLM server (optional)</summary>
             <div id="tourllmpicks" class="llmpicks"></div>
             <label>OpenAI-compatible URL
-              <input id="tourllmurl" type="url" placeholder="http://127.0.0.1:9000/v1" autocomplete="off">
+              <input id="tourllmurl" type="url" placeholder="http://127.0.0.1:8080/v1" autocomplete="off">
             </label>
             <label>Model name or path
               <input id="tourllmmodel" type="text" placeholder="the model that server lists" autocomplete="off">
@@ -219,7 +221,7 @@
               <span class="muted small">— films navigation only; cofisample presses by default</span>
             </label>
             <label class="check">
-              <input id="deep" type="checkbox">
+              <input id="deep" type="checkbox" checked>
               Follow the flow forward, not just out from the home screen
             </label>
             <label class="check">

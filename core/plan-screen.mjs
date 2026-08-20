@@ -7,8 +7,10 @@
  * where neither was easy to read.
  */
 
-import { controlBeats } from './plan-controls.mjs';
-import { sampleInput, willRepair, looksLikeCode } from './type-sample.mjs';
+import { controlBeats, pickerCardLabels } from './plan-controls.mjs';
+import { sampleInput, willRepair, looksLikeCode, pickTypeInput } from './type-sample.mjs';
+import { isWorkSurface, isFormOpener } from './refusals.mjs';
+import { pickConnection } from './probe-controls.mjs';
 import { isSpecific } from './selector-rank.mjs';
 
 /** A beat anchored to a probed element, or null when nothing is usable. */
@@ -173,7 +175,11 @@ export function screenBeats(screen, index, weight, opts) {
   // cannot — otherwise hold on the landmark.
   const scrollable = (p.scrollables || [])[0];
   const landmark = (p.landmarks || [])[0];
-  if (scrollable?.selector) {
+  // A node editor or launch surface is operated, not panned. Scrolling
+  // `div.cf-screen` was the entire second chapter of a real cut — no clicks,
+  // no graph line.
+  const operate = isWorkSurface(p) || pickConnection(p.ports);
+  if (scrollable?.selector && !operate) {
     out.push({
       ...(scrollable.frame ? { frame: scrollable.frame } : {}),
       id: `${n}-see-${index}`,
@@ -181,18 +187,18 @@ export function screenBeats(screen, index, weight, opts) {
       caption: 'Everything, end to end.',
       action: 'scroll',
       selector: scrollable.selector,
-      scrollSeconds: 6,
+      scrollSeconds: 3,
       hold: 2,
       position: 'top',
       weight,
     });
-  } else {
+  } else if (!operate) {
     const hold = anchored(landmark, {
       id: `${n}-see-${index}`,
       chapter: screen.name,
       caption: screen.name,
       action: 'hover',
-      hold: 3,
+      hold: 2,
       position: 'bottom',
       weight,
     }, { matchByText: false });
@@ -226,14 +232,24 @@ export function screenBeats(screen, index, weight, opts) {
   // a greeting (or even an excerpt) is how a later graph-connect beat found no
   // ports. Skip unless this screen has a real Fix/Repair control, which needs
   // something broken to press.
-  const input = (p.inputs || []).find((i) => !i.disabled);
+  //
+  // A picker grid (one action per card) does not spend the video's type beat
+  // on a search box. A work surface still gets a prompt even if an earlier
+  // screen already typed — that is the box the later Launch is supposed to run.
+  const work = isWorkSurface(p);
+  const form = (p.buttons || []).some((b) => isFormOpener(b.text || ''));
+  // A form is typed after the opener is pressed; a work surface is typed after
+  // Launch so the engine is up. Both live in plan.mjs's press block.
+  const input = (work || form || (!work && pickerCardLabels(p).size))
+    ? null
+    : pickTypeInput(p.inputs);
   if (input && opts.typedOn !== true) {
     const repair = willRepair(p.buttons);
     if (!(looksLikeCode(input) && !repair)) {
       const typed = anchored(input, {
         id: `${n}-ask-${index}`,
         chapter: screen.name,
-        caption: 'Type, and it responds.',
+        caption: work ? 'Give it a prompt.' : 'Type, and it responds.',
         action: 'type',
         text: sampleInput(input, { repair, knowledge: opts.knowledge }),
         // Not submitting by default: pressing Enter on someone else's app could

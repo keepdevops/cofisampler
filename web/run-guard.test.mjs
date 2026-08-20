@@ -7,7 +7,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dirtyBlocks } from './run-guard.js';
+import { dirtyBlocks, dirtyAction, needsTake } from './run-guard.js';
 
 test('unsaved caption edits block recording and export, not a setup check', () => {
   assert.equal(dirtyBlocks('capture', true), true);
@@ -20,7 +20,16 @@ test('unsaved caption edits block recording and export, not a setup check', () =
   assert.equal(dirtyBlocks('agent', true), true);
 });
 
-test('a saved panel never blocks', () => {
-  assert.equal(dirtyBlocks('capture', false), false);
-  assert.equal(dirtyBlocks('build', false), false);
+test('Make video saves first; Walk still stops so it cannot discard the editor', () => {
+  assert.equal(dirtyAction('build', true), 'save');
+  assert.equal(dirtyAction('degap', true), 'save');
+  assert.equal(dirtyAction('agent', true), 'block');
+  assert.equal(dirtyAction('doctor', true), 'ok');
+});
+
+test('cutting silence needs a recording, Make video does not', () => {
+  assert.equal(needsTake('degap'), true);
+  assert.equal(needsTake('overlay'), true);
+  assert.equal(needsTake('build'), false);
+  assert.equal(needsTake('capture'), false);
 });

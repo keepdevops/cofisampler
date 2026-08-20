@@ -1,8 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sampleInput, looksLikeCode, willRepair, GREETING } from './type-sample.mjs';
+import { sampleInput, looksLikeCode, willRepair, GREETING, pickTypeInput } from './type-sample.mjs';
 import { recordsFrom } from './knowledge/records.mjs';
 import { index } from './knowledge/retrieve.mjs';
+
+test('a prompt textarea outranks a search box on the same screen', () => {
+  const picked = pickTypeInput([
+    { selector: '#filter', tag: 'input', disabled: false },
+    { selector: '#prompt', tag: 'textarea', disabled: false, placeholder: 'Workspace prompt' },
+  ]);
+  assert.equal(picked.selector, '#prompt');
+});
 
 test('a search box still gets the greeting', () => {
   const input = { selector: '#q', tag: 'input', text: '' };

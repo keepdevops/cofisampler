@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  beatSeconds, estimate, clock, parseTarget, wordBudget, PREROLL, ACTION_COST,
+  beatSeconds, estimate, clock, parseTarget, wordBudget, screensForTarget,
+  PREROLL, ACTION_COST, SCREENS_FLOOR, SCREENS_BUDGET_CEILING,
 } from './duration.mjs';
 
 const pacing = { settle: 0.45, typeDelay: 45 };
@@ -168,6 +169,17 @@ test('awaitResult pays no settle', () => {
 test('an awaitResult with no quiet uses the action default', () => {
   assert.equal(beatSeconds({ action: 'awaitResult', hold: 0 }, { settle: 0 }),
     beatSeconds({ action: 'awaitResult', quiet: 1.5, hold: 0 }, { settle: 0 }));
+});
+
+test('a longer target asks for more screens, not longer stares', () => {
+  // Fit can only stretch holds. Discovery has to walk farther, and the budget
+  // is this arithmetic — one screen per ~15s, clamped so a 10-minute ask is
+  // not a crawl of the whole site.
+  assert.equal(screensForTarget(45), SCREENS_FLOOR);
+  assert.equal(screensForTarget(90), 6);
+  assert.equal(screensForTarget(180), 12);
+  assert.equal(screensForTarget(600), SCREENS_BUDGET_CEILING);
+  assert.equal(screensForTarget(null), null);
 });
 
 test('every interact action is costed, none falls through to the default', () => {

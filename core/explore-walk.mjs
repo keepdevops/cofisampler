@@ -13,14 +13,14 @@
 import { probePage } from './probe.mjs';
 import { digestEvidence } from './evidence.mjs';
 import { signature } from './explore.mjs';
-import { isAdvance, FORBIDDEN, collectNav } from './explore-nav.mjs';
+import { isAdvance, isPlaceName, pickAdvance, FORBIDDEN, collectNav } from './explore-nav.mjs';
 
 /**
  * Press the advance control, if the screen has one.
  *
  * @returns the step taken ({ selector, text }) or null
  */
-export async function pressAdvance(page, settleMs, refuse = []) {
+export async function pressAdvance(page, settleMs, refuse = [], tried = []) {
   const candidates = await page.evaluate(() => {
     const visible = (el) => {
       const r = el.getBoundingClientRect();
@@ -37,7 +37,7 @@ export async function pressAdvance(page, settleMs, refuse = []) {
       .filter((c) => c.text);
   });
 
-  const hit = candidates.find((c) => isAdvance(c.text, refuse));
+  const hit = pickAdvance(candidates, tried);
   if (!hit) return null;
 
   // Scoped to things that are actually clickable. A bare getByText matches ANY
@@ -73,6 +73,7 @@ export async function pressForward(page, settleMs, refuse = [], tried = []) {
   }
   const done = new Set(tried.map((t) => String(t).toLowerCase()));
   const hit = targets.find((t) => t.kind === 'forward'
+    && isPlaceName(t.text)
     && !done.has(String(t.text).toLowerCase())
     && !FORBIDDEN.test(t.text)
     && !refuse.some((r) => String(t.text).toLowerCase().includes(String(r).toLowerCase())));
@@ -114,13 +115,10 @@ export async function followForward(page, base, opts) {
   let room = budget;
 
   while (room > 0) {
-    let step = await pressAdvance(page, settleMs, refuse);
-
-    // Then a lone button naming a destination. This used to be the LLM's job
-    // alone, which meant deep exploration did nothing at all on a machine with
-    // no model configured — and the application this was written for is exactly
-    // that shape: Configure Agents → Workspace Prompt, one button, no verb.
-    if (!step) step = await pressForward(page, settleMs, refuse, steps.map((x) => x.text));
+    // Destinations first (Workspace Prompt →), then corridor verbs (Continue).
+    // Advance-first clicked Save / Launch on the current screen and never left.
+    let step = await pressForward(page, settleMs, refuse, steps.map((x) => x.text));
+    if (!step) step = await pressAdvance(page, settleMs, refuse, steps.map((x) => x.text));
 
     if (!step && opts.useLLM) {
       const here = await probePage(page, { url: page.url(), settleMs: 0, log: () => {} });
@@ -147,7 +145,12 @@ export async function followForward(page, base, opts) {
 
     const probe = await probePage(page, { url: page.url(), settleMs: 0, log: () => {} });
     const sig = signature(probe);
-    if (seen.has(sig)) break;      // going in circles; stop this branch
+    if (seen.has(sig)) {
+      // The current-step button is still an "advance" in the DOM. Clicking it
+      // is a no-op; breaking here never reaches the real next screen.
+      steps.push(step);
+      continue;
+    }
     seen.add(sig);
 
     steps.push(step);

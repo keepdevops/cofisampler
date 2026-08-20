@@ -61,6 +61,17 @@ test('an LLM server writes the new captions instead of keeping the last narrativ
   assert.equal(out['llm-model'], 'qwen2.5');
 });
 
+test('a matrix-safe agent id does not become the walk writer', () => {
+  const out = walkSpawnArgs({
+    laps: 3,
+    target: '30',
+    url: 'http://127.0.0.1:9000/v1',
+    model: 'local_mlx_agent',
+  });
+  assert.equal(out.writer, 'heuristic');
+  assert.equal(out.llm, undefined);
+});
+
 test('a walk with no length names the chips rather than silently using the last cut', () => {
   assert.throws(() => walkSpawnArgs({ laps: 3 }), /length|chip/i);
 });

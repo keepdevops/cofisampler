@@ -116,7 +116,7 @@ export async function appsRoute(req, url, ctx) {
         writer: body.writer || undefined,
         'max-screens': body.maxScreens || undefined,
         'no-follow-buttons': !!body.noFollowButtons,
-        deep: !!body.deep,
+        deep: body.deep !== false,
         'no-press': !!body.noPress,
         refuse: body.refuse || undefined,
         path: body.path || undefined,

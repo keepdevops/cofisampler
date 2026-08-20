@@ -229,6 +229,31 @@ test('a shortened caption never changes what gets selected', () => {
   assert.ok(b.caption.length < full.length, 'the caption is the short one');
 });
 
+test('a route that already picked a radio skips the whole group, not just that label', () => {
+  // Exclusive cards: the walk clicks Orchestrator to open a screen, and the
+  // home probe still offers Fan-Out as a choose. Filming both is two members
+  // of one group — the second click can only fail. Any app with a radio grid.
+  const beats = controlBeats({
+    radios: [
+      { selector: '#a', text: 'Orchestrator', group: 'coord', checked: false, disabled: false },
+      { selector: '#b', text: 'Fan-Out / Map-Reduce', group: 'coord', checked: false, disabled: false },
+    ],
+  }, { filmed: ['Orchestrator'] });
+  assert.equal(beats.filter((b) => b.action === 'choose').length, 0);
+});
+
+test('a radio group the route never touched is still chosen once', () => {
+  const beats = controlBeats({
+    radios: [
+      { selector: '#d', text: 'Daily', group: 'freq', checked: true, disabled: false },
+      { selector: '#w', text: 'Weekly', group: 'freq', checked: false, disabled: false },
+    ],
+  }, { filmed: ['Save'] });
+  const chosen = beats.filter((b) => b.action === 'choose');
+  assert.equal(chosen.length, 1);
+  assert.equal(chosen[0].text, 'Weekly');
+});
+
 test('a control beat depends on the beat that reached its screen', () => {
   // "A beat is never dropped alone." A tick on a screen you have to navigate to
   // only works because the navigation ran, and fit removes dependants

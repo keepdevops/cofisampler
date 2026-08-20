@@ -91,6 +91,31 @@ export function needsHome(target, state = {}) {
 }
 
 /**
+ * Directed exits first, then rank.
+ *
+ * After a wizard step, collectNav offers the next corridor button with
+ * `fromHere`. Sibling picker cards are still in the queue at a better rank.
+ * Sorting by rank alone goes home and clicks another card, which undoes the
+ * walk this screen just opened.
+ */
+export function preferDirected(a, b) {
+  const af = a?.t?.fromHere ? 0 : 1;
+  const bf = b?.t?.fromHere ? 0 : 1;
+  if (af !== bf) return af - bf;
+  return (a?.rank ?? 0) - (b?.rank ?? 0);
+}
+
+/**
+ * One exclusive picker card is enough. Visiting every sibling then
+ * `page.goto` home between them is the dead space between chapters; the
+ * product is the corridor after the choice, not a catalogue of the grid.
+ */
+export function skipSiblingPicker(t, screens = []) {
+  if (t?.kind !== 'card' && t?.kind !== 'option') return false;
+  return screens.some((s) => s.kind === 'card' || s.kind === 'option');
+}
+
+/**
  * What to call a screen. Its name becomes a CHAPTER in the finished video, and
  * the app picker counts screens by distinct name.
  *
@@ -234,7 +259,7 @@ export async function exploreApp(url, opts = {}) {
           rank: j.rank - boost,
         });
       }
-      queue.sort((a, b) => a.rank - b.rank);
+      queue.sort(preferDirected);
     };
 
     offerTargets(await page.evaluate(collectNav));
@@ -256,6 +281,10 @@ export async function exploreApp(url, opts = {}) {
       const { t } = queue[qi++];
       if (screens.length >= maxScreens) {
         skipped.push(`${t.text} — stopped at --max-screens ${maxScreens}`);
+        continue;
+      }
+      if (skipSiblingPicker(t, screens)) {
+        skipped.push(`${t.text} — one picker card is enough; going deeper instead`);
         continue;
       }
 
@@ -365,7 +394,11 @@ export async function exploreApp(url, opts = {}) {
 
       // Then keep going forward from here rather than straight back to the
       // front door. Breadth is what the loop above finds; this is depth.
-      if (opts.deep && screens.length < maxScreens) {
+      // A picker card that advanced is already in a corridor. Waiting for
+      // --deep used to stop at Configure Agents and never open Workspace Prompt.
+      const keepGoing = opts.deep || t.kind === 'card' || t.kind === 'option'
+        || t.kind === 'forward';
+      if (keepGoing && screens.length < maxScreens) {
         screens.push(...await followForward(page, arrived, {
           settleMs,
           refuse,

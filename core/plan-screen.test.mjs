@@ -158,3 +158,27 @@ test('a multi-page app still returns to the picker first', () => {
   assert.deepEqual(nav(screenBeats(s, 1, 50, { homeUrl: 'http://example.com' })),
     ['goto:http://example.com', 'click:Graph']);
 });
+
+test('a graph is wired, not scrolled', () => {
+  const s = {
+    name: 'Configure Agents',
+    kind: 'card',
+    url: 'http://localhost:3000/',
+    selector: 'button',
+    text: 'Orchestrator',
+    steps: [{ selector: 'button.card', text: 'Orchestrator' }],
+    probe: {
+      landmarks: [{ selector: 'header', tag: 'header', text: 'Choose Agent' }],
+      buttons: [{ text: '+ Add Agent', selector: '#add', disabled: false }],
+      scrollables: [{ selector: 'div.cf-screen', tag: 'div' }],
+      ports: [
+        { selector: '.react-flow__handle-a', side: 'source', node: 'A', disabled: false },
+        { selector: '.react-flow__handle-b', side: 'target', node: 'B', disabled: false },
+      ],
+      inputs: [],
+    },
+  };
+  const beats = screenBeats(s, 1, 50, { homeUrl: 'http://localhost:3000/', sequential: true });
+  assert.equal(beats.some((b) => b.action === 'scroll'), false);
+  assert.ok(beats.some((b) => b.action === 'connect'), 'expected a graph line');
+});

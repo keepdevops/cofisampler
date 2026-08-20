@@ -10,7 +10,8 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { walkKindFor } from './tour-command.mjs';
+import { walkKindFor, walkBudget } from './tour-command.mjs';
+import { DEFAULT_MAX_SCREENS } from './explore.mjs';
 
 test('a tour with no driver flag is a browser tour, as it always was', () => {
   assert.equal(walkKindFor({ url: 'http://localhost:3000' }), 'browser');
@@ -25,6 +26,34 @@ test('--driver cdp is honoured even when the url looks like a bridge', () => {
   // debugging the bridge's own JSON, and second-guessing them would make that
   // impossible.
   assert.equal(walkKindFor({ url: 'http://127.0.0.1:7788/widgets', driver: 'cdp' }), 'browser');
+});
+
+test('no --target still follows the flow — linger is not the default', () => {
+  assert.deepEqual(walkBudget({}), { maxScreens: DEFAULT_MAX_SCREENS, deep: true });
+});
+
+test('--target lengthens the walk, not the holds — a 3-minute cut goes deeper', () => {
+  const b = walkBudget({ target: '3:00' });
+  assert.equal(b.maxScreens, 12);
+  assert.equal(b.deep, true);
+});
+
+test('a short --target still follows the flow — discovery, not linger', () => {
+  const b = walkBudget({ target: '45' });
+  assert.equal(b.maxScreens, 4);
+  assert.equal(b.deep, true);
+});
+
+test('an explicit --max-screens is an instruction, not a default to overwrite', () => {
+  assert.equal(walkBudget({ target: '3:00', 'max-screens': 5 }).maxScreens, 5);
+});
+
+test('--no-deep keeps a long target from following the flow', () => {
+  assert.equal(walkBudget({ target: '3:00', 'no-deep': true }).deep, false);
+});
+
+test('--deep false is the only way to stay at the front door', () => {
+  assert.equal(walkBudget({ deep: false }).deep, false);
 });
 
 test('an unknown driver is refused by name, not silently toured as a browser', () => {

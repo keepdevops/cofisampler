@@ -8,6 +8,12 @@
 
 import { llmSpawnArgs } from './llm-fields.js';
 
+function writerLlm({ url, model } = {}) {
+  // matrix-safe lists local_mlx_agent on :9000. That is not a chat writer.
+  if (/_agent$/i.test(String(model || ''))) return {};
+  return llmSpawnArgs({ url, model });
+}
+
 /** The length the next walk should fit to. A chip pick beats the last video. */
 export function chosenTarget({ wantTarget, preset, presets } = {}) {
   if (wantTarget) return wantTarget;
@@ -33,7 +39,7 @@ export function walkSpawnArgs({ laps, build, target, url, model } = {}) {
   if (!target) {
     throw new Error('Walk needs a length — pick one of the Re-cut chips');
   }
-  const llm = llmSpawnArgs({ url, model });
+  const llm = writerLlm({ url, model });
   return {
     laps: laps ?? 3,
     build: !!build,
