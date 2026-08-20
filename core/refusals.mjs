@@ -171,17 +171,17 @@ export function isCancel(label) {
 }
 
 /**
- * Which footer button to press on an open dialog.
+ * Which footer button to press on an open dialog the tour is only leaving.
  *
- * Save if it is enabled; otherwise Cancel. An Edit Agent card whose Save stays
- * disabled (no backend picked) would otherwise trap the rest of the capture
- * behind the overlay.
+ * Cancel first: Save rewrites the roster, and a leave that "succeeds" by
+ * committing six Edit cards is a mutated app, not a closed overlay. Save only
+ * when Cancel is missing or disabled (Save itself disabled is the original trap).
  */
 export function pickDialogLeave(buttons = []) {
   const enabled = (buttons || []).filter((b) => b && !b.disabled);
   const text = (b) => b.text || b.label || '';
-  return enabled.find((b) => isCommit(text(b)))
-    || enabled.find((b) => isCancel(text(b)))
+  return enabled.find((b) => isCancel(text(b)))
+    || enabled.find((b) => isCommit(text(b)))
     || null;
 }
 

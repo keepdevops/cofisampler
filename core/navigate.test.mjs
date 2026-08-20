@@ -247,14 +247,15 @@ test('creating records is what a product DOES — those are pressed', () => {
   }
 });
 
-test('an open dialog is left by Save if it is enabled, otherwise Cancel', () => {
+test('an open dialog is left by Cancel; Save only if Cancel cannot', () => {
   const save = { text: 'Save Changes', disabled: false };
   const cancel = { text: 'Cancel', disabled: false };
-  assert.equal(pickDialogLeave([cancel, save]).text, 'Save Changes');
+  assert.equal(pickDialogLeave([cancel, save]).text, 'Cancel');
   assert.equal(pickDialogLeave([
     { text: 'Save Changes', disabled: true },
     cancel,
   ]).text, 'Cancel');
+  assert.equal(pickDialogLeave([save]).text, 'Save Changes');
   assert.equal(pickDialogLeave([cancel]).text, 'Cancel');
   assert.equal(pickDialogLeave([]), null);
 });

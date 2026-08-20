@@ -103,6 +103,7 @@ export const ACTIONS = {
     timeout: secs('how long to wait for `expect`'),
     enableTimeout: secs('how long to wait for a disabled control to enable'),
     glideMs: num('cursor travel time in milliseconds'),
+    optional: bool('skip instead of failing when the control is not on this screen'),
   },
   hover: {
     selector: { ...sel('what to hover'), required: true },
@@ -155,6 +156,7 @@ export const ACTIONS = {
   awaitResult: {
     timeout: secs('give up waiting for the result after this'),
     quiet: secs('how long the page must stop changing before the result counts'),
+    gone: sel('wait until this spinner or placeholder has appeared and left'),
     gapHead: bool('let degap cut the wait before the result'),
     gapTail: bool('let degap cut the wait after it'),
   },

@@ -3,9 +3,9 @@
  *
  * Edit / Add opens a dialog whose Save and Cancel are not on the screen the
  * planner probed. Capture then clicks the next beat *through* the overlay and
- * every later selector times out. Prefer an enabled Save; if Save is disabled
- * (no backend picked) press Cancel — either button gets the rest of the video
- * unstuck. Selectors come from the live dialog, not from beats.json.
+ * every later selector times out. Prefer Cancel so leaving does not rewrite
+ * the roster; Save only if Cancel cannot be pressed. Selectors come from the
+ * live dialog, not from beats.json.
  */
 
 import { pickDialogLeave, isFormOpener } from './refusals.mjs';
@@ -36,8 +36,9 @@ export function collectDialogButtons() {
 }
 
 /**
- * After a form-opener click, press Save or Cancel if a dialog is up.
- * No-op when nothing opened, so ordinary clicks are unchanged.
+ * After a form-opener's hold, press Cancel (or Save) if a dialog is still up.
+ * Capture calls this after the hold so the form is on film. No-op when nothing
+ * opened, so ordinary clicks are unchanged.
  */
 export async function leaveOpenDialog(page, { beat, cursor, log } = {}) {
   const label = beat?.text || beat?.label || '';

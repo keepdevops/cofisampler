@@ -48,6 +48,47 @@ test('a beat can widen what it keeps, for an app whose result animates in', () =
   assert.deepEqual(gaps.map((g) => [g.from, g.to]), [[2, 27]]);
 });
 
+test('gone waits until a spinner that appeared then left', async () => {
+  const { waitForGone } = await import('./await-result.mjs');
+  const vis = [false, true, true, false];
+  let i = 0;
+  const page = {
+    locator() {
+      return {
+        count: async () => (vis[Math.min(i, vis.length - 1)] ? 1 : 0),
+        first: () => ({ isVisible: async () => vis[Math.min(i, vis.length - 1)] }),
+      };
+    },
+    waitForTimeout: async () => { i += 1; },
+  };
+  const logs = [];
+  const ok = await waitForGone(page, '.spin', {
+    timeout: 5000, started: Date.now() - 10, log: (m) => logs.push(m), id: 'x',
+  });
+  assert.equal(ok, true);
+  assert.match(logs.join('\n'), /gone/);
+});
+
+test('gone that never appears does not sit out the full timeout', async () => {
+  const { waitForGone } = await import('./await-result.mjs');
+  let polls = 0;
+  const page = {
+    locator() {
+      return {
+        count: async () => 0,
+        first: () => ({ isVisible: async () => false }),
+      };
+    },
+    waitForTimeout: async () => { polls += 1; },
+  };
+  const t0 = Date.now();
+  const ok = await waitForGone(page, '.spin', {
+    timeout: 120000, started: t0, appearMs: 0, tick: 1, log: () => {}, id: 'x',
+  });
+  assert.equal(ok, false);
+  assert.ok(Date.now() - t0 < 2000, 'must not wait the 120s ceiling');
+});
+
 test('no capture context — a unit test, a custom driver — marks nothing', () => {
   // `since` and `gaps` come from capture.mjs. Without them this has to be a
   // no-op rather than a crash: awaitResult is also reachable from a profile's

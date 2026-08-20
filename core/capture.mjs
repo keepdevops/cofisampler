@@ -26,6 +26,8 @@ import { collectControls } from './probe-controls.mjs';
 import { offeredControls } from './repair.mjs';
 import { timelineFields } from './beats-schema.mjs';
 import { fingerprint, compareFingerprint, hasEvidence } from './fingerprint.mjs';
+import { leaveOpenDialog } from './dialog.mjs';
+import { isCancel, isCommit } from './refusals.mjs';
 
 /**
  * One recorded beat, as timeline.json holds it: the authored half plus what the
@@ -160,7 +162,8 @@ export async function runCapture(profile, opts = {}) {
     // never opens on a half-painted frame.
     await page.waitForTimeout(1200);
 
-    for (const beat of beats) {
+    for (let i = 0; i < beats.length; i++) {
+      const beat = beats[i];
       const start = since();
       let error = null;
       log(`▸ ${beat.id}  (${beat.action})`);
@@ -198,6 +201,13 @@ export async function runCapture(profile, opts = {}) {
       // the picture sat there for its full length. Every later stage reads the
       // timeline, so the captions after it drifted out of sync with the video.
       await page.waitForTimeout(Math.round((beat.hold || 3) * 1000));
+
+      // Form-opener clicks leave the overlay up for the hold (that is the shot).
+      // Dismiss afterwards unless the next beat is already Cancel or Save.
+      const nextLabel = beats[i + 1]?.text || beats[i + 1]?.label || '';
+      if (!(isCancel(nextLabel) || isCommit(nextLabel))) {
+        await leaveOpenDialog(page, { beat, cursor, log });
+      }
 
       // Measure the highlight target IN ITS FINAL STATE, after the action ran —
       // this is what overlay.mjs draws its ring around.
