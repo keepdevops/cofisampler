@@ -16,7 +16,7 @@ import { buildManifest, identityManifest, MANIFEST_VERSION } from './manifest.mj
 
 /** A work+dist pair holding exactly the named dist files. */
 function fixture(files, identity = null) {
-  const root = mkdtempSync(join(tmpdir(), 'herocap-manifest-'));
+  const root = mkdtempSync(join(tmpdir(), 'cofisample-manifest-'));
   const work = join(root, 'work');
   const dist = join(root, 'dist');
   mkdirSync(work);
@@ -41,7 +41,7 @@ test('sources are ordered smallest-codec first, with real byte sizes', () => {
       ['hero.av1.webm', 'hero.webm', 'hero.mp4']);
     assert.match(m.sources[0].type, /av01/);
     assert.equal(m.sources[2].bytes, 'mp4-bytes'.length);
-    assert.equal(m.herocap, MANIFEST_VERSION);
+    assert.equal(m.cofisample, MANIFEST_VERSION);
   } finally {
     rmSync(f.root, { recursive: true, force: true });
   }
@@ -72,7 +72,7 @@ test('poster is only claimed when the file exists', () => {
 test('a dist with no playable encode throws instead of emitting empty sources', () => {
   const f = fixture({ 'poster.jpg': 'x' });
   try {
-    assert.throws(() => buildManifest(f), /herocap render/);
+    assert.throws(() => buildManifest(f), /cofisample render/);
   } finally {
     rmSync(f.root, { recursive: true, force: true });
   }
@@ -126,7 +126,7 @@ test('a corrupt work/manifest.json fails loudly rather than losing the chapters'
   const f = fixture(ALL);
   writeFileSync(join(f.work, 'manifest.json'), '{ not json');
   try {
-    assert.throws(() => buildManifest(f), /herocap overlay/);
+    assert.throws(() => buildManifest(f), /cofisample overlay/);
   } finally {
     rmSync(f.root, { recursive: true, force: true });
   }

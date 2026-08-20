@@ -33,7 +33,7 @@ function editDistance(a, b) {
  * Pass 1: split argv into the command and a list of {name, value} tokens.
  *
  * Separate from validation because the command can appear AFTER a flag
- * (`herocap --profile DIR capture`), so nothing can be checked against a
+ * (`cofisample --profile DIR capture`), so nothing can be checked against a
  * command's spec until the whole line has been walked. The single-pass version
  * of this took "DIR" for the command and then skipped validation entirely.
  */
@@ -44,7 +44,7 @@ function tokenize(argv) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
 
-    if (a === '--') throw new Error('bare -- means nothing to herocap');
+    if (a === '--') throw new Error('bare -- means nothing to cofisample');
 
     if (a.startsWith('--')) {
       // Split on the FIRST = only: --url=http://x/?a=b keeps its query string.
@@ -73,7 +73,7 @@ function tokenize(argv) {
       // -h is the one short flag, because the bash wrapper accepts it. Anything
       // else single-dash is rejected rather than silently dropped.
       if (a === '-h') { tokens.push({ name: 'help', value: null, inline: null }); continue; }
-      throw new Error(`unknown option "${a}" (herocap flags are spelled --like-this)`);
+      throw new Error(`unknown option "${a}" (cofisample flags are spelled --like-this)`);
     }
 
     if (command === undefined) command = a;

@@ -58,7 +58,7 @@ export const ACTION_COST = {
   awaitResult: 0.04,  // the poll overhead; the wait itself comes from `quiet`
 };
 
-/** An action herocap does not know is assumed to behave like a click. */
+/** An action cofisample does not know is assumed to behave like a click. */
 const DEFAULT_COST = 0.56;
 
 /**
@@ -88,9 +88,30 @@ const SKIPS_SETTLE = new Set(['goto', 'awaitResult']);
 export const PREROLL = 1.73;
 
 /** Bounds a hold may be pushed between when fitting. Below the floor a caption
- *  cannot be read; above the ceiling the picture is simply static. */
+ *  cannot be read; above the ceiling the picture is simply static. 6s was
+ *  enough to make a two-screen cut of a 3:00 ask look like dead air. */
 export const HOLD_FLOOR = 1.6;
-export const HOLD_CEILING = 6.0;
+export const HOLD_CEILING = 3.5;
+
+/**
+ * Screens a tour should visit to fill a target with discovery rather than linger.
+ *
+ * Fit can only stretch holds (up to HOLD_CEILING). A longer --target that does
+ * not walk farther used to become a 6-second stare on every beat. The ceiling
+ * is a look, not a linger; extra length has to come from more screens.
+ */
+export const SECONDS_PER_SCREEN = 15;
+export const SCREENS_FLOOR = 4;
+export const SCREENS_BUDGET_CEILING = 24;
+
+export function screensForTarget(seconds) {
+  const s = Number(seconds);
+  if (!Number.isFinite(s) || s <= 0) return null;
+  return Math.min(
+    SCREENS_BUDGET_CEILING,
+    Math.max(SCREENS_FLOOR, Math.round(s / SECONDS_PER_SCREEN)),
+  );
+}
 
 /**
  * How long one beat will occupy.
@@ -120,7 +141,7 @@ export function beatSeconds(beat = {}, pacing = {}) {
   // varying it: quiet 1.5 ran 1.53s and quiet 2.5 ran 2.54s, on the same page.
   //
   // This is the TYPICAL cost and deliberately not the worst one. A beat that
-  // waits on a selector waits as long as the application takes, which herocap
+  // waits on a selector waits as long as the application takes, which cofisample
   // cannot know; charging `timeout` instead would predict 30s for a beat that
   // usually costs 1.5. Under-predicting is also the harmless direction here,
   // uniquely: awaitResult hands its wait to degap as a gap (waitMarker), so the

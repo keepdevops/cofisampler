@@ -1,7 +1,7 @@
 /**
  * Claude, over plain `fetch`.
  *
- * Dependency-free for the reason the whole project is: herocap has exactly one
+ * Dependency-free for the reason the whole project is: cofisample has exactly one
  * npm dependency (playwright-core), and this is one POST returning JSON. The
  * vendor SDK would be a larger install than the tool it is being added to.
  *
@@ -27,7 +27,7 @@ export function unavailableReason() {
 
 export async function complete(opts = {}) {
   const config = opts.config || {};
-  const model = config.model || process.env.HEROCAP_LLM_MODEL || DEFAULT_MODEL;
+  const model = config.model || process.env.COFISAMPLE_LLM_MODEL || DEFAULT_MODEL;
 
   const body = {
     model,

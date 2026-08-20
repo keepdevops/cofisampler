@@ -1,5 +1,5 @@
 /**
- * The disk half of what herocap learns.
+ * The disk half of what cofisample learns.
  *
  * Small, but it is the file that decides whether a control is pressed on every
  * future run, so the tests are about what it will NOT do: start from empty when
@@ -14,21 +14,21 @@ import { mkdtempSync, writeFileSync, readFileSync, existsSync, rmSync, mkdirSync
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import {
-  loadLearned, saveLearned, loadAllLearned, BACKUP_SUFFIX, SECTIONS,
+  loadLearned, saveLearned, loadAllLearned, forgetLearned, BACKUP_SUFFIX, SECTIONS,
 } from './learned-store.mjs';
 
 let dir;
-before(() => { dir = mkdtempSync(join(tmpdir(), 'herocap-learned-')); });
+before(() => { dir = mkdtempSync(join(tmpdir(), 'cofisample-learned-')); });
 after(() => rmSync(dir, { recursive: true, force: true }));
 
-test('an app herocap has never toured starts empty rather than failing', () => {
+test('an app cofisample has never toured starts empty rather than failing', () => {
   const store = loadLearned('never-seen', { dir });
   assert.equal(store.app, 'never-seen');
   assert.deepEqual(store.controls, {});
 });
 
 test('a corrupt store is refused by name, not silently reset', () => {
-  // Starting from empty would silently discard every trap herocap has learned,
+  // Starting from empty would silently discard every trap cofisample has learned,
   // and the only symptom would be a tour walking back into one. loadRegistry
   // refuses the same way and for the same reason.
   const path = join(dir, 'broken.json');
@@ -53,7 +53,7 @@ test('a store round-trips', () => {
 test('loadAll reads every app but not the derived patterns file', () => {
   // _patterns.json is derived from the per-app stores. Reading it back in as if
   // it were an app would feed the derivation its own output.
-  const d2 = mkdtempSync(join(tmpdir(), 'herocap-learned2-'));
+  const d2 = mkdtempSync(join(tmpdir(), 'cofisample-learned2-'));
   mkdirSync(d2, { recursive: true });
   saveLearned({ app: 'one', controls: {} }, { dir: d2 });
   saveLearned({ app: 'two', controls: {} }, { dir: d2 });
@@ -73,7 +73,7 @@ test('a profile name that is a path cannot escape the store directory', () => {
 
 /* ── the widened record ─────────────────────────────────────────────────── */
 
-test('a store herocap has never written has every section, all empty', () => {
+test('a store cofisample has never written has every section, all empty', () => {
   const store = loadLearned('fresh', { dir });
   for (const section of SECTIONS) {
     assert.deepEqual(store[section], {}, `${section} should start empty`);
@@ -83,7 +83,7 @@ test('a store herocap has never written has every section, all empty', () => {
 test('a file written before the record widened still loads', () => {
   // The store follows the user rather than the checkout, so an upgrade meets
   // files that predate it. Losing them would silently discard every trap
-  // herocap has learned about that app — the failure loadLearned already
+  // cofisample has learned about that app — the failure loadLearned already
   // refuses to cause by resetting on corruption.
   const old = { app: 'legacy', controls: { Debug: { attempts: 2, outcomes: { blocked: 2 } } } };
   writeFileSync(join(dir, 'legacy.json'), JSON.stringify(old));
@@ -119,6 +119,33 @@ test('a section that is not an object is replaced rather than trusted', () => {
     JSON.stringify({ app: 'odd', controls: [], screens: 'no', anchors: null }));
   const store = loadLearned('odd', { dir });
   for (const section of SECTIONS) assert.deepEqual(store[section], {});
+});
+
+test('forgetting an app deletes its store and keeps a .bak', () => {
+  saveLearned({ app: 'wipe-me', controls: { Debug: { attempts: 2 } } }, { dir });
+  const path = join(dir, 'wipe-me.json');
+  assert.equal(forgetLearned('wipe-me', { dir }), path);
+  assert.equal(existsSync(path), false, 'the live store is gone');
+  const bak = JSON.parse(readFileSync(`${path}${BACKUP_SUFFIX}`, 'utf8'));
+  assert.ok(bak.controls.Debug, 'the undo holds what was forgotten');
+  assert.deepEqual(loadLearned('wipe-me', { dir }).controls, {},
+    'a later recall starts empty');
+});
+
+test('forgetting an app cofisample never toured is a no-op, not an error', () => {
+  assert.equal(forgetLearned('never-toured', { dir }), null);
+});
+
+test('forgetting one app does not touch another', () => {
+  saveLearned({ app: 'keep', controls: { Run: { attempts: 1 } } }, { dir });
+  saveLearned({ app: 'drop', controls: { Debug: { attempts: 1 } } }, { dir });
+  forgetLearned('drop', { dir });
+  assert.ok(loadLearned('keep', { dir }).controls.Run);
+  assert.deepEqual(loadLearned('drop', { dir }).controls, {});
+});
+
+test('a profile name that is a path cannot delete files outside the store', () => {
+  assert.throws(() => forgetLearned('../escape', { dir }), /name/i);
 });
 
 test('saving a store that predates a section does not write undefined', () => {

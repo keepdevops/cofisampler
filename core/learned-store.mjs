@@ -1,18 +1,18 @@
 /**
- * Where what herocap learned is kept.
+ * Where what cofisample learned is kept.
  *
- *   ~/.herocap/learned/<profile>.json   per app
- *   ~/.herocap/learned/_patterns.json   derived, never hand-written
+ *   ~/.cofisample/learned/<profile>.json   per app
+ *   ~/.cofisample/learned/_patterns.json   derived, never hand-written
  *
  * Beside registry.json, so it follows the user rather than the checkout. Plain
  * JSON and hand-editable on purpose: this file decides which controls are
- * pressed on every future run, so when herocap learns something wrong the fix
+ * pressed on every future run, so when cofisample learns something wrong the fix
  * has to be visible and one line long.
  *
  * All the judgement lives in learned.mjs. This module only reads and writes.
  */
 
-import { readFileSync, writeFileSync, mkdirSync, existsSync, copyFileSync, readdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync, copyFileSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { REGISTRY_DIR } from './registry.mjs';
 
@@ -75,8 +75,8 @@ export function loadLearned(app, opts = {}) {
     parsed = JSON.parse(readFileSync(path, 'utf8'));
   } catch (err) {
     // Loud, not silent-reset. Starting from empty would discard every trap
-    // herocap has learned about this app, and the only symptom would be a tour
-    // walking back into one — which reads as herocap having got worse.
+    // cofisample has learned about this app, and the only symptom would be a tour
+    // walking back into one — which reads as cofisample having got worse.
     throw new Error(
       `learned: ${path} is not valid JSON — ${err.message}. Fix or delete it.`);
   }
@@ -105,6 +105,25 @@ export function saveLearned(store, opts = {}) {
   return path;
 }
 
+/**
+ * Delete one app's store so the next walk starts empty.
+ *
+ * Keeps a .bak, the same way save does: forgetting a wrong lesson must be
+ * undoable, and "start over" is not the same as "destroy the evidence".
+ * Absence is a no-op — there is nothing to forget.
+ *
+ * Does not touch `_patterns.json`. Callers that own the cycle (`forget` in
+ * learned-cycle.mjs) rebuild that from whatever stores remain.
+ */
+export function forgetLearned(app, opts = {}) {
+  const dir = opts.dir || LEARNED_DIR;
+  const path = fileFor(app, dir);
+  if (!existsSync(path)) return null;
+  copyFileSync(path, `${path}${BACKUP_SUFFIX}`);
+  rmSync(path);
+  return path;
+}
+
 /** Write the derived patterns. Deleting the result costs nothing. */
 export function savePatterns(patterns, opts = {}) {
   const dir = opts.dir || LEARNED_DIR;
@@ -125,7 +144,7 @@ export function loadPatterns(opts = {}) {
   } catch {
     // Unlike a per-app store, nothing is lost: patterns are derived from the
     // per-app files and are rebuilt on the next save. Refusing to start over a
-    // file herocap wrote itself and can regenerate would be theatre.
+    // file cofisample wrote itself and can regenerate would be theatre.
     return [];
   }
 }

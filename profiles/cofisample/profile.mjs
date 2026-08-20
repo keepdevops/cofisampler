@@ -1,36 +1,36 @@
 /**
- * herocap profile: herocap
+ * cofisample profile: cofisample
  *
- * Scaffolded by `herocap init` from a live probe of http://localhost:4180.
+ * Scaffolded by `cofisample init` from a live probe of http://localhost:4180.
  * Every beat uses a built-in action, so this runs as-is:
  *
- *   herocap doctor --profile .
- *   herocap build  --profile .
+ *   cofisample doctor --profile .
+ *   cofisample build  --profile .
  *
  * To make it good, edit beats.json — captions, order and hold times live there.
- * Or have herocap write the dialogue for you from what the app says about
+ * Or have cofisample write the dialogue for you from what the app says about
  * itself, as often as you like — it re-reads the live page each time:
  *
- *   herocap script --profile . --dry-run     see what it would say
- *   herocap script --profile .               write it (keeps a .bak)
+ *   cofisample script --profile . --dry-run     see what it would say
+ *   cofisample script --profile .               write it (keeps a .bak)
  *
  * For anything the built-ins cannot express (a login, a streamed response, a
- * drag gesture), add an `actions` object here; see herocap/README.md.
+ * drag gesture), add an `actions` object here; see cofisample/README.md.
  */
 
 export default {
-  name: 'herocap',
+  name: 'cofisample',
   beats: './beats.json',
 
-  // How a person brings this app up before a capture. herocap films a LIVE UI,
+  // How a person brings this app up before a capture. cofisample films a LIVE UI,
   // so fill this in — doctor, the wizard and the web UI all show it.
   // Two servers, and the second is not optional. The camera films the web UI on
   // :4180; the beats aim its probe and its doctor run at the bundled demo app on
-  // :5170. Point a beat at :4180 instead and herocap films itself filming
+  // :5170. Point a beat at :4180 instead and cofisample films itself filming
   // itself — the connect dialog would probe the very page being recorded.
   startup: [
     'python3 -m http.server 5170 --directory examples/demo-app',
-    './scripts/herocap up web   # detached; lands on http://localhost:4180',
+    './scripts/cofisample up web   # detached; lands on http://localhost:4180',
     'wait for both to answer',
   ],
 
@@ -47,7 +47,7 @@ export default {
 
   // Spoken narration, off by default — the burned-in caption cards already
   // carry the message where video autoplays muted, which is most feeds.
-  // Turn this on and `herocap build` also speaks the captions and writes
+  // Turn this on and `cofisample build` also speaks the captions and writes
   // dist/hero.srt (LinkedIn takes it on upload) and dist/hero.vtt (Cloudflare
   // Stream, and the player's own caption track).
   //
@@ -61,7 +61,7 @@ export default {
   // OpenAI/ElevenLabs and needs an API key. 'auto' picks the best available.
   // Kokoro, same as the demo profile. Every beat carries a fuller "narration"
   // string than its caption — the caption has 52 characters, the voice does not.
-  // No Kokoro models installed? `herocap narrate --provider say` still works.
+  // No Kokoro models installed? `cofisample narrate --provider say` still works.
   narration: { enabled: true, provider: 'local', voice: 'af_heart', rate: 170 },
 
   // A webcam clip composited into a corner. Each beat may set its own corner

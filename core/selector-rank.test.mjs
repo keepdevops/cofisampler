@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  pickSelector, looksGenerated, resolveSelectors, RANK,
+  pickSelector, looksGenerated, resolveSelectors, RANK, isSpecific,
 } from './selector-rank.mjs';
 
 const cand = (how, token, selector) => ({ how, token, selector });
@@ -272,4 +272,15 @@ test('an element nothing could name carries no strategy either', () => {
   resolveSelectors(probe);
   assert.equal(probe.buttons[0].selector, null);
   assert.ok(!('selectorHow' in probe.buttons[0]));
+});
+
+test('a real id is specific; a path that merely starts at #root is not', () => {
+  // Treating `#root > header > button:nth-child(3)` as an id dropped the
+  // label filter, so capture clicked whatever currently sat in that child
+  // index. Graph and Fix filmed as success and changed nothing.
+  assert.equal(isSpecific('#save'), true);
+  assert.equal(isSpecific('[data-testid="go"]'), true);
+  assert.equal(isSpecific('[aria-label="Open"]'), true);
+  assert.equal(isSpecific('#root > div:nth-child(1) > header > button:nth-child(3)'), false);
+  assert.equal(isSpecific('button.auto-btn'), false);
 });

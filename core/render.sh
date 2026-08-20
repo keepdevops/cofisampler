@@ -2,7 +2,7 @@
 #
 # Stage 3 of the hero-video pipeline: composite and encode.
 #
-#   herocap render [--work work] [--dist dist] [--offset 0] [--loop]
+#   cofisample render [--work work] [--dist dist] [--offset 0] [--loop]
 #
 # Consumes  work/base.webm + work/inputs.txt + work/filters.txt  (from
 # capture.mjs and overlay.mjs) and produces:
@@ -30,7 +30,7 @@
 # audio index below, counted rather than assumed, still lands on the right input.
 #
 # Audio is opt-in and off unless it exists. When work/narration.m4a is present
-# (written by `herocap narrate`) it is muxed in: AAC in the MP4, Opus in the
+# (written by `cofisample narrate`) it is muxed in: AAC in the MP4, Opus in the
 # WebM cuts, because WebM admits no other audio codec. --audio PATH points at a
 # different track; --no-audio renders the silent cut regardless. The burned-in
 # captions never change either way — they are what carries a muted autoplay.
@@ -39,8 +39,8 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
-# Default to the CURRENT directory, which is the profile — not to herocap itself.
-# The herocap CLI always passes --work/--dist explicitly.
+# Default to the CURRENT directory, which is the profile — not to cofisample itself.
+# The cofisample CLI always passes --work/--dist explicitly.
 WORK="$PWD/work"
 DIST="$PWD/dist"
 OFFSET=0
@@ -89,12 +89,12 @@ TIMELINE="$WORK/timeline.json"
 CUT="$WORK/base.degapped.mp4"
 
 if [[ -f "$CUT" ]]; then
-  [[ -f "$TIMELINE" ]] || die "found $CUT but no $TIMELINE — run: herocap capture"
+  [[ -f "$TIMELINE" ]] || die "found $CUT but no $TIMELINE — run: cofisample capture"
   IS_DEGAPPED="$(node -e 'const t=require(process.argv[1]);process.stdout.write(t.degapped===true?"1":"0")' "$TIMELINE")"
   if [[ "$IS_DEGAPPED" != "1" ]]; then
     die "$CUT exists but $TIMELINE is not marked degapped — it is left over from an
     earlier run and its frames do not match these captions. Either run
-    'herocap degap' for this take, or delete the stale cut:
+    'cofisample degap' for this take, or delete the stale cut:
         rm $CUT"
   fi
   TL_DUR="$(node -e 'const t=require(process.argv[1]);process.stdout.write(String(t.duration??""))' "$TIMELINE")"
@@ -104,7 +104,7 @@ if [[ -f "$CUT" ]]; then
     if awk -v d="$DRIFT" 'BEGIN{exit !(d > 1.5)}'; then
       die "$CUT is ${CUT_DUR}s but $TIMELINE expects ${TL_DUR}s (drift ${DRIFT}s).
     These are from different runs; captions would be desynced. Re-run:
-        herocap degap && herocap overlay"
+        cofisample degap && cofisample overlay"
     fi
   fi
   BASE="$CUT"
@@ -114,9 +114,9 @@ fi
 INPUTS="$WORK/inputs.txt"
 FILTERS="$WORK/filters.txt"
 
-[[ -f "$BASE"    ]] || die "missing $BASE — run: herocap capture"
-[[ -f "$INPUTS"  ]] || die "missing $INPUTS — run: herocap overlay"
-[[ -f "$FILTERS" ]] || die "missing $FILTERS — run: herocap overlay"
+[[ -f "$BASE"    ]] || die "missing $BASE — run: cofisample capture"
+[[ -f "$INPUTS"  ]] || die "missing $INPUTS — run: cofisample overlay"
+[[ -f "$FILTERS" ]] || die "missing $FILTERS — run: cofisample overlay"
 
 for enc in libx264 libvpx-vp9; do
   ffmpeg -hide_banner -encoders 2>/dev/null | grep -q " $enc " \
@@ -208,7 +208,7 @@ fi
 
 if [[ -n "$AUDIO" ]]; then
   [[ -f "$AUDIO" ]] || die "no such audio track: $AUDIO
-    Generate one with:  herocap narrate"
+    Generate one with:  cofisample narrate"
 
   REPORT="$WORK/narration.json"
   if [[ -f "$REPORT" ]]; then
@@ -218,19 +218,19 @@ if [[ -n "$AUDIO" ]]; then
       if awk -v d="$A_DRIFT" 'BEGIN{exit !(d > 0.5)}'; then
         die "$AUDIO was built against a ${A_DUR}s base but this one is ${DUR}s
     (drift ${A_DRIFT}s). The narration would drift off its captions. Re-run:
-        herocap narrate
-    Or render without it:  herocap render --no-audio"
+        cofisample narrate
+    Or render without it:  cofisample render --no-audio"
       fi
     fi
     OVER="$(node -e 'const r=require(process.argv[1]);process.stdout.write((r.overruns||[]).join(", "))' "$REPORT")"
-    [[ -n "$OVER" ]] && echo "  ⚠ over-long narration on: $OVER (see herocap narrate output)"
+    [[ -n "$OVER" ]] && echo "  ⚠ over-long narration on: $OVER (see cofisample narrate output)"
   fi
 
   # WebM admits only Opus or Vorbis, so the AAC track cannot be stream-copied
   # into the VP9/AV1 cuts the way the video effectively is — it is re-encoded.
   ffmpeg -hide_banner -encoders 2>/dev/null | grep -q " libopus " \
     || die "this ffmpeg has no libopus, needed for audio in the WebM cuts.
-    Reinstall ffmpeg, or render silent:  herocap render --no-audio"
+    Reinstall ffmpeg, or render silent:  cofisample render --no-audio"
 
   echo "▸ audio: $AUDIO"
 fi
@@ -321,4 +321,4 @@ for f in hero.mp4 hero.webm hero.av1.webm poster.jpg chapters.json hero.vtt hero
   [[ -f "$DIST/$f" ]] && printf '   %-16s %s\n' "$f" "$(du -h "$DIST/$f" | cut -f1)"
 done
 echo
-echo "  preview:  herocap serve"
+echo "  to watch: cofisample serve"

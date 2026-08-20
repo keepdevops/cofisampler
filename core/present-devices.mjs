@@ -2,7 +2,7 @@
  * Which camera and which microphone a take uses, and whether they work.
  *
  * Split out of present.mjs because two different commands need the answer —
- * `herocap present` and `herocap present --check`, plus the web UI's device
+ * `cofisample present` and `cofisample present --check`, plus the web UI's device
  * pickers — and a second resolution path is how a check comes to pass on a
  * different device than the one that records.
  */
@@ -74,7 +74,7 @@ export async function preflightGate(cam, mic, opts = {}) {
     throw new Error(
       `present: ${report.verdict.message}\n` +
       '  Nothing was recorded. Fix the input and try again, or record anyway\n' +
-      '  with:  herocap present --no-check');
+      '  with:  cofisample present --no-check');
   }
   if (report.verdict.level !== 'ok') log(`  ⚠ ${report.verdict.message}`);
 

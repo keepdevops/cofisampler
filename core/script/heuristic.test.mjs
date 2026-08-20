@@ -86,7 +86,7 @@ test('quotes the application instead of talking about "the part that matters"', 
 test("types the app's own placeholder rather than a greeting", async () => {
   const l = byId((await write({ digest, plan })).lines)['05-type'];
   assert.equal(l.typeText, 'invoices');
-  assert.equal(/Hello from herocap/.test(l.typeText), false);
+  assert.equal(/Hello from cofisample/.test(l.typeText), false);
 });
 
 test('a declared title outranks a logo alt, which is often a legacy name', async () => {
@@ -162,7 +162,7 @@ test('clipping falls on a word boundary', async () => {
 
 test('the registry falls back to the offline writer with no engine configured', () => {
   const saved = {};
-  for (const k of ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'HEROCAP_LLM_URL', 'HEROCAP_LLM_MODEL']) {
+  for (const k of ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'COFISAMPLE_LLM_URL', 'COFISAMPLE_LLM_MODEL']) {
     saved[k] = process.env[k];
     delete process.env[k];
   }
@@ -172,7 +172,7 @@ test('the registry falls back to the offline writer with no engine configured', 
     // message that only mentions API keys is useless to someone running Ollama.
     assert.throws(() => resolveWriter('cloud'), (err) => {
       assert.match(err.message, /no engine is configured/);
-      assert.match(err.message, /HEROCAP_LLM_URL/);
+      assert.match(err.message, /COFISAMPLE_LLM_URL/);
       assert.match(err.message, /ANTHROPIC_API_KEY/);
       assert.match(err.message, /OPENAI_API_KEY/);
       return true;

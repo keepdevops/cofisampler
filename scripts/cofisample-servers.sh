@@ -1,40 +1,40 @@
-# herocap servers — bring the long-running ones up, and take them down again.
+# cofisample servers — bring the long-running ones up, and take them down again.
 #
-# Two of herocap's commands do not finish: `web` (the browser UI) and `serve`
+# Two of cofisample's commands do not finish: `web` (the browser UI) and `serve`
 # (the preview player). Started in the foreground they hold a terminal; started
 # with a bare `&` they are orphaned, and the only way back is to go hunting with
 # `pkill -f node`, which is a blunt instrument in a directory full of node.
 #
 # So: start them detached with a pidfile, and stop them by that pidfile.
 #
-# Sourced by scripts/herocap. Run directly it defines functions, calls none, and
-# exits 0 — silence that reads as a broken herocap, so refuse instead.
+# Sourced by scripts/cofisample. Run directly it defines functions, calls none, and
+# exits 0 — silence that reads as a broken cofisample, so refuse instead.
 if [ "${BASH_SOURCE[0]}" = "${0}" ]; then
-  echo "herocap-servers.sh is a library, not a command — scripts/herocap sources it." >&2
-  echo "Run:  ./scripts/herocap up web   (or: stop, servers)" >&2
+  echo "cofisample-servers.sh is a library, not a command — scripts/cofisample sources it." >&2
+  echo "Run:  ./scripts/cofisample up web   (or: stop, servers)" >&2
   exit 64
 fi
 #
 # ── On not killing the wrong thing ──────────────────────────────────────────
 #
 # A pidfile alone is not enough. PIDs are reused, a stale file outlives a crash,
-# and either one turns `herocap stop` into "kill whatever is now PID 47957".
+# and either one turns `cofisample stop` into "kill whatever is now PID 47957".
 # Every kill here is therefore checked twice: the process must still exist AND
-# its command line must still look like the herocap server the pidfile claims.
+# its command line must still look like the cofisample server the pidfile claims.
 # Anything else is reported and left alone.
 #
 # Servers started another way — a bare `node cli.mjs web` — have no pidfile, so
 # they are found by their PORT instead, with the same command-line check before
 # anything is signalled.
 
-HC_RUN_DIR="${HC_RUN_DIR:-$HOME/.herocap/run}"
+HC_RUN_DIR="${HC_RUN_DIR:-$HOME/.cofisample/run}"
 
 # What each server is, in one place: the pidfile stem, its default port, and the
 # pattern its command line must match before we are willing to signal it.
 hc_srv_port() {
   case "$1" in
-    web)   echo "${HEROCAP_WEB_PORT:-4180}" ;;
-    serve) echo "${HEROCAP_SERVE_PORT:-4173}" ;;
+    web)   echo "${COFISAMPLE_WEB_PORT:-4180}" ;;
+    serve) echo "${COFISAMPLE_SERVE_PORT:-4173}" ;;
   esac
 }
 hc_srv_pattern() {
@@ -106,7 +106,7 @@ hc_up() {
       # --port is forwarded ONLY when asked for. core/listen.mjs treats a given
       # port as a decision and fails on a clash, but moves off a busy DEFAULT —
       # passing the default explicitly would throw that away and make a second
-      # herocap on the same machine an error instead of a second port.
+      # cofisample on the same machine an error instead of a second port.
       if [ -n "$asked" ]; then
         nohup node "$CLI" web --port "$port" >"$log" 2>&1 &
       else
@@ -136,13 +136,13 @@ hc_up() {
     if ! kill -0 "$pid" 2>/dev/null; then
       hc_warn "✗ $(hc_srv_label "$which") exited immediately:"
       # The reason is at the TOP of the log; the bottom is stack frames. Prefer
-      # herocap's own message when there is one, and fall back to the first
+      # cofisample's own message when there is one, and fall back to the first
       # few lines rather than the last.
       # Node prints the offending source line and a caret before the message,
       # then a stack after it. The useful part is the message and the couple of
       # lines under it, so start there rather than at either end of the file.
-      if grep -qE '^(herocap:|listen:|Error:)' "$log"; then
-        grep -A3 -m1 -E '^(herocap:|listen:|Error:)' "$log" \
+      if grep -qE '^(cofisample:|listen:|Error:)' "$log"; then
+        grep -A3 -m1 -E '^(cofisample:|listen:|Error:)' "$log" \
           | sed -E 's/^Error: //' | sed 's/^/    /'
       else
         sed 's/^/    /' "$log" | head -6
@@ -157,7 +157,7 @@ hc_up() {
   local url; url="$(grep -oE 'https?://[^ ]+' "$log" 2>/dev/null | head -1)"
   hc_info "▸ $(hc_srv_label "$which") up (pid $pid) — ${url:-http://localhost:$port}"
   hc_info "    log:  $log"
-  hc_info "    stop: ./scripts/herocap stop $which"
+  hc_info "    stop: ./scripts/cofisample stop $which"
 }
 
 # ── Down ─────────────────────────────────────────────────────────────────────

@@ -1,15 +1,15 @@
 ---
-name: run-herocap
-description: Build, run, smoke-test and screenshot herocap — the CLI video pipeline, the web UI on :4180, the preview player on :4173, the control-driving path (checkboxes, radios, selects, graph connections) and the navigation path (tabs, cards, links), each against a bundled fixture. Use when asked to run herocap, start the web UI, render or preview a video, screenshot the UI or player, verify the pipeline end to end, connect or tour a new app, or debug why herocap cannot see, reach, or drive part of an application.
+name: run-cofisample
+description: Build, run, smoke-test and screenshot cofisample — the CLI video pipeline, the web UI on :4180, the preview player on :4173, the control-driving path (checkboxes, radios, selects, graph connections) and the navigation path (tabs, cards, links), each against a bundled fixture. Use when asked to run cofisample, start the web UI, render or preview a video, screenshot the UI or player, verify the pipeline end to end, connect or tour a new app, or debug why cofisample cannot see, reach, or drive part of an application.
 ---
 
-# Running herocap
+# Running cofisample
 
-herocap records a **live web application** and composites it into a captioned
+cofisample records a **live web application** and composites it into a captioned
 video. That makes "run it" three things: an app to film, a pipeline over that
 app, and two browser surfaces that only exist while a server is up.
 
-All of it is driven by **`.claude/skills/run-herocap/driver.mjs`**. It is
+All of it is driven by **`.claude/skills/run-cofisample/driver.mjs`**. It is
 headless, needs nothing of yours running, and leaves screenshots on disk.
 
 Paths below are relative to the repo root.
@@ -44,13 +44,13 @@ verified command.)*
 One command does everything and exits non-zero if any check fails:
 
 ```bash
-node .claude/skills/run-herocap/driver.mjs smoke
+node .claude/skills/run-cofisample/driver.mjs smoke
 ```
 
 Took **2–3 min** here, from a wiped `work/`. Real output, verbatim:
 
 ```
-herocap smoke
+cofisample smoke
   ✓ demo app serving on :5170
   ✓ doctor
   ✓ capture
@@ -94,13 +94,13 @@ checkout.
 Pieces, when you want one:
 
 ```bash
-node .claude/skills/run-herocap/driver.mjs pipeline    # capture → render only
-node .claude/skills/run-herocap/driver.mjs player      # preview + screenshot
-node .claude/skills/run-herocap/driver.mjs ui          # web UI + screenshot
-node .claude/skills/run-herocap/driver.mjs controls    # checkbox/radio/select/graph path
-node .claude/skills/run-herocap/driver.mjs nav         # can it reach a 2nd screen? (tabs/cards/links)
-node .claude/skills/run-herocap/driver.mjs serve-demo  # just the app to film (blocks)
-node .claude/skills/run-herocap/driver.mjs shoot http://localhost:4180/ ui.png
+node .claude/skills/run-cofisample/driver.mjs pipeline    # capture → render only
+node .claude/skills/run-cofisample/driver.mjs player      # preview + screenshot
+node .claude/skills/run-cofisample/driver.mjs ui          # web UI + screenshot
+node .claude/skills/run-cofisample/driver.mjs controls    # checkbox/radio/select/graph path
+node .claude/skills/run-cofisample/driver.mjs nav         # can it reach a 2nd screen? (tabs/cards/links)
+node .claude/skills/run-cofisample/driver.mjs serve-demo  # just the app to film (blocks)
+node .claude/skills/run-cofisample/driver.mjs shoot http://localhost:4180/ ui.png
 ```
 
 ## The controls path
@@ -108,7 +108,7 @@ node .claude/skills/run-herocap/driver.mjs shoot http://localhost:4180/ ui.png
 `profiles/demo-app` is buttons and text. Nothing in it reaches
 `core/probe-controls.mjs`, `core/plan-controls.mjs` or
 `actions/interact.mjs` — so before `controls` existed, the entire
-find-and-drive-a-control half of herocap had **no runtime coverage at all**,
+find-and-drive-a-control half of cofisample had **no runtime coverage at all**,
 and `npm test` cannot cover the probe because it runs inside `page.evaluate`.
 
 `fixtures/controls.html` is the target. It carries one of each control in the
@@ -162,7 +162,7 @@ and run `nav`: it is the only thing standing between them and a silent drift.
 
 **Read the state line in the final frame — it is the assertion.** The fixture
 prints its own state as JSON, so `{"cache":true,…,"roles":4,"wires":1}` says
-what herocap actually drove without trusting a log line. Expect the "Delete
+what cofisample actually drove without trusting a log line. Expect the "Delete
 documents" row to stay **unticked in both columns**: that is the refusal in
 `core/refusals.mjs` working, and it is the one thing in the frame that proves
 the refusals are live rather than merely tested.
@@ -179,7 +179,7 @@ runs inside `page.evaluate` and the other only appears when two probes of a
 live app are compared.
 
 ```bash
-node .claude/skills/run-herocap/driver.mjs nav
+node .claude/skills/run-cofisample/driver.mjs nav
 ```
 
 It passes, and runs inside `smoke`:
@@ -296,7 +296,7 @@ that exits **0**, writes a valid profile, passes `doctor`, and films one screen.
 Nothing reports a problem. The `picker:` line in a `smoke` run shows it —
 `distill · 1:30, 1 screen` is a real profile scaffolded from a 7-tab app.
 
-Screenshots land in `.claude/skills/run-herocap/out/` (gitignored — they capture
+Screenshots land in `.claude/skills/run-cofisample/out/` (gitignored — they capture
 whatever profile is selected, **including the live webcam preview** in the
 narration panel). **Look at them.** A render that produced a blank frame exits 0.
 
@@ -306,7 +306,7 @@ narration panel). **Look at them.** A render that produced a blank frame exits 0
 ## The help path
 
 ```bash
-node .claude/skills/run-herocap/driver.mjs help    # ~10s, part of smoke
+node .claude/skills/run-cofisample/driver.mjs help    # ~10s, part of smoke
 ```
 
 `fixtures/help.html` against `core/evidence.mjs`. What narration quotes when it
@@ -341,10 +341,10 @@ path where reading fails and the tour carries on regardless.
 ## Run (human path)
 
 ```bash
-./scripts/herocap up web      # UI on :4180, detached, survives the terminal
-./scripts/herocap up serve    # preview player for the current profile
-./scripts/herocap servers     # what is running, and where it landed
-./scripts/herocap stop all
+./scripts/cofisample up web      # UI on :4180, detached, survives the terminal
+./scripts/cofisample up serve    # preview player for the current profile
+./scripts/cofisample servers     # what is running, and where it landed
+./scripts/cofisample stop all
 ```
 
 `node cli.mjs web` in the foreground works too and blocks until Ctrl-C.
@@ -368,21 +368,21 @@ inside `page.evaluate` — that is what the driver is for.
   which the next stage consumes without complaint. Wipe `work/` before retrying;
   the driver wipes it every run.
 - **`build` fails on the demo profile without Kokoro.** `profiles/demo-app`
-  pins `provider: 'local'` (Kokoro + ~300MB of models), and herocap refuses to
+  pins `provider: 'local'` (Kokoro + ~300MB of models), and cofisample refuses to
   substitute a provider silently — so `build` dies at narrate. The driver runs
   the stages individually and renders `--no-audio` instead. To get audio:
   install Kokoro, or `node cli.mjs narrate --profile P --provider say`
   (macOS only — `say.mjs` returns false on any other platform).
 - **A stale `work/narration.m4a` truncates the render.** `render.sh` muxes it
   when present; if it was built against a different capture the mux cuts the
-  video to the audio's length. herocap catches this and refuses with the drift
+  video to the audio's length. cofisample catches this and refuses with the drift
   in seconds — re-run `narrate`, or render `--no-audio`.
 - **`timeout(1)` does not exist on macOS.** Do not use it in scripts here.
 - **Poll for readiness, never sleep.** `python3 -m http.server` did not answer
   within 1.5s on the first attempt and did on the second.
 - **`shoot`'s second argument is a bare filename, not a path.** It is joined
-  onto `out/`, so passing `.claude/skills/run-herocap/out/x.png` writes
-  `out/.claude/skills/run-herocap/out/x.png` and reports success. Pass `x.png`.
+  onto `out/`, so passing `.claude/skills/run-cofisample/out/x.png` writes
+  `out/.claude/skills/run-cofisample/out/x.png` and reports success. Pass `x.png`.
 - **`$?` after a pipe is the pipe's status.** `driver.mjs … | tail` reports
   `tail`'s exit code, which is always 0. Redirect to a file if you need the
   driver's.
@@ -413,7 +413,7 @@ inside `page.evaluate` — that is what the driver is for.
   ```bash
   ffmpeg -v error -ss 9.0 -i work/base.webm -frames:v 1 -y /tmp/f.png
   ```
-- **`./scripts/herocap tour` does not exist — use `node cli.mjs tour`.** `tour`
+- **`./scripts/cofisample tour` does not exist — use `node cli.mjs tour`.** `tour`
   is a first-class command in `core/flags.mjs`, but the shell wrapper neither
   dispatches it nor lists it in `help`; you get `Unknown: tour` followed by the
   full usage block, which reads like the command was removed. Same for anything
@@ -421,18 +421,18 @@ inside `page.evaluate` — that is what the driver is for.
   generated from one list, which is the duplication `core/flags.mjs` exists to
   prevent everywhere else. `driver.mjs` goes through `cli.mjs` for this reason.
 - **`tour` registers what it scaffolds.** A tour run against a scratch directory
-  leaves an entry in `~/.herocap/registry.json` and in the web UI's picker,
+  leaves an entry in `~/.cofisample/registry.json` and in the web UI's picker,
   pointing at a path that may not survive a reboot. `driver.mjs` cleans up its
   own with `node cli.mjs apps --rm hc-controls`; do the same for yours, or
   `node cli.mjs apps --prune`.
 - **`--out` is not `--dir`.** `tour` writes a profile with `--dir`; `--out`
-  belongs to `present` and `login`. herocap's error names the right flag, which
+  belongs to `present` and `login`. cofisample's error names the right flag, which
   is faster than reading `--help`.
 - **`node cli.mjs apps --json` returns a bare array**, not `{apps: […]}` — the
-  shape in `~/.herocap/registry.json` is the other one.
+  shape in `~/.cofisample/registry.json` is the other one.
 - **Ports move under you.** A busy default is moved off (`4180` → `4181`) and
   the real URL is printed; a port passed with `--port` fails loudly instead.
-  `./scripts/herocap servers` reports where things actually landed.
+  `./scripts/cofisample servers` reports where things actually landed.
 
 ## Troubleshooting
 
@@ -446,7 +446,7 @@ inside `page.evaluate` — that is what the driver is for.
 | `0 beats, ?s, 0 failed` then a crash | The poisoned-`work/` case above. Delete `work/` and re-run. |
 | Driver reports `demo app never answered` | Port 5170 held by something else — `lsof -nP -iTCP:5170 -sTCP:LISTEN`. |
 | `controls` reports `probe did not emit JSON` | `probe` printed a diagnostic before the object, or died. Run `node cli.mjs probe --url http://localhost:5171/controls.html` directly and read it. |
-| `Unknown: tour` from `./scripts/herocap` | The wrapper does not forward it. `node cli.mjs tour …`. |
+| `Unknown: tour` from `./scripts/cofisample` | The wrapper does not forward it. `node cli.mjs tour …`. |
 | `skipped X — could not open (locator.click: Timeout 8000ms exceeded.)` | The selector matches more than one element and `.first()` picked an unclickable one. `node cli.mjs probe --url URL` and look for a repeated `selector`. |
 | `skipped X — pressing it changed nothing on the page` on a screen that plainly changed | `signature()` (`core/explore.mjs:42`) only reads title, h1, h2 and button count. An app whose headings are h3, or whose title sits outside the switched region, hashes identically on every screen. |
 | `tour` reports `1 screen` for an app with tabs | Both of the two rows above. `driver.mjs nav` reproduces it in isolation. |

@@ -24,6 +24,7 @@ const CLI = join(resolve(dirname(fileURLToPath(import.meta.url)), '..'), 'cli.mj
  */
 // The same parser the CLI uses, so a length the UI accepts is one `fit` accepts.
 import { parseTarget } from './duration.mjs';
+import { parseLlmUrl, parseLlmModel } from './llm/config.mjs';
 
 export const STAGES = {
   doctor: { argv: ['doctor'] },
@@ -48,22 +49,26 @@ export const STAGES = {
       'no-audio', 'offset', 'loop', 'no-av1', 'av1-crf', 'av1-preset'],
   },
   // The autonomous loop, against the app this profile was toured from. It walks
-  // the application several times and writes what it learns to the store; it
-  // does NOT rewrite beats.json, because a scaffold discards hand-edited
-  // captions and `agent` only writes with --force, which this deliberately does
-  // not offer. So the panel's version is safe to press on a profile you have
-  // edited: what you get back is the report and the learning.
+  // the application several times and writes what it learns to the store. The
+  // panel now sends --force --target --writer so a walk replaces the last cut
+  // at the length the chips picked, instead of leaving the previous video's
+  // length and captions in place. Confirm is on the button; the allowlist has
+  // to accept the flags or the UI cannot keep that promise.
   agent: {
     argv: ['agent'],
-    opts: ['laps', 'target', 'writer', 'llm', 'settle', 'driver', 'build', 'read-help'],
+    opts: ['laps', 'target', 'writer', 'llm', 'llm-url', 'llm-model', 'settle', 'driver', 'build', 'read-help', 'force'],
   },
+  // Wipe the learned store for this app. Not a flag on `agent` because walking
+  // and forgetting are different decisions, and a checkbox next to "walk again"
+  // would make it too easy to burn the lessons on the way to a lap.
+  unlearn: { argv: ['unlearn'] },
   // Signing in needs a real browser and a real person; the server can only
   // start it. Localhost-only, like everything else this server spawns.
   login: { argv: ['login'] },
   // Re-read the app and rewrite the dialogue, and re-length an existing cut.
   // Both rewrite beats.json (keeping a .bak), which is why neither is part of
   // `build` — see cli.mjs.
-  script: { argv: ['script'], opts: ['writer', 'llm', 'settle', 'dry-run'] },
+  script: { argv: ['script'], opts: ['writer', 'llm', 'llm-url', 'llm-model', 'settle', 'dry-run'] },
   fit: { argv: ['fit'], opts: ['target', 'dry-run'] },
   // The camera-facing pair. `present` takes over the screen with a fullscreen
   // browser, which is why it is not part of `build` and gets its own button.
@@ -137,6 +142,9 @@ export const OPTIONS = {
   // "true" the string is refused rather than read as consent to spend five
   // minutes of ffmpeg per lap.
   build: bool('build'),
+  // Overwrite beats.json (and shed work/ + dist/). A boolean, so a truthy
+  // string is refused rather than read as consent to discard hand-edited captions.
+  force: bool('force'),
   // Whether the walk also goes and reads the app's Help page. A boolean, so a
   // truthy string is refused rather than read as consent to spend a page load
   // against someone's application before anything is filmed.
@@ -160,6 +168,16 @@ export const OPTIONS = {
 
   // ── script ───────────────────────────────────────────────────────────────
   llm: oneOf('llm', ['compatible', 'anthropic', 'openai', 'auto']),
+  // A base URL cofisample POSTs chat/completions to. http(s) only — this becomes
+  // argv, and a javascript: or --profile value must never reach spawn.
+  'llm-url': (v) => {
+    try { return ['--llm-url', parseLlmUrl(v)]; } catch (err) { return err.message; }
+  },
+  // llama.cpp lists the .gguf path as the model id, so this must allow a
+  // filesystem path, not only a short name like "llama3.1".
+  'llm-model': (v) => {
+    try { return ['--llm-model', parseLlmModel(v)]; } catch (err) { return err.message; }
+  },
   settle: numIn('settle', 0, 60),
 
   // ── render ───────────────────────────────────────────────────────────────
@@ -259,6 +277,7 @@ export function runStage(res, dir, stage, args, json) {
 
   const child = spawn(process.execPath, [CLI, ...argv], { cwd: dir });
   let tail = '';
+  let finished = false;
   const pump = (buf) => {
     tail += buf.toString();
     const lines = tail.split('\n');
@@ -267,14 +286,32 @@ export function runStage(res, dir, stage, args, json) {
   };
   child.stdout.on('data', pump);
   child.stderr.on('data', pump);
-  child.on('error', (err) => { send('log', `failed to start: ${err.message}`); send('done', { code: -1 }); res.end(); });
+  child.on('error', (err) => {
+    finished = true;
+    send('log', `failed to start: ${err.message}`);
+    send('done', { code: -1 });
+    res.end();
+  });
   child.on('close', (code) => {
+    finished = true;
     if (tail) send('log', tail);
     send('done', { code, status: statusFor(dir) });
     res.end();
   });
-  // A closed tab should not leave a capture running forever.
-  res.on('close', () => { if (!child.killed) child.kill('SIGTERM'); });
+  // A closed tab should not leave a capture running forever. Killing without
+  // saying so looked like the stage had simply finished.
+  res.on('close', () => {
+    const why = dropReason({ finished, killed: child.killed });
+    if (!why) return;
+    console.error(`run: ${why}`);
+    child.kill('SIGTERM');
+  });
   return undefined;
+}
+
+/** Why a dropped HTTP stream should SIGTERM the child. null when it should not. */
+export function dropReason({ finished, killed }) {
+  if (finished || killed) return null;
+  return 'browser closed the stream — killing the stage so it does not keep writing work/';
 }
 

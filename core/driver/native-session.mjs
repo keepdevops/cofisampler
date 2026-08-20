@@ -16,13 +16,13 @@ import { homedir } from 'node:os';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SOURCE = join(HERE, 'native-shim.swift');
-const BIN_DIR = join(homedir(), '.herocap', 'bin');
-const BIN = join(BIN_DIR, 'herocap-cursor');
+const BIN_DIR = join(homedir(), '.cofisample', 'bin');
+const BIN = join(BIN_DIR, 'cofisample-cursor');
 
 /**
  * Build the shim if it is missing or older than its source.
  *
- * Cached in ~/.herocap/bin because swiftc takes a few seconds and a capture
+ * Cached in ~/.cofisample/bin because swiftc takes a few seconds and a capture
  * would otherwise pay it every run. Compared by mtime so editing the .swift
  * actually takes effect — a stale binary silently driving the old behaviour is
  * the kind of bug that costs a whole afternoon to see.
@@ -100,7 +100,7 @@ export async function openCursor(log = () => {}) {
         if (r.status !== 0) {
           throw new Error(
             `${err.message}\n  System Events could not raise it either: ${r.stderr?.trim() || 'no reason given'}\n`
-            + '  herocap films what is on screen — click the app once and run again.');
+            + '  cofisample films what is on screen — click the app once and run again.');
         }
         log(`  raised pid ${pid} via System Events (the shim could not)`);
         return 'ok raised';

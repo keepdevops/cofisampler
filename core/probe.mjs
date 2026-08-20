@@ -1,7 +1,7 @@
 /**
  * Look at an application and report what could be filmed.
  *
- * This is the "connect to any app" step: herocap opens the URL headless and
+ * This is the "connect to any app" step: cofisample opens the URL headless and
  * reports the handles it can drive — a readiness selector, buttons, tabs, text
  * inputs, and scrollable regions — each with a selector stable enough to put in
  * a beat. scaffold.mjs turns that into a working profile.
@@ -20,6 +20,7 @@ import { chromium } from 'playwright-core';
 import { resolveExecutable } from './browser.mjs';
 import { collectCopy } from './evidence.mjs';
 import { collectControls } from './probe-controls.mjs';
+import { harvestSelectOptions } from './explore-options.mjs';
 import { resolveSelectors } from './selector-rank.mjs';
 
 // Candidates for "the app has booted", in descending order of specificity.
@@ -200,7 +201,7 @@ function collect(maxPerKind) {
       // `tag` matters: it is the only sane fallback selector when nothing stable
       // exists, and it differs per kind (an input is not a button).
       // `rect` lets a UI draw a hotspot over a screenshot of the page — which is
-      // how herocap offers visual element picking without iframing the app (most
+      // how cofisample offers visual element picking without iframing the app (most
       // apps send X-Frame-Options and cannot be framed at all).
       const r = el.getBoundingClientRect();
       const off = disabled(el);
@@ -231,8 +232,16 @@ function collect(maxPerKind) {
     inputs: take([...q('input[type="text"]'), ...q('input:not([type])'),
       ...q('input[type="search"]'), ...q('textarea'), ...q('[contenteditable="true"]')]),
     // Regions worth a scroll beat: they actually overflow.
-    scrollables: take(q('*').filter((el) => el.scrollHeight > el.clientHeight + 40
-      && el.clientHeight > 120)),
+    scrollables: take(q('*').filter((el) => {
+      if (el === document.documentElement || el === document.body) return false;
+      const box = el.getBoundingClientRect();
+      // The app shell that fills the viewport is a pan of the whole product,
+      // not a document. That beat was the dead scroll on a node editor.
+      if (box.height >= window.innerHeight * 0.9 && box.width >= window.innerWidth * 0.9) {
+        return false;
+      }
+      return el.scrollHeight > el.clientHeight + 40 && el.clientHeight > 120;
+    })),
     // Landmarks make good hover/hold targets.
     landmarks: take([...q('header'), ...q('main'), ...q('aside'), ...q('section'),
       ...q('[role="main"]')]),
@@ -271,7 +280,7 @@ export async function probeUrl(url, opts = {}) {
     } catch (err) {
       throw new Error(
         `probe: cannot reach ${url} — ${err.message}\n` +
-        '  Is the app running? herocap films a live UI; there is nothing to probe otherwise.');
+        '  Is the app running? cofisample films a live UI; there is nothing to probe otherwise.');
     }
     return await probePage(page, { ...opts, url });
   } finally {
@@ -307,7 +316,7 @@ export async function probePage(page, opts = {}) {
     const found = await page.evaluate(collect, MAX_PER_KIND);
 
     // The words on the page, which is a different question from the handles on
-    // it: this is what `herocap script` writes dialogue from. Main frame only —
+    // it: this is what `cofisample script` writes dialogue from. Main frame only —
     // a cross-origin frame's copy is unreadable, and a same-origin one's is
     // rarely what the page is about.
     const copy = await page.evaluate(collectCopy);
@@ -316,6 +325,7 @@ export async function probePage(page, opts = {}) {
     // ports of a node graph. An application is operated with these, so a
     // walkthrough that cannot see them can only ever film navigation.
     const controls = await page.evaluate(collectControls, MAX_PER_KIND);
+    await harvestSelectOptions(page, controls.selects || []);
 
     // Iframes are separate documents: nothing above sees inside them. Walk the
     // child frames too, tagging each element with the frame selector a beat needs

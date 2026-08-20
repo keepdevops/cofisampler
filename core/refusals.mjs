@@ -1,7 +1,7 @@
 /**
- * The short list of things herocap will not press, in one place.
+ * The short list of things cofisample will not press, in one place.
  *
- * **herocap's job is to press things.** It films a product demonstrating
+ * **cofisample's job is to press things.** It films a product demonstrating
  * itself, and a demonstration that never deploys, launches, runs, submits or
  * generates anything is a tour of a settings page. So this list is deliberately
  * tiny, and every entry earns its place by breaking the *recording* — not by
@@ -65,19 +65,19 @@ export const NOISE = /(cookie|analytics|newsletter|remember me)/i;
  * The whole point of an application is to run it. "Launch Agent Swarm" is the
  * shot the video exists for, and "Configure Agents" is the paperwork before it —
  * so this is scored far above ordinary controls, high enough to beat both the
- * multi-word bonus and DOM order. Without it herocap pressed whichever button
+ * multi-word bonus and DOM order. Without it cofisample pressed whichever button
  * came first in the markup, which on a real agent platform meant filming the
  * configuration screen and never the swarm.
  *
  * Note what this list is: the same vocabulary that used to REFUSE these verbs,
- * inverted. Deploy, Run, Launch and Generate went from the thing herocap would
+ * inverted. Deploy, Run, Launch and Generate went from the thing cofisample would
  * not touch to the thing it goes looking for, which is the correct reading of
  * what a hero video is.
  *
  * Matched against `bareLabel()` — "🚀 Launch Agent Swarm" is the exact shape
  * this has to catch.
  */
-export const DOES_THE_WORK = /^(launch|run|deploy|execute|generate|build|compile|train|simulate|analyse|analyze|evaluate|orchestrate|process|submit|publish|render|send|start|go|play|invoke|trigger|apply|fix|convert)\b/i;
+export const DOES_THE_WORK = /^(launch|run|deploy|execute|generate|build|compile|train|simulate|analyse|analyze|evaluate|orchestrate|process|submit|publish|render|send|start|go|play|invoke|trigger|apply|fix|convert|auto-tune)\b/i;
 
 /**
  * The subset of work that is the WHOLE POINT on an agent platform.
@@ -124,6 +124,17 @@ export function workBoost(label) {
 }
 
 /**
+ * A screen with several work verbs is where the product is run, not configured.
+ * The tour types a prompt and presses more than one button there.
+ */
+export function isWorkSurface(probe) {
+  if ((probe?.ports || []).length >= 2) return true;
+  const buttons = probe?.buttons || [];
+  if (buttons.some((b) => isStarter(b.text || '')) && (probe?.inputs || []).length) return true;
+  return buttons.filter((b) => workBoost(b.text || '') > 0).length >= 2;
+}
+
+/**
  * Real controls that are not the point: chrome, navigation furniture, and the
  * theme switcher every app has.
  *
@@ -132,8 +143,57 @@ export function workBoost(label) {
  * `pickButton` drops anything scoring zero or less, so a screen whose ONLY
  * button is "Settings" gets no press. Deliberate — a hero video opening on a
  * settings dialog is not a demonstration — but it is a floor, not a preference.
+ *
+ * Cancel is not on this list. It dismisses a dialog the tour opened, and a
+ * beat that never presses it leaves the overlay up for every later shot.
+ * "Cancel subscription" remains refused via DESTROYS.
  */
 export const UTILITY = /(theme|dark mode|light mode|close|dismiss|menu|settings|toggle|expand|collapse|help|search|sign in|log ?in)/i;
+
+/** Opens a blank card or dialog that still has to be filled and saved. */
+export function isFormOpener(label) {
+  const bare = bareLabel(label);
+  if (/^(add|create|new|spawn)\b/i.test(bare) && AGENT_WORK.test(bare)) return true;
+  // "Edit" / "Edit Agent" / "Edit agent card" — the card is already on the
+  // graph; leaving it open was the last cut. Not "Edit settings".
+  if (/^edit\b/i.test(bare) && !UTILITY.test(bare)) return true;
+  return false;
+}
+
+/** Commits that dialog. Not the opener — "+ Add Agent" is not Save. */
+export function isCommit(label) {
+  return /^(save|done|ok|apply|confirm)\b/i.test(bareLabel(label));
+}
+
+/** Dismisses it without committing. */
+export function isCancel(label) {
+  return /^cancel\b/i.test(bareLabel(label));
+}
+
+/**
+ * Which footer button to press on an open dialog the tour is only leaving.
+ *
+ * Cancel first: Save rewrites the roster, and a leave that "succeeds" by
+ * committing six Edit cards is a mutated app, not a closed overlay. Save only
+ * when Cancel is missing or disabled (Save itself disabled is the original trap).
+ */
+export function pickDialogLeave(buttons = []) {
+  const enabled = (buttons || []).filter((b) => b && !b.disabled);
+  const text = (b) => b.text || b.label || '';
+  return enabled.find((b) => isCancel(text(b)))
+    || enabled.find((b) => isCommit(text(b)))
+    || null;
+}
+
+/** Starts the product so later beats have something to talk to. */
+export function isStarter(label) {
+  return /^(launch|run|deploy|start|execute)\b/i.test(bareLabel(label));
+}
+
+/** Stops the product. Pressed last so the demo is not torn down mid-shot. */
+export function isTeardown(label) {
+  return /^(shut\s?down|shutdown|stop)\b/i.test(bareLabel(label));
+}
 
 /**
  * A label with its decoration removed, for matching.
@@ -169,7 +229,7 @@ export function bareLabel(label) {
  * question rather than an identity one, and with no visible text the id is the
  * only thing that says what the control does. Falling back to it keeps the
  * refusal list meaning the same thing in a native app as in a browser —
- * otherwise stripping the id would quietly hand herocap the ability to press
+ * otherwise stripping the id would quietly hand cofisample the ability to press
  * "delete", which is the exact failure the stripping exists to prevent.
  *
  * Separators become spaces so the anchored patterns can see a word boundary:
@@ -196,7 +256,7 @@ export function refusedByUser(refuse, label) {
 }
 
 /**
- * May herocap operate this control?
+ * May cofisample operate this control?
  *
  * The single question every path asks. Returns a reason rather than a boolean,
  * because a control that silently did not make it into the video is

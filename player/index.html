@@ -89,8 +89,8 @@
   <!-- Last rung of the ladder, used only when neither dist/manifest.json nor
        dist/chapters.json can be fetched — opening this page over file:// blocks
        both requests in most browsers. It ships EMPTY because the player belongs
-       to herocap, not to any one application: hardcoding one app's chapters here
-       showed its name over everyone else's video. `herocap serve` is the
+       to cofisample, not to any one application: hardcoding one app's chapters here
+       showed its name over everyone else's video. `cofisample serve` is the
        supported way to open this page, and it makes the real per-profile files
        reachable.
 
@@ -100,7 +100,7 @@
   { "title": null, "tagline": null, "chapters": [] }
   </script>
 
-  <!-- manifest.js first: player.js calls into window.herocapViewer on load.
+  <!-- manifest.js first: player.js calls into window.cofisampleViewer on load.
        Both are plain scripts, not modules, so the page still boots over file://. -->
   <script src="manifest.js"></script>
   <script src="audio.js"></script>

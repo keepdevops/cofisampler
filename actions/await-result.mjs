@@ -14,13 +14,19 @@ import { scopeFor, settle } from './dom.mjs';
 import { timeoutMs } from '../core/beats-schema.mjs';
 
 /**
- * Three ways to know the result arrived:
+ * Four ways to know the result arrived:
  *   selector   something matching appeared (or more of it than before)
  *   text       that string turned up anywhere on the page
+ *   gone       a spinner (or other placeholder) was seen, then left
  *   quiet      the page's text stopped changing for `quiet` seconds
  *
+ * `gone` is for the typing dots / "Starting servers" bar: those stay on screen
+ * with a STABLE innerText length, so `quiet` treats them as the result. The
+ * real answer is that node disappearing (or, after it, a quiet stretch of
+ * streaming tokens).
+ *
  * The last is the general one, and the reason this works on an application
- * herocap knows nothing about: whatever "done" looks like, it looks like the
+ * cofisample knows nothing about: whatever "done" looks like, it looks like the
  * page settling down. `timeout` bounds it, and a timeout is REPORTED rather
  * than thrown — a result that never came is a fact about the run worth seeing
  * in the video, not a reason to throw the whole capture away.
@@ -82,6 +88,14 @@ export async function awaitResult(page, { beat, pacing, log, since, gaps }) {
     return;
   }
 
+  if (beat.gone) {
+    await waitForGone(page, beat.gone, {
+      timeout, started, log, id: beat.id, scope,
+    });
+    // Fall through to quiet: streaming text often starts the moment the
+    // placeholder leaves, and that stretch is what the hold should film.
+  }
+
   // The general case: wait for the page to stop changing.
   let last = '';
   let stableSince = Date.now();
@@ -104,12 +118,44 @@ export async function awaitResult(page, { beat, pacing, log, since, gaps }) {
 }
 
 /**
+ * Wait until `sel` has been visible at least once, then until it is not.
+ *
+ * If it never appears, give up after `appearMs` rather than the full timeout —
+ * a Launch that skipped the progress bar would otherwise sit for two minutes.
+ * If it appears and never leaves, wait out `timeout` and film it anyway.
+ */
+export async function waitForGone(page, sel, {
+  timeout, started, log, id, scope, appearMs = 8000, tick = 250,
+} = {}) {
+  const loc = (scope || page).locator(sel);
+  let seen = false;
+  const appearBy = started + Math.min(appearMs, timeout);
+  while (Date.now() - started < timeout) {
+    /* eslint-disable no-await-in-loop */
+    const n = await loc.count().catch(() => 0);
+    const vis = n > 0 && await loc.first().isVisible().catch(() => false);
+    if (vis) seen = true;
+    else if (seen) {
+      log?.(`  ${id}: ${sel} gone after ${((Date.now() - started) / 1000).toFixed(1)}s`);
+      return true;
+    } else if (Date.now() >= appearBy) {
+      log?.(`  ⚠ ${id}: ${sel} never appeared — continuing`);
+      return false;
+    }
+    await page.waitForTimeout(tick);
+    /* eslint-enable no-await-in-loop */
+  }
+  log?.(`  ⚠ ${id}: ${sel} still visible after ${timeout / 1000}s — filming it`);
+  return false;
+}
+
+/**
  * Hand degap the stretch this beat spent WAITING, so it can be cut.
  *
  * capture.mjs has offered every action a `gaps` array since the beginning and
  * nothing ever pushed to it, which made `degap` a stage that reliably reported
  * "no dead-air gaps recorded". awaitResult is the action that produces dead air
- * by definition: filming herocap's own connect dialog, a probe that normally
+ * by definition: filming cofisample's own connect dialog, a probe that normally
  * answers in two seconds took forty-five under a live recording, and the cut
  * carried forty-five seconds of an unchanged screen with a caption sitting on
  * it. The result was worth filming; the wait for it never is.

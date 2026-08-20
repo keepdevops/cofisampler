@@ -12,7 +12,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { STAGES, stageArgs, OPTIONS } from './server-run.mjs';
+import { STAGES, stageArgs, OPTIONS, dropReason } from './server-run.mjs';
 
 const PRESENT = STAGES.present.opts;
 const CHECK = STAGES.check.opts;
@@ -24,7 +24,7 @@ test('a camera and mic become their flags, by index or by name', () => {
     ['--camera', '1', '--mic', 'MacBook']);
 });
 
-test('nothing chosen is no flags — herocap picks its own defaults', () => {
+test('nothing chosen is no flags — cofisample picks its own defaults', () => {
   assert.deepEqual(stageArgs(PRESENT, {}), []);
   assert.deepEqual(stageArgs(PRESENT, { camera: '', mic: null }), []);
 });
@@ -122,7 +122,7 @@ test('an option this server does not implement is refused, not ignored', () => {
 
 // ── the table itself ────────────────────────────────────────────────────────
 
-test('every stage the browser can run is a herocap command, not a shell string', () => {
+test('every stage the browser can run is a cofisample command, not a shell string', () => {
   for (const [name, spec] of Object.entries(STAGES)) {
     assert.equal(Array.isArray(spec.argv), true, `${name} has no argv`);
     for (const a of spec.argv) {
@@ -145,7 +145,7 @@ test('every option a stage declares has a validator', () => {
 test('every validator refuses a value that could read as a flag', () => {
   // Not every option takes a string, so this only asserts the string ones —
   // but those are the ones that could carry "--profile /etc" into argv.
-  const stringy = ['voice', 'presenter', 'asr-model', 'only'];
+  const stringy = ['voice', 'presenter', 'asr-model', 'only', 'llm-url', 'llm-model'];
   for (const opt of stringy) {
     assert.throws(() => stageArgs([opt], { [opt]: '--profile' }),
       /wants|must be/, `${opt} accepted a flag-shaped value`);
@@ -155,6 +155,11 @@ test('every validator refuses a value that could read as a flag', () => {
 test('doctor takes nothing — there is nothing to configure about a check', () => {
   assert.equal(STAGES.doctor.opts, undefined);
   assert.throws(() => stageArgs(STAGES.doctor.opts, { rate: 180 }), /not an option/);
+});
+
+test('unlearn takes nothing — forgetting is the whole command', () => {
+  assert.equal(STAGES.unlearn.opts, undefined);
+  assert.throws(() => stageArgs(STAGES.unlearn.opts, { laps: 3 }), /not an option/);
 });
 
 test('build takes the union of the stages it runs', () => {
@@ -172,14 +177,11 @@ test('build takes the union of the stages it runs', () => {
 
 // ── the agent loop ──────────────────────────────────────────────────────────
 
-test('the agent takes a lap count and whether to build, and nothing else', () => {
-  assert.deepEqual(stageArgs(STAGES.agent.opts, { laps: 3, build: true }),
-    ['--laps', '3', '--build']);
-  // Not offered on purpose: --force is what lets a scaffold discard hand-edited
-  // captions, and the panel is the one place where the beats being overwritten
-  // are on screen beside the button.
-  assert.throws(() => stageArgs(STAGES.agent.opts, { force: true }),
-    /not an option for this stage/);
+test('the agent may overwrite the last cut at a length the panel picked', () => {
+  assert.deepEqual(stageArgs(STAGES.agent.opts, {
+    laps: 3, build: true, force: true, target: '1:00', writer: 'auto',
+  }), ['--laps', '3', '--build', '--force', '--target', '1:00', '--writer', 'auto']);
+  // A URL is still refused: the panel names an existing profile, not a new app.
   assert.throws(() => stageArgs(STAGES.agent.opts, { url: 'http://localhost:3000' }),
     /not an option for this stage/);
 });
@@ -211,7 +213,7 @@ test('a caption offset may be negative — captions can need pulling earlier', (
   assert.throws(() => stageArgs(['offset'], { offset: 999 }), /-10–10/);
 });
 
-test('a writer must be one herocap has, not free text bound for argv', () => {
+test('a writer must be one cofisample has, not free text bound for argv', () => {
   assert.deepEqual(stageArgs(['writer'], { writer: 'cloud' }), ['--writer', 'cloud']);
   assert.throws(() => stageArgs(['writer'], { writer: '--exec' }), /must be auto, heuristic or cloud/);
   assert.throws(() => stageArgs(['writer'], { writer: 'gpt' }), /must be auto/);
@@ -245,4 +247,33 @@ test('the panel cannot smuggle argv through --driver', () => {
   assert.deepEqual(stageArgs(['driver'], { driver: 'cdp' }), ['--driver', 'cdp']);
   assert.throws(() => stageArgs(['driver'], { driver: '--profile' }), /must be|wants/);
   assert.throws(() => stageArgs(['driver'], { driver: 'imgui; rm -rf /' }), /must be|wants/);
+});
+
+test('an LLM server URL and model become flags, including a gguf path', () => {
+  assert.deepEqual(stageArgs(['llm-url', 'llm-model'], {
+    'llm-url': 'http://127.0.0.1:8092/v1',
+    'llm-model': '/Users/Shared/llama/models/large/Qwen2.5-14B-Instruct-Q4_K_M.gguf',
+  }), [
+    '--llm-url', 'http://127.0.0.1:8092/v1',
+    '--llm-model', '/Users/Shared/llama/models/large/Qwen2.5-14B-Instruct-Q4_K_M.gguf',
+  ]);
+});
+
+test('an LLM URL that is not http(s), or a flag-shaped model, is refused', () => {
+  assert.throws(() => stageArgs(['llm-url'], { 'llm-url': '--profile' }), /http\(s\) URL/);
+  assert.throws(() => stageArgs(['llm-url'], { 'llm-url': 'javascript:alert(1)' }), /http\(s\) URL/);
+  assert.throws(() => stageArgs(['llm-model'], { 'llm-model': '--exec' }), /model name or path/);
+});
+
+test('the agent and script stages accept the LLM server the panel offers', () => {
+  assert.ok(STAGES.agent.opts.includes('llm-url'));
+  assert.ok(STAGES.agent.opts.includes('llm-model'));
+  assert.ok(STAGES.script.opts.includes('llm-url'));
+  assert.ok(STAGES.script.opts.includes('llm-model'));
+});
+
+test('a dropped tab is named, a finished stage is not killed again', () => {
+  assert.match(dropReason({ finished: false, killed: false }), /browser closed/);
+  assert.equal(dropReason({ finished: true, killed: false }), null);
+  assert.equal(dropReason({ finished: false, killed: true }), null);
 });

@@ -283,17 +283,35 @@ export function collectControls(maxPerKind) {
       group: el.name || el.closest('[role="radiogroup"]')?.getAttribute('aria-label') || null,
     })),
 
-    selects: take([...q('select'), ...q('[role="combobox"]'), ...q('[role="listbox"]')], (el) => ({
-      // NOT run through clean(): an option is a VALUE to select by, not display
-      // text. clean() caps at 60 characters, and selecting by a truncated label
-      // matches nothing — a model picker's paths are 70+ characters, so
-      // every one of them timed out. Shortening for a caption happens later,
-      // in plan-controls.mjs, where it cannot break the selection.
-      options: Array.from(el.options || []).slice(0, 12)
-        .map((o) => (o.label || o.text || '').replace(/\s+/g, ' ').trim())
-        .filter(Boolean),
-      value: el.value ?? null,
-    })),
+    selects: take([...q('select'), ...q('[role="combobox"]'), ...q('[role="listbox"]')], (el) => {
+      // Option text is NOT run through clean(): an option is a VALUE to select
+      // by, and clean() caps at 60 characters. Selecting by a truncated label
+      // matches nothing — a model picker's paths are 70+ characters.
+      const optionText = (o) => (o.label || o.text || o.textContent || '')
+        .replace(/\s+/g, ' ').trim();
+      const native = Array.from(el.options || []).map(optionText).filter(Boolean);
+      let listed = native;
+      if (!listed.length) {
+        const id = el.getAttribute('aria-controls');
+        const box = (id && document.getElementById(id)) || el;
+        const seen = new Set();
+        listed = [];
+        for (const o of box.querySelectorAll('[role="option"]')) {
+          const t = optionText(o);
+          if (!t || seen.has(t)) continue;
+          seen.add(t);
+          listed.push(t);
+          if (listed.length >= 12) break;
+        }
+      }
+      return {
+        options: listed.slice(0, 12),
+        value: el.value
+          || el.getAttribute('aria-valuetext')
+          || optionText(el.selectedOptions?.[0] || {})
+          || null,
+      };
+    }),
 
     /**
      * A port's DIRECTION, normalised to source/target.
@@ -309,7 +327,7 @@ export function collectControls(maxPerKind) {
       const r = el.getBoundingClientRect();
       // A port is small and roughly square. Without this, every element whose
       // class merely contains "handle" — panel handles, drag bars — is a port.
-      return r.width <= 40 && r.height <= 40 && Math.abs(r.width - r.height) <= 12;
+      return r.width <= 48 && r.height <= 48 && Math.abs(r.width - r.height) <= 24;
     }), (el) => ({
       node: nodeOf(el),
       side: (() => {

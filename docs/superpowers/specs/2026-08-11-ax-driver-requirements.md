@@ -173,14 +173,14 @@ every `waitFor` poll.
 | Pros | Cons |
 |---|---|
 | Turns an invisible freeze into an attributable failure | The take still fails — the operator restarts the run |
-| Feeds `learned.mjs`, which then refuses the opener after two occurrences | Two wasted tours before herocap avoids it |
-| No button is pressed in a window herocap has not proven it identifies | Slower than auto-dismissing, which would rescue the run immediately |
+| Feeds `learned.mjs`, which then refuses the opener after two occurrences | Two wasted tours before cofisample avoids it |
+| No button is pressed in a window cofisample has not proven it identifies | Slower than auto-dismissing, which would rescue the run immediately |
 | Cheap enough to run on every beat | A legitimate focus change (the operator clicks away) fails the run |
 
-**The last con is real.** herocap films what is on screen, so an operator
+**The last con is real.** cofisample films what is on screen, so an operator
 alt-tabbing mid-capture has already ruined the take — failing loudly is the
 correct response and matches `raise`'s existing "click the app once and run
-again". Worth stating in the error text so it does not read as a herocap bug.
+again". Worth stating in the error text so it does not read as a cofisample bug.
 
 **Alternative considered:** dismiss automatically and carry on. Rescues the take,
 and — if dismissal means *pressing* something — presses a button in an
@@ -273,7 +273,7 @@ label matching, nothing.
 | Pros | Cons |
 |---|---|
 | Uses machinery that already exists and is already trusted elsewhere (`backTo`) | Only covers dialogs Escape closes |
-| Presses no control in a window herocap has not identified — R8.5 is absolute | A dialog Escape ignores still ends the tour |
+| Presses no control in a window cofisample has not identified — R8.5 is absolute | A dialog Escape ignores still ends the tour |
 | The tour keeps its remaining screens instead of dying at the first modal | Escape goes to the frontmost app, whatever that is — if focus moved somewhere unexpected, it lands there |
 | R8.4 turns the cut requirement into a measurement | Nothing rescues the *beat*, only the walk |
 
@@ -347,7 +347,7 @@ plus a bounded probation is strictly better targeted.
 ## D11 — The SwiftUI fixture app
 
 **R11.1 (MUST)** Contains one control per branch of the role table.
-**R11.2 (MUST)** Built on demand into `~/.herocap/bin`, mtime-compared, exactly
+**R11.2 (MUST)** Built on demand into `~/.cofisample/bin`, mtime-compared, exactly
 as the shim is.
 **R11.3 (MUST)** The smoke driver asserts a press **changed the app**, not that a
 click was dispatched.

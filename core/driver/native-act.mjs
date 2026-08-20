@@ -121,7 +121,7 @@ export async function nativeAct(session, beat, ctx = {}) {
   // spinner and calls it a demo.
   //
   // No selector is the NORMAL case, and the reason this works on an application
-  // herocap has never seen: whatever "done" looks like, it looks like the app
+  // cofisample has never seen: whatever "done" looks like, it looks like the app
   // settling down. `selector` and `text` narrow it when you do know. The browser
   // path answers the same three questions against the DOM (actions/await-result.mjs);
   // this answers them against the probe, which is the only thing a native app

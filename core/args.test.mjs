@@ -69,6 +69,23 @@ test('a numeric flag rejects non-numbers', () => {
   assert.equal(parse('probe', '--url', 'http://x', '--settle', '2.5').flags.settle, '2.5');
 });
 
+test('tour and script accept --llm-url and --llm-model', () => {
+  const toured = parse(
+    'tour', '--url', 'http://localhost:3000',
+    '--llm-url', 'http://127.0.0.1:8092/v1',
+    '--llm-model', '/Users/Shared/llama/models/large/Qwen2.5-14B-Instruct-Q4_K_M.gguf',
+  );
+  assert.equal(toured.flags['llm-url'], 'http://127.0.0.1:8092/v1');
+  assert.equal(
+    toured.flags['llm-model'],
+    '/Users/Shared/llama/models/large/Qwen2.5-14B-Instruct-Q4_K_M.gguf',
+  );
+  const scripted = parse('script', '--llm-url', 'http://127.0.0.1:8092/v1', '--llm-model', 'qwen2.5');
+  assert.equal(scripted.flags['llm-url'], 'http://127.0.0.1:8092/v1');
+  assert.equal(scripted.flags['llm-model'], 'qwen2.5');
+  assert.match(boom('capture', '--llm-url', 'http://127.0.0.1:8092/v1'), /not a flag of "capture"/);
+});
+
 test('a required flag missing is reported by name', () => {
   assert.match(boom('fit', '--profile', '.'), /fit needs --target LEN/);
   // --help must still work on a command with required flags
@@ -128,10 +145,10 @@ test('every flag render() forwards to render.sh is a declared render flag', () =
 test('help renders for the overview and for every command', () => {
   const lines = [];
   usage((m) => lines.push(m));
-  assert.match(lines.join('\n'), /herocap <command>/);
+  assert.match(lines.join('\n'), /cofisample <command>/);
   for (const name of Object.keys(COMMANDS)) {
     const out = [];
     commandHelp(name, (m) => out.push(m));
-    assert.match(out[0], new RegExp(`^herocap ${name} — .`), `${name} has no summary`);
+    assert.match(out[0], new RegExp(`^cofisample ${name} — .`), `${name} has no summary`);
   }
 });

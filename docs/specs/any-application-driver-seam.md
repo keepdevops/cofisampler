@@ -2,7 +2,7 @@
 
 ## Why
 
-`herocap tour --url URL` already claims the autonomous path: explore, plan, fit,
+`cofisample tour --url URL` already claims the autonomous path: explore, plan, fit,
 write dialogue, scaffold a runnable profile. Pointed at a real application on
 2026-08-10 it produced a profile whose first capture failed **25 beats out of 33**.
 
@@ -21,7 +21,7 @@ The four causes were not one bug:
 All four were repaired by hand. Nothing in the pipeline noticed, retried or
 reported that the profile it had just written did not work. And the profile it
 wrote was **silent**: `scaffold.mjs:274` emits the narration block commented out,
-so every application herocap scaffolds produces a video with no voice, no
+so every application cofisample scaffolds produces a video with no voice, no
 `hero.srt` and no `hero.vtt`.
 
 Separately, one of the applications this must cover — `~/aigui`, native Dear ImGui
@@ -29,22 +29,22 @@ over GLFW/OpenGL — has no DOM at all, so none of the above can even be attempt
 
 ## User stories
 
-- As someone with a new application, I want to point herocap at it and get a
+- As someone with a new application, I want to point cofisample at it and get a
   **narrated** video, so that "scaffold an app" and "have something to publish"
   are the same step.
-- As someone whose app is native ImGui rather than a web page, I want herocap to
+- As someone whose app is native ImGui rather than a web page, I want cofisample to
   drive it through a bridge I compile in, so that a demo does not require porting
   my UI to a browser.
 - As someone adding my fourth application, I want to drop in a vendored header and
   get screens and controls for free, so that support is not re-implemented per app.
-- As someone whose first capture failed, I want herocap to repair the profile and
+- As someone whose first capture failed, I want cofisample to repair the profile and
   tell me what it had to give up, so that a failed run is a starting point rather
   than a manual afternoon.
-- As someone about to record, I want herocap to refuse in a second when the wrong
+- As someone about to record, I want cofisample to refuse in a second when the wrong
   application is answering, so that I find out before 92 seconds of video, not after.
 - As someone recording a native application, I want the refusal list to mean
-  exactly what it means in a browser, so that "herocap refuses to press Delete" is
-  a statement about herocap and not about one driver.
+  exactly what it means in a browser, so that "cofisample refuses to press Delete" is
+  a statement about cofisample and not about one driver.
 
 ## Behaviour
 
@@ -61,7 +61,7 @@ used the free voice.
 talks to a bridge over HTTP. "Any application, one by one" means drivers are added
 incrementally and each is done properly; it does not mean one universal mechanism.
 
-**The boundary, stated so it can be kept:** herocap scaffolds any application you
+**The boundary, stated so it can be kept:** cofisample scaffolds any application you
 can either serve over HTTP or rebuild with a vendored header. It does not scaffold
 a binary you cannot rebuild. That case forces vision-and-coordinates, which costs
 `sel()`'s uniqueness proof, `pickConnection`, predicted length, reproducibility,
@@ -70,7 +70,7 @@ and — worst — leaves the refusal list matching against OCR output, where a m
 
 ### The ImGui bridge
 
-herocap **ships** a generic vendored `herocap_imgui.h`. It walks ImGui's own
+cofisample **ships** a generic vendored `cofisample_imgui.h`. It walks ImGui's own
 visible-widget state and reports labels, rects and `ImGuiID`s for any ImGui
 application. It contains no branch for a named application.
 
@@ -93,7 +93,7 @@ carry a leading space (`##node42`) while decoration does (`## Heading`). Done, i
 
 The second field is the part that only showed up while building it. `##delete_all`
 is an invisible or icon-only button: it displays **nothing**, so `bareLabel`
-correctly reports nothing — and stripping the id would have quietly handed herocap
+correctly reports nothing — and stripping the id would have quietly handed cofisample
 the ability to press "delete", which is the precise failure the stripping exists to
 prevent. So refusal falls back to the id when there is no visible caption
 (`nameForSafety`), and the bridge must therefore send it rather than pre-flattening
@@ -142,9 +142,9 @@ partway through `build`, after the expensive part.
 navigation labels. `doctor` compares it against what is answering now and refuses:
 
 ```
-herocap: this profile was scaffolded against "Distillation Launcher".
+cofisample: this profile was scaffolded against "Distillation Launcher".
          http://localhost:7860 is serving "Universal Model Evaluator".
-         Start the right app, or re-scaffold:  herocap init --url ...
+         Start the right app, or re-scaffold:  cofisample init --url ...
 ```
 
 This is the pattern the pipeline already uses everywhere else — `render.sh` refuses
@@ -155,7 +155,7 @@ binary has no URL to eyeball.
 
 ### Repair
 
-After a capture with failures, herocap may repair the profile and try again.
+After a capture with failures, cofisample may repair the profile and try again.
 `capture.mjs:156` already writes the input: `timeline.failures` as `[{id, error}]`,
 and a failed beat does not abort the run, so one capture yields the whole set.
 
@@ -219,7 +219,7 @@ on the testable side of the boundary, without duplicating a list.
 
 **What can only be verified by running it:**
 
-- `herocap_imgui.h` and the aigui bridge — C++ in another process.
+- `cofisample_imgui.h` and the aigui bridge — C++ in another process.
 - Whether the extraction of `driver/cdp.mjs` preserved behaviour. This is the whole
   point of doing it first: if `npm test` stays green with no behaviour change, the
   seam is cut in the right place. If it does not, no C++ will fix it.
@@ -234,7 +234,7 @@ on the testable side of the boundary, without duplicating a list.
 | `core/driver/index.mjs` *(new)* | the registry and `resolveDriver`, throwing rather than falling back |
 | `core/driver/cdp.mjs` *(new)* | today's Playwright path, extracted from the ~15 files that touch it |
 | `core/driver/imgui.mjs` *(new)* | the bridge client; mapping its JSON to a probe object |
-| `vendor/herocap_imgui.h` *(new)* | a generic ImGui visible-widget walk, plus `PinScreenRect()`. No named application. |
+| `vendor/cofisample_imgui.h` *(new)* | a generic ImGui visible-widget walk, plus `PinScreenRect()`. No named application. |
 | `core/probe-controls.mjs` | reporting selector *candidates* instead of picking one; keeping `uniq()` |
 | `core/selector-rank.mjs` *(new)* | the durability ranking, pure, expressed as shapes not frameworks |
 | `core/refusals.mjs` | `bareLabel()` understanding ImGui's `##`/`###` |

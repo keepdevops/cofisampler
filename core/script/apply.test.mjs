@@ -4,7 +4,7 @@ import { applyScript, beatPlan, CAPTION_HARD, NARRATION_MAX } from './apply.mjs'
 
 const beats = () => [
   { id: '01-open', action: 'hold', selector: '#root', caption: 'Old.', hold: 3 },
-  { id: '05-type', action: 'type', selector: 'input', text: 'Hello from herocap' },
+  { id: '05-type', action: 'type', selector: 'input', text: 'Hello from cofisample' },
   { id: '90-do', action: 'click', selector: '#go', label: 'Publish', caption: 'Click.' },
 ];
 
@@ -39,6 +39,19 @@ test('never lets a writer set a selector, action or hold', () => {
   assert.equal(out.beats[2].caption, 'Ship it.');
   assert.match(out.notes.join('\n'), /ignored "selector"/);
   assert.match(out.notes.join('\n'), /ignored "action"/);
+});
+
+test('never lets a writer invent highlight, theme or caption position', () => {
+  const out = applyScript(beats(), {
+    lines: [{
+      id: '90-do', highlight: '#x', theme: 'light', position: 'center', caption: 'Ship it.',
+    }],
+  });
+  assert.equal(out.beats[2].highlight, undefined);
+  assert.equal(out.beats[2].position, undefined);
+  assert.match(out.notes.join('\n'), /ignored "highlight"/);
+  assert.match(out.notes.join('\n'), /ignored "theme"/);
+  assert.match(out.notes.join('\n'), /ignored "position"/);
 });
 
 test('refuses a caption too long to lay out, and keeps the old one', () => {

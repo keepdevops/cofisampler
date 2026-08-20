@@ -1,7 +1,7 @@
 /**
  * What the application SAYS about itself.
  *
- * probe.mjs collects handles — the things herocap can click, type into and
+ * probe.mjs collects handles — the things cofisample can click, type into and
  * scroll. That is enough to drive a UI and nowhere near enough to talk about
  * one. This module collects the other half: the words already on the page.
  *

@@ -1,4 +1,4 @@
-# What herocap learns from touring an application
+# What cofisample learns from touring an application
 
 **Date:** 2026-08-10
 **Status:** approved, not yet implemented
@@ -17,11 +17,11 @@ Touring aigui produced four facts worth keeping:
 - `LLM Chat` and `Properties` share one dock slot
 
 The third is now handled generically in `backTo()`. The fourth is trivia. The
-first two are the valuable kind — and herocap keeps neither. A profile has no
+first two are the valuable kind — and cofisample keeps neither. A profile has no
 `refuse` key; `--refuse` is a CLI flag, so the operator retypes
 `--refuse "Debug"` every run or the tour stops in the same place forever.
 
-The registry at `~/.herocap/registry.json` is deliberately not the place for
+The registry at `~/.cofisample/registry.json` is deliberately not the place for
 this: "A profile is self-contained, so the registry is pure convenience …
 Nothing in the pipeline depends on it."
 
@@ -30,7 +30,7 @@ Nothing in the pipeline depends on it."
 `core/refusals.mjs` owns the entire refusal list. CLAUDE.md records why: three
 copies once existed and drifted, so a `--allow-click` tour pressed "Deploy to
 production" while the docs promised it would not. One module is what makes
-"herocap refuses X" a statement about herocap rather than about one code path.
+"cofisample refuses X" a statement about cofisample rather than about one code path.
 
 **A learned refusal is therefore never a new pattern or a new list.** It becomes
 an entry in the `refuse` array that `mayOperate(label, refuse)` already accepts,
@@ -62,12 +62,12 @@ video of the product.
 ## Storage
 
 ```
-~/.herocap/learned/<profile-name>.json   per-app
-~/.herocap/learned/_patterns.json        derived, never hand-written
+~/.cofisample/learned/<profile-name>.json   per-app
+~/.cofisample/learned/_patterns.json        derived, never hand-written
 ```
 
 Beside `registry.json`, so it follows the user rather than the checkout. Plain
-JSON, readable and editable: when herocap learns something wrong, the fix must
+JSON, readable and editable: when cofisample learns something wrong, the fix must
 be visible and one line long.
 
 A record holds **evidence, not a verdict**:
@@ -87,7 +87,7 @@ A record holds **evidence, not a verdict**:
 is what `refusedByUser` takes and what survives an app being rebuilt.
 
 Corruption is refused loudly rather than silently reset, exactly as
-`loadRegistry` does — discarding what herocap learned because of a stray comma
+`loadRegistry` does — discarding what cofisample learned because of a stray comma
 is worse than refusing to start.
 
 ## Writing back
@@ -136,7 +136,7 @@ Patterns are derived from the per-app stores on write, never authored. Deleting
 | File | Change |
 |---|---|
 | `core/learned.mjs` | **new** — pure: merge an observation, decide refuse/rank, derive patterns |
-| `core/learned-store.mjs` | **new** — read/write `~/.herocap/learned/`, `.bak`, loud on corruption |
+| `core/learned-store.mjs` | **new** — read/write `~/.cofisample/learned/`, `.bak`, loud on corruption |
 | `core/driver/imgui-explore.mjs` | emit structured `lessons` alongside `skipped` |
 | `core/driver/imgui-surface.mjs` | read the store, seed `opts.refuse`, write lessons back |
 | `core/learned.test.mjs` | **new** |

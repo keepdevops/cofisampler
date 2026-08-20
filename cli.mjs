@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
- * herocap — record a real application UI and composite it into a captioned
+ * cofisample — record a real application UI and composite it into a captioned
  * hero video.
  *
- *   herocap <command> [--profile <dir-or-file>] [options]
+ *   cofisample <command> [--profile <dir-or-file>] [options]
  *
  * Commands:
  *   capture   record the app, writing work/base.webm + work/timeline.json
@@ -16,7 +16,7 @@
  *   serve     preview server that honours HTTP Range (needed for seeking)
  *   doctor    validate the profile and the toolchain without recording
  *
- * Flags are declared in core/flags.mjs and printed by `herocap <command>
+ * Flags are declared in core/flags.mjs and printed by `cofisample <command>
  * --help`; they are deliberately NOT listed again here, because a second copy
  * is a copy that goes stale.
  *
@@ -24,10 +24,11 @@
  */
 
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadProfile } from './core/profile.mjs';
+import { lookupTopic, formatTopic, topicsUsage } from './core/help.mjs';
 import { resolveDriver } from './core/driver/index.mjs';
 import { repairCommand } from './core/repair-command.mjs';
 import { runDegap } from './core/degap.mjs';
@@ -35,11 +36,15 @@ import { runOverlay } from './core/overlay.mjs';
 import { runNarrate } from './core/narrate.mjs';
 import { presentCommand } from './core/present-command.mjs';
 import { writeManifest } from './core/manifest.mjs';
+import { reportUncleanBuild } from './core/capture.mjs';
 import { probeUrl } from './core/probe.mjs';
 import { scaffoldProfile, proposeBeats } from './core/scaffold.mjs';
 import { composeScript, scriptCommand } from './core/script-command.mjs';
+import { llmConfigFrom, llmEngineFrom } from './core/llm/config.mjs';
 import { tourCommand, fitCommand } from './core/tour-command.mjs';
 import { agentCommand } from './core/agent-command.mjs';
+import { forget } from './core/learned-cycle.mjs';
+import { shedCut } from './core/shed.mjs';
 import { statusFor } from './core/server-status.mjs';
 import { listApps, addApp, removeApp, pruneApps } from './core/registry.mjs';
 import { startServer } from './core/server.mjs';
@@ -130,7 +135,7 @@ async function nativeCommand(driver, config) {
   try {
     const { executableOf } = await import('./core/driver/native-preflight.mjs');
     const { findPid } = await import('./core/driver/imgui-preflight.mjs');
-    const pid = findPid(config.port || process.env.HEROCAP_BRIDGE_PORT);
+    const pid = findPid(config.port || process.env.COFISAMPLE_BRIDGE_PORT);
     return pid ? executableOf(pid) : null;
   } catch {
     return null;
@@ -160,7 +165,17 @@ function buildForAgent(dir) {
 async function main() {
   const { command, flags } = parseArgs(process.argv);
   if (!command || command === 'help') {
+    // `cofisample help path` — tokenize keeps only the first positional, so the
+    // topic is read from argv rather than flags. Unknown names throw listing
+    // the ones that exist, instead of printing the overview and looking like a success.
+    const topic = process.argv.slice(3).find((a) => a && !a.startsWith('-'));
+    if (topic) {
+      log(formatTopic(lookupTopic(topic)));
+      return;
+    }
     usage(log);
+    log('');
+    topicsUsage(log);
     return;
   }
   if (!COMMAND_NAMES.includes(command)) {
@@ -203,7 +218,7 @@ async function main() {
     }
     const name = flags.name || new URL(flags.url).hostname.replace(/[^a-z0-9]+/gi, '-');
     const dir = resolve(flags.dir || join(HERE, 'profiles', name));
-    log(`\u25b8 connecting "${name}" at ${flags.url || config.bundleId || `bridge ${config.port || process.env.HEROCAP_BRIDGE_PORT}`}`);
+    log(`\u25b8 connecting "${name}" at ${flags.url || config.bundleId || `bridge ${config.port || process.env.COFISAMPLE_BRIDGE_PORT}`}`);
     const found = await driver.probe(flags.url, {
       log, settleMs: settleMs(flags), storageState: flags['storage-state'], config,
     });
@@ -214,6 +229,8 @@ async function main() {
     if (flags.writer) {
       const written = await composeScript({
         probe: found, beats: proposal.beats, name, writer: flags.writer, log,
+        llm: llmConfigFrom(flags),
+        engine: llmEngineFrom(flags),
       });
       proposal.beats = written.beats;
       proposal.notes.push(...written.notes);
@@ -228,14 +245,14 @@ async function main() {
       // So `capture` picks the same driver that was used to look at the app.
       // `command` makes the startup hint name something that can actually be run.
       driver: driverSpec(driver, flags,
-        { port: config.port || process.env.HEROCAP_BRIDGE_PORT }, command),
+        { port: config.port || process.env.COFISAMPLE_BRIDGE_PORT }, command),
     });
     const entry = addApp(out.dir, name);
     log(`\u2713 registered "${entry.name}" \u2014 ${entry.dir}`);
     log('');
     log('  next:');
-    log(`    herocap doctor --profile ${out.dir}`);
-    log(`    herocap build  --profile ${out.dir}`);
+    log(`    cofisample doctor --profile ${out.dir}`);
+    log(`    cofisample build  --profile ${out.dir}`);
     return;
   }
 
@@ -267,8 +284,8 @@ async function main() {
     log(`✓ registered "${entry.name}" — ${entry.dir}`);
     log('');
     log('  next:');
-    log(`    herocap doctor --profile ${scaffolded.dir}`);
-    log(`    herocap build  --profile ${scaffolded.dir}`);
+    log(`    cofisample doctor --profile ${scaffolded.dir}`);
+    log(`    cofisample build  --profile ${scaffolded.dir}`);
     return;
   }
 
@@ -325,8 +342,8 @@ async function main() {
       log(`✓ registered "${entry.name}" — ${entry.dir}`);
       log('');
       log('  next:');
-      log(`    herocap doctor --profile ${entry.dir}`);
-      log(`    herocap build  --profile ${entry.dir}`);
+      log(`    cofisample doctor --profile ${entry.dir}`);
+      log(`    cofisample build  --profile ${entry.dir}`);
     }
     return;
   }
@@ -347,10 +364,10 @@ async function main() {
       log(gone.length ? `\u2713 pruned: ${gone.join(', ')}` : 'nothing to prune');
       return;
     }
-    const apps = listApps();
+    const apps = listApps({ root: HERE });
     if (apps.length === 0) {
       log('no applications registered yet.');
-      log('  connect one:  herocap init --url http://localhost:3000');
+      log('  connect one:  cofisample init --url http://localhost:3000');
       return;
     }
     if (flags.json) {
@@ -362,17 +379,22 @@ async function main() {
       log(`${mark} ${a.name.padEnd(18)} ${(a.url || '?').padEnd(34)} ${a.dir}`);
     }
     if (apps.some((a) => !a.exists)) {
-      log('\n! = profile directory is missing — herocap apps --prune to drop them');
+      log('\n! = profile directory is missing — cofisample apps --prune to drop them');
     }
     return;
   }
 
   if (command === 'web') {
-    startServer({
+    const server = startServer({
       port: Number(flags.port) || 4180,
       // --port is a decision; the default is not. See core/listen.mjs.
       explicit: flags.port != null,
       log,
+    });
+    server.ready.catch((err) => {
+      log(`cofisample: ${err.message}`);
+      server.close();
+      process.exit(2);
     });
     return;   // the server keeps the process alive
   }
@@ -383,7 +405,7 @@ async function main() {
     const args = [join(HERE, 'player', 'serve.mjs')];
     if (flags.port) args.push(String(flags.port));
     const r = spawnSync(process.execPath, args,
-      { stdio: 'inherit', env: { ...process.env, HEROCAP_DIST: flags.dist || '' } });
+      { stdio: 'inherit', env: { ...process.env, COFISAMPLE_DIST: flags.dist || '' } });
     process.exitCode = r.status ?? 0;
     return;
   }
@@ -415,6 +437,14 @@ async function main() {
 
   if (command === 'doctor') {
     await doctor(profile, flags);
+    return;
+  }
+
+  if (command === 'unlearn') {
+    forget(profile.name, {}, log);
+    // The last video was made from those lessons. Leaving it in dist/ is how
+    // Forget looks like it did nothing — the preview is still the old cut.
+    shedCut(profile.dir, log);
     return;
   }
 
@@ -479,6 +509,7 @@ async function main() {
     await runOverlay({
       work,
       themeTokens: profile.themeTokens,
+      captionFade: profile.spec.pacing?.captionFade ?? profile.spec.video?.captionFade,
       // What the player calls this app. Optional in beats.json; the profile
       // name is a usable fallback because it is always present.
       title: profile.spec.video.title || profile.name,
@@ -539,10 +570,20 @@ async function main() {
     // succeeded and dist holds real files to describe. The manifest is written
     // here rather than in render.sh because bash has no business emitting JSON.
     writeManifest({ work, dist, log });
+    // Capture already set exitCode 1 on a missed beat, then overlay/narrate/render
+    // still ran. Name those beats here so the last line is not render.sh's
+    // "preview: cofisample serve" followed by a bare "exited 1".
+    if (process.exitCode) {
+      let failures = [];
+      try {
+        failures = JSON.parse(readFileSync(join(work, 'timeline.json'), 'utf8')).failures || [];
+      } catch { /* overlay already refused a missing timeline */ }
+      reportUncleanBuild(log, failures);
+    }
   }
 }
 
 main().catch((err) => {
-  console.error(`\nherocap: ${err.message}`);
+  console.error(`\ncofisample: ${err.message}`);
   process.exit(2);
 });

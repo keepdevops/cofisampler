@@ -1,7 +1,7 @@
 // The cursor shim for the native ImGui driver.
 //
 // A browser draws its own cursor into the page (core/cursor.mjs injects one).
-// A native window has no page to inject into, so herocap moves the REAL macOS
+// A native window has no page to inject into, so cofisample moves the REAL macOS
 // pointer and films it with avfoundation's -capture_cursor. That is also why
 // this exists at all: driving the app through its own internals would teleport
 // state in with no visible interaction, and a video where nothing appears to be
@@ -185,7 +185,7 @@ func windowFault(pid: pid_t) -> String {
 
     // A window the window server knows about but does not report as on-screen
     // is on another Space or fully off the display. optionOnScreenOnly means
-    // "on the Space you are looking at", which is the same thing herocap films.
+    // "on the Space you are looking at", which is the same thing cofisample films.
     let all = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements],
                                          kCGNullWindowID) as? [[String: Any]] ?? []
     let mine = all.filter { ($0[kCGWindowOwnerPID as String] as? pid_t) == pid }
@@ -350,7 +350,7 @@ func treeJson(pid: pid_t, cap: Int) -> String {
 /// System-wide rather than scoped to a pid, and that is the whole point. A
 /// tinyfd file panel is opened with popen("osascript …"), so the dialog belongs
 /// to a DIFFERENT process: asked about the app's own pid, AX sees nothing at all
-/// and a frozen app looks merely idle. This is how herocap can tell "the app
+/// and a frozen app looks merely idle. This is how cofisample can tell "the app
 /// stopped changing" from "something else took the screen".
 func focusJson() -> String {
     // NSWorkspace, NOT AXUIElementCreateSystemWide + kAXFocusedApplicationAttribute.

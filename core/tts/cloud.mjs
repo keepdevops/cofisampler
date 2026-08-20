@@ -1,14 +1,14 @@
 /**
  * The good voices: OpenAI TTS or ElevenLabs, over plain `fetch`.
  *
- * Deliberately dependency-free. herocap has exactly one npm dependency
+ * Deliberately dependency-free. cofisample has exactly one npm dependency
  * (playwright-core) and adding a vendor SDK for what is one POST returning
  * audio bytes would be a poor trade — so this speaks both HTTP APIs directly.
  *
  * Which vendor is used follows the key that is set, so switching is an env var
  * rather than a config change:
  *
- *   OPENAI_API_KEY      → gpt-4o-mini-tts       (HEROCAP_TTS_MODEL to override)
+ *   OPENAI_API_KEY      → gpt-4o-mini-tts       (COFISAMPLE_TTS_MODEL to override)
  *   ELEVENLABS_API_KEY  → eleven_multilingual_v2
  *
  * Both are asked for WAV so narrate.mjs gets the same input shape from every
@@ -46,7 +46,7 @@ async function fetchAudio(text, voice) {
     ? {
       url: `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voice)}?output_format=pcm_24000`,
       headers: { 'xi-api-key': process.env.ELEVENLABS_API_KEY, 'content-type': 'application/json' },
-      body: { text, model_id: process.env.HEROCAP_TTS_MODEL || 'eleven_multilingual_v2' },
+      body: { text, model_id: process.env.COFISAMPLE_TTS_MODEL || 'eleven_multilingual_v2' },
       raw: 'pcm',
     }
     : {
@@ -56,7 +56,7 @@ async function fetchAudio(text, voice) {
         'content-type': 'application/json',
       },
       body: {
-        model: process.env.HEROCAP_TTS_MODEL || 'gpt-4o-mini-tts',
+        model: process.env.COFISAMPLE_TTS_MODEL || 'gpt-4o-mini-tts',
         voice,
         input: text,
         response_format: 'wav',
@@ -74,7 +74,7 @@ async function fetchAudio(text, voice) {
     // dies, so it names the offline fallback rather than just the socket error.
     throw new Error(
       `tts(${which}): request failed — ${err.message}\n` +
-      '  For an offline run: herocap narrate --provider say');
+      '  For an offline run: cofisample narrate --provider say');
   }
   if (!res.ok) {
     const detail = (await res.text().catch(() => '')).slice(0, 300);

@@ -15,7 +15,32 @@
 
 import { pickConnection } from './probe-controls.mjs';
 
-import { mayOperate, NOISE } from './refusals.mjs';
+import { mayOperate, NOISE, bareLabel } from './refusals.mjs';
+
+/** Three+ radios in one group is a picker grid, not a pair of tabs. */
+const PICKER_GROUP = 3;
+
+/**
+ * Labels of exclusive picker cards. Those get one choose from the route;
+ * pressing siblings is the same exclusive control twice.
+ */
+export function pickerCardLabels(probe) {
+  const labels = new Set();
+  const byGroup = new Map();
+  for (const r of probe?.radios || []) {
+    const key = r.group || '(ungrouped)';
+    if (!byGroup.has(key)) byGroup.set(key, []);
+    byGroup.get(key).push(r);
+  }
+  for (const members of byGroup.values()) {
+    if (members.length < PICKER_GROUP) continue;
+    for (const m of members) {
+      const t = bareLabel(m.text || '').toLowerCase();
+      if (t) labels.add(t);
+    }
+  }
+  return labels;
+}
 
 /**
  * Never ticked, chosen or selected — a short list, shared with every other path
@@ -57,7 +82,7 @@ function pickCheckboxes(list = [], refuse = []) {
  * itself — the last one wins and the earlier beats are wasted. Picking an
  * unselected one guarantees the picture changes.
  */
-function pickRadios(list = [], refuse = []) {
+function pickRadios(list = [], refuse = [], filmed = []) {
   const byGroup = new Map();
   for (const r of list) {
     if (!usable(r, refuse) || NOISE.test(r.text || '')) continue;
@@ -67,6 +92,10 @@ function pickRadios(list = [], refuse = []) {
   }
   const out = [];
   for (const [, members] of byGroup) {
+    // A route step that already pressed one member of this group is the pick.
+    // Choosing a sibling afterwards (Fan-Out after Orchestrator) is the same
+    // exclusive control twice — the second beat can only fail on camera.
+    if (members.some((m) => alreadyFilmed(m, filmed))) continue;
     out.push(members.find((m) => !m.checked) || members[0]);
   }
   return out;
@@ -80,7 +109,7 @@ function pickRadios(list = [], refuse = []) {
  * caption reads "No saved graphs" — technically an option, obviously not a
  * demonstration.
  */
-const PLACEHOLDER = /^(\s*[-—–]\s*$|none\b|no\s|select\b|choose\b|pick\b|please\s|\(.*\)$|—)/i;
+export const PLACEHOLDER = /^(\s*[-—–]\s*$|none\b|no\s|select\b|choose\b|pick\b|please\s|\(.*\)$|—)/i;
 
 /**
  * An option, as a caption.
@@ -95,6 +124,11 @@ export function shortOption(option) {
   const raw = String(option || '').trim();
   const tail = raw.includes('/') ? raw.split('/').filter(Boolean).pop() : raw;
   return tail.length > 52 ? `${tail.slice(0, 51).replace(/[\s._-]+$/, '')}…` : tail;
+}
+
+export function otherOptions(s) {
+  return (s.options || [])
+    .filter((o) => o && o !== s.value && !PLACEHOLDER.test(String(o).trim()));
 }
 
 /** How many other options a single dropdown is worth filming. */
@@ -112,8 +146,7 @@ function pickSelects(list = [], refuse = []) {
   const out = [];
   for (const s of list) {
     if (!usable(s, refuse) || NOISE.test(s.text || '')) continue;
-    const others = (s.options || [])
-      .filter((o) => o && o !== s.value && !PLACEHOLDER.test(String(o).trim()));
+    const others = otherOptions(s);
     for (const option of others.slice(0, OPTIONS_PER_SELECT)) {
       out.push({ control: s, option });
     }
@@ -124,7 +157,7 @@ function pickSelects(list = [], refuse = []) {
 /**
  * Beats for everything this screen can be operated with.
  *
- * **Every usable control gets a beat, not one per kind.** herocap is showing
+ * **Every usable control gets a beat, not one per kind.** cofisample is showing
  * what a product can do; a video that ticks one box out of twelve has shown the
  * viewer a checkbox, not the feature.
  *
@@ -190,7 +223,10 @@ export function controlBeats(probe = {}, opts = {}) {
     });
   }
 
-  for (const r of pickRadios(fresh(probe.radios), refuse)) {
+  for (const r of pickRadios(probe.radios, refuse, filmed)) {
+    const k = key(r);
+    if (k && seen.has(k)) continue;
+    if (k) seen.add(k);
     out.push({
       id: `${n}-choose-${step}`,
       chapter,
@@ -271,7 +307,7 @@ export const AGENT_RESULT_TIMEOUT = 120;
  * it the next beat films a spinner: the application is still thinking, and the
  * hold expired regardless. This is what makes a walkthrough show the RESULT.
  *
- * No selector by default, deliberately. herocap does not know what "finished"
+ * No selector by default, deliberately. cofisample does not know what "finished"
  * looks like in an application it has never seen, but it does know what it
  * looks like in general — the page stops changing. `selector` or `text` narrow
  * it when you do know.

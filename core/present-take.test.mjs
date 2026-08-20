@@ -30,7 +30,7 @@ function fakePage() {
 }
 
 function scratch() {
-  const dir = mkdtempSync(join(tmpdir(), 'herocap-take-'));
+  const dir = mkdtempSync(join(tmpdir(), 'cofisample-take-'));
   return { dir, video: join(dir, 'hero.mp4'), page: join(dir, 'take.html') };
 }
 
@@ -39,7 +39,7 @@ function scratch() {
 test('every callback the page can make is bound — an unbound one throws in the page', () => {
   const page = fakePage();
   bindTake(page);
-  for (const name of ['herocapStarted', 'herocapEnded', 'herocapAbort', 'herocapRestart']) {
+  for (const name of ['cofisampleStarted', 'cofisampleEnded', 'cofisampleAbort', 'cofisampleRestart']) {
     assert.equal(page.bound.has(name), true, `${name} is not bound`);
   }
 });
@@ -47,8 +47,8 @@ test('every callback the page can make is bound — an unbound one throws in the
 test('a finished take reports when it started and that there was one attempt', async () => {
   const page = fakePage();
   const { state, finished } = bindTake(page);
-  page.fire('herocapStarted', 1000);
-  page.fire('herocapEnded', 1030);
+  page.fire('cofisampleStarted', 1000);
+  page.fire('cofisampleEnded', 1030);
   await finished;
   assert.equal(state.startedAt, 1000);
   assert.equal(state.attempts, 1);
@@ -58,9 +58,9 @@ test('a finished take reports when it started and that there was one attempt', a
 test('a restart keeps the LAST start — the earlier attempt is dead file, not the take', async () => {
   const page = fakePage();
   const { state, finished } = bindTake(page);
-  page.fire('herocapStarted', 1000);   // fluffed
-  page.fire('herocapStarted', 5000);   // the keeper
-  page.fire('herocapEnded', 5030);
+  page.fire('cofisampleStarted', 1000);   // fluffed
+  page.fire('cofisampleStarted', 5000);   // the keeper
+  page.fire('cofisampleEnded', 5030);
   await finished;
   // Aligning to 1000 would trim to the abandoned attempt: the finished video
   // would play the discarded performance, in sync, and look entirely correct.
@@ -72,14 +72,14 @@ test('a restart is announced, so the count on screen and the count in the log ag
   const page = fakePage();
   const lines = [];
   bindTake(page, (m) => lines.push(m));
-  page.fire('herocapRestart', 2);
+  page.fire('cofisampleRestart', 2);
   assert.match(lines.join('\n'), /take 2/);
 });
 
 test('abandoning gives a reason and resolves — Esc must not hang the terminal', async () => {
   const page = fakePage();
   const { state, finished } = bindTake(page);
-  page.fire('herocapAbort', 'the video could not be decoded');
+  page.fire('cofisampleAbort', 'the video could not be decoded');
   await finished;
   assert.equal(state.aborted, 'the video could not be decoded');
 });
@@ -93,8 +93,8 @@ test('the page is written to disk and navigated to as a file:// URL', async () =
     page, video: s.video, pagePath: s.page,
     countdown: 3, takes: 3, prompter: [], guardMs: 5000,
   });
-  page.fire('herocapStarted', 1000);
-  page.fire('herocapEnded', 1030);
+  page.fire('cofisampleStarted', 1000);
+  page.fire('cofisampleEnded', 1030);
   await run;
   assert.match(page.gotoUrl, /^file:\/\//);
   // setContent would leave the page on about:blank, which cannot load a file://
@@ -122,7 +122,7 @@ test('a real abort keeps its own reason rather than being relabelled by the guar
     page, video: s.video, pagePath: s.page,
     countdown: 3, takes: 3, prompter: [], guardMs: 10,
   });
-  page.fire('herocapAbort', 'the video could not be decoded');
+  page.fire('cofisampleAbort', 'the video could not be decoded');
   const state = await run;
   assert.equal(state.aborted, 'the video could not be decoded');
   rmSync(s.dir, { recursive: true, force: true });
@@ -137,8 +137,8 @@ test('the guard timer is cleared, so a quick take does not hold the process open
     page, video: s.video, pagePath: s.page,
     countdown: 3, takes: 3, prompter: [], guardMs: 3_600_000,
   });
-  page.fire('herocapStarted', 1000);
-  page.fire('herocapEnded', 1030);
+  page.fire('cofisampleStarted', 1000);
+  page.fire('cofisampleEnded', 1030);
   await run;
   rmSync(s.dir, { recursive: true, force: true });
 });

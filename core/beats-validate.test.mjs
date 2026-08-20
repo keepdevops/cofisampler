@@ -189,7 +189,7 @@ test('an unknown driver kind checks nothing driver-specific', () => {
 
 /* ── the schema itself ──────────────────────────────────────────────────── */
 
-test('every action herocap ships has a schema entry', async () => {
+test('every action cofisample ships has a schema entry', async () => {
   const { builtinActions } = await import('../actions/builtin.mjs');
   for (const name of Object.keys(builtinActions)) {
     assert.ok(ACTIONS[name], `action "${name}" has no entry in beats-schema.mjs`);
@@ -257,4 +257,17 @@ test('an authored field outside the list does not reach the timeline', () => {
   // and was a documented feature with no effect.
   const f = timelineFields({ id: 'x', selector: '#a', weight: 50, hold: 3 });
   assert.deepEqual(Object.keys(f).sort(), ['caption', 'chapter', 'id', 'position']);
+});
+
+test('an unknown video key is a warning, not a silent no-op', () => {
+  const found = warnings(spec([ok()], { video: { url: 'http://x', wdith: 1600 } }));
+  assert.match(joined(found), /video.*"wdith"/);
+  assert.match(joined(found), /width/);
+});
+
+test('pacing.captionFade in milliseconds is refused', () => {
+  assert.match(
+    joined(problems(spec([ok()], { pacing: { captionFade: 35000 } }))),
+    /SECONDS/,
+  );
 });

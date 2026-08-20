@@ -1,5 +1,5 @@
 /**
- * Finding the thing herocap already learned that bears on what it is doing now.
+ * Finding the thing cofisample already learned that bears on what it is doing now.
  *
  * `learned.mjs` and `learned-records.mjs` remember; this is how a caller asks.
  * Everything downstream of a tour — which control to press, which selector to

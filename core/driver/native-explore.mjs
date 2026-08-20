@@ -201,7 +201,7 @@ export async function exploreNative(surface, opts = {}) {
    * left all four LLM menu items on screen, and only clicking the menu bar
    * item a SECOND time closed it — which is how an ImGui menu bar behaves.
    * Without that fallback the walk stops at the first menu on such an app and
-   * the one-screen tour reads as a herocap bug.
+   * the one-screen tour reads as a cofisample bug.
    *
    * When neither gets home the walk stops rather than exploring on from a state
    * nobody can name. Same reasoning as refusing logout: a short tour is

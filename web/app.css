@@ -1,5 +1,5 @@
 /*
- * herocap web UI.
+ * cofisample web UI.
  *
  * Tokens first, no raw hex below :root — the same rule the overlay follows. The
  * palette mirrors core/theme.mjs's fallback so the UI and the captions it
@@ -37,6 +37,11 @@
  * the top, and !important, because the point is that no later rule can turn a
  * hidden element back on. */
 [hidden] { display: none !important; }
+/* Same trap as [hidden]: an author `display` (`.row` is flex, `.status` is
+   flex) beats the UA rule that hides closed <details> children, so Advanced
+   looked collapsed and still showed every extra stage, the camera take, and
+   the status strip. */
+details:not([open]) > *:not(summary) { display: none !important; }
 
 body {
   margin: 0;
@@ -69,6 +74,24 @@ body {
 }
 @media (max-width: 900px) { #main { grid-template-columns: 1fr; } }
 
+.welcome {
+  max-width: 36em;
+  margin: 12vh auto 0;
+  padding: var(--space-lg);
+  text-align: center;
+}
+.welcome h1 {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  margin: 0 0 var(--space-md);
+}
+.welcome p {
+  color: var(--muted);
+  margin: 0 0 var(--space-lg);
+}
+.welcome button { font-size: 15px; }
+
 .pane {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -78,6 +101,9 @@ body {
 }
 h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: var(--space-md) 0 var(--space-sm); }
 .pane > h2:first-child { margin-top: 0; }
+.pane.right > #stages { margin-top: 0; }
+.pane.right > .preview { margin-top: var(--space-md); }
+.pane.right > #advanced { margin-top: var(--space-md); }
 
 .row { display: flex; align-items: center; gap: var(--space-sm); margin-top: var(--space-md); }
 .row.wrap { flex-wrap: wrap; }
@@ -97,6 +123,9 @@ button:hover:not(:disabled) { border-color: var(--primary-dim); }
 button:disabled { opacity: 0.45; cursor: not-allowed; }
 button.primary { background: var(--primary); border-color: var(--primary); color: #08111f; font-weight: 600; }
 button.ghost { background: transparent; }
+button.on { border-color: var(--primary); color: var(--primary); }
+.llmpicks { display: flex; flex-wrap: wrap; gap: var(--space-sm); margin-top: var(--space-sm); }
+.llmpicks button { font-size: 12px; }
 /* Destructive, and coloured like it — overwriting a profile discards every
    caption and timing edited since it was scaffolded. */
 button.danger { color: var(--danger); border-color: var(--danger); }
@@ -108,6 +137,39 @@ label input { margin-top: var(--space-xs); }
 
 /* ── Beat list ───────────────────────────────────────────────────────────── */
 #beatlist { list-style: none; margin: 0; padding: 0; max-height: 62vh; overflow-y: auto; }
+.tourmap {
+  overflow-x: auto;
+  padding: var(--space-sm) 0 var(--space-md);
+  margin-bottom: var(--space-sm);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.tour-graph { display: block; }
+.tour-rect { fill: var(--surface-2); stroke: var(--border); stroke-width: 1.25; }
+.tour-box.screen .tour-rect { stroke: var(--primary); }
+.tour-box.bookend .tour-rect { stroke: var(--muted); }
+.tour-port { fill: var(--accent); }
+.tour-title {
+  fill: var(--text);
+  font: 600 12px var(--ui);
+}
+.tour-act {
+  fill: var(--muted);
+  font: 10px/1 var(--mono);
+}
+.tour-edge-line {
+  fill: none;
+  stroke: var(--primary);
+  stroke-width: 1.5;
+}
+.tour-head { fill: var(--primary); }
+.tour-edge-label {
+  fill: var(--muted);
+  font: 9px var(--mono);
+}
+.tour-box:focus { outline: none; }
+.tour-box:focus .tour-rect { stroke: var(--accent); }
 .beat {
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -119,13 +181,18 @@ label input { margin-top: var(--space-xs); }
 .beat .id { font-family: var(--mono); font-size: 12px; color: var(--accent); }
 .beat .act { font-family: var(--mono); font-size: 11px; color: var(--muted); }
 .beat .sel { font-family: var(--mono); font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.beat .caption { width: 100%; margin-top: var(--space-sm); background: var(--bg); }
+.beat .caption,
+.beat .narration { width: 100%; margin-top: var(--space-sm); background: var(--bg); }
+.beat .narration { resize: vertical; min-height: 2.6em; line-height: 1.4; }
 .beat .tools { margin-left: auto; display: flex; gap: var(--space-xs); }
 .beat .tools button { padding: 2px 9px; font-size: 12px; background: transparent; }
 .beat.failed { border-color: var(--danger); }
 .beat .hold { width: 70px; }
+.beat .pos { width: 7.2em; background: var(--bg); }
+.beat .caplen { display: block; margin-top: 2px; }
+.beat .caplen.warn { color: var(--warn); }
 
-/* App startup steps — declared by the profile, since herocap cannot know how to
+/* App startup steps — declared by the profile, since cofisample cannot know how to
    start someone else's application. */
 .startup {
   margin-top: var(--space-md);
@@ -141,6 +208,7 @@ label input { margin-top: var(--space-xs); }
 
 /* ── Status + log ────────────────────────────────────────────────────────── */
 .status { display: flex; flex-wrap: wrap; gap: var(--space-lg); margin-top: var(--space-md); font-family: var(--mono); font-size: 12px; }
+.status:empty { display: none; }
 .status .pair { display: inline-flex; gap: var(--space-xs); }
 .status .k { color: var(--muted); }
 .status .bad { color: var(--danger); }
@@ -255,6 +323,19 @@ dialog {
   padding: var(--space-lg);
 }
 dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
+
+#helpdlg { max-width: min(42em, 94vw); }
+.helptopics { display: flex; flex-wrap: wrap; gap: var(--space-sm); margin: var(--space-md) 0; }
+.helpbody { max-height: 60vh; overflow: auto; }
+.helpbody h3 {
+  font-size: 16px;
+  text-transform: none;
+  letter-spacing: -0.02em;
+  color: var(--text);
+  margin: 0 0 var(--space-sm);
+}
+.helpbody p { margin: 0 0 0.35em; white-space: pre-wrap; }
+.helpgap { height: 0.65em; }
 
 /* The screenshot picker: hotspots over a still of the app, because most apps
    cannot be iframed (X-Frame-Options) — see core/probe.mjs. */

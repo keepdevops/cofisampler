@@ -1,0 +1,140 @@
+{
+  "$comment": "Scaffolded by cofisample init from http://localhost:8084. Edit captions and timings here.",
+  "video": {
+    "width": 1600,
+    "height": 900,
+    "fps": 30,
+    "theme": "dark",
+    "url": "http://localhost:8084",
+    "title": "llama-ui",
+    "tagline": "llama-ui — a walkthrough"
+  },
+  "pacing": {
+    "settle": 0.45,
+    "captionFade": 0.35,
+    "typeDelay": 45
+  },
+  "beats": [
+    {
+      "id": "01-open",
+      "chapter": "llama-ui",
+      "caption": "Type a message or upload files to get started",
+      "action": "hold",
+      "selector": "[role=\"main\"]",
+      "hold": 4.41,
+      "position": "center",
+      "weight": 100,
+      "pinned": true,
+      "narration": "llama-ui. Type a message or upload files to get started."
+    },
+    {
+      "id": "10-see-0",
+      "chapter": "llama-ui",
+      "caption": "llama-ui",
+      "action": "hover",
+      "hold": 4.41,
+      "position": "bottom",
+      "weight": 50,
+      "selector": "main.relative",
+      "highlight": "main.relative"
+    },
+    {
+      "id": "10-ask-0",
+      "chapter": "llama-ui",
+      "caption": "Type a message...",
+      "action": "type",
+      "text": "Type a message",
+      "submit": false,
+      "hold": 4.41,
+      "position": "top",
+      "weight": 49,
+      "selector": "textarea.text-md",
+      "narration": "Ask it directly — Type a message..."
+    },
+    {
+      "id": "80-do",
+      "chapter": "llama-ui",
+      "caption": "Add files, prompts, tools or MCP Servers, pressed.",
+      "action": "click",
+      "hold": 3.68,
+      "position": "bottom",
+      "weight": 45,
+      "selector": "#bits-c43",
+      "label": "Add files, prompts, tools or MCP Servers",
+      "narration": "Add files, prompts, tools or MCP Servers, and the app takes…"
+    },
+    {
+      "id": "80-result",
+      "chapter": "llama-ui",
+      "caption": "And here is the result.",
+      "action": "awaitResult",
+      "needs": "80-do",
+      "timeout": 30,
+      "quiet": 1.5,
+      "hold": 5.88,
+      "position": "bottom",
+      "weight": 46
+    },
+    {
+      "id": "20-to-1",
+      "chapter": "Toggle Sidebar",
+      "caption": "Toggle Sidebar — done.",
+      "action": "click",
+      "selector": "div:nth-child(1) > div:nth-child(4) > div:nth-child(1) > div:nth-child(2) > button:nth-child(1)",
+      "text": "Toggle Sidebar",
+      "label": "Toggle Sidebar",
+      "hold": 3.68,
+      "position": "bottom",
+      "weight": 46,
+      "narration": "One press of Toggle Sidebar, and the work starts."
+    },
+    {
+      "id": "20-see-1",
+      "chapter": "Toggle Sidebar",
+      "caption": "llama-ui",
+      "action": "hover",
+      "hold": 4.41,
+      "position": "bottom",
+      "weight": 44,
+      "selector": "main.relative",
+      "highlight": "main.relative"
+    },
+    {
+      "id": "30-to-2",
+      "chapter": "Users/Shared/llama/models/large/gemma-2",
+      "caption": "Users/Shared/llama/models/large/gemma-2, pressed.",
+      "action": "click",
+      "selector": "#bits-c45",
+      "text": "Users/Shared/llama/models/large/gemma-2",
+      "label": "Users/Shared/llama/models/large/gemma-2",
+      "hold": 3.68,
+      "position": "bottom",
+      "weight": 40,
+      "narration": "Users/Shared/llama/models/large/gemma-2, and the app takes it from there."
+    },
+    {
+      "id": "30-see-2",
+      "chapter": "Users/Shared/llama/models/large/gemma-2",
+      "caption": "Hello there",
+      "action": "scroll",
+      "selector": "#bits-c56",
+      "scrollSeconds": 6,
+      "hold": 2.94,
+      "position": "top",
+      "weight": 38,
+      "narration": "Hello there, end to end."
+    },
+    {
+      "id": "99-outro",
+      "chapter": "llama-ui",
+      "caption": "Type a message or upload files to get started",
+      "action": "hold",
+      "selector": "[role=\"main\"]",
+      "hold": 4.41,
+      "position": "center",
+      "weight": 100,
+      "pinned": true,
+      "narration": false
+    }
+  ]
+}

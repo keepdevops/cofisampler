@@ -33,28 +33,33 @@ export const name = 'local';
 
 export const DEFAULT_VOICE = 'af_heart';
 
-/** `say`'s words-per-minute is herocap's rate unit; Kokoro wants a multiplier. */
+/** `say`'s words-per-minute is cofisample's rate unit; Kokoro wants a multiplier. */
 const BASE_WPM = 170;
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const HELPER = resolve(HERE, '..', '..', 'tools', 'kokoro_tts.py');
-const MODEL_DIR = join(homedir(), '.herocap', 'models');
+const MODEL_DIR = join(homedir(), '.cofisample', 'models');
 
 /**
  * Expand a leading `~/`. Model files usually live somewhere global rather than
- * beside the profile, so `~/.herocap/models/…` is the natural way to write them
- * — and it is not the shell doing the expanding when herocap spawns argv.
+ * beside the profile, so `~/.cofisample/models/…` is the natural way to write them
+ * — and it is not the shell doing the expanding when cofisample spawns argv.
  */
 export function untilde(p) {
   if (typeof p !== 'string' || !p.startsWith('~/')) return p;
   return join(homedir(), p.slice(2));
 }
 
-const python = () => process.env.HEROCAP_PYTHON || 'python3';
+const python = (config = {}) => {
+  if (config.python) return untilde(config.python);
+  if (process.env.COFISAMPLE_PYTHON) return process.env.COFISAMPLE_PYTHON;
+  const venv = join(homedir(), '.cofisample', 'venv', 'bin', 'python');
+  return existsSync(venv) ? venv : 'python3';
+};
 const modelPath = (c = {}) => untilde(
-  c.model || process.env.HEROCAP_KOKORO_MODEL || join(MODEL_DIR, 'kokoro-v1.0.onnx'));
+  c.model || process.env.COFISAMPLE_KOKORO_MODEL || join(MODEL_DIR, 'kokoro-v1.0.onnx'));
 const voicesPath = (c = {}) => untilde(
-  c.voices || process.env.HEROCAP_KOKORO_VOICES || join(MODEL_DIR, 'voices-v1.0.bin'));
+  c.voices || process.env.COFISAMPLE_KOKORO_VOICES || join(MODEL_DIR, 'voices-v1.0.bin'));
 
 /** rate (wpm) → Kokoro speed multiplier, bounded to what stays intelligible. */
 export function speedFor(rate) {
@@ -103,12 +108,14 @@ export function expand(tokens, vars) {
 }
 
 function onPath(bin) {
+  if (!bin) return false;
+  if (bin.startsWith('/') || bin.startsWith('.')) return existsSync(bin);
   return spawnSync('which', [bin], { stdio: 'ignore' }).status === 0;
 }
 
 /** find_spec rather than import: onnxruntime takes seconds to actually load. */
-function hasKokoroPackage() {
-  const r = spawnSync(python(),
+function hasKokoroPackage(config = {}) {
+  const r = spawnSync(python(config),
     ['-c', 'import importlib.util as u,sys; sys.exit(0 if u.find_spec("kokoro_onnx") else 1)'],
     { stdio: 'ignore' });
   return r.status === 0;
@@ -122,10 +129,10 @@ export function available(config = {}) {
       return false;   // an unparseable template is reported by unavailableReason
     }
   }
-  return onPath(python())
+  return onPath(python(config))
     && existsSync(modelPath(config))
     && existsSync(voicesPath(config))
-    && hasKokoroPackage();
+    && hasKokoroPackage(config);
 }
 
 export function unavailableReason(config = {}) {
@@ -139,9 +146,9 @@ export function unavailableReason(config = {}) {
     return `"${bin}" is not on PATH. Install it, or give an absolute path in ` +
       'the profile\'s narration.command.';
   }
-  if (!onPath(python())) {
-    return `${python()} is not on PATH. Install Python 3.10-3.13, or set ` +
-      'HEROCAP_PYTHON to an interpreter (a virtualenv works).';
+  if (!onPath(python(config))) {
+    return `${python(config)} is not on PATH. Install Python 3.10-3.13, or set ` +
+      'COFISAMPLE_PYTHON to an interpreter (a virtualenv works).';
   }
   const missing = [
     [modelPath(config), 'kokoro-v1.0.onnx'],
@@ -150,10 +157,10 @@ export function unavailableReason(config = {}) {
   if (missing.length > 0) {
     return `missing ${missing.map(([, n]) => n).join(' and ')}. Download from\n` +
       '    https://github.com/thewh1teagle/kokoro-onnx/releases\n' +
-      `    and put them in ${MODEL_DIR} (or set HEROCAP_KOKORO_MODEL / ` +
-      'HEROCAP_KOKORO_VOICES).';
+      `    and put them in ${MODEL_DIR} (or set COFISAMPLE_KOKORO_MODEL / ` +
+      'COFISAMPLE_KOKORO_VOICES).';
   }
-  return `kokoro-onnx is not installed for ${python()}. Run:\n` +
+  return `kokoro-onnx is not installed for ${python(config)}. Run:\n` +
     '    pip install kokoro-onnx soundfile';
 }
 
@@ -218,8 +225,8 @@ export async function synthesizeBatch(jobs, opts = {}) {
     jobs: staged.map((j) => ({ text: j.text, out: j.raw, voice: j.voice || undefined })),
   };
 
-  const r = spawnSync(python(), [HELPER], { input: JSON.stringify(request), encoding: 'utf8' });
-  if (r.error) throw new Error(`tts(local): could not run ${python()} — ${r.error.message}`);
+  const r = spawnSync(python(config), [HELPER], { input: JSON.stringify(request), encoding: 'utf8' });
+  if (r.error) throw new Error(`tts(local): could not run ${python(config)} — ${r.error.message}`);
 
   // The helper reports structured failures on stdout; prefer them to a raw
   // stderr dump, because they carry the fix.

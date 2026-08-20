@@ -13,7 +13,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { timelineBeat } from './capture.mjs';
+import { timelineBeat, reportUncleanBuild } from './capture.mjs';
 import { spokenText } from './subtitles.mjs';
 
 const AT = { start: 1.4204, end: 4.8851, box: null, error: null };
@@ -69,4 +69,12 @@ test('an unset presenter is absent; a corner and false both survive', () => {
 test('a failed beat carries its error through instead of dropping it', () => {
   const b = timelineBeat({ id: 'x' }, { ...AT, error: 'selector never appeared' });
   assert.equal(b.error, 'selector never appeared');
+});
+
+test('an unclean build names the missed beats as the last word, not serve', () => {
+  const lines = [];
+  reportUncleanBuild((m) => lines.push(m), [{ id: '30-connect' }]);
+  const out = lines.join('\n');
+  assert.match(out, /30-connect/);
+  assert.match(out, /missing scenes/);
 });

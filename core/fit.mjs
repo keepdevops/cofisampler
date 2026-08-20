@@ -159,7 +159,11 @@ function droppableOrder(beats, pacing) {
  *          less than asked for when everything hit its bound.
  */
 function reshape(beats, pacing, deltaWanted) {
-  const adjustable = beats.filter((b) => Number.isFinite(Number(b.hold)));
+  const linger = deltaWanted > 0
+    ? (b) => b.action === 'hold' || b.action === 'hover'
+      || b.action === 'scroll' || b.action === 'awaitResult'
+    : () => true;
+  const adjustable = beats.filter((b) => Number.isFinite(Number(b.hold)) && linger(b));
   const total = adjustable.reduce((n, b) => n + Number(b.hold), 0);
   if (total <= 0 || adjustable.length === 0) return { beats, moved: 0 };
 
@@ -169,6 +173,7 @@ function reshape(beats, pacing, deltaWanted) {
   let moved = 0;
   const out = beats.map((b) => {
     if (!Number.isFinite(Number(b.hold))) return b;
+    if (deltaWanted > 0 && !linger(b)) return b;
     const was = Number(b.hold);
     const want = was * factor;
     const now = Math.round(Math.min(HOLD_CEILING, Math.max(HOLD_FLOOR, want)) * 100) / 100;
@@ -206,6 +211,15 @@ export function fitToTarget(opts = {}) {
   let current = conflicts.beats;
   const dropped = [...conflicts.dropped];
   notes.push(...conflicts.notes);
+  // Stale tours used 6s–60s holds. Stretching to a long --target then left
+  // those in the file; squeeze only runs when the cut is OVER the target.
+  const linger = (b) => b.action === 'hold' || b.action === 'hover'
+    || b.action === 'scroll' || b.action === 'awaitResult';
+  current = current.map((b) => {
+    if (!linger(b) || !Number.isFinite(Number(b.hold))) return b;
+    const now = Math.min(HOLD_CEILING, Math.max(HOLD_FLOOR, Number(b.hold)));
+    return now === Number(b.hold) ? b : { ...b, hold: now };
+  });
   // Counted separately from `dropped` purely so the report can keep the two
   // reasons apart. "dropped to fit" invites asking for a longer video, and a
   // longer video would not bring a conflict casualty back.
@@ -259,7 +273,7 @@ export function fitToTarget(opts = {}) {
       notes.push(
         `every beat is at its ${HOLD_CEILING}s ceiling and the cut is still `
         + `${clock(under)} short — it needs more to show, not longer to show it.\n`
-        + '    Give it more screens: herocap tour --url … --target …');
+        + '    Give it more screens: cofisample tour --url … --target …');
     }
   }
 

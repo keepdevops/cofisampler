@@ -1,5 +1,5 @@
 /**
- * The beat list: reorder, retime, recaption, remove.
+ * The beat list: reorder, retime, recaption, re-narrate, remove.
  *
  * Deliberately limited to the fields it is safe to edit blind. A beat's
  * `action` and `selector` are load-bearing — change those in beats.json where
@@ -7,19 +7,23 @@
  */
 
 import { $, el, api, say, state, markDirty } from './shared.js';
+import { readNarration, writeNarration, writePosition, CAPTION_SOFT, CAPTION_POSITIONS } from './beats-fields.js';
+import { renderTourMap } from './tour-map.js';
 
 export function renderBeats() {
   const list = $('#beatlist');
   list.innerHTML = '';
   const beats = state.spec?.beats || [];
   $('#beatcount').textContent = `(${beats.length})`;
+  renderTourMap();
 
   beats.forEach((b, i) => {
     const li = el('li', 'beat');
+    if (b.id) li.dataset.beatId = b.id;
+    li.title = b.selector || b.url || '';
     const head = el('header');
     head.append(el('span', 'id', b.id));
     head.append(el('span', 'act', b.action));
-    head.append(el('span', 'sel', b.selector || b.url || ''));
 
     const tools = el('div', 'tools');
     tools.append(
@@ -36,9 +40,34 @@ export function renderBeats() {
 
     const cap = el('input', 'caption');
     cap.value = b.caption || '';
-    cap.placeholder = 'caption shown over this beat';
-    cap.oninput = () => { b.caption = cap.value; markDirty(); };
+    cap.placeholder = `caption shown over this beat (≤${CAPTION_SOFT} chars)`;
+    cap.title = `Burned into the picture. Keep to ${CAPTION_SOFT} characters — most feeds autoplay muted.`;
+    const capHint = el('span', 'muted small caplen', `${(b.caption || '').length}/${CAPTION_SOFT}`);
+    const paintCap = () => {
+      const n = (b.caption || '').length;
+      capHint.textContent = `${n}/${CAPTION_SOFT}`;
+      capHint.classList.toggle('warn', n > CAPTION_SOFT);
+    };
+    paintCap();
+    cap.oninput = () => { b.caption = cap.value; paintCap(); markDirty(); };
     li.append(cap);
+    li.append(capHint);
+
+    const spoken = readNarration(b);
+    const mute = el('input');
+    mute.type = 'checkbox';
+    mute.checked = spoken.silent;
+
+    const nar = el('textarea', 'narration');
+    nar.rows = 2;
+    nar.value = spoken.text;
+    nar.placeholder = 'spoken over this beat — blank uses the caption';
+    nar.disabled = spoken.silent;
+    nar.oninput = () => {
+      writeNarration(b, { text: nar.value, silent: mute.checked });
+      markDirty();
+    };
+    li.append(nar);
 
     const row = el('div', 'row');
     const hold = el('input', 'hold');
@@ -48,6 +77,28 @@ export function renderBeats() {
     hold.value = b.hold ?? 3;
     hold.oninput = () => { b.hold = Number(hold.value); markDirty(); };
     row.append(el('span', 'muted small', 'hold s'), hold);
+
+    const pos = el('select', 'pos');
+    pos.title = 'Where the caption card sits. center is a full-frame title plate.';
+    for (const name of CAPTION_POSITIONS) {
+      const opt = document.createElement('option');
+      opt.value = name;
+      opt.textContent = name;
+      pos.append(opt);
+    }
+    pos.value = CAPTION_POSITIONS.includes(b.position) ? b.position : 'bottom';
+    pos.onchange = () => { writePosition(b, pos.value); markDirty(); };
+    row.append(el('span', 'muted small', 'caption'), pos);
+
+    const muteLab = el('label', 'pick check');
+    mute.onchange = () => {
+      nar.disabled = mute.checked;
+      writeNarration(b, { text: nar.value, silent: mute.checked });
+      markDirty();
+    };
+    muteLab.append(mute, document.createTextNode(' silent'));
+    muteLab.title = 'Do not speak this beat — title cards and holds that only need the caption';
+    row.append(muteLab);
     li.append(row);
 
     list.append(li);
@@ -72,18 +123,24 @@ function move(i, delta) {
 }
 
 /** Save, and report a refusal rather than losing the edit silently. */
+export async function saveBeats() {
+  if (!state.dir || !state.spec) throw new Error('Connect an application first.');
+  const out = await api('/api/beats', {
+    method: 'PUT',
+    body: JSON.stringify({ dir: state.dir, spec: state.spec }),
+  });
+  state.dirty = false;
+  $('#save').disabled = true;
+  // Naming the backup is what makes it an undo. A .bak nobody is told about
+  // is a file on disk, not a way back from having removed the wrong beat.
+  $('#savenote').textContent = `saved ${out.beats} beats — previous kept as beats.json.bak`;
+  return out;
+}
+
 export function wireSave() {
   $('#save').onclick = async () => {
     try {
-      const out = await api('/api/beats', {
-        method: 'PUT',
-        body: JSON.stringify({ dir: state.dir, spec: state.spec }),
-      });
-      state.dirty = false;
-      $('#save').disabled = true;
-      // Naming the backup is what makes it an undo. A .bak nobody is told about
-      // is a file on disk, not a way back from having removed the wrong beat.
-      $('#savenote').textContent = `saved ${out.beats} beats — previous kept as beats.json.bak`;
+      await saveBeats();
     } catch (err) {
       $('#savenote').textContent = '';
       say(`✗ save refused: ${err.message}`);

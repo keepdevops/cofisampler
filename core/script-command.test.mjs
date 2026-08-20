@@ -133,3 +133,12 @@ test('the offline writer needs no key and still writes to budget', async () => {
   assert.equal(out.writer, 'heuristic');
   assert.ok(out.changed > 0);
 });
+
+test('a local LLM url and model reach the writer, not only process.env', async () => {
+  const { writer, calls } = stubWriter(() => ({ lines: [] }));
+  await composeScript({
+    probe, beats, writer,
+    llm: { url: 'http://127.0.0.1:8092/v1', model: 'qwen2.5' },
+  });
+  assert.deepEqual(calls[0].llm, { url: 'http://127.0.0.1:8092/v1', model: 'qwen2.5' });
+});

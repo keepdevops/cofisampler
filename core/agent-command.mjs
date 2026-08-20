@@ -1,8 +1,8 @@
 /**
- * `herocap agent` — tour an application repeatedly, each lap starting from what
+ * `cofisample agent` — tour an application repeatedly, each lap starting from what
  * the last one learned.
  *
- *   herocap agent --url http://localhost:3000 --target 2:00 --laps 3
+ *   cofisample agent --url http://localhost:3000 --target 2:00 --laps 3
  *
  * One lap is one whole `tour`: recall what earlier runs found out, walk the app,
  * write down what this walk found out, optionally build the video, then score

@@ -122,8 +122,8 @@ test('the screen budget cannot be raised and then lowered in one run', () => {
 
 test('nothing consequential is on the ladder', () => {
   // No rung may reach --force (overwriting a hand-fitted profile), --refuse
-  // (what herocap will not press), or --no-press. The ladder widens what
-  // herocap NOTICES; what it will DO is not negotiable by a score.
+  // (what cofisample will not press), or --no-press. The ladder widens what
+  // cofisample NOTICES; what it will DO is not negotiable by a score.
   const forbidden = ['force', 'refuse', 'no-press', 'allow', 'allow-click'];
   const adapted = new Set();
   let flags = { dropped: 0 };

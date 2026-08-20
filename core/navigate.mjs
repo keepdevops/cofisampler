@@ -18,8 +18,8 @@
  * button gets nothing; a model that picks "Delete workspace" gets refused with
  * the reason recorded.
  *
- * The LLM widens what herocap can NOTICE, and changes nothing about what it is
- * willing to DO. That list is short by design — herocap presses Launch, Run and
+ * The LLM widens what cofisample can NOTICE, and changes nothing about what it is
+ * willing to DO. That list is short by design — cofisample presses Launch, Run and
  * Deploy, because those are the product. See core/refusals.mjs.
  */
 
@@ -28,7 +28,7 @@ import { query as queryKnowledge } from './knowledge/retrieve.mjs';
 import { mayOperate, bareLabel } from './refusals.mjs';
 
 // The refusal list lives in core/refusals.mjs so this path, the click planner
-// and the control planner cannot disagree about what herocap will operate. They
+// and the control planner cannot disagree about what cofisample will operate. They
 // did disagree once, with three separate copies that had drifted apart.
 export { bareLabel };
 
@@ -37,8 +37,8 @@ export const ACTION_SCHEMA = {
   properties: {
     action: {
       type: 'string',
-      enum: ['click', 'type', 'done'],
-      description: 'click a control, type into a field, or done if there is nowhere further to go',
+      enum: ['click', 'type', 'select', 'done'],
+      description: 'click a control, type into a field, pick a dropdown option, or done if there is nowhere further to go',
     },
     label: {
       type: 'string',
@@ -66,6 +66,8 @@ person demonstrating this product would take to reach a part not yet shown.
 - Prefer the control that SHOWS THE PRODUCT WORKING. "Launch", "Run",
   "Generate", "Deploy", "Analyse" are the point of the video — choose them.
   A settings toggle is a weaker step than the button that does the work.
+  A dropdown option that loads another graph or dataset is a real next screen.
+- Follow the app's primary forward path, not a side branch.
 - Follow the app's primary forward path, not a side branch.
 - Never choose: log out, delete, or anything that pays for something. Those end
   the recording, destroy what later steps need, or spend real money.
@@ -81,15 +83,16 @@ person demonstrating this product would take to reach a part not yet shown.
  * one of the three words. Refusing that would make local engines look broken
  * when they had understood the question perfectly.
  *
- * This maps synonyms onto the three things herocap can do. It is a rename, not
+ * This maps synonyms onto the three things cofisample can do. It is a rename, not
  * a reinterpretation: the CONTROL the model chose is still checked against the
  * page and the refusal rules, so a forgiving verb cannot widen what gets done.
  */
 export function normalizeAction(raw) {
   const verb = String(raw ?? '').toLowerCase().trim();
-  if (/^(click|press|tap|select|choose|navigate|open|go|goto|visit|follow|activate)$/.test(verb)) {
+  if (/^(click|press|tap|navigate|open|go|goto|visit|follow|activate)$/.test(verb)) {
     return 'click';
   }
+  if (/^(select|pick|choose)$/.test(verb)) return 'select';
   if (/^(type|enter|fill|input|write|search)$/.test(verb)) return 'type';
   if (/^(done|finish|stop|none|end|complete|nothing)$/.test(verb)) return 'done';
   return verb;
@@ -99,7 +102,7 @@ export function normalizeAction(raw) {
  * Check a model's choice against what is really there.
  *
  * Exported because this is the part that matters, and it must be testable
- * without an LLM: every refusal below is a rule about what herocap will do, and
+ * without an LLM: every refusal below is a rule about what cofisample will do, and
  * a rule you cannot test is a rule you do not have.
  *
  * @param choice    the model's reply
@@ -117,8 +120,8 @@ export function vetChoice(choice, controls = [], tried = [], refuse = []) {
   const action = normalizeAction(choice?.action) || (label ? 'click' : '');
 
   if (action === 'done') return { ok: false, action: 'done', reason: 'nothing further from here' };
-  if (action !== 'click' && action !== 'type') {
-    return { ok: false, reason: `not an action herocap can take: "${choice?.action}"` };
+  if (action !== 'click' && action !== 'type' && action !== 'select') {
+    return { ok: false, reason: `not an action cofisample can take: "${choice?.action}"` };
   }
   if (!label) return { ok: false, reason: 'no control named' };
 
@@ -136,11 +139,17 @@ export function vetChoice(choice, controls = [], tried = [], refuse = []) {
   const verdict = mayOperate(control.label, refuse);
   if (!verdict.ok) return { ok: false, reason: verdict.reason };
 
+  // The kind we observed wins over the verb. Small models say "click" for a
+  // dropdown option; "select" on a button is just click with a synonym.
+  const act = control.kind === 'option' ? 'select'
+    : action === 'select' ? 'click'
+      : action;
+
   return {
     ok: true,
-    action,
+    action: act,
     control,
-    text: action === 'type' ? String(choice?.text ?? '').slice(0, 120) : null,
+    text: act === 'type' ? String(choice?.text ?? '').slice(0, 120) : null,
     why: String(choice?.why ?? '').slice(0, 160),
   };
 }
@@ -156,7 +165,7 @@ export function vetChoice(choice, controls = [], tried = [], refuse = []) {
  *
  * This widens what the model KNOWS, never what it may do. `vetChoice` still
  * re-matches every answer against the controls the page actually offered and
- * still runs `mayOperate`, so a lesson cannot talk herocap into anything — the
+ * still runs `mayOperate`, so a lesson cannot talk cofisample into anything — the
  * same division this module already draws for the reply itself.
  */
 function lessonLines(controls, knowledge) {
@@ -218,7 +227,7 @@ export function buildPrompt(opts = {}) {
   const tried = opts.tried || [];
   return [
     'SCREEN:',
-    JSON.stringify(opts.digest ?? {}, null, 2),
+    JSON.stringify(opts.digest ?? {}),
     '',
     'CONTROLS (choose one label exactly):',
     ...controls.map((c) => `  - ${c.label}   (${c.kind})`),
@@ -257,7 +266,7 @@ export async function chooseNext(opts = {}) {
   let reply;
   try {
     reply = await engine.complete({
-      system: SYSTEM, prompt, schema: ACTION_SCHEMA, maxTokens: 1000, config: opts.config || {},
+      system: SYSTEM, prompt, schema: ACTION_SCHEMA, maxTokens: 250, config: opts.config || {},
     });
   } catch (err) {
     // A navigator that cannot reach its model must not end the tour: the

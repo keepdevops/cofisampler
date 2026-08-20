@@ -72,7 +72,7 @@ test('several placeholders in one token expand together', () => {
 });
 
 test('rate in words-per-minute maps to a Kokoro speed multiplier', () => {
-  assert.equal(speedFor(170), 1);          // the herocap default is 1.0x
+  assert.equal(speedFor(170), 1);          // the cofisample default is 1.0x
   assert.equal(speedFor(85), 0.5);
   assert.equal(speedFor(255), 1.5);
 });
@@ -85,8 +85,8 @@ test('speed is bounded to what stays intelligible, and bad input is 1x', () => {
 });
 
 test('a leading ~/ expands, since no shell is involved to do it', () => {
-  assert.equal(untilde('~/.herocap/models/kokoro.onnx'),
-    `${homedir()}/.herocap/models/kokoro.onnx`);
+  assert.equal(untilde('~/.cofisample/models/kokoro.onnx'),
+    `${homedir()}/.cofisample/models/kokoro.onnx`);
 });
 
 test('~ is only expanded when it leads a path segment', () => {

@@ -24,7 +24,7 @@ export function unavailableReason() {
 
 export async function complete(opts = {}) {
   const config = opts.config || {};
-  const model = config.model || process.env.HEROCAP_LLM_MODEL || DEFAULT_MODEL;
+  const model = config.model || process.env.COFISAMPLE_LLM_MODEL || DEFAULT_MODEL;
 
   const body = {
     model,
@@ -36,7 +36,7 @@ export async function complete(opts = {}) {
   if (opts.schema) {
     body.response_format = {
       type: 'json_schema',
-      json_schema: { name: 'herocap', strict: true, schema: opts.schema },
+      json_schema: { name: 'cofisample', strict: true, schema: opts.schema },
     };
   }
 

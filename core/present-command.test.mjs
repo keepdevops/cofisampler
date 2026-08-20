@@ -1,11 +1,11 @@
 /**
- * `herocap present` from the command line's side: three modes, and the paths a
+ * `cofisample present` from the command line's side: three modes, and the paths a
  * take lands on.
  *
  * Nothing here touches a camera — the point is the routing and the defaults.
- * Both are quietly expensive to get wrong: a take written somewhere other than
- * the profile's presenter.source is a performance the rest of the pipeline never
- * finds, and --check that records anyway asks someone to perform for a test.
+ * Both are quietly expensive to get wrong: a take that never reaches
+ * presenter.source is a performance overlay never finds, and --check that
+ * records anyway asks someone to perform for a test.
  *
  *   node --test core/present-command.test.mjs
  */
@@ -13,7 +13,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { cameraSize, presentCommand } from './present-command.mjs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { cameraSize, presentCommand, stampClipPath } from './present-command.mjs';
 
 const PROFILE = {
   dir: '/p/demo',
@@ -135,15 +137,46 @@ test('the take is recorded against the profile\'s finished cut', async () => {
   assert.equal(take.video, join('/p/demo/dist', 'hero.mp4'));
 });
 
-test('the take lands at the profile\'s presenter.source, where overlay already looks', async () => {
-  // Anywhere else and the rest of the pipeline never finds the performance.
-  const { take } = await run({});
-  assert.equal(take.out, '/p/demo/capture/presenter.mp4');
+test('a stamped clip name is the stem, the local date, then the time', () => {
+  // Local Date(y, m, d, h, min, s) so the test is not timezone-dependent.
+  const now = new Date(2026, 7, 19, 9, 13, 5);
+  assert.equal(
+    stampClipPath('/p/demo/capture/presenter.mp4', now),
+    join('/p/demo/capture', 'presenter-2026-08-19-091305.mp4'));
 });
 
-test('a profile with no presenter source falls back to its capture directory', async () => {
+test('the take lands on a unique stamped path, not the same file as the last take', async () => {
+  const { take } = await run({});
+  assert.match(take.out, /presenter-\d{4}-\d{2}-\d{2}-\d{6}\.mp4$/);
+  assert.equal(take.latest, '/p/demo/capture/presenter.mp4');
+});
+
+test('a profile with no presenter source stamps a file in its capture directory', async () => {
   const { take } = await run({}, { profile: { ...PROFILE, presenter: {} } });
-  assert.equal(take.out, join('/p/demo', 'capture', 'presenter.mp4'));
+  assert.match(take.out, /[/\\]capture[/\\]presenter-\d{4}-\d{2}-\d{2}-\d{6}\.mp4$/);
+  assert.equal(take.latest, join('/p/demo', 'capture', 'presenter.mp4'));
+});
+
+test('the stamped take is also copied to presenter.source, where overlay already looks', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'cofisample-present-'));
+  const capture = join(dir, 'capture');
+  mkdirSync(capture);
+  const canonical = join(capture, 'presenter.mp4');
+  try {
+    await presentCommand({
+      profile: { dir, dist: join(dir, 'dist'), presenter: { source: canonical } },
+      flags: {}, work: join(dir, 'work'), log: () => {},
+      deps: {
+        runPresent: async (o) => {
+          writeFileSync(o.out, 'take-bytes');
+          return { out: o.out };
+        },
+      },
+    });
+    assert.equal(readFileSync(canonical, 'utf8'), 'take-bytes');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('--video and --out override both ends', async () => {
@@ -156,7 +189,7 @@ test('--dist moves the cut without moving the take', async () => {
   const { take } = await run({ dist: '/other/dist' });
   assert.match(take.video, /hero\.mp4$/);
   assert.match(take.video, /other[/\\]dist/);
-  assert.equal(take.out, '/p/demo/capture/presenter.mp4');
+  assert.match(take.out, /presenter-\d{4}-\d{2}-\d{2}-\d{6}\.mp4$/);
 });
 
 // ── recording: the flags that reach the take ────────────────────────────────

@@ -41,7 +41,7 @@ export async function exploreLive(opts = {}) {
   if (!pid) {
     throw new Error(
       `ax: ${config.bundleId || 'that application'} is not running, so there is nothing to tour.\n`
-      + '  Start it and leave its window on screen — herocap films a live UI.');
+      + '  Start it and leave its window on screen — cofisample films a live UI.');
   }
   log(`  touring pid ${pid} (found by ${from})`);
 

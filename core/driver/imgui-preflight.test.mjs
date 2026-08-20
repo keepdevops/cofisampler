@@ -17,7 +17,7 @@ import { pidFromLsof, nativeChecks } from './imgui-preflight.mjs';
 /* ── Finding the app without being told ───────────────────────────────────── */
 
 test('the process to film is discovered from the port it is already serving', () => {
-  // Requiring HEROCAP_APP_PID meant looking up a pid by hand before every run,
+  // Requiring COFISAMPLE_APP_PID meant looking up a pid by hand before every run,
   // and a stale one films whatever inherited that number. The bridge port is
   // already in the profile, and whoever is listening on it IS the app.
   assert.equal(pidFromLsof('aigui   39310 caribou    6u  IPv4 ... TCP 127.0.0.1:7788 (LISTEN)\n'), 39310);
@@ -104,7 +104,7 @@ test('with no reason from the shim, doctor states the fault without inventing a 
 
 test('a window partly off screen is a WARNING, because the video is still usable', () => {
   // Not a refusal: plenty of people work with a window hanging off an edge, and
-  // refusing would be herocap deciding how someone arranges their desktop. But
+  // refusing would be cofisample deciding how someone arranges their desktop. But
   // it silently crops the recording, so it has to be said.
   const out = nativeChecks({ ...ok, window: { x: -505, y: 149, w: 1672, h: 1052 } }, { screen: { w: 1728, h: 1117 } });
   assert.equal(out.problems.length, 0);
@@ -144,7 +144,7 @@ test('an app that IS running but has no bridge is told apart from one that is no
   const said = out.problems.join('\n');
   assert.match(said, /50319/, 'name the process that is already running');
   assert.match(said, /restart|quit/i, 'and that it has to be restarted, not just started');
-  assert.match(said, /HEROCAP_BRIDGE_PORT=7788 \/Users\/caribou\/aigui\/build-release\/aigui/,
+  assert.match(said, /COFISAMPLE_BRIDGE_PORT=7788 \/Users\/caribou\/aigui\/build-release\/aigui/,
     'with the command that will actually work');
 });
 

@@ -9,7 +9,7 @@
  * that does neither well.
  *
  * Pure, and separate from retrieve.mjs on purpose: the retriever knows nothing
- * about herocap's store, and this knows nothing about scoring.
+ * about cofisample's store, and this knows nothing about scoring.
  */
 
 /** Everything a screen says about itself, for matching against. */

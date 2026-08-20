@@ -8,7 +8,7 @@
  * is a repair; everything else is a drop with a reason.
  *
  * This is why `--repair` needs no API key, which matters because every other
- * key path in herocap degrades to an offline default too.
+ * key path in cofisample degrades to an offline default too.
  *
  * The refusals are all one refusal wearing different clothes: **do not guess
  * which control was meant.** Guessing produces a video that presses the wrong
@@ -193,7 +193,7 @@ test('a beat named by text rather than label still finds its anchor', () => {
 const destroyed = {
   beats: [
     { id: '10-pick', action: 'selectOption', selector: '#ex', option: 'Sequence', label: 'Example' },
-    { id: '20-type', action: 'type', selector: '.cm-content', text: 'Hello from herocap' },
+    { id: '20-type', action: 'type', selector: '.cm-content', text: 'Hello from cofisample' },
     { id: '30-go', action: 'click', selector: 'button', text: 'Graph', label: 'Graph' },
     { id: '40-connect', action: 'connect', from: '[data-id=a-source]', to: '[data-id=b-target]' },
   ],

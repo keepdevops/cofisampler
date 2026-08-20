@@ -1,7 +1,7 @@
 /**
  * The viewer contract: dist/manifest.json.
  *
- * The player is shared by every profile and served from herocap, not from the
+ * The player is shared by every profile and served from cofisample, not from the
  * profile, so it needs one per-app channel describing what was actually
  * rendered. That is this file — identity, palette, chapters, and the encoded
  * sources in preference order.
@@ -42,13 +42,13 @@ const CANDIDATES = [
 const POSTER = 'poster.jpg';
 
 /**
- * Subtitle sidecars `herocap narrate` writes. Only VTT is listed for the player
+ * Subtitle sidecars `cofisample narrate` writes. Only VTT is listed for the player
  * — SRT has no <track> support in any browser and exists for LinkedIn, which
  * takes it as a file upload rather than over HTTP.
  */
 const CAPTIONS = [{ file: 'hero.vtt', srclang: 'en', label: 'English' }];
 
-/** Brand tokens the player adopts. Its neutrals stay herocap's own. */
+/** Brand tokens the player adopts. Its neutrals stay cofisample's own. */
 export const BRAND_TOKENS = ['color-primary', 'color-accent'];
 
 /**
@@ -62,7 +62,7 @@ export function identityManifest(opts) {
     if (opts.theme?.[key]) theme[key] = opts.theme[key];
   }
   return {
-    herocap: MANIFEST_VERSION,
+    cofisample: MANIFEST_VERSION,
     title: opts.title || null,
     tagline: opts.tagline || null,
     duration: opts.duration ?? null,
@@ -89,14 +89,14 @@ export function buildManifest(opts = {}) {
 
   // The identity half is optional: `render` can legitimately run against a dist
   // whose work/ has been cleaned. Chapters are lost, playback is not.
-  let identity = { herocap: MANIFEST_VERSION, title: null, tagline: null, duration: null, theme: {}, chapters: [] };
+  let identity = { cofisample: MANIFEST_VERSION, title: null, tagline: null, duration: null, theme: {}, chapters: [] };
   const idPath = join(work, 'manifest.json');
   if (existsSync(idPath)) {
     try {
       identity = { ...identity, ...JSON.parse(readFileSync(idPath, 'utf8')) };
     } catch (err) {
       throw new Error(
-        `manifest: ${idPath} is not readable JSON — ${err.message}. Re-run "herocap overlay".`);
+        `manifest: ${idPath} is not readable JSON — ${err.message}. Re-run "cofisample overlay".`);
     }
   }
 
@@ -109,7 +109,7 @@ export function buildManifest(opts = {}) {
   if (sources.length === 0) {
     throw new Error(
       `manifest: ${dist} holds none of ${CANDIDATES.map((c) => c.file).join(', ')}. ` +
-      'Run "herocap render" first.');
+      'Run "cofisample render" first.');
   }
 
   const captions = CAPTIONS
@@ -129,7 +129,7 @@ export function buildManifest(opts = {}) {
     : false;
 
   return {
-    herocap: MANIFEST_VERSION,
+    cofisample: MANIFEST_VERSION,
     title: identity.title,
     tagline: identity.tagline,
     duration: identity.duration,

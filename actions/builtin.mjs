@@ -18,6 +18,7 @@
  */
 
 import { glideClick, glideTo, showCursor, centerOf } from '../core/cursor.mjs';
+import { isSpecific } from '../core/selector-rank.mjs';
 // Every `timeout` in a beats.json is in SECONDS. It used to be milliseconds
 // here and seconds everywhere else — see timeoutMs for what that cost.
 import { timeoutMs } from '../core/beats-schema.mjs';
@@ -88,6 +89,20 @@ async function clickable(loc, beat, sel, timeout = 5000) {
   }
 }
 
+/**
+ * The text a click should insist on, or null when the selector already names
+ * one element.
+ *
+ * A `#root > … > nth-child` path is not an id. Beats that only stored `label`
+ * (the plan used to drop `text` on anything starting with `#`) still have to
+ * click the named button, not whichever child currently occupies that index.
+ */
+export function clickNeedle(beat = {}) {
+  if (beat.text) return beat.text;
+  if (beat.label && !isSpecific(beat.selector || '')) return beat.label;
+  return null;
+}
+
 export const builtinActions = {
   /** Hold on the current view. The simplest beat: let a caption breathe. */
   async hold(page, { beat, pacing }) {
@@ -109,13 +124,24 @@ export const builtinActions = {
   async click(page, { beat, cursor, log }) {
     const sel = needSelector(beat, 'click');
     const scope = scopeFor(page, beat);
-    const loc = beat.text
-      ? scope.locator(sel).filter({ hasText: beat.text }).first()
+    const needle = clickNeedle(beat);
+    let loc = needle
+      ? scope.locator(sel).filter({ hasText: needle }).first()
       : scope.locator(sel).first();
+    if (await loc.count() === 0 && needle) {
+      // The nth-child path went stale (toolbar reordered, a tab became `.on`).
+      // Explore clicked by label; capture must too, or Graph films as success
+      // and the view never opens.
+      loc = scope.locator('button, [role="button"]').filter({ hasText: needle }).first();
+    }
     if (await loc.count() === 0) {
+      if (beat.optional) {
+        log(`  skipped ${beat.label || sel} — not on this screen`);
+        return;
+      }
       const where = beat.frame ? ` inside frame ${[].concat(beat.frame).join(' » ')}` : '';
       throw new Error(`beat "${beat.id}": nothing matches ${sel}${where}` +
-        (beat.text ? ` with text "${beat.text}"` : ''));
+        (needle ? ` with text "${needle}"` : ''));
     }
     await clickable(loc, beat, sel, timeoutMs(beat.enableTimeout, 5, beat, 'enableTimeout'));
     await glideClick(page, cursor, loc, beat.label || sel, beat.glideMs ?? 650);
@@ -141,7 +167,7 @@ export const builtinActions = {
     await glideClick(page, cursor, input, beat.label || sel, 700);
 
     // What this beat is about to discard. `fill('')` is destructive by
-    // construction, so this is a fact about what herocap DID — not a theory
+    // construction, so this is a fact about what cofisample DID — not a theory
     // about the application — and it is the only evidence repair-propose.mjs
     // will accept for "this beat destroyed a later one's precondition". In an
     // app whose editor IS the document, typing a placeholder over it empties

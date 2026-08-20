@@ -26,7 +26,7 @@
  */
 
 import {
-  ACTIONS, COMMON, MAX_SECONDS, fieldsFor, isKnownAction, isProseKey,
+  ACTIONS, COMMON, MAX_SECONDS, PACING, VIDEO, fieldsFor, isKnownAction, isProseKey,
 } from './beats-schema.mjs';
 
 const KNOWN_ACTIONS = Object.keys(ACTIONS).sort();
@@ -91,6 +91,9 @@ export function validateBeats(spec, opts = {}) {
   const driver = opts.driver ?? null;
   const custom = new Set(opts.actions || []);
 
+  checkBlock(spec?.video, VIDEO, 'video', { problems, warnings });
+  checkBlock(spec?.pacing, PACING, 'pacing', { problems, warnings });
+
   const beats = spec?.beats;
   if (!Array.isArray(beats)) {
     problems.push('beats.json: "beats" must be an array');
@@ -133,6 +136,36 @@ export function validateBeats(spec, opts = {}) {
   }
 
   return { problems, warnings };
+}
+
+/** Spec-level `video{}` / `pacing{}` — same unknown-key warning as a beat. */
+function checkBlock(block, fields, where, out) {
+  if (block === undefined || block === null) return;
+  if (typeof block !== 'object' || Array.isArray(block)) {
+    out.problems.push(`beats.json: "${where}" must be an object`);
+    return;
+  }
+  for (const [key, value] of Object.entries(block)) {
+    if (isProseKey(key) || value === undefined) continue;
+    const spec = fields[key];
+    if (!spec) {
+      const guess = didYouMean(key, fields);
+      out.warnings.push(
+        `${where}: "${key}" is not a field overlay/capture read, so it does nothing`
+        + `${guess ? ` — did you mean "${guess}"?` : ''}`);
+      continue;
+    }
+    if (!typeOk(value, spec.type)) {
+      out.problems.push(
+        `${where}: "${key}" must be ${spec.type.replace(/\|/g, ' or ')}, got ${JSON.stringify(value)}`);
+      continue;
+    }
+    if (spec.unit === 'seconds' && value > MAX_SECONDS) {
+      out.problems.push(
+        `${where}: "${key}" is ${value}, and this field is in SECONDS — that looks like `
+        + `milliseconds. Write ${Math.round(value / 1000)} for ${Math.round(value / 1000)}s.`);
+    }
+  }
 }
 
 /** Required, typed, in the right unit, and read by something. */
@@ -204,4 +237,4 @@ function checkLinks(beat, where, ids, beats, warnings, problems) {
   }
 }
 
-export { COMMON, ACTIONS };
+export { COMMON, ACTIONS, VIDEO, PACING };

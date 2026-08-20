@@ -1,7 +1,7 @@
 /**
- * The native ImGui driver — herocap looking at an application that has no DOM.
+ * The native ImGui driver — cofisample looking at an application that has no DOM.
  *
- * A vendored header (`herocap_bridge.cpp` in the app) implements Dear ImGui's
+ * A vendored header (`cofisample_bridge.cpp` in the app) implements Dear ImGui's
  * four test-engine hook symbols, so `ItemAdd()` reports every widget's id,
  * label, bounding box and status flags without a single line of instrumentation
  * in the application's own UI code. It serves that over HTTP as
@@ -46,16 +46,16 @@ export const scaffold = {
     // the first version of this hint unrunnable.
     const cmd = driver.command || name;
     return [
-      `start ${name} with the herocap bridge enabled:  HEROCAP_BRIDGE_PORT=${port} ${cmd}`,
+      `start ${name} with the cofisample bridge enabled:  COFISAMPLE_BRIDGE_PORT=${port} ${cmd}`,
       `wait for http://127.0.0.1:${port}/widgets to answer`,
-      'leave its window on screen and not minimised — herocap films what is visible',
+      'leave its window on screen and not minimised — cofisample films what is visible',
     ];
   },
   block: (driver = {}) => ({ name: 'imgui', ...(driver.port ? { port: Number(driver.port) } : {}) }),
 };
 
 /** Where the bridge listens. Set by the app, so its absence is the signal. */
-const port = (config = {}) => config.port || process.env.HEROCAP_BRIDGE_PORT || null;
+const port = (config = {}) => config.port || process.env.COFISAMPLE_BRIDGE_PORT || null;
 
 const endpoint = (config = {}) => `http://127.0.0.1:${port(config)}/widgets`;
 
@@ -70,7 +70,7 @@ export function available(config = {}) {
 
 export function unavailableReason() {
   return 'no ImGui bridge port configured. Start the app with '
-    + 'HEROCAP_BRIDGE_PORT=7788, or set driver.port in the profile';
+    + 'COFISAMPLE_BRIDGE_PORT=7788, or set driver.port in the profile';
 }
 
 /**
@@ -173,7 +173,7 @@ export function probeFromBridge(payload, opts = {}) {
     viewport: { width: window.w, height: window.h },
     window,
     // The words the app is showing. A native app has no <title> or meta tags,
-    // so the labels themselves are the only copy there is — `herocap script`
+    // so the labels themselves are the only copy there is — `cofisample script`
     // writes dialogue from this.
     copy: {
       title: opts.title || null,
@@ -212,7 +212,7 @@ export async function probe(target, opts = {}) {
     // when the answer is almost always that the app is not running.
     throw new Error(
       `imgui: cannot reach the bridge at ${url} — ${err.message}\n`
-      + '  Is the app running with HEROCAP_BRIDGE_PORT set? herocap films a live '
+      + '  Is the app running with COFISAMPLE_BRIDGE_PORT set? cofisample films a live '
       + 'UI; there is nothing to probe otherwise.');
   }
   const found = probeFromBridge(payload, { ...opts, url });
@@ -258,12 +258,12 @@ export function record(profile, opts = {}) {
       // Whoever is listening on the bridge port IS the application, so the
       // common case needs no pid at all. Being told still wins, for the machine
       // running two builds of the same app.
-      const pid = Number(config.pid || process.env.HEROCAP_APP_PID) || findPid(port(config));
+      const pid = Number(config.pid || process.env.COFISAMPLE_APP_PID) || findPid(port(config));
       if (!pid) {
         throw new Error(
           `imgui: nothing is listening on the bridge port (:${port(config)}), so there is no `
-          + 'process to film. Start the app with HEROCAP_BRIDGE_PORT set, or name it '
-          + 'explicitly with driver.pid / HEROCAP_APP_PID');
+          + 'process to film. Start the app with COFISAMPLE_BRIDGE_PORT set, or name it '
+          + 'explicitly with driver.pid / COFISAMPLE_APP_PID');
       }
       return pid;
     },

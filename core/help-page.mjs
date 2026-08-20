@@ -3,7 +3,7 @@
  *
  * Most applications carry one page written in full sentences about themselves —
  * Help, Docs, Getting Started — and it is the best description of the product
- * that exists anywhere herocap can reach. Every other source is a fragment: a
+ * that exists anywhere cofisample can reach. Every other source is a fragment: a
  * heading is two words, a tooltip is a clause, a `meta description` is often
  * absent or a slogan from a previous version of the company.
  *

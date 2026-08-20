@@ -6,14 +6,6 @@
 # Every hc_* function assumes REPO_ROOT and SCRIPT_DIR are exported by the
 # dispatcher, and that hc_resolve_profile has set PROFILE_DIR.
 
-# Run directly this file defines functions, calls none, and exits 0 — silence
-# that reads as "herocap is broken". Say which command was meant instead.
-if [ "${BASH_SOURCE[0]}" = "${0}" ]; then
-  echo "herocap-core.sh is a library, not a command — scripts/herocap sources it." >&2
-  echo "Run:  ./scripts/herocap help" >&2
-  exit 64
-fi
-
 # Colors
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -72,10 +64,7 @@ hc_resolve_profile() {
     PROFILE_DIR="$PWD"
   fi
   [ -n "$PROFILE_DIR" ] || hc_die "no profile. Pass --profile DIR, set HEROCAP_PROFILE,
-  or remember one:  ./scripts/herocap profile /path/to/profile
-  no profile yet?   ./scripts/herocap init --url http://localhost:5173
-  just looking?     ./scripts/herocap build --profile profiles/demo-app
-                    (serve it first: python3 -m http.server 5170 --directory examples/demo-app)"
+  or remember one:  ./scripts/herocap profile /path/to/profile"
 
   # Expand to an absolute path so the CLI is immune to the caller's cwd. Keep the
   # original for the error message — assigning the failed substitution straight
@@ -108,26 +97,15 @@ hc_profile() {
 }
 
 # ── Pipeline stages ──────────────────────────────────────────────────────────
-# Set HC_CAFFEINATE=1 to hold the machine awake for the command's lifetime.
 hc_cli() {
   local cmd="$1"; shift
-  local wrap=()
-  if [ -n "${HC_CAFFEINATE:-}" ] && command -v caffeinate >/dev/null 2>&1; then
-    wrap=(caffeinate -imsu)
-  fi
   # Run from the profile so relative --work/--dist and the player's dist all
   # resolve the way the CLI expects.
-  # ${wrap[@]+...} because bash 3.2 + `set -u` treats an empty array as unbound.
-  ( cd "$PROFILE_DIR" && ${wrap[@]+"${wrap[@]}"} node "$CLI" "$cmd" --profile "$PROFILE_DIR" "$@" )
+  ( cd "$PROFILE_DIR" && node "$CLI" "$cmd" --profile "$PROFILE_DIR" "$@" )
 }
 
 hc_doctor()  { hc_cli doctor  "$@"; }
-
-# A capture runs for minutes with an unfocused browser. If the machine sleeps or
-# suspends network I/O the in-flight answer stream dies and the app renders
-# "Failed to fetch" as its reply — a silently ruined take. caffeinate holds the
-# system awake for exactly as long as the capture runs.
-hc_capture() { HC_CAFFEINATE=1 hc_cli capture "$@"; }
+hc_capture() { hc_cli capture "$@"; }
 hc_degap()   { hc_require_ffmpeg; hc_cli degap   "$@"; }
 hc_overlay() { hc_cli overlay "$@"; }
 hc_narrate() { hc_require_ffmpeg; hc_cli narrate "$@"; }
@@ -136,30 +114,11 @@ hc_render()  { hc_require_ffmpeg; hc_cli render  "$@"; }
 hc_build() {
   hc_require_ffmpeg
   hc_info "▸ herocap build — profile: $PROFILE_DIR"
-  # Same reason as hc_capture: build starts with a multi-minute recording.
-  HC_CAFFEINATE=1 hc_cli build "$@"
+  hc_cli build "$@"
 }
 
 hc_loop() { hc_require_ffmpeg; hc_cli render --loop "$@"; }
 
-# The browser UI. Opens a tab once the port answers, rather than immediately —
-# opening it first shows an error page while node is still starting.
-hc_web() {
-  local port=4180
-  for a in "$@"; do case "$a" in --port=*) port="${a#--port=}" ;; esac; done
-  if command -v open >/dev/null 2>&1; then
-    ( for _ in 1 2 3 4 5 6 7 8 9 10; do
-        if curl -s -o /dev/null --max-time 1 "http://localhost:$port/"; then
-          open "http://localhost:$port/" >/dev/null 2>&1; break
-        fi
-        sleep 0.5
-      done ) &
-  fi
-  node "$CLI" web "$@"
-}
-
-# Deliberately NOT hc_cli: serve takes no --profile, and the CLI now rejects
-# flags a command cannot honour, so injecting one would be a hard error.
 hc_serve() {
   ( cd "$PROFILE_DIR" && node "$CLI" serve --dist "$PROFILE_DIR/dist" "$@" )
 }
@@ -195,27 +154,9 @@ hc_status() {
   echo -e "${BLUE}  work/${NC}"
   printf '    %-22s %s\n' "base.webm"          "$(hc_dur "$work/base.webm")"
   printf '    %-22s %s\n' "base.degapped.mp4"  "$(hc_dur "$work/base.degapped.mp4")"
-  printf '    %-22s %s\n' "narration.m4a"      "$(hc_dur "$work/narration.m4a")"
   echo -e "${BLUE}  dist/${NC}"
   printf '    %-22s %s\n' "hero.mp4"  "$(hc_dur "$dist/hero.mp4")"
   printf '    %-22s %s\n' "hero.webm" "$(hc_dur "$dist/hero.webm")"
-  printf '    %-22s %s\n' "hero.srt"  "$([ -f "$dist/hero.srt" ] && echo present || echo -)"
-  printf '    %-22s %s\n' "hero.vtt"  "$([ -f "$dist/hero.vtt" ] && echo present || echo -)"
-
-  # Which voice spoke it is not visible in the files — every engine ends up as
-  # an AAC track — so it comes from narrate's own report, along with any line
-  # that could not be made to fit its beat.
-  if [ -f "$work/narration.json" ]; then
-    node -e '
-      const r = require(process.argv[1]);
-      const over = (r.overruns || []);
-      // padEnd(22) + a space, matching the printf "%-22s %s" rows above it.
-      const row = (k, v) => console.log("    " + k.padEnd(22) + " " + v);
-      row("voice", r.provider + "/" + r.voice + " at " + r.rate + " wpm, "
-        + (r.cues || []).length + " line(s)");
-      if (over.length) row("⚠ over-long", over.join(", "));
-    ' "$work/narration.json"
-  fi
 
   # The failure mode render.sh guards against, surfaced before you hit it.
   if [ -f "$work/base.degapped.mp4" ] && [ -f "$tl" ]; then
@@ -290,6 +231,8 @@ Connect an application (no profile needed):
                       length you pick (--target 1:30)
   agent --url URL     tour it again and again (--laps 3), each lap starting
                       from what the last one learned
+  unlearn             wipe those lessons and the last video so the next walk
+                      starts empty
   probe --url URL     report the handles herocap can drive on that page
   apps                list connected applications
 
@@ -320,7 +263,7 @@ Profile resolution:
 Examples:
   ./scripts/herocap ui                                  # start here
   ./scripts/herocap init --url http://localhost:5173    # connect any app
-  ./scripts/herocap profile ~/myapp/hero-video          # remember one
+  ./scripts/herocap profile ~/cofiswarmdev/hero-video   # remember one
   ./scripts/herocap doctor
   ./scripts/herocap build
   ./scripts/herocap capture --only 06-edge,07-risk

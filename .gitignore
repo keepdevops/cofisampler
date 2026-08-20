@@ -8,9 +8,9 @@ profiles/*/auth.json
 
 # Which profile this checkout defaults to. Machine state — an absolute path to
 # somebody's application — so it follows the clone, never the repository.
-.herocap-profile
+.cofisample-profile
 
-# Pipeline output. Regenerate with `herocap build`; committing it ships frames
+# Pipeline output. Regenerate with `cofisample build`; committing it ships frames
 # of whatever application was last recorded.
 profiles/*/work/
 profiles/*/dist/
@@ -23,10 +23,10 @@ profiles/*/dist/
 __pycache__/
 *.pyc
 
-# beats.json.bak — the undo `herocap script` leaves behind before a rewrite
+# beats.json.bak — the undo `cofisample script` leaves behind before a rewrite
 *.bak
 
-# Screenshots the run-herocap driver takes. These capture whatever profile
+# Screenshots the run-cofisample driver takes. These capture whatever profile
 # is selected — including the live webcam preview in the narration panel — so
 # they are machine output, never something to commit.
-.claude/skills/run-herocap/out/
+.claude/skills/run-cofisample/out/

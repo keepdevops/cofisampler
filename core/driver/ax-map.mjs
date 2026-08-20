@@ -177,7 +177,7 @@ export function probeFromTree(payload, opts = {}) {
     const selector = selectorFor(node, nodes, byIndex);
     if (!selector) {
       // Reported, never silent. A thin video with no explanation reads as
-      // herocap having got worse rather than as an app herocap cannot name.
+      // cofisample having got worse rather than as an app cofisample cannot name.
       skipped.push({ role: node.role, text: label, why: 'no selector resolves to exactly this control' });
       continue;
     }
@@ -222,7 +222,7 @@ export function probeFromTree(payload, opts = {}) {
     window: reference,
     reference,
     // A native app has no <title> or meta tags, so the labels themselves are the
-    // only copy there is — `herocap script` writes the dialogue from this.
+    // only copy there is — `cofisample script` writes the dialogue from this.
     copy: {
       title: payload.app || opts.title || null,
       brand: payload.app || null,

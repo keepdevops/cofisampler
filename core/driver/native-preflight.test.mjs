@@ -21,14 +21,14 @@ import { machineChecks, commandFromPs, commandFromLsof } from './native-prefligh
 
 test('the machine checks say nothing about a bridge', () => {
   // The point of the split: a driver with no bridge must not be told to set
-  // HEROCAP_BRIDGE_PORT. Before this, an AX user whose Accessibility grant was
+  // COFISAMPLE_BRIDGE_PORT. Before this, an AX user whose Accessibility grant was
   // missing got a paragraph about an ImGui bridge they do not have.
   const problems = machineChecks({
     trusted: false, screenRecording: false, swiftc: false, pid: null, window: null,
   });
   assert.ok(problems.length >= 3, `expected trust/recording/swiftc problems, got ${problems.length}`);
   for (const p of problems) {
-    assert.ok(!/bridge|HEROCAP_BRIDGE_PORT|widgets/i.test(p),
+    assert.ok(!/bridge|COFISAMPLE_BRIDGE_PORT|widgets/i.test(p),
       `machine-level check leaked a bridge concept: ${p}`);
   }
 });
@@ -78,7 +78,7 @@ test('no swiftc means the cursor cannot be built, and says how to get it', () =>
 /* ── Telling someone how to start the app again ───────────────────────────── */
 
 test('the startup hint names the binary that was ACTUALLY running', () => {
-  // The first version said `HEROCAP_BRIDGE_PORT=7788 aigui`, and `aigui` is not
+  // The first version said `COFISAMPLE_BRIDGE_PORT=7788 aigui`, and `aigui` is not
   // on anyone's PATH — so the one instruction doctor gives could not be run.
   // The path is knowable: scaffolding probed a live process, so ask that process
   // what it is.

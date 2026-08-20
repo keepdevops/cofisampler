@@ -148,7 +148,7 @@ export async function repairLoop(opts = {}) {
     if (dropped.length > 0) {
       const tight = tightLines(beats, pacing);
       notes.push(`${dropped.length} beat(s) were cut — the dialogue still describes them. `
-        + 'Rewrite it:  herocap script --profile . --writer auto'
+        + 'Rewrite it:  cofisample script --profile . --writer auto'
         + (tight.length > 0 ? `  (${tight.length} line(s) also no longer fit)` : ''));
       log(`  ⚠ ${notes[notes.length - 1]}`);
     }

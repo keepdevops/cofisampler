@@ -7,7 +7,7 @@
  * a PlantUML document all take the same path.
  *
  * A greeting is the right demo for a search box the store has never seen, and
- * the wrong demo for a code editor: filling "Hello from herocap" over a
+ * the wrong demo for a code editor: filling "Hello from cofisample" over a
  * PlantUML document is how a later graph-connect beat failed on a real capture.
  * First tour of a new app has no sample yet, so the fallback is a short excerpt
  * of whatever is already in the field.
@@ -18,9 +18,31 @@
 
 import { query } from './knowledge/retrieve.mjs';
 
-export const GREETING = 'Hello from herocap';
+export const GREETING = 'Hello from cofisample';
 
-const CODE_HOST = /(cm-content|monaco|ace_|CodeMirror|contenteditable)/i;
+export const CODE_HOST = /(cm-content|monaco|ace_|CodeMirror|contenteditable)/i;
+
+/** A box whose job is to take a query, not a name. */
+const PROMPTISH = /prompt|message|query|instruction|chat/i;
+
+/**
+ * Which field to type into when a screen has several.
+ *
+ * A filter next to a prompt textarea used to win because it was first in the
+ * DOM, so the work screen never received a prompt.
+ */
+export function pickTypeInput(inputs = []) {
+  const enabled = (inputs || []).filter((i) => i && !i.disabled && (i.selector || i.tag));
+  if (enabled.length === 0) return null;
+  const score = (i) => {
+    const blob = [i.placeholder, i.name, i.label, i.selector, i.tag].join(' ');
+    let s = 0;
+    if (i.tag === 'textarea') s += 3;
+    if (PROMPTISH.test(blob)) s += 4;
+    return s;
+  };
+  return [...enabled].sort((a, b) => score(b) - score(a))[0];
+}
 
 /** `@startuml` / `@enduml` / ```python fences — wrapping, not content. */
 const WRAP = /^\s*(@start\w+|@end\w+|```[\w.-]*)\s*$/i;
@@ -64,9 +86,15 @@ function excerpt(had, { repair = false } = {}) {
  * @param opts.knowledge  indexed learned store; absent on a first tour
  */
 export function sampleInput(input = {}, { repair = false, knowledge = null } = {}) {
-  const retrieved = fromKnowledge(knowledge, input);
-  const source = retrieved || (looksLikeCode(input) ? String(input.text || input.value || '') : '');
-  if (!source) return GREETING;
+  const live = String(input.text || input.value || '');
+  // A live code document is what later screens (Graph connect) were probed
+  // against. A prompt in the store ("Generate a sequence diagram") must not
+  // replace it — that is how 27 chars overwrote 149 of PlantUML. Knowledge
+  // still fills an empty editor.
+  const source = (looksLikeCode(input) && live.trim())
+    ? live
+    : (fromKnowledge(knowledge, input) || (looksLikeCode(input) ? live : ''));
+  if (!source.trim()) return GREETING;
   return excerpt(source, { repair }) || GREETING;
 }
 

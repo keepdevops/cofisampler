@@ -160,7 +160,7 @@ fields the panel never renders.
 
 **What tests cannot reach:** per CLAUDE.md, `web/*.js` never executes under
 `npm test`. `web/beat-form.js` and the browser side of the Check flow are
-verified by driving the UI with `playwright-core` through the `/run-herocap`
+verified by driving the UI with `playwright-core` through the `/run-cofisample`
 skill — open the web UI against the bundled demo app, add a beat with a unique
 selector and one with a deliberately non-unique selector, and screenshot both
 result states.
@@ -172,7 +172,7 @@ result states.
   bug and both are much more work; the Check button catches the same failure at
   a fraction of the cost. Revisit if authors find themselves guessing selectors
   rather than reading them off the page.
-- A CLI `herocap beat add`.
+- A CLI `cofisample beat add`.
 - Editing `action`/`selector` of *existing* beats. This spec adds new beats only.
   The form is the natural place to grow that later, but doing both at once mixes
   a new capability with a revision of an existing safety decision.

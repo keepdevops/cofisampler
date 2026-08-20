@@ -1,8 +1,8 @@
 /**
- * `herocap login` — capture a signed-in session once, reuse it for every record.
+ * `cofisample login` — capture a signed-in session once, reuse it for every record.
  *
  * A recording context is brand new every run: no cookies, no localStorage. For
- * an app behind auth that means herocap films the login page. Rather than script
+ * an app behind auth that means cofisample films the login page. Rather than script
  * someone else's login form (fragile, and a place to leak credentials), this
  * opens a real browser, lets a HUMAN sign in, and saves the resulting cookies +
  * localStorage to a file the profile points at.

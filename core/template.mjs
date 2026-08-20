@@ -69,9 +69,11 @@ export function overlayHtml(beat, theme, video) {
     border-radius: ${theme.ringRadius + 8}px;
   }
 
-  /* Chapter chip, always top-left, so the viewer keeps their place in the flow. */
+  /* Chapter chip, top-right. Top-left is where File / Import / lang dropdowns
+     live; a chip there covers the controls the video exists to show. The
+     caption already owns the left edge, so the chapter sits on the other side. */
   .chapter {
-    position: absolute; left: ${theme.gutter}px; top: ${theme.gutter}px;
+    position: absolute; right: ${theme.gutter}px; top: ${theme.gutter}px;
     font-family: ${theme.fontStack}; font-size: ${theme.chapterSize}px;
     letter-spacing: .18em; text-transform: uppercase;
     color: ${theme['color-primary']};

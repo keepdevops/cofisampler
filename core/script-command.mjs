@@ -1,7 +1,7 @@
 /**
- * `herocap script` — look at the application again, and rewrite what it says.
+ * `cofisample script` — look at the application again, and rewrite what it says.
  *
- *   herocap script [--profile .] [--writer auto] [--dry-run]
+ *   cofisample script [--profile .] [--writer auto] [--dry-run]
  *
  * Reads beats.json, re-probes the live app for what it says about itself, and
  * rewrites each beat's caption and narration from that evidence. Selectors,
@@ -23,6 +23,7 @@ import { digestEvidence, evidenceIsUsable } from './evidence.mjs';
 import { resolveWriter } from './script/index.mjs';
 import { applyScript, beatPlan } from './script/apply.mjs';
 import { overBudget, spokenWords } from './word-budget.mjs';
+import { llmConfigFrom, llmEngineFrom } from './llm/config.mjs';
 
 export const BACKUP_SUFFIX = '.bak';
 
@@ -117,7 +118,8 @@ export async function composeScript(opts = {}) {
   const usable = evidenceIsUsable(digest);
   if (!usable.ok) throw new Error(`script: ${usable.reason}`);
 
-  const writer = resolveWriter(opts.writer ?? 'auto');
+  const llm = opts.llm || {};
+  const writer = resolveWriter(opts.writer ?? 'auto', { llm });
   log(`▸ writer: ${writer.name}`);
 
   // Per-beat word budgets are how a length target reaches the DIALOGUE. Without
@@ -146,6 +148,8 @@ export async function composeScript(opts = {}) {
     // the default, and it is the one whose lines are thinnest without it.
     appHelp: opts.appHelp || null,
     log,
+    llm,
+    engine: opts.engine,
   };
   const script = await writer.write({ ...ctx, plan });
   const merged = applyScript(beats, script);
@@ -208,6 +212,8 @@ export async function scriptCommand(opts = {}) {
   const before = profile.spec.beats;
   const out = await composeScript({
     probe, beats: before, name: profile.name, writer: flags.writer, log,
+    llm: llmConfigFrom(flags),
+    engine: llmEngineFrom(flags),
   });
 
   if (out.changed === 0) {
@@ -234,6 +240,6 @@ export async function scriptCommand(opts = {}) {
     `${JSON.stringify({ ...profile.spec, beats: out.beats }, null, 2)}\n`);
 
   log(`✓ wrote ${profile.beatsPath}  (previous kept as ${backup})`);
-  log('  next:  herocap build --profile .');
+  log('  next:  cofisample build --profile .');
   return { changed: out.changed, notes: out.notes, path: profile.beatsPath };
 }

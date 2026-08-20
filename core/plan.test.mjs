@@ -83,6 +83,14 @@ test('buttons are followed when asked, and --no-follow-buttons turns it off', ()
   }
 });
 
+test('a dropdown option is a place to look even when following buttons is off', () => {
+  // It is not a button. Turning --no-follow-buttons off must not hide graphs
+  // that live behind a <select>.
+  const t = { kind: 'option', text: 'alpha', selector: '#graph' };
+  assert.equal(judgeTarget(t, 'http://app.test/').ok, true);
+  assert.equal(judgeTarget(t, 'http://app.test/', { followButtons: false }).ok, true);
+});
+
 test('a lone forward button ranks below a link, so surer routes go first', () => {
   const link = judgeTarget({ kind: 'goto', text: 'Invoices', href: 'http://app.test/i' },
     'http://app.test/', { followButtons: true });
@@ -186,7 +194,7 @@ test('agent work outranks ordinary work, which still outranks furniture', () => 
 });
 
 test('the ranking is a boost, never a refusal', () => {
-  // Nothing here may narrow what herocap presses: a screen whose only button is
+  // Nothing here may narrow what cofisample presses: a screen whose only button is
   // ordinary still gets pressed.
   const screens = [home({ buttons: [{ text: 'Export to CSV', selector: '#x', disabled: false }] })];
   const { beats } = planTour({ screens, name: 'app' });
@@ -250,6 +258,25 @@ test('a destructive button is never the one clicked', () => {
   const { beats, notes } = planTour({ screens: [h], name: 'x' });
   assert.equal(beats.some((b) => b.action === 'click'), false);
   assert.match(notes.join('\n'), /destroys/);
+});
+
+test('Cancel is pressed — it is a dialog action, not chrome', () => {
+  // UTILITY used to penalise Cancel below the score floor, so a dialog whose
+  // way out is Cancel never got a click beat. Close/Dismiss stay utility.
+  const only = home();
+  only.probe.buttons = [{ text: 'Cancel', selector: '#c', disabled: false }];
+  const { beats } = planTour({ screens: [only], name: 'x' });
+  assert.equal(beats.find((b) => b.action === 'click')?.label, 'Cancel');
+
+  const mixed = home();
+  mixed.probe.buttons = [
+    { text: 'Cancel', selector: '#c', disabled: false },
+    { text: 'Launch Agent Swarm', selector: '#go', disabled: false },
+  ];
+  const labels = planTour({ screens: [mixed], name: 'x' })
+    .beats.filter((b) => b.action === 'click').map((b) => b.label);
+  assert.ok(labels.includes('Cancel'), `Cancel missing from ${labels}`);
+  assert.ok(labels.includes('Launch Agent Swarm'));
 });
 
 test('a button that DOES the work is exactly what gets pressed', () => {
@@ -346,8 +373,39 @@ test('every card branch replays its own card, not just the shared last step', ()
   }
 });
 
+test('one card then a corridor is not replayed from the front door', () => {
+  // sequential used to require every screen after home to be route|deep.
+  // A picker card is kind `card`, so Configure Agents + Workspace Prompt
+  // replayed Fan-Out and Configure Agents before every later chapter.
+  const card = {
+    ...screen('Picked'),
+    kind: 'card',
+    url: 'http://app.test/',
+    steps: [
+      { selector: 'button.card', text: 'Fan-Out' },
+      { selector: 'button', text: 'Configure Agents' },
+    ],
+  };
+  const deep = {
+    ...screen('Workspace'),
+    kind: 'deep',
+    url: 'http://app.test/',
+    steps: [
+      { selector: 'button.card', text: 'Fan-Out' },
+      { selector: 'button', text: 'Configure Agents' },
+      { selector: 'button', text: 'Workspace Prompt' },
+    ],
+  };
+  const { beats } = planTour({ screens: [home(), card, deep], name: 'x' });
+  const clicks = beats.filter((b) => b.action === 'click' || b.action === 'choose')
+    .map((b) => b.text || b.label);
+  assert.equal(clicks.filter((t) => t === 'Configure Agents').length, 1);
+  assert.equal(clicks.filter((t) => t === 'Workspace Prompt').length, 1);
+  assert.ok(clicks.includes('Fan-Out'));
+});
+
 test('the button that RUNS the product outranks the one that configures it', () => {
-  // The point of an application is to run it. herocap scored on length, word
+  // The point of an application is to run it. cofisample scored on length, word
   // count and DOM order, so given "Configure Agents" first and "Launch Agent
   // Swarm" second it filmed the configuration screen and never the swarm.
   const h = home();
@@ -408,7 +466,7 @@ test('one physical control is pressed once, even when it renames itself', () => 
     .filter((b) => b.selector === 'ax:Clear' || b.selector === 'ax:AllClear');
   assert.equal(clears.length, 1, `the same key was filmed twice: ${clears.map((b) => b.selector)}`);
   assert.ok(notes.some((n) => /same control as one already filmed/.test(n)),
-    `held back silently — indistinguishable from a control herocap never saw:\n${notes.join('\n')}`);
+    `held back silently — indistinguishable from a control cofisample never saw:\n${notes.join('\n')}`);
 });
 
 test('two controls at different positions are both still pressable', () => {
@@ -461,6 +519,26 @@ test('inert is a penalty, never a refusal — it is still pressed when it is all
     'the only control on the screen was refused rather than ranked last');
 });
 
+test('a form chapter is one sequence, not every toolbar click', () => {
+  // Configure Agents: Restore, Auto-tune, Add, Edit, Save are all pressable.
+  // The chapter is edit → type → save. The rest is chrome or the next screen.
+  const { beats } = planTour({
+    screens: [home({
+      buttons: [
+        { text: '↺ Restore defaults', selector: '#rd', disabled: false },
+        { text: '⚡ Auto-tune to fit budget', selector: '#at', disabled: false },
+        { text: 'Edit', selector: '#edit', disabled: false },
+        { text: 'Save changes', selector: '#save', disabled: false },
+        { text: '+ Add Agent', selector: '#add', disabled: false },
+      ],
+      inputs: [{ selector: 'textarea.desc', tag: 'textarea', disabled: false, text: '' }],
+    })],
+    name: 'x',
+  });
+  const clicks = beats.filter((b) => b.action === 'click').map((b) => b.label || b.text);
+  assert.deepEqual(clicks, ['Edit', 'Save changes'], `got ${clicks.join(' → ')}`);
+});
+
 test('every work button on a screen is pressed, not just the best one', () => {
   // Generate used to win pickButton and Fix — the button the video exists to
   // show on a diagram tool — never ran. Length is fit.mjs's problem.
@@ -493,4 +571,266 @@ test('a slash tab is a place, not the work the video exists to show', () => {
   const labels = beats.filter((b) => b.action === 'click').map((b) => b.label);
   assert.equal(labels[0], 'Generate ✦', `hero was ${labels[0]}`);
   assert.ok(labels.includes('Fix ✦'), `Fix missing from ${labels}`);
+});
+
+test('a #root nth-child path keeps the button label so capture clicks the named one', () => {
+  // profiles/localhost: Graph's selector was `#root > … > button:nth-child(3)`.
+  // isSpecific used to treat anything starting with `#` as an id and drop
+  // `text`, so capture clicked that child index with no label check. The
+  // timeline recorded success; the Graph view never opened.
+  const h = home();
+  h.probe.buttons = [{
+    text: 'Graph',
+    selector: '#root > div:nth-child(1) > header:nth-child(1) > div:nth-child(2) > button:nth-child(3)',
+    disabled: false,
+  }];
+  const { beats } = planTour({ screens: [h], name: 'x' });
+  const click = beats.find((b) => b.action === 'click');
+  assert.equal(click.label, 'Graph');
+  assert.equal(click.text, 'Graph');
+});
+
+test('a true id press does not add a text filter that can miss a glyph', () => {
+  const { beats } = planTour({ screens: [home()], name: 'x' });
+  const click = beats.find((b) => b.action === 'click');
+  assert.equal(click.selector, '#new');
+  assert.equal(click.text, undefined);
+});
+
+test('a picker grid is one card plus the advance, not every sibling', () => {
+  const radios = ['Alpha', 'Beta', 'Gamma', 'Delta'].map((text, i) => ({
+    text, selector: `#c${i}`, group: 'pick', checked: i === 0, disabled: false,
+  }));
+  const buttons = [
+    ...radios.map((r) => ({ text: r.text, selector: r.selector, disabled: false })),
+    { text: 'Configure Agents', selector: '#go', disabled: false },
+  ];
+  const { beats } = planTour({ screens: [home({ radios, buttons })], name: 'x' });
+  const names = beats
+    .filter((b) => b.action === 'click' || b.action === 'choose')
+    .map((b) => b.text || b.label);
+  const cards = names.filter((n) => ['Alpha', 'Beta', 'Gamma', 'Delta'].includes(n));
+  assert.equal(cards.length, 1, `picker cards should be one action, got ${cards.join(', ')}`);
+  assert.ok(names.some((n) => /Configure Agents/i.test(n)));
+});
+
+test('a work surface presses several buttons, not one', () => {
+  const buttons = [
+    { text: 'Launch Agent Swarm', selector: '#l', disabled: false },
+    { text: 'Run pipeline', selector: '#r', disabled: false },
+    { text: 'New Prompt', selector: '#n', disabled: false },
+    { text: 'Session', selector: '#s', disabled: false },
+    { text: 'Live Statistics', selector: '#st', disabled: false },
+  ];
+  const { beats } = planTour({ screens: [home({ buttons })], name: 'x' });
+  const clicks = beats.filter((b) => b.action === 'click').map((b) => b.text || b.label);
+  assert.ok(clicks.includes('Launch Agent Swarm'));
+  assert.ok(clicks.includes('Live Statistics'), `places after launch, got ${clicks.join(' → ')}`);
+  assert.ok(!clicks.includes('Run pipeline') && !clicks.includes('Session') && !clicks.includes('New Prompt'),
+    `one launch sequence, not every verb, got ${clicks.join(' → ')}`);
+});
+
+test('adding an agent types a description and saves before leaving the card', () => {
+  const { beats } = planTour({
+    screens: [home({
+      buttons: [
+        { text: '+ Add Agent', selector: '#add', disabled: false },
+        { text: 'Save', selector: '#save', disabled: false },
+        { text: 'Cancel', selector: '#c', disabled: false },
+      ],
+      inputs: [{ selector: 'textarea.desc', tag: 'textarea', disabled: false, text: '' }],
+    })],
+    name: 'x',
+  });
+  const actions = beats
+    .filter((b) => ['click', 'type'].includes(b.action))
+    .map((b) => `${b.action}:${b.text || b.label || ''}`);
+  const add = actions.findIndex((a) => /Add Agent/.test(a));
+  const type = actions.findIndex((a) => a.startsWith('type:'));
+  const save = actions.findIndex((a) => /Save/.test(a));
+  assert.ok(add >= 0 && type > add && save > type,
+    `add, type, save in order, got ${actions.join(' → ')}`);
+});
+
+test('one agent card is edited and closed, not every Edit on the roster', () => {
+  const { beats } = planTour({
+    screens: [home({
+      buttons: [
+        { text: '✎ Edit', selector: '#e1', disabled: false },
+        { text: '✎ Edit', selector: '#e2', disabled: false },
+        { text: 'Save Changes', selector: '#s', disabled: false },
+        { text: 'Cancel', selector: '#c', disabled: false },
+      ],
+    })],
+    name: 'x',
+  });
+  const clicks = beats.filter((b) => b.action === 'click').map((b) => b.label);
+  assert.equal(clicks.filter((t) => /Edit/i.test(t)).length, 1, `got ${clicks.join(' → ')}`);
+  assert.ok(clicks.some((t) => /Save Changes/i.test(t)), `dialog left, got ${clicks.join(' → ')}`);
+});
+
+test('an open agent card is edited and saved before Workspace Prompt', () => {
+  const graph = home({
+    buttons: [
+      { text: '+ Add Agent', selector: '#add', disabled: false },
+      { text: 'Edit', selector: '#edit', disabled: false },
+      { text: 'Save changes', selector: '#save', disabled: false },
+      { text: 'Workspace Prompt', selector: '#wp', disabled: false },
+    ],
+    inputs: [{ selector: 'textarea.desc', tag: 'textarea', disabled: false, text: '' }],
+  });
+  const work = {
+    ...screen('Workspace Prompt'),
+    kind: 'deep',
+    url: 'http://app.test/',
+    steps: [
+      { selector: '#wp', text: 'Workspace Prompt' },
+    ],
+    probe: {
+      ...screen('Workspace Prompt').probe,
+      buttons: [{ text: 'Launch Agent Swarm', selector: '#l', disabled: false }],
+      inputs: [{ selector: 'textarea.prompt', tag: 'textarea', disabled: false, text: '' }],
+    },
+  };
+  const { beats } = planTour({ screens: [graph, work], name: 'x' });
+  const labelOf = (b) => b.text || b.label || '';
+  const seq = beats
+    .filter((b) => ['click', 'type'].includes(b.action))
+    .map((b) => (b.action === 'type' ? 'type' : labelOf(b)));
+  assert.ok(seq.includes('Edit'), `edit the card, got ${seq.join(' → ')}`);
+  assert.ok(!seq.includes('+ Add Agent'), 'the card is already there — edit it, do not add another');
+  const typeAt = beats.findIndex((b) => b.action === 'type');
+  const editAt = beats.findIndex((b) => b.action === 'click' && labelOf(b) === 'Edit');
+  const saveAt = beats.findIndex((b) => b.action === 'click' && /Save changes/.test(labelOf(b)));
+  const wpAt = beats.findIndex((b) => b.action === 'click' && /Workspace Prompt/.test(labelOf(b)));
+  assert.ok(editAt < typeAt && typeAt < saveAt, `edit, type, save; got indices ${editAt},${typeAt},${saveAt}`);
+  assert.ok(wpAt > saveAt, 'Workspace Prompt is after the card is saved');
+});
+
+test('launch runs, then a submitted prompt, then shutdown last', () => {
+  const { beats } = planTour({
+    screens: [home({
+      buttons: [
+        { text: 'Shutdown Agent Swarm', selector: '#x', disabled: false },
+        { text: 'History', selector: '#h', disabled: false },
+        { text: 'Launch Agent Swarm', selector: '#l', disabled: false },
+      ],
+      inputs: [{ selector: 'textarea.prompt', tag: 'textarea', disabled: false, text: '' }],
+      scrollables: [{ selector: 'div.reports', tag: 'div' }],
+    })],
+    name: 'x',
+  });
+  const seq = beats
+    .filter((b) => ['click', 'type', 'scroll', 'awaitResult'].includes(b.action))
+    .map((b) => (b.action === 'click' ? (b.text || b.label) : b.action));
+  const launch = seq.indexOf('Launch Agent Swarm');
+  const typed = seq.indexOf('type');
+  const shut = seq.indexOf('Shutdown Agent Swarm');
+  assert.ok(launch >= 0 && typed > launch, `prompt after launch, got ${seq.join(' → ')}`);
+  assert.equal(beats.find((b) => b.action === 'type')?.submit, true);
+  assert.ok(seq.includes('scroll'), 'reports are scrolled after the wait');
+  assert.ok(shut > typed, `shutdown last among the work, got ${seq.join(' → ')}`);
+});
+
+test('a work surface is given a prompt before its buttons are pressed', () => {
+  const radios = ['Alpha', 'Beta', 'Gamma'].map((text, i) => ({
+    text, selector: `#c${i}`, group: 'pick', checked: i === 0, disabled: false,
+  }));
+  const picker = home({
+    radios,
+    buttons: [
+      ...radios.map((r) => ({ text: r.text, selector: r.selector, disabled: false })),
+      { text: 'Configure Agents', selector: '#go', disabled: false },
+    ],
+    inputs: [{ selector: '#search', tag: 'input', disabled: false }],
+  });
+  const work = {
+    ...screen('Workspace'),
+    probe: {
+      ...screen('Workspace').probe,
+      buttons: [
+        { text: 'Launch Agent Swarm', selector: '#l', disabled: false },
+        { text: 'Run pipeline', selector: '#r', disabled: false },
+        { text: 'Session', selector: '#s', disabled: false },
+      ],
+      inputs: [{ selector: 'textarea.prompt', tag: 'textarea', disabled: false, text: '' }],
+    },
+  };
+  const { beats } = planTour({ screens: [picker, work], name: 'x' });
+  const types = beats.filter((b) => b.action === 'type');
+  assert.equal(types.length, 1);
+  assert.equal(types[0].selector, 'textarea.prompt');
+  assert.match(types[0].text, /Hello from cofisample/);
+  const onWork = beats.filter((b) => b.chapter === 'Workspace');
+  const typeAt = onWork.findIndex((b) => b.action === 'type');
+  const launchAt = onWork.findIndex((b) => b.action === 'click' && /Launch/.test(b.text || b.label || ''));
+  assert.ok(launchAt >= 0 && typeAt > launchAt,
+    'the swarm is up before the prompt runs');
+  assert.equal(onWork.find((b) => b.action === 'type')?.submit, true);
+});
+
+test('shutdown waits until the last screen that has it', () => {
+  const work = {
+    ...screen('Workspace'),
+    kind: 'deep',
+    url: 'http://app.test/',
+    probe: {
+      ...screen('Workspace').probe,
+      buttons: [
+        { text: 'Launch Agent Swarm', selector: '#l', disabled: false },
+        { text: 'Shutdown Agent Swarm', selector: '#x', disabled: false },
+      ],
+      inputs: [{ selector: 'textarea.prompt', tag: 'textarea', disabled: false, text: '' }],
+    },
+  };
+  const stats = {
+    ...screen('Live Statistics'),
+    kind: 'deep',
+    url: 'http://app.test/',
+    probe: {
+      ...screen('Live Statistics').probe,
+      buttons: [
+        { text: 'History', selector: '#h', disabled: false },
+        { text: 'Shutdown Agent Swarm', selector: '#x', disabled: false },
+      ],
+    },
+  };
+  const { beats } = planTour({ screens: [home(), work, stats], name: 'x' });
+  const clicks = beats.filter((b) => b.action === 'click').map((b) => b.text || b.label);
+  const shut = clicks.map((c, i) => (/Shutdown/.test(c) ? i : -1)).filter((i) => i >= 0);
+  assert.equal(shut.length, 1, `shutdown once, got ${clicks.join(' → ')}`);
+  assert.ok(clicks.indexOf('History') < shut[0], 'history before shutdown');
+});
+
+test('a later connect drops an earlier type into the code editor', () => {
+  // Connect is the product; typing over the source is decoration. Capture that
+  // typed first then wired ports found nothing — the document was gone.
+  const h = home();
+  h.probe.inputs = [{
+    selector: 'div.cm-content', tag: 'div', disabled: false,
+    text: '@startuml\nUser -> App\n@enduml',
+  }];
+  h.probe.buttons = [{ text: 'Fix ✦', selector: '#fix', disabled: false }];
+  const graph = {
+    ...screen('Graph'),
+    kind: 'tab',
+    text: 'Graph',
+    selector: '[role="tab"]',
+    url: 'http://app.test/',
+    probe: {
+      ready: '#root',
+      landmarks: [{ selector: 'main', tag: 'main', text: 'Graph' }],
+      buttons: [],
+      inputs: [],
+      scrollables: [],
+      ports: [
+        { selector: '[data-id=user-source]', side: 'source', node: 'User', disabled: false },
+        { selector: '[data-id=app-target]', side: 'target', node: 'App', disabled: false },
+      ],
+    },
+  };
+  const { beats } = planTour({ screens: [h, graph], name: 'x' });
+  assert.ok(beats.some((b) => b.action === 'connect'), 'expected a connect beat');
+  assert.equal(beats.some((b) => b.action === 'type'), false,
+    'type into the editor would destroy the ports connect needs');
 });

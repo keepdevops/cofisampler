@@ -7,11 +7,11 @@
  * where neither was easy to read.
  */
 
-import { controlBeats } from './plan-controls.mjs';
-import { sampleInput, willRepair } from './type-sample.mjs';
-
-/** An id/testid/aria selector already identifies one element; see scaffold.mjs. */
-const isSpecific = (sel) => /^#|^\[data-testid|^\[aria-label/.test(sel || '');
+import { controlBeats, pickerCardLabels } from './plan-controls.mjs';
+import { sampleInput, willRepair, looksLikeCode, pickTypeInput } from './type-sample.mjs';
+import { isWorkSurface, isFormOpener } from './refusals.mjs';
+import { pickConnection } from './probe-controls.mjs';
+import { isSpecific } from './selector-rank.mjs';
 
 /** A beat anchored to a probed element, or null when nothing is usable. */
 function anchored(el, beat, { matchByText = true } = {}) {
@@ -80,7 +80,7 @@ export function screenBeats(screen, index, weight, opts) {
     const recorded = screen.steps?.length ? screen.steps : null;
     const sameUrlAsHome = !screen.url || sameUrl(screen.url, opts.homeUrl);
 
-    if (recorded || screen.kind === 'card') {
+    if (recorded || screen.kind === 'card' || screen.kind === 'option') {
       // Only the steps this screen adds. They are stored cumulatively from the
       // front door, so replaying all of them for every screen would walk the
       // whole route again per scene.
@@ -123,13 +123,15 @@ export function screenBeats(screen, index, weight, opts) {
       opts.replayed = all.length;
       steps.forEach((step, s) => {
         const id = steps.length > 1 ? `${n}-to-${index}-${s + 1}` : `${n}-to-${index}`;
+        const pick = step.action === 'selectOption' || screen.kind === 'option';
         out.push({
           id,
           chapter: screen.name,
           caption: step.text,
-          action: 'click',
+          action: pick ? 'selectOption' : 'click',
           selector: step.selector,
           text: step.text,
+          ...(pick ? { option: step.option || step.text } : {}),
           label: step.text,
           // The intermediate clicks are plumbing; only the last one arrives.
           hold: s === steps.length - 1 ? 2.5 : 1.6,
@@ -173,7 +175,11 @@ export function screenBeats(screen, index, weight, opts) {
   // cannot — otherwise hold on the landmark.
   const scrollable = (p.scrollables || [])[0];
   const landmark = (p.landmarks || [])[0];
-  if (scrollable?.selector) {
+  // A node editor or launch surface is operated, not panned. Scrolling
+  // `div.cf-screen` was the entire second chapter of a real cut — no clicks,
+  // no graph line.
+  const operate = isWorkSurface(p) || pickConnection(p.ports);
+  if (scrollable?.selector && !operate) {
     out.push({
       ...(scrollable.frame ? { frame: scrollable.frame } : {}),
       id: `${n}-see-${index}`,
@@ -181,18 +187,18 @@ export function screenBeats(screen, index, weight, opts) {
       caption: 'Everything, end to end.',
       action: 'scroll',
       selector: scrollable.selector,
-      scrollSeconds: 6,
+      scrollSeconds: 3,
       hold: 2,
       position: 'top',
       weight,
     });
-  } else {
+  } else if (!operate) {
     const hold = anchored(landmark, {
       id: `${n}-see-${index}`,
       chapter: screen.name,
       caption: screen.name,
       action: 'hover',
-      hold: 3,
+      hold: 2,
       position: 'bottom',
       weight,
     }, { matchByText: false });
@@ -222,24 +228,41 @@ export function screenBeats(screen, index, weight, opts) {
   }));
 
   // Typing is only worth a beat on the screen built for it.
-  const input = (p.inputs || []).find((i) => !i.disabled);
+  // A CodeMirror that already holds a document is the document: fill('') then
+  // a greeting (or even an excerpt) is how a later graph-connect beat found no
+  // ports. Skip unless this screen has a real Fix/Repair control, which needs
+  // something broken to press.
+  //
+  // A picker grid (one action per card) does not spend the video's type beat
+  // on a search box. A work surface still gets a prompt even if an earlier
+  // screen already typed — that is the box the later Launch is supposed to run.
+  const work = isWorkSurface(p);
+  const form = (p.buttons || []).some((b) => isFormOpener(b.text || ''));
+  // A form is typed after the opener is pressed; a work surface is typed after
+  // Launch so the engine is up. Both live in plan.mjs's press block.
+  const input = (work || form || (!work && pickerCardLabels(p).size))
+    ? null
+    : pickTypeInput(p.inputs);
   if (input && opts.typedOn !== true) {
-    const typed = anchored(input, {
-      id: `${n}-ask-${index}`,
-      chapter: screen.name,
-      caption: 'Type, and it responds.',
-      action: 'type',
-      text: sampleInput(input, { repair: willRepair(p.buttons), knowledge: opts.knowledge }),
-      // Not submitting by default: pressing Enter on someone else's app could
-      // do anything. Same reasoning as scaffold.mjs.
-      submit: false,
-      hold: 3,
-      position: 'top',
-      weight: weight - 1,
-    }, { matchByText: false });
-    if (typed) {
-      out.push(typed);
-      opts.typedOn = true;
+    const repair = willRepair(p.buttons);
+    if (!(looksLikeCode(input) && !repair)) {
+      const typed = anchored(input, {
+        id: `${n}-ask-${index}`,
+        chapter: screen.name,
+        caption: work ? 'Give it a prompt.' : 'Type, and it responds.',
+        action: 'type',
+        text: sampleInput(input, { repair, knowledge: opts.knowledge }),
+        // Not submitting by default: pressing Enter on someone else's app could
+        // do anything. Same reasoning as scaffold.mjs.
+        submit: false,
+        hold: 3,
+        position: 'top',
+        weight: weight - 1,
+      }, { matchByText: false });
+      if (typed) {
+        out.push(typed);
+        opts.typedOn = true;
+      }
     }
   }
 

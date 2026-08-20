@@ -31,7 +31,7 @@ export function findBeep(rawPath, estimate, log) {
     // out, and that is a thing to know BEFORE building captions from it.
     log('  ⚠ sync: could not hear the beep — falling back to the wall clock.');
     log('      The take may be up to ~0.5s out. Check your speakers are on and');
-    log('      not muted, then re-run: herocap present');
+    log('      not muted, then re-run: cofisample present');
   }
   return sync;
 }

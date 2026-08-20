@@ -52,7 +52,7 @@ function stub() {
   const said = [];
   const muteBtn = el('button');
   const ccBtn = el('button');
-  const api = window.herocapAudio.attach({
+  const api = window.cofisampleAudio.attach({
     video, muteBtn, ccBtn, say: (m, kind) => said.push([m, kind]),
   });
   return { window, video, muteBtn, ccBtn, said, api };
@@ -69,7 +69,7 @@ test('a silent video hides both controls rather than showing dead buttons', () =
 
 test('captions without audio still get a CC button', () => {
   const s = stub();
-  s.window.herocapAudio.appendTracks(s.video, WITH_AUDIO.captions);
+  s.window.cofisampleAudio.appendTracks(s.video, WITH_AUDIO.captions);
   s.api.apply({ audio: false, captions: WITH_AUDIO.captions });
   assert.equal(s.muteBtn.hidden, true);
   assert.equal(s.ccBtn.hidden, false);
@@ -110,7 +110,7 @@ test('the mute button toggles sound and reports it', () => {
 
 test('captions start off, since their text duplicates the burned-in cards', () => {
   const s = stub();
-  s.window.herocapAudio.appendTracks(s.video, WITH_AUDIO.captions);
+  s.window.cofisampleAudio.appendTracks(s.video, WITH_AUDIO.captions);
   s.api.apply(WITH_AUDIO);
   assert.equal(s.video.textTracks[0].mode, 'disabled');
   s.ccBtn.click();
@@ -127,7 +127,7 @@ test('pressing CC with no track loaded says so instead of doing nothing', () => 
 
 test('appendTracks builds a captions track per entry and skips malformed ones', () => {
   const s = stub();
-  s.window.herocapAudio.appendTracks(s.video, [
+  s.window.cofisampleAudio.appendTracks(s.video, [
     { src: 'hero.vtt', srclang: 'en', label: 'English' },
     { label: 'no src' },
     null,

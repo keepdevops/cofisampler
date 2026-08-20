@@ -17,7 +17,7 @@ import { presentHtml } from './present-page.mjs';
 /**
  * Wire the page's callbacks to the state a take is judged by.
  *
- * `herocapStarted` is called once per attempt and the LAST value is the one that
+ * `cofisampleStarted` is called once per attempt and the LAST value is the one that
  * counts: a restart leaves the abandoned take earlier in the same raw file, and
  * syncOffset looks for the beep nearest this estimate, so overwriting is exactly
  * what makes the trim land on the take that was kept.
@@ -25,10 +25,10 @@ import { presentHtml } from './present-page.mjs';
 export function bindTake(page, log = () => {}) {
   const state = { startedAt: null, attempts: 0, aborted: null };
   const finished = new Promise((resolve) => {
-    page.exposeBinding('herocapStarted', (_s, at) => { state.startedAt = at; state.attempts++; });
-    page.exposeBinding('herocapEnded', (_s, at) => resolve({ endedAt: at }));
-    page.exposeBinding('herocapAbort', (_s, why) => { state.aborted = why; resolve({}); });
-    page.exposeBinding('herocapRestart', (_s, n) => log(`  ↻ take ${n} — starting over`));
+    page.exposeBinding('cofisampleStarted', (_s, at) => { state.startedAt = at; state.attempts++; });
+    page.exposeBinding('cofisampleEnded', (_s, at) => resolve({ endedAt: at }));
+    page.exposeBinding('cofisampleAbort', (_s, why) => { state.aborted = why; resolve({}); });
+    page.exposeBinding('cofisampleRestart', (_s, n) => log(`  ↻ take ${n} — starting over`));
   });
   return { state, finished };
 }

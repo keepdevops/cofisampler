@@ -172,7 +172,7 @@ test('the real fixture offers nothing a viewer could not name', () => {
 test('an inputable item is an input, not a button', () => {
   // A `type` beat needs probe.inputs. Everything non-checkable used to land in
   // `buttons` and `inputs` was hardcoded empty, so no native app could ever be
-  // filmed being typed into — herocap would CLICK the chat box instead.
+  // filmed being typed into — cofisample would CLICK the chat box instead.
   //
   // `inputable` comes from ImGuiItemStatusFlags_Inputable, which the bridge
   // reads alongside Checkable/Checked.

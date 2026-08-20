@@ -1,4 +1,4 @@
-# herocap
+# cofisample
 
 Record a **real application UI** and composite it into a captioned hero video.
 No mockups, no faked numbers, no screen-recording by hand.
@@ -18,17 +18,29 @@ DOM handles, the beats, the readiness checks, the design tokens — lives in a
 Two front ends over the same core — use whichever suits:
 
 ```bash
-./scripts/herocap ui      # terminal wizard
-./scripts/herocap web     # browser UI on :4180
+./scripts/cofisample ui      # terminal wizard
+./scripts/cofisample web     # browser UI on :4180
 ```
 
 Both let you pick one of your connected applications or connect a new one. There
 is no per-app setup to write first.
 
 The **browser UI** adds a visual element picker: it screenshots your app and
-draws a labelled hotspot over every handle it found, so you can see what herocap
-will drive before scaffolding. It also edits beats (caption, order, hold),
-streams each pipeline stage's log live, and plays the rendered video inline.
+draws a labelled hotspot over every handle it found, so you can see what cofisample
+will drive before scaffolding. The happy path is two buttons — **Check setup**,
+then **Make video**. It also edits beats (caption, narration, order, hold),
+streams the log live, and plays the rendered video inline. Extra pipeline
+stages, the agent loop, and a camera take live under **Advanced**. **Walk the
+app again** and **Forget lessons** overwrite `beats.json` at the length you
+picked (the Re-cut chips) and delete the last video in `work/` and `dist/`, so
+the next cut is not the previous length and captions. Forget also wipes what
+the agent learned about that app (`cofisample unlearn` does the wipe and sheds
+the video; the next walk writes the new script).
+
+How-to for walking an exact route, pointing at a local model, waiting for a
+result, and the rest: `cofisample help` lists the topics; `cofisample help wait`
+prints how awaitResult films a finished reply. The browser UI has the same text
+under **Help**.
 
 > It shows a **still** rather than an iframe on purpose: most applications send
 > `X-Frame-Options` or a `frame-ancestors` CSP, so the very apps this is for
@@ -37,28 +49,28 @@ streams each pipeline stage's log live, and plays the rendered video inline.
 The server binds to `127.0.0.1` only — it runs pipeline stages and writes files,
 which is not something to expose.
 
-To connect an app without the wizard — herocap opens the URL, looks at the page,
+To connect an app without the wizard — cofisample opens the URL, looks at the page,
 and scaffolds a profile from what it actually finds:
 
 ```bash
-./scripts/herocap init --url http://localhost:5173
-./scripts/herocap init --url http://localhost:5173 --writer auto   # …and write the dialogue
-./scripts/herocap apps                    # everything you have connected
-./scripts/herocap probe --url http://...  # just show me the handles you'd use
+./scripts/cofisample init --url http://localhost:5173
+./scripts/cofisample init --url http://localhost:5173 --writer auto   # …and write the dialogue
+./scripts/cofisample apps                    # everything you have connected
+./scripts/cofisample probe --url http://...  # just show me the handles you'd use
 ```
 
 A scaffolded profile runs immediately but says generic things. `--writer` reads
 what the app says about itself and writes captions and narration from that —
 see [Writing the dialogue](#writing-the-dialogue). You can also run it later,
-as often as you like, with `herocap script`.
+as often as you like, with `cofisample script`.
 
 If a probe comes back nearly empty, the app had not finished rendering. Give it
 longer — `--settle` is in seconds, default 1.5, and the browser UI has the same
 control in its connect dialog:
 
 ```bash
-./scripts/herocap probe --url http://localhost:5173 --settle 6
-./scripts/herocap init  --url http://localhost:5173 --settle 6
+./scripts/cofisample probe --url http://localhost:5173 --settle 6
+./scripts/cofisample init  --url http://localhost:5173 --settle 6
 ```
 
 `init` writes `profile.mjs` + `beats.json` using only built-in actions, so the
@@ -79,9 +91,9 @@ Two things worth knowing about a scaffold:
   last, where they cannot invalidate the handles the other beats were built
   from. Reorder once you know what your app does.
 
-## Is the app-then-herocap order the same for every app?
+## Is the app-then-cofisample order the same for every app?
 
-**Yes for the order, no for the steps.** herocap films a *live* UI, so the target
+**Yes for the order, no for the steps.** cofisample films a *live* UI, so the target
 app must be running before you capture — that never changes. What differs is how
 you bring it up, and whether there is more than one phase:
 
@@ -91,7 +103,7 @@ you bring it up, and whether there is more than one phase:
 | a multi-process stack | bring the services up, **then** press Launch in the UI — the parts that cost money often do not start themselves |
 | anything behind auth | start it, then log in — or script the login as a custom `preflight`/action |
 
-Because that is app knowledge herocap cannot infer, a profile **declares** it:
+Because that is app knowledge cofisample cannot infer, a profile **declares** it:
 
 ```js
 export default {
@@ -104,32 +116,32 @@ export default {
 };
 ```
 
-`doctor`, the wizard and the web UI all show those steps, so whoever runs the
-capture sees the prerequisites instead of guessing. Two related hooks make it
-enforceable rather than advisory:
+`doctor`, the wizard and the web UI (under **Advanced**) all show those steps,
+so whoever runs the capture sees the prerequisites instead of guessing. Two
+related hooks make it enforceable rather than advisory:
 
 - **`preflight({ url, log })`** — throw to abort *before* recording when the app
   is not actually ready. This is where "is the backend up?" belongs.
 - **`ready`** — a selector that must appear after load, so a page that never
   booted fails in the first second.
 
-`herocap startup --profile DIR` prints the steps for scripting.
+`cofisample startup --profile DIR` prints the steps for scripting.
 
 Then drive the pipeline, on any connected app:
 
 ```bash
-./scripts/herocap build      # capture → degap → overlay → render
-./scripts/herocap status     # what is in work/ and dist/, and is it consistent
-./scripts/herocap serve      # preview with working seek + chapters
+./scripts/cofisample build      # capture → degap → overlay → render
+./scripts/cofisample status     # what is in work/ and dist/, and is it consistent
+./scripts/cofisample serve      # preview with working seek + chapters
 ```
 
-Profile resolution for those: `--profile DIR` > `$HEROCAP_PROFILE` >
-`.herocap-profile` (set with `herocap profile DIR`) > `./profile.mjs`.
+Profile resolution for those: `--profile DIR` > `$COFISAMPLE_PROFILE` >
+`.cofisample-profile` (set with `cofisample profile DIR`) > `./profile.mjs`.
 
-`.herocap-profile` holds an absolute path to one of *your* applications, so it
+`.cofisample-profile` holds an absolute path to one of *your* applications, so it
 is git-ignored: it belongs to a clone, not to the repository. A fresh checkout
 therefore has no default profile — pass `--profile`, or set one once with
-`herocap profile DIR`.
+`cofisample profile DIR`.
 
 | Command | Reads | Writes |
 |---|---|---|
@@ -229,10 +241,10 @@ player). `up` starts one detached so it outlives the terminal, and `stop` puts
 it down again:
 
 ```bash
-./scripts/herocap up web                 # browser UI, detached
-./scripts/herocap up serve               # preview player for the current profile
-./scripts/herocap servers                # what is running, and where it landed
-./scripts/herocap stop web               # or: stop serve, stop all
+./scripts/cofisample up web                 # browser UI, detached
+./scripts/cofisample up serve               # preview player for the current profile
+./scripts/cofisample servers                # what is running, and where it landed
+./scripts/cofisample stop web               # or: stop serve, stop all
 ```
 
 `up` waits for the server to actually answer before reporting a URL, and says
@@ -241,7 +253,7 @@ server **landed** rather than where it was aimed: a busy default port is moved
 off (`4180` → `4181`), while a port you asked for with `--port` fails loudly,
 because that one was a decision.
 
-**`stop` will not kill a process that is not herocap's.** A pidfile is not
+**`stop` will not kill a process that is not cofisample's.** A pidfile is not
 enough on its own — PIDs are reused and a stale file outlives a crash — so every
 signal is gated on the process still existing *and* its command line still
 matching the server the pidfile claims. Servers started some other way have no
@@ -251,35 +263,31 @@ escalates to `KILL` for something that ignores it.
 
 ## Adding applications
 
-The picker in the browser UI lists everything in your registry (`~/.herocap`).
+The picker in the browser UI lists everything in your registry (`~/.cofisample`).
 An application appears there the moment it is registered, which happens three
 ways:
 
 ```bash
-herocap tour --url http://localhost:5173 --target 1:00 --writer auto   # walk it and register
-herocap init --url http://localhost:5173                               # one screen, register
-herocap apps --add ./some/existing/profile                             # register one you have
-herocap apps            # what is registered
-herocap apps --prune    # drop entries whose directory is gone
+cofisample tour --url http://localhost:5173 --target 1:00 --writer auto   # walk it and register
+cofisample init --url http://localhost:5173                               # one screen, register
+cofisample apps --add ./some/existing/profile                             # register one you have
+cofisample apps            # what is registered
+cofisample apps --prune    # drop entries whose directory is gone
 ```
 
-Or from the browser: **+ connect an application** → look at it → tick **Walk the
-whole app** for the full tour, with the length, the dialogue writer, the screen
-budget and the safety opt-ins all on the same dialog. Leave the box unticked and
-you get the original single-screen scaffold, unchanged.
+Or from the browser: **+ connect an application** → look at it. **Walk the
+whole app** is on, aimed at 1:00; uncheck it for the original single-screen
+scaffold. Extra tour flags sit under **More options**.
 
 The registry holds absolute paths to *your* applications, so it lives outside
-the repository — a clone of herocap starts with an empty picker.
+the repository — a clone of cofisample starts with an empty picker.
 
 ### The picker shows what each video is
 
-Every entry carries its length and how many screens it shows — read from
-`beats.json` and `dist/manifest.json`, so listing them costs no capture:
-
-```
-cofiswarm  ·  1:10, 6 screens        Re-cut to: [0:30] [1:00] [2:00]   rendered: 1:16
-demo-app   ·  0:36, 5 screens
-```
+The picker lists each app by name. Length and screen count sit on the **re-cut**
+chips beside it — read from `beats.json` and `dist/manifest.json`, so listing
+them costs no capture. Entries whose directory is gone are omitted (they still
+show in `cofisample apps` until `--prune`).
 
 The **re-cut** chips re-length that app in one click. Re-fitting re-times
 `beats.json` and needs nothing running, so it is a click rather than a stage —
@@ -314,9 +322,9 @@ links and tabs — and builds a video across every screen it finds, cut to a
 length you name.
 
 ```bash
-herocap tour --url http://localhost:3000 --target 1:00 --writer auto
-herocap tour --url http://localhost:3000 --target 30      # the short version
-herocap fit  --profile . --target 30                      # re-cut one you have
+cofisample tour --url http://localhost:3000 --target 1:00 --writer auto
+cofisample tour --url http://localhost:3000 --target 30      # the short version
+cofisample fit  --profile . --target 30                      # re-cut one you have
 ```
 
 `--target` reads the way you would write a length: `45`, `45s`, `1:30`, `2m`,
@@ -332,7 +340,7 @@ herocap fit  --profile . --target 30                      # re-cut one you have
 
 ### How it gets to the right length
 
-herocap predicts a video's duration *before* recording it, from the beats and
+cofisample predicts a video's duration *before* recording it, from the beats and
 the pacing. The model is calibrated against real captures and is exact to about
 a hundredth of a second per beat, which is what makes fitting a fast local loop
 rather than a record-and-measure cycle.
@@ -366,7 +374,7 @@ narrate time. `fit` on its own tells you which existing lines no longer fit.
 
 ### What it will and will not press
 
-**herocap presses things, because that is what a hero video is.** A tour of an
+**cofisample presses things, because that is what a hero video is.** A tour of an
 agent platform that never clicks "Launch" has filmed a settings page. So it
 follows links, tabs and grids of cards, and it presses the most meaningful
 button on each screen — Deploy, Run, Generate, Analyse — then waits for what
@@ -385,7 +393,7 @@ recognised, and **anchored** — "Delete workspace" is refused, "Deleted items" 
 a destination and gets visited.
 
 That is the whole list. It lives in `core/refusals.mjs` and every path that can
-operate a control imports it, so there is one answer to "will herocap press
+operate a control imports it, so there is one answer to "will cofisample press
 this" rather than one per code path.
 
 | Flag | Does |
@@ -422,7 +430,7 @@ scratch will not be found, and for that a profile writes its own `connect`
 action. `connect` prefers two ports on **different** nodes, because wiring a
 node to itself is legal in most editors and demonstrates nothing.
 
-Nothing is invented. Every control herocap films must be reachable by a selector
+Nothing is invented. Every control cofisample films must be reachable by a selector
 that resolves to **exactly one element** on the page — a selector that is
 present but not unique is rejected and the next strategy tried, ending at a
 structural nth-child path. This matters more than it sounds: when uniqueness
@@ -430,7 +438,7 @@ was merely assumed, four graph handles sharing one class collapsed into a single
 port, and no connection could ever be filmed on a node editor — silently, with
 nothing reported.
 
-A ticked box is a change to your running application. herocap treats that as
+A ticked box is a change to your running application. cofisample treats that as
 part of showing the app, the same way typing into a search field is, and it
 refuses a control whose label reads destructive — `delete`, `remove`,
 `destroy`, `revoke`, `reset`, `deactivate`, `unsubscribe`. Chrome that means
@@ -448,7 +456,7 @@ save you here; it validates that a beat *can* run, not that it *should*.
 ## The LLM is a plug, not a wire
 
 Everything that talks to a model goes through one seam, `core/llm/`. No part of
-herocap names a vendor.
+cofisample names a vendor.
 
 An engine is a module exporting `name`, `available`, `unavailableReason` and
 `complete({system, prompt, schema})` — which returns a **parsed object**, so
@@ -459,9 +467,17 @@ callers never write a parser or see a vendor's response shape.
 Most engines speak the OpenAI chat API, so there is nothing to write:
 
 ```bash
-export HEROCAP_LLM_URL=http://localhost:11434/v1   # Ollama
-export HEROCAP_LLM_MODEL=llama3.1
-herocap tour --url http://localhost:3000 --writer cloud --llm-explore
+export COFISAMPLE_LLM_URL=http://localhost:11434/v1   # Ollama
+export COFISAMPLE_LLM_MODEL=llama3.1
+cofisample tour --url http://localhost:3000 --writer cloud --llm-explore
+```
+
+Same thing without env vars — the web UI's **Connect an LLM server** fields, or:
+
+```bash
+cofisample tour --url http://localhost:3000 --writer auto \
+  --llm-url http://127.0.0.1:9000/v1 \
+  --llm-model /path/to/model.gguf
 ```
 
 That works for Ollama, LM Studio, vLLM, llama.cpp, LiteLLM, Groq, OpenRouter,
@@ -469,7 +485,7 @@ Azure — anything with an OpenAI-shaped `/chat/completions`.
 
 | Engine | Configure with |
 |---|---|
-| `compatible` | `HEROCAP_LLM_URL` + `HEROCAP_LLM_MODEL` (+ `HEROCAP_LLM_KEY` if it wants one) |
+| `compatible` | `--llm-url` + `--llm-model`, or `COFISAMPLE_LLM_URL` + `COFISAMPLE_LLM_MODEL` (+ `COFISAMPLE_LLM_KEY` if it wants one) |
 | `anthropic` | `ANTHROPIC_API_KEY` |
 | `openai` | `OPENAI_API_KEY` |
 | `auto` | the first of those that is configured |
@@ -484,7 +500,7 @@ as well as the request (many servers ignore `response_format`), replies wrapped
 in a ```` ```json ```` fence or in prose are recovered, and a model that answers
 `"navigate"` instead of `"click"` is understood rather than refused.
 
-### An engine herocap has never heard of
+### An engine cofisample has never heard of
 
 A profile supplies one the same way it supplies custom actions:
 
@@ -505,7 +521,7 @@ export default {
 
 `--llm-explore` runs a model-guided pass *after* the pattern-based walk, spending
 whatever screen budget is left. It is strictly additive: delete the file and
-herocap still tours applications, it just sees fewer of them.
+cofisample still tours applications, it just sees fewer of them.
 
 **The model proposes; code disposes.** Its answer is matched back against the
 controls actually on the page and re-checked against the refusal rules, so:
@@ -516,20 +532,20 @@ controls actually on the page and re-checked against the refusal rules, so:
   refused, since a nicer video is not worth running your deployment
 - a control already tried is not tried again
 
-The LLM widens what herocap **notices**. It changes nothing about what herocap is
+The LLM widens what cofisample **notices**. It changes nothing about what cofisample is
 willing to **do**.
 
 ## Writing the dialogue
 
-A scaffolded profile can only say generic things — `herocap init` has seen your
-app's *handles*, not its *words*. `herocap script` fixes that: it re-reads the
+A scaffolded profile can only say generic things — `cofisample init` has seen your
+app's *handles*, not its *words*. `cofisample script` fixes that: it re-reads the
 live page for what it says about itself and rewrites each beat's caption and
 narration from that evidence.
 
 ```bash
-herocap script --profile . --dry-run    # see the rewrite, change nothing
-herocap script --profile .              # apply it (keeps beats.json.bak)
-herocap init --url http://… --writer auto   # or write it while connecting
+cofisample script --profile . --dry-run    # see the rewrite, change nothing
+cofisample script --profile .              # apply it (keeps beats.json.bak)
+cofisample init --url http://… --writer auto   # or write it while connecting
 ```
 
 The evidence is the page's own copy: `<title>`, the meta description, headings,
@@ -554,7 +570,7 @@ Two writers, picked the way the voice providers are:
 | `--writer` | Needs | Notes |
 |---|---|---|
 | `heuristic` | nothing | Offline, free, deterministic. Quotes the app's own words; says nothing a template cannot ground in the evidence. The default. |
-| `cloud` | `ANTHROPIC_API_KEY` (Claude) or `OPENAI_API_KEY` | Writes real prose. `HEROCAP_SCRIPT_MODEL` overrides the model. |
+| `cloud` | `ANTHROPIC_API_KEY` (Claude) or `OPENAI_API_KEY` | Writes real prose. `COFISAMPLE_SCRIPT_MODEL` overrides the model. |
 | `auto` | — | `cloud` if a key is set, else `heuristic`. |
 
 **A writer only ever writes words.** `caption`, `narration`, `chapter` and (on
@@ -571,14 +587,14 @@ about a screen nobody saw. If that happens, pass a longer `--settle`, or
 
 ## Narration and subtitles
 
-`herocap narrate` speaks the captions and writes real subtitle files. It is
+`cofisample narrate` speaks the captions and writes real subtitle files. It is
 **optional and off** unless a profile enables it — every profile written before
 this existed renders the same silent video it always did.
 
 ```
-herocap narrate --dry-run     # what each line says, and the room it has
-herocap narrate               # work/narration.m4a + dist/hero.srt + hero.vtt
-herocap render                # muxes the track in if it is there
+cofisample narrate --dry-run     # what each line says, and the room it has
+cofisample narrate               # work/narration.m4a + dist/hero.srt + hero.vtt
+cofisample render                # muxes the track in if it is there
 ```
 
 ```js
@@ -616,7 +632,7 @@ Subtitles are generated from what is **spoken**, since that is what they caption
 for the cloud voice, then `local` if it is set up, then `say`, which is always
 there. Naming a provider that is not usable is an **error**, never a silent
 substitution: shipping a public video in the wrong voice is not a thing to
-discover on playback. `herocap doctor` prints which voice would be used, and
+discover on playback. `cofisample doctor` prints which voice would be used, and
 why not, if it cannot be.
 
 The engine has **no bearing on the published file**. Whatever produces the WAV,
@@ -632,7 +648,7 @@ matter for product narration.
 
 ```bash
 pip install kokoro-onnx soundfile
-# then put kokoro-v1.0.onnx and voices-v1.0.bin in ~/.herocap/models/
+# then put kokoro-v1.0.onnx and voices-v1.0.bin in ~/.cofisample/models/
 #   https://github.com/thewh1teagle/kokoro-onnx/releases
 ```
 
@@ -640,8 +656,8 @@ pip install kokoro-onnx soundfile
 narration: { enabled: true, provider: 'local', voice: 'af_heart' },
 ```
 
-Set `HEROCAP_PYTHON` to use a virtualenv rather than your system Python, and
-`HEROCAP_KOKORO_MODEL` / `HEROCAP_KOKORO_VOICES` to keep the models elsewhere.
+Set `COFISAMPLE_PYTHON` to use a virtualenv rather than your system Python, and
+`COFISAMPLE_KOKORO_MODEL` / `COFISAMPLE_KOKORO_VOICES` to keep the models elsewhere.
 
 #### Any other engine
 
@@ -709,26 +725,26 @@ The pip snaps between corners at the beat boundary, under the caption crossfade.
 A take shorter than the video freezes on its last frame rather than looping.
 
 Nothing here needs a re-capture: the clip is composited at render time, so
-`herocap overlay && herocap render` is the whole loop. `--presenter FILE` tries a
+`cofisample overlay && cofisample render` is the whole loop. `--presenter FILE` tries a
 clip against a profile that has not opted in; `--no-presenter` renders without.
 
 ### Recording the take with your laptop camera
 
-`herocap present` plays the finished silent cut fullscreen and records you
+`cofisample present` plays the finished silent cut fullscreen and records you
 narrating over it:
 
 ```
-herocap build --no-presenter     # the silent cut, to talk to
-herocap present                  # 3, 2, 1 — then talk over it
-herocap narrate                  # your voice + transcribed captions
-herocap overlay && herocap render
+cofisample build --no-presenter     # the silent cut, to talk to
+cofisample present                  # 3, 2, 1 — then talk over it
+cofisample narrate                  # your voice + transcribed captions
+cofisample overlay && cofisample render
 ```
 
 The take lands at the profile's `presenter.source`, so the rest of the pipeline
 picks it up with no further configuration. The previous take is kept as
 `.prev` — a retry that turns out worse than the one it replaced is recoverable.
 
-Narrating to the **finished** cut rather than during `herocap capture` is what
+Narrating to the **finished** cut rather than during `cofisample capture` is what
 makes the words line up with the screen: you see exactly what a viewer sees, the
 timeline is already fixed, and a fluffed take costs one retry instead of a whole
 re-capture.
@@ -746,13 +762,13 @@ pointed at you, not at the screen.
 No self-view, on purpose. Watching your own face is the quickest way to lose the
 thread. Framing is checked once, before the take, by the pre-flight below.
 
-**The pre-flight check.** Before every take, herocap samples the real devices for
+**The pre-flight check.** Before every take, cofisample samples the real devices for
 a couple of seconds and reports what it got — the last frame the camera
 delivered, and the level the microphone heard:
 
 ```
-herocap present --check           # check and stop, without recording anything
-herocap present --no-check        # skip it and go straight to the countdown
+cofisample present --check           # check and stop, without recording anything
+cofisample present --no-check        # skip it and go straight to the countdown
 ```
 
 A microphone that is muted, on the wrong input, or held by another application
@@ -766,21 +782,21 @@ UI shows both.
 so the wall clock cannot say precisely where in the recording playback began. The
 page instead sounds a short beep at the video's `t=0`, your mic hears it, and the
 take is trimmed to that onset — a measurement rather than an estimate. Keep your
-speakers on and unmuted. If the beep is not heard, herocap says so and falls back
+speakers on and unmuted. If the beep is not heard, cofisample says so and falls back
 to the wall clock, which can be ~0.5s out.
 
 ```
-herocap present --devices                # what this machine can record from
-herocap present --camera "studio"        # by name fragment, or an index
-herocap present --mic 1 --countdown 5
-herocap present --camera-size 1920x1080
-herocap present --takes 5                # more runs at it before R runs out
+cofisample present --devices                # what this machine can record from
+cofisample present --camera "studio"        # by name fragment, or an index
+cofisample present --mic 1 --countdown 5
+cofisample present --camera-size 1920x1080
+cofisample present --takes 5                # more runs at it before R runs out
 ```
 
-Or from the web UI: **Narration take** in `herocap web` has the same device
-pickers, a **Check camera & mic** button that shows the frame and a level meter,
-and a **Record a take** button. Afterwards the panel reports the take's length
-and whether it was aligned by the beep or by the wall clock.
+Or from the web UI: **Record yourself** under **Advanced** in `cofisample web` has
+the same device pickers, a **Check camera & mic** button that shows the frame
+and a level meter, and a **Record a take** button. Afterwards the panel reports
+the take's length and whether it was aligned by the beep or by the wall clock.
 
 Every flag above has a control there too, under **Take settings** — countdown,
 runs at it, capture size, hide the prompter, skip the pre-flight. It stays
@@ -818,7 +834,7 @@ record of what was said — a person talking to a script still paraphrases — s
 ```
 brew install whisper-cpp
 # then a model from https://huggingface.co/ggerganov/whisper.cpp/tree/main
-# into ~/.herocap/models/ggml-base.en.bin
+# into ~/.cofisample/models/ggml-base.en.bin
 ```
 
 `ggml-base.en.bin` is the default path. Measured on 14s of product narration
@@ -866,7 +882,7 @@ speech; prefer skipping degap for presenter-narrated videos.
 
 Audio lands as **AAC in the MP4 and Opus in the WebM cuts** — WebM admits no
 other audio codec, so the track is re-encoded rather than copied.
-`herocap render --no-audio` forces the silent cut regardless.
+`cofisample render --no-audio` forces the silent cut regardless.
 
 `video.title` and `video.tagline` are optional and only affect the preview
 player: they ride into `dist/manifest.json` (below), and the player names the page
@@ -875,13 +891,13 @@ in it, so a profile that omits `title` previews under its `name` instead.
 
 ## The viewer manifest
 
-The player is shared by every profile and served from herocap, not from the
+The player is shared by every profile and served from cofisample, not from the
 profile, so `render` writes **`dist/manifest.json`** as the one channel between
 them — what to play, what to call it, what colour to use:
 
 ```json
 {
-  "herocap": 1,
+  "cofisample": 1,
   "title": "my-app", "tagline": "A two-minute tour",
   "duration": 32.383,
   "poster": "poster.jpg",
@@ -917,12 +933,12 @@ player/index.html?manifest=https://example.com/hero/manifest.json
 ```
 
 Without the parameter the player reads `../dist/manifest.json`, which is what
-`herocap serve` makes reachable. A dist rendered before manifests existed still
+`cofisample serve` makes reachable. A dist rendered before manifests existed still
 previews: the player falls back to `dist/chapters.json` plus the webm/mp4 pair,
 and says on the page that it did.
 
 > A manifest fetched from **another origin** needs CORS headers from whatever
-> hosts it. `herocap serve` sends none, because it only ever serves its own.
+> hosts it. `cofisample serve` sends none, because it only ever serves its own.
 
 ### Built-in actions
 
@@ -965,7 +981,7 @@ instantly; real applications do not. You press Launch and a swarm starts
 thinking. A beat that holds for a fixed three seconds films a spinner and calls
 it a demo. Given no `selector` or `text`, it waits for the page's text to stop
 changing (`quiet`, default 1.5s) — which is how it works on an application
-herocap knows nothing about, because whatever "done" looks like, it looks like
+cofisample knows nothing about, because whatever "done" looks like, it looks like
 the page settling. A `timeout` is **reported, not thrown**: a result that never
 came is a fact about the run worth seeing, not a reason to discard the capture.
 
@@ -992,7 +1008,7 @@ A recording context is brand new every run — no cookies, no localStorage — s
 app behind auth gets filmed as its login page. Capture the session once:
 
 ```bash
-herocap login --profile ./my-app       # opens a real browser; YOU sign in
+cofisample login --profile ./my-app       # opens a real browser; YOU sign in
 ```
 
 It opens the app, waits for you to sign in and reach the screen you want filmed,
@@ -1024,7 +1040,7 @@ async (page, { beat, cursor, log, pacing, since, gaps, state }) => { … }
 ```
 
 - `cursor` — the synthetic pointer; use `glideClick`/`glideTo` from
-  `herocap/cursor` so movement is filmed, not teleported.
+  `cofisample/cursor` so movement is filmed, not teleported.
 - `since()` — seconds since recording started.
 - `gaps` — push dead air here (see below).
 - `state` — scratch shared across beats, for a handoff one beat sets up for a
@@ -1067,7 +1083,7 @@ mv work/timeline.raw.json work/timeline.json && rm -f work/base.degapped.mp4
 ## Layout
 
 ```
-herocap/
+cofisample/
   cli.mjs              the entry point
   core/
     profile.mjs        loader + strict validation
@@ -1085,7 +1101,7 @@ herocap/
     tts/               index.mjs picks a provider; say.mjs offline, cloud.mjs
                        API, local.mjs any local engine by command template
   tools/kokoro_tts.py  batch bridge to kokoro-onnx (which ships no CLI); runs
-                       under YOUR python, never imported by herocap
+                       under YOUR python, never imported by cofisample
     render.sh          ffmpeg encode
     manifest.mjs       the viewer contract  (manifest.test.mjs covers it)
     probe.mjs          look at any URL, report drivable handles
@@ -1097,11 +1113,11 @@ herocap/
     explore-nav.mjs    what counts as navigation (links and tabs by default)
     plan.mjs           screens → a beat list with an arc, and per-screen weights
     plan-controls.mjs  a beat for every checkbox/radio/select/connection
-    refusals.mjs       the short list of what herocap will not press, shared by
+    refusals.mjs       the short list of what cofisample will not press, shared by
                        every path that can operate a control
     duration.mjs       how long a beat list will run (calibrated, no capture)
     fit.mjs            extend/shorten to a target: holds first, then scenes
-    tour-command.mjs   herocap tour + herocap fit
+    tour-command.mjs   cofisample tour + cofisample fit
     explore-llm.mjs    the model-guided half of the walk (strictly additive)
     navigate.mjs       "what next?" — proposes via LLM, disposes in code
     llm/               index.mjs picks an engine; compatible.mjs any OpenAI-
@@ -1113,14 +1129,14 @@ herocap/
     script/            index.mjs picks a writer; heuristic.mjs offline,
                        cloud.mjs Claude/OpenAI, apply.mjs the whitelist that
                        lets a writer set words and nothing else
-    registry.mjs       the list of connected applications (~/.herocap)
+    registry.mjs       the list of connected applications (~/.cofisample)
   actions/builtin.mjs  the generic actions
   actions/interact.mjs check / choose / selectOption / connect / awaitResult
     server.mjs         JSON API for the browser UI (localhost only)
   scripts/
-    herocap            single entrypoint (./scripts/herocap help)
-    herocap-core.sh    pipeline + status + profile resolution
-    herocap-ux.sh      the interactive wizard
+    cofisample            single entrypoint (./scripts/cofisample help)
+    cofisample-core.sh    pipeline + status + profile resolution
+    cofisample-ux.sh      the interactive wizard
   web/                 the browser UI (index.html, app.js, beats.js,
                        connect.js, shared.js, app.css)
   player/              preview shell (Range-aware server); manifest.js locates
@@ -1136,19 +1152,19 @@ without any application of your own:
 
 ```bash
 python3 -m http.server 5170 --directory examples/demo-app
-./scripts/herocap build --profile profiles/demo-app
-./scripts/herocap serve --profile profiles/demo-app
+./scripts/cofisample build --profile profiles/demo-app
+./scripts/cofisample serve --profile profiles/demo-app
 ```
 
-`profiles/demo-app` was generated from it by `herocap init` and edited no
+`profiles/demo-app` was generated from it by `cofisample init` and edited no
 further, so it is exactly what you get on your own app. `work/` and `dist/` are
 build output and are not committed — the commands above regenerate them.
 
 ## Notes
 
-- Preview through `herocap serve`, not `python3 -m http.server`: browsers seek
+- Preview through `cofisample serve`, not `python3 -m http.server`: browsers seek
   `<video>` with byte-range requests, and a server that ignores them makes the
   scrub bar and every chapter button look broken while playback works fine.
 - `render --offset N` shifts every caption if the recorder's wall clock and the
   encoded PTS disagree; `render --loop` trims the outro for a silent loop.
-# herocap
+# cofisample

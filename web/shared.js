@@ -1,5 +1,5 @@
 /**
- * Shared plumbing for the herocap web UI: DOM helpers, the API client, the log
+ * Shared plumbing for the cofisample web UI: DOM helpers, the API client, the log
  * pane, and the one piece of mutable state the panels coordinate through.
  *
  * Kept in its own module so beats.js and connect.js need not import each other.
@@ -28,11 +28,22 @@ export const state = {
  * Call the API. Server errors arrive as { error }, and are rethrown with that
  * message so the log shows the real reason rather than a status code.
  */
+export function networkError(path, err) {
+  return new Error(
+    `${path} did not answer (${err.message}). `
+    + 'The server closed the connection — a tour or Make video past a dropped tab is killed.');
+}
+
 export async function api(path, opts = {}) {
-  const res = await fetch(path, {
-    ...opts,
-    headers: opts.body ? { 'content-type': 'application/json' } : undefined,
-  });
+  let res;
+  try {
+    res = await fetch(path, {
+      ...opts,
+      headers: opts.body ? { 'content-type': 'application/json' } : undefined,
+    });
+  } catch (err) {
+    throw networkError(path, err);
+  }
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {
     // The body rides along on the error. A refusal often carries what you need

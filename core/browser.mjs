@@ -2,7 +2,7 @@
  * Browser resolution + launch.
  *
  * This machine has Playwright's *browsers* cached (~/Library/Caches/ms-playwright)
- * but the npm package is resolved from herocap/node_modules (or a profile's). `playwright-core`
+ * but the npm package is resolved from cofisample/node_modules (or a profile's). `playwright-core`
  * ships no browser of its own, so we resolve the cached Chromium build
  * explicitly rather than trusting the package's expected revision to match.
  */
@@ -89,7 +89,7 @@ export function resolveExecutable(explicit = process.env.HERO_CHROME) {
  * Returns { browser, context, page, startedAt } — startedAt is the wall clock at
  * context creation, i.e. t=0 of the recorded video.
  *
- * `storageState` is a path to cookies/localStorage saved by `herocap login`. It
+ * `storageState` is a path to cookies/localStorage saved by `cofisample login`. It
  * is how an app behind a login gets filmed logged-in: a recording context is
  * otherwise brand new every run, with no session and no stored preferences.
  */
@@ -132,7 +132,7 @@ export async function launchRecorder(
       // Loud: silently recording a logged-OUT app would waste the whole run.
       throw new Error(
         `browser: storageState ${opts.storageState} does not exist. ` +
-        'Create it with:  herocap login --profile <dir>');
+        'Create it with:  cofisample login --profile <dir>');
     }
     contextOpts.storageState = opts.storageState;
     log(`▸ session restored from ${opts.storageState}`);

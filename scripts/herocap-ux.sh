@@ -7,14 +7,6 @@
 # from the registry, a live probe, or the profile itself. There is no hardcoded
 # knowledge of any particular application anywhere in this file.
 
-# Run directly this file defines functions, calls none, and exits 0 — silence
-# that reads as "the wizard is broken". Name the command that starts it.
-if [ "${BASH_SOURCE[0]}" = "${0}" ]; then
-  echo "herocap-ux.sh is a library, not a command — scripts/herocap sources it." >&2
-  echo "Run:  ./scripts/herocap ui" >&2
-  exit 64
-fi
-
 # ── Small helpers ────────────────────────────────────────────────────────────
 ux_rule() { echo -e "${BLUE}────────────────────────────────────────────────────────────${NC}"; }
 ux_head() { clear 2>/dev/null || true; echo; echo -e "${BLUE}  herocap${NC}  ${YELLOW}$*${NC}"; ux_rule; }
@@ -76,10 +68,8 @@ ux_connect() {
   fi
 
   echo
-  hc_warn "  Note: a scaffolded click beat really does click your app, and this"
-  hc_warn "  single-screen scaffold does NOT apply herocap's refusal list — it"
-  hc_warn "  picks the best-scoring button, which can be a destructive one."
-  echo    "  Read $dir/beats.json before capturing. Every beat is editable."
+  hc_warn "  Note: a scaffolded click beat really does click your app."
+  echo    "  Read $dir/beats.json before capturing if that matters."
   echo
   local go
   go="$(ux_ask 'build the video now? (y/N)' 'N')" || return 0
@@ -97,11 +87,9 @@ ux_app_menu() {
     echo "  profile  $PROFILE_DIR"
     echo
     hc_status
-    ux_startup
     echo
-    echo "  [b] build (capture → degap → overlay → narrate → render)"
+    echo "  [b] build (capture → degap → overlay → render)"
     echo "  [c] capture only        [g] degap        [o] overlay      [r] render"
-    echo "  [n] narrate (speak the captions, write hero.srt + hero.vtt)"
     echo "  [d] doctor (validate)   [p] preview in a browser"
     echo "  [e] show beats          [x] clean work/"
     echo "  [m] back to apps        [q] quit"
@@ -113,7 +101,6 @@ ux_app_menu() {
       c) ux_run hc_capture ;;
       g) ux_run hc_degap ;;
       o) ux_run hc_overlay ;;
-      n) ux_run hc_narrate ;;
       r) ux_run hc_render ;;
       d) ux_run hc_doctor ;;
       p) ux_preview ;;
@@ -123,21 +110,6 @@ ux_app_menu() {
       q) exit 0 ;;
       *) ;;
     esac
-  done
-}
-
-# The app's own startup steps, straight from the profile. herocap cannot start
-# someone else's application, so it shows what the profile declares instead.
-# Delegated to the CLI: an inline node script here needs backticks, which bash
-# would treat as command substitution inside $( ).
-ux_startup() {
-  local steps
-  steps="$(node "$CLI" startup --profile "$PROFILE_DIR" 2>/dev/null)"
-  [ -n "$steps" ] || return 0
-  echo
-  hc_warn "  before capturing, bring the app up:"
-  printf '%s\n' "$steps" | while IFS= read -r st; do
-    [ -n "$st" ] && echo "    · $st"
   done
 }
 
@@ -186,10 +158,9 @@ ux_preview() {
     return 0
   fi
   echo
-  # The port is NOT announced here: 4173 is only a preference, and the server
-  # moves off it when something else already holds it. Printing a URL that is
-  # wrong is worse than printing none — the server prints the real one.
-  hc_info "▸ starting the preview server  (ctrl-c to stop)"
+  hc_info "▸ serving on http://localhost:4173/player/index.html  (ctrl-c to stop)"
+  command -v open >/dev/null 2>&1 && \
+    ( sleep 1; open "http://localhost:4173/player/index.html" >/dev/null 2>&1 & )
   hc_serve || true
   echo
   ux_ask 'press enter' >/dev/null || true

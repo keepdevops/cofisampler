@@ -25,7 +25,9 @@ export const CAPTION_HARD = 72;
 /** A spoken line longer than this cannot fit any realistic beat window. */
 export const NARRATION_MAX = 320;
 
-/** The only keys a writer may set. Everything else is ignored on purpose. */
+/** The only keys a writer may set. Everything else is ignored on purpose.
+ *  Highlight, theme, position, hold and selectors are director fields — a
+ *  script that proposed them used to be dropped here; keep it that way. */
 export const WRITABLE = ['caption', 'narration', 'chapter', 'typeText'];
 
 const collapse = (s) => String(s).replace(/\s+/g, ' ').trim();
@@ -85,7 +87,7 @@ function checkLine(line, beat) {
   }
 
   // What gets typed is the one non-caption field worth writing: "Hello from
-  // herocap" is a placeholder, and a query the app actually understands makes
+  // cofisample" is a placeholder, and a query the app actually understands makes
   // the beat show a real result. Only on a type beat — anywhere else, `text`
   // is a selector disambiguator and overwriting it breaks the match.
   const typeText = typeof line.typeText === 'string' ? collapse(line.typeText) : '';

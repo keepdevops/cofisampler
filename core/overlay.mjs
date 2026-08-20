@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * Stage 2 of the herocap pipeline: render the overlay layer.
+ * Stage 2 of the cofisample pipeline: render the overlay layer.
  *
- *   herocap overlay [--work work]
+ *   cofisample overlay [--work work]
  *
  * Reads work/timeline.json (from capture.mjs) and writes:
  *   work/overlays/<id>.png  — one transparent 1600x900 layer per beat
@@ -11,9 +11,9 @@
  *   work/chapters.json      — chapter list + title/tagline (legacy players)
  *   work/manifest.json      — the identity half of the viewer manifest
  *
- * This stage never touches the browser recording, so copy changes are cheap:
- * edit capture/beats.json, re-run capture ONLY if actions changed — otherwise
- * re-run this plus `herocap render` and the video updates in seconds.
+ * This stage never touches the browser recording, so look/caption changes are
+ * cheap: edit beats.json, re-run overlay + render. Recapture only if actions,
+ * highlight selectors, or video.width/height changed.
  */
 
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -27,6 +27,12 @@ import { presenterGraph } from './presenter.mjs';
 
 /** Round to 3dp — ffmpeg expressions get unwieldy with float noise. */
 const t3 = (n) => Number(n.toFixed(3));
+
+/** Caption/ring fade, in seconds. A negative or NaN authored value is ignored. */
+export function fadeSeconds(value, fallback = 0.35) {
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0 ? n : fallback;
+}
 
 /**
  * Build the ffmpeg plumbing that fades each still layer in and out at the right
@@ -124,7 +130,7 @@ export async function runOverlay(opts = {}) {
     timeline = JSON.parse(readFileSync(tlPath, 'utf8'));
   } catch (err) {
     throw new Error(
-      `cannot read ${tlPath} — ${err.message}. Run "herocap capture" first.`);
+      `cannot read ${tlPath} — ${err.message}. Run "cofisample capture" first.`);
   }
   if (!Array.isArray(timeline.beats) || timeline.beats.length === 0) {
     throw new Error(`${tlPath} contains no beats — the capture run produced nothing.`);
@@ -136,7 +142,11 @@ export async function runOverlay(opts = {}) {
   }
 
   const theme = loadTheme(opts.themeTokens || null);
-  const fade = timeline.video?.captionFade ?? 0.35;
+  // Pacing is authored in beats.json; overlay must not need a recapture to
+  // pick up a fade change. Timeline.video.captionFade is the leftover from
+  // capture copying the video block as-is — used only when the profile is
+  // not in hand.
+  const fade = fadeSeconds(opts.captionFade ?? timeline.video?.captionFade);
   const outDir = join(args.work, 'overlays');
   mkdirSync(outDir, { recursive: true });
 
@@ -170,7 +180,7 @@ export async function runOverlay(opts = {}) {
       throw new Error(
         `overlay: presenter clip not found: ${pcfg.source}\n` +
         '  Point "presenter.source" in the profile at the webcam recording, or\n' +
-        '  render without it:  herocap overlay --no-presenter');
+        '  render without it:  cofisample overlay --no-presenter');
     }
     presenter = { cfg: pcfg, source: pcfg.source };
   }

@@ -12,7 +12,7 @@ import { query as queryKnowledge } from './retrieve.mjs';
  *
  * Deliberately larger than any `seen` a real application accumulates in the
  * handful of tours between one demo and the next. A person typing
- * `--path "Orchestrator,Configure Agents,Launch"` has told herocap the route
+ * `--path "Orchestrator,Configure Agents,Launch"` has told cofisample the route
  * their product demo takes; discovery walking some other order twice is not
  * better evidence than that, and the first tour after the operator's is exactly
  * when the two would otherwise tie.

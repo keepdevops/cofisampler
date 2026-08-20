@@ -12,9 +12,11 @@
 
 import { writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { shedCut } from './shed.mjs';
 import { fingerprint } from './fingerprint.mjs';
 import { scaffoldFor } from './driver/index.mjs';
 import { sampleInput, willRepair } from './type-sample.mjs';
+import { isSpecific } from './selector-rank.mjs';
 
 const VIDEO = { width: 1600, height: 900, fps: 30, theme: 'dark' };
 
@@ -34,13 +36,13 @@ const VIDEO = { width: 1600, height: 900, fps: 30, theme: 'dark' };
  * recorded will be captured with the BROWSER, which films a blank page and
  * fails every beat one at a time with no hint that the wrong driver was picked.
  * `pid` is deliberately absent: it changes every time the app starts, so it
- * belongs to the run (HEROCAP_APP_PID), not to the profile.
+ * belongs to the run (COFISAMPLE_APP_PID), not to the profile.
  */
 /**
  * How to bring this application up, in the words that apply to ITS kind.
  *
  * "start it and wait for the url" is useless for a native app: the bridge is
- * inert unless HEROCAP_BRIDGE_PORT is set, so an app started the normal way
+ * inert unless COFISAMPLE_BRIDGE_PORT is set, so an app started the normal way
  * answers nothing, and doctor then reports a dead port with no hint that an
  * environment variable was the whole problem. doctor, the wizard and the web UI
  * all print these lines, so this is where that hint has to live.
@@ -66,11 +68,6 @@ export function videoBlock(probe = {}, opts = {}) {
   };
 }
 const PACING = { settle: 0.45, captionFade: 0.35, typeDelay: 45 };
-
-// An id / test id / aria-label already identifies one element. Adding a text
-// filter on top can only narrow it to nothing — which is exactly what happened
-// to a theme toggle whose label is a glyph: selector matched, hasText did not.
-const isSpecific = (sel) => /^#|^\[data-testid|^\[aria-label/.test(sel || '');
 
 // Chrome and utility controls make a poor headline action for a hero video.
 // Scoring only — a utility button is still pressed when it is the only one.
@@ -284,33 +281,33 @@ function profileSource(name, url, ready, themeTokens, print, driver = {}) {
   const startup = startupSteps(driver, name, url).map((step) => `    '${step.replace(/'/g, "\\'")}',`).join('\n');
   const theme = themeTokens
     ? `\n  // Captions are coloured from your app's own design tokens.\n  themeTokens: '${themeTokens}',`
-    : `\n  // No design tokens given, so captions use herocap's neutral palette.\n  // Point this at your app's CSS custom properties to match your brand:\n  // themeTokens: '../path/to/tokens.css',`;
+    : `\n  // No design tokens given, so captions use cofisample's neutral palette.\n  // Point this at your app's CSS custom properties to match your brand:\n  // themeTokens: '../path/to/tokens.css',`;
 
   return `/**
- * herocap profile: ${name}
+ * cofisample profile: ${name}
  *
- * Scaffolded by \`herocap init\` from a live probe of ${url}.
+ * Scaffolded by \`cofisample init\` from a live probe of ${url}.
  * Every beat uses a built-in action, so this runs as-is:
  *
- *   herocap doctor --profile .
- *   herocap build  --profile .
+ *   cofisample doctor --profile .
+ *   cofisample build  --profile .
  *
  * To make it good, edit beats.json — captions, order and hold times live there.
- * Or have herocap write the dialogue for you from what the app says about
+ * Or have cofisample write the dialogue for you from what the app says about
  * itself, as often as you like — it re-reads the live page each time:
  *
- *   herocap script --profile . --dry-run     see what it would say
- *   herocap script --profile .               write it (keeps a .bak)
+ *   cofisample script --profile . --dry-run     see what it would say
+ *   cofisample script --profile .               write it (keeps a .bak)
  *
  * For anything the built-ins cannot express (a login, a streamed response, a
- * drag gesture), add an \`actions\` object here; see herocap/README.md.
+ * drag gesture), add an \`actions\` object here; see cofisample/README.md.
  */
 
 export default {
   name: '${name}',
   beats: './beats.json',
 
-  // How a person brings this app up before a capture. herocap films a LIVE UI,
+  // How a person brings this app up before a capture. cofisample films a LIVE UI,
   // so fill this in — doctor, the wizard and the web UI all show it.
   startup: [
 ${startup}
@@ -328,7 +325,7 @@ ${theme}
   // to turn the check off.
   fingerprint: ${fingerprintSource(print)},
 
-  // \`herocap build\` speaks the captions and writes dist/hero.srt (LinkedIn
+  // \`cofisample build\` speaks the captions and writes dist/hero.srt (LinkedIn
   // takes it on upload) and dist/hero.vtt (Cloudflare Stream, and the player's
   // own caption track). The burned-in cards still carry the message where video
   // autoplays muted, which is most feeds — the voice is the second track, not
@@ -344,7 +341,7 @@ ${theme}
   // OpenAI/ElevenLabs and needs an API key.
   //
   // Kokoro by default because a hero video is usually going somewhere public.
-  // If it is not installed, \`herocap doctor\` says so and refuses in a second
+  // If it is not installed, \`cofisample doctor\` says so and refuses in a second
   // — it does not quietly fall back, because a run that silently used the free
   // voice ships a public video in the wrong one. Change it to 'say' for a
   // zero-install voice.
@@ -406,6 +403,10 @@ export function scaffoldProfile(opts) {
       `scaffold: ${clash.join(' and ')} already exist(s). ` +
       'Pass --force to overwrite, or choose another --dir.');
   }
+  // The last capture and render belong to the beats we are about to replace.
+  // Leaving them is how the preview player keeps showing the old video after
+  // a walk that wrote a new script.
+  if (force && clash.length > 0) shedCut(dir, log);
 
   const ready = probe.ready || 'body';
   const { beats, notes } = opts.proposal || proposeBeats(probe, name);
@@ -414,7 +415,7 @@ export function scaffoldProfile(opts) {
   writeFileSync(profilePath,
     profileSource(name, probe.url, ready, themeTokens, fingerprint(probe), opts.driver || {}));
   writeFileSync(beatsPath, `${JSON.stringify({
-    $comment: `Scaffolded by herocap init from ${probe.url}. Edit captions and timings here.`,
+    $comment: `Scaffolded by cofisample init from ${probe.url}. Edit captions and timings here.`,
     // title/tagline are what the preview player calls this app. Seeded from the
     // profile name so a fresh profile previews under its own name; edit freely.
     // The product's name, not the profile directory's. `name` is a slug someone

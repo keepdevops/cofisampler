@@ -1,5 +1,5 @@
 /**
- * What herocap keeps from touring an application.
+ * What cofisample keeps from touring an application.
  *
  * The rules here decide whether a control is refused on every future run, so
  * they are exactly the kind that must be provable without an app: a wrong one
@@ -51,7 +51,7 @@ test('an inert control is never refused, however often it does nothing', () => {
   assert.deepEqual(refusalsFrom(store), []);
 });
 
-test('a control herocap has never had trouble with is not refused', () => {
+test('a control cofisample has never had trouble with is not refused', () => {
   const store = after('ok', 'ok');
   assert.deepEqual(refusalsFrom(store), []);
 });
@@ -169,7 +169,7 @@ test('a learned refusal is a plain label, so it goes through mayOperate unchange
 test('a record trimmed by hand does not crash the next tour', () => {
   // The store is hand-editable on purpose — that is how a wrong lesson is fixed
   // in one line — so a human may well leave behind a partial record. Crashing
-  // on it turns "I corrected the store" into "herocap stopped working".
+  // on it turns "I corrected the store" into "cofisample stopped working".
   const store = { app: 'a', controls: { Debug: { streak: { outcome: 'blocked', count: 1 } } } };
   const after = observe(store, { label: 'Debug', outcome: 'blocked' });
   assert.equal(after.controls.Debug.attempts, 1);
@@ -189,7 +189,7 @@ const CALC = [ctl('Clear', 'ax:Clear', 'unrecoverable'), ctl('All Clear', 'ax:Al
   ctl('Percent', 'ax:Percent', 'inert'), ctl('Add', 'ax:Add', 'inert')];
 
 test('stores of the same app, toured under different names, are one application', () => {
-  // Real case: ~/.herocap/learned held calculator, calculator2 and calculator3,
+  // Real case: ~/.cofisample/learned held calculator, calculator2 and calculator3,
   // all of them the same macOS Calculator with identical ax: selectors. Counting
   // files would call anything they share a cross-app pattern on one app's say-so.
   const groups = distinctApps([store('calculator', CALC), store('calculator2', CALC.slice(0, 3)),

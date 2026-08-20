@@ -21,7 +21,7 @@ import {
 import { recall, remember } from './learned-cycle.mjs';
 import { POINTS } from './agent-score.mjs';
 
-const tempDir = () => mkdtempSync(join(tmpdir(), 'herocap-agent-'));
+const tempDir = () => mkdtempSync(join(tmpdir(), 'cofisample-agent-'));
 
 /** A screen as both explorers report one — the shape planTour reads. */
 const screen = (name) => ({

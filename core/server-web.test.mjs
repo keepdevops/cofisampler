@@ -1,0 +1,68 @@
+/**
+ * The web UI's HTTP surface: what the browser actually hits.
+ *
+ *   node --test core/server-web.test.mjs
+ */
+
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { startServer } from './server.mjs';
+
+const server = startServer({ port: 42181, log: () => {} });
+const port = await server.ready;
+const base = `http://127.0.0.1:${port}`;
+
+after(() => server.close());
+
+test('HTML and JS are not cached — a stale tab is a mixed-module crash', async () => {
+  const page = await fetch(`${base}/`);
+  assert.match(page.headers.get('cache-control') || '', /no-store/);
+  const js = await fetch(`${base}/app.js`);
+  assert.match(js.headers.get('cache-control') || '', /no-store/);
+});
+
+test('Node will not drop a request that runs longer than five minutes', async () => {
+  assert.equal(server.requestTimeout, 0);
+});
+
+test('localhost over IPv6 reaches the same UI', async () => {
+  const res = await fetch(`http://[::1]:${port}/`);
+  assert.equal(res.status, 200);
+  assert.match(await res.text(), /cofisample/);
+});
+
+test('/api/llm reports servers and misses, never a 500', async () => {
+  const res = await fetch(`${base}/api/llm`);
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.ok(Array.isArray(body.servers));
+  assert.ok(Array.isArray(body.missed));
+  assert.equal(body.error, null);
+});
+
+test('/api/help is the same topics as cofisample help', async () => {
+  const { topicIds } = await import('./help.mjs');
+  const res = await fetch(`${base}/api/help`);
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.deepEqual(body.topics.map((t) => t.id), topicIds());
+  assert.ok(body.topics[0].title);
+  assert.ok(body.topics[0].lines.length);
+});
+
+test('the HTML ships a Help control', async () => {
+  const html = await (await fetch(`${base}/`)).text();
+  assert.match(html, /id="help"/);
+  assert.match(html, /id="helpdlg"/);
+});
+
+test('the HTML ships a tour path map', async () => {
+  const html = await (await fetch(`${base}/`)).text();
+  assert.match(html, /id="tourmap"/);
+});
+
+test('the beat-path mapper is the same file the tests import', async () => {
+  const res = await fetch(`${base}/core/tour-map.mjs`);
+  assert.equal(res.status, 200);
+  assert.match(await res.text(), /export function tourMap/);
+});

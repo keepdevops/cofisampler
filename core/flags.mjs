@@ -10,11 +10,11 @@
  *   type      'string' (default) | 'number' | 'boolean'
  *   required  refuse to run the command without it
  *   arg       value placeholder shown in help ('URL', 'DIR', 'N', …)
- *   doc       one line, shown by `herocap <command> --help`
- *   group     (command-level) which section of `herocap help` it appears under
+ *   doc       one line, shown by `cofisample <command> --help`
+ *   group     (command-level) which section of `cofisample help` it appears under
  */
 
-// The sections of `herocap help`, in the order a newcomer needs them. The
+// The sections of `cofisample help`, in the order a newcomer needs them. The
 // grouping is hand-ordered on purpose: alphabetical output buries `init`, which
 // is the one command someone with no profile yet actually needs.
 export const GROUPS = [
@@ -36,6 +36,11 @@ const BUNDLE_ID = { arg: 'ID', doc: 'macOS bundle identifier for --driver ax' };
 // an app with no bundle id at all (a plain swiftc binary, for one). Shared
 // across probe/init/tour for the same reason BUNDLE_ID is.
 const PID = { type: 'number', arg: 'N', doc: 'process id for --driver ax — beats --bundle-id, for an app with no bundle id' };
+// A local llama-server (or any OpenAI-shaped /v1) instead of exporting
+// COFISAMPLE_LLM_URL in the shell that started cofisample. Shared because tour,
+// init and script all reach the same engine.
+const LLM_URL = { arg: 'URL', doc: 'OpenAI-compatible base URL, e.g. http://127.0.0.1:8080/v1' };
+const LLM_MODEL = { arg: 'M', doc: 'model that server serves — a name or a .gguf path' };
 
 export const COMMANDS = {
   // ── Pipeline ───────────────────────────────────────────────────────────────
@@ -97,7 +102,7 @@ export const COMMANDS = {
       // Only consulted when the presenter clip is the voice; a synthesised
       // narration already knows its own words and needs no transcriber.
       asr: { arg: 'P', doc: 'transcriber for a presenter voice: local, cloud, auto, none' },
-      'asr-model': { arg: 'FILE', doc: 'transcription model (default ~/.herocap/models/ggml-base.en.bin)' },
+      'asr-model': { arg: 'FILE', doc: 'transcription model (default ~/.cofisample/models/ggml-base.en.bin)' },
       'dry-run': { type: 'boolean', doc: 'print the lines and their room, synthesise nothing' },
     },
   },
@@ -109,6 +114,8 @@ export const COMMANDS = {
       url: { arg: 'URL', doc: "override the profile's video.url" },
       writer: { arg: 'W', doc: 'dialogue writer: heuristic, cloud, or auto' },
       llm: { arg: 'E', doc: 'LLM engine: compatible (local/any OpenAI API), anthropic, openai, auto' },
+      'llm-url': LLM_URL,
+      'llm-model': LLM_MODEL,
       settle: { type: 'number', arg: 'N', doc: 'seconds to let the app render first (default 1.5)' },
       'dry-run': { type: 'boolean', doc: 'print the rewrite without saving it' },
     },
@@ -186,7 +193,7 @@ export const COMMANDS = {
       // a URL-less init for the browser driver, where it does mean something.
       url: { arg: 'URL', doc: 'the running app, e.g. http://localhost:3000' },
       driver: DRIVER,
-      'bridge-port': { type: 'number', arg: 'N', doc: 'ImGui bridge port (default $HEROCAP_BRIDGE_PORT)' },
+      'bridge-port': { type: 'number', arg: 'N', doc: 'ImGui bridge port (default $COFISAMPLE_BRIDGE_PORT)' },
       'bundle-id': BUNDLE_ID,
       pid: PID,
       name: { arg: 'N', doc: "profile name (default: the url's hostname)" },
@@ -196,6 +203,9 @@ export const COMMANDS = {
       // Reuses the probe init already ran, so writing the dialogue costs no
       // second visit to the app.
       writer: { arg: 'W', doc: 'write the dialogue too: heuristic, cloud, or auto' },
+      llm: { arg: 'E', doc: 'LLM engine: compatible (local/any OpenAI API), anthropic, openai, auto' },
+      'llm-url': LLM_URL,
+      'llm-model': LLM_MODEL,
       'theme-tokens': { arg: 'FILE', doc: 'CSS/JSON design tokens to style captions from' },
       'storage-state': { arg: 'FILE', doc: 'a session saved by login, for apps behind auth' },
     },
@@ -217,7 +227,7 @@ export const COMMANDS = {
       name: { arg: 'N', doc: "profile name (default: the url's hostname)" },
       dir: { arg: 'D', doc: 'where to write it (default: profiles/<name>)' },
       writer: { arg: 'W', doc: 'write the dialogue too: heuristic, cloud, or auto' },
-      'max-screens': { type: 'number', arg: 'N', doc: 'how many screens to visit (default 12)' },
+      'max-screens': { type: 'number', arg: 'N', doc: 'how many screens to visit (default: from --target, else 12)' },
       // Pressing is ON by default: a hero video exists to show what a product
       // does, and what it does lives behind its buttons. See core/plan.mjs.
       'no-press': { type: 'boolean', doc: 'do not press any button (film navigation only)' },
@@ -225,13 +235,16 @@ export const COMMANDS = {
       'no-follow-buttons': { type: 'boolean', doc: 'do not treat grids of buttons as navigation' },
       // Kept so existing commands and saved web-UI runs keep working. Pressing
       // is the default now, so passing it changes nothing.
-      'allow-click': { type: 'boolean', doc: 'deprecated — herocap presses buttons by default' },
+      'allow-click': { type: 'boolean', doc: 'deprecated — cofisample presses buttons by default' },
       llm: { arg: 'E', doc: 'LLM engine: compatible (local/any OpenAI API), anthropic, openai, auto' },
+      'llm-url': LLM_URL,
+      'llm-model': LLM_MODEL,
       'llm-explore': { type: 'boolean', doc: 'let the model find screens the patterns missed' },
       deep: { type: 'boolean', doc: "follow the app's flow forward, not just out from the home screen" },
+      'no-deep': { type: 'boolean', doc: 'stay at the front door even when --target is long' },
       'read-help': { type: 'boolean', doc: "read the app's own Help/Docs page for what it says it does" },
       refuse: { arg: 'A,B', doc: 'labels to leave alone, e.g. "Reindex everything"' },
-      allow: { arg: 'A,B', doc: 'deprecated — herocap presses by default; use --refuse to hold something back' },
+      allow: { arg: 'A,B', doc: 'deprecated — cofisample presses by default; use --refuse to hold something back' },
       path: { arg: 'A,B,C', doc: 'walk this exact route of control labels, in order' },
       'path-only': { type: 'boolean', doc: 'film only the --path route, skipping discovery' },
       force: { type: 'boolean', doc: 'overwrite an existing profile' },
@@ -246,15 +259,20 @@ export const COMMANDS = {
     // flags filled in below: a lap IS a tour, so it takes tour's flags plus the
     // three that are about the loop. Spelled once, for the reason `build` is.
   },
+  unlearn: {
+    group: 'connect',
+    summary: 'wipe lessons and the last video, so the next walk starts empty',
+    flags: { profile: PROFILE },
+  },
   probe: {
     group: 'connect',
-    summary: 'report the handles herocap can drive on that page',
+    summary: 'report the handles cofisample can drive on that page',
     flags: {
       // Not required any more: a native app has no URL, and the imgui driver
       // finds its target through the bridge port instead.
       url: { arg: 'URL', doc: 'the running app, e.g. http://localhost:3000' },
       driver: DRIVER,
-      'bridge-port': { type: 'number', arg: 'N', doc: 'ImGui bridge port (default $HEROCAP_BRIDGE_PORT)' },
+      'bridge-port': { type: 'number', arg: 'N', doc: 'ImGui bridge port (default $COFISAMPLE_BRIDGE_PORT)' },
       'bundle-id': BUNDLE_ID,
       pid: PID,
       settle: { type: 'number', arg: 'N', doc: 'seconds to let the app render first (default 1.5)' },
@@ -263,7 +281,7 @@ export const COMMANDS = {
   },
   apps: {
     group: 'connect',
-    summary: 'list registered applications',
+    summary: 'list registered applications and profiles on disk',
     flags: {
       add: { arg: 'DIR', doc: 'register the profile in DIR' },
       rm: { arg: 'NAME', doc: 'forget a registered application' },
@@ -350,9 +368,9 @@ export function commandsAccepting(name) {
   return COMMAND_NAMES.filter((c) => COMMANDS[c].flags?.[name]);
 }
 
-/** `herocap help` — one line per command, grouped. */
+/** `cofisample help` — one line per command, grouped. */
 export function usage(log) {
-  log('herocap <command> [options]');
+  log('cofisample <command> [options]');
   for (const [group, title] of GROUPS) {
     log('');
     log(`  ${title}:`);
@@ -362,17 +380,17 @@ export function usage(log) {
   }
   log('');
   log('  Interactive:');
-  log('    ./scripts/herocap ui          terminal wizard');
-  log('    ./scripts/herocap web         browser UI on :4180');
+  log('    ./scripts/cofisample ui          terminal wizard');
+  log('    ./scripts/cofisample web         browser UI on :4180');
   log('');
-  log('  herocap <command> --help   the flags that command takes');
-  log('  See herocap/README.md for the profile contract.');
+  log('  cofisample <command> --help   the flags that command takes');
+  log('  See cofisample/README.md for the profile contract.');
 }
 
-/** `herocap <command> --help` — the flags of one command. */
+/** `cofisample <command> --help` — the flags of one command. */
 export function commandHelp(command, log) {
   const spec = COMMANDS[command];
-  log(`herocap ${command} — ${spec.summary}`);
+  log(`cofisample ${command} — ${spec.summary}`);
   log('');
   const flags = spec.flags || {};
   const names = Object.keys(flags).sort();

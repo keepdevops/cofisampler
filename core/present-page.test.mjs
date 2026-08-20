@@ -30,8 +30,8 @@ test('the countdown, the beep length and the retry budget all reach the page', (
 test('R and Esc are both wired — a take must be abandonable and restartable', () => {
   const html = presentHtml('file:///hero.mp4');
   assert.match(html, /e\.key === 'r' \|\| e\.key === 'R'/);
-  assert.match(html, /herocapAbort\('escape'\)/);
-  assert.match(html, /herocapRestart/);
+  assert.match(html, /cofisampleAbort\('escape'\)/);
+  assert.match(html, /cofisampleRestart/);
 });
 
 test('a restart cancels the attempt it interrupts, so two do not play at once', () => {
@@ -69,7 +69,7 @@ test('the page is navigated to as a file, never injected into about:blank', () =
 // ── the prompter's source ───────────────────────────────────────────────────
 
 function withWork(timeline) {
-  const root = mkdtempSync(join(tmpdir(), 'herocap-prompter-'));
+  const root = mkdtempSync(join(tmpdir(), 'cofisample-prompter-'));
   const work = join(root, 'work');
   mkdirSync(work, { recursive: true });
   if (timeline != null) {

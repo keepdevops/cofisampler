@@ -1,5 +1,5 @@
 /**
- * herocap web UI — top level: app selection, status, running stages, preview.
+ * cofisample web UI — top level: app selection, status, running stages, preview.
  *
  * Talks only to /api/*, so it drives any profile without knowing anything about
  * the application behind it.
@@ -10,49 +10,95 @@ import { renderBeats, wireSave } from './beats.js';
 import { wireConnect } from './connect.js';
 import { renderPresent, wirePresent } from './present.js';
 import { wireStages, onAfterRun, runStage } from './runner.js';
+import { listedApps, resolvePick } from './apps-list.js';
+import { bindLlmFields, llmPicks, fillLlmPicks } from './llm-fields.js';
+import { chosenTarget, lengthLabel, walkSpawnArgs, recutConfirm } from './walk-args.js';
+import { wireHelp } from './help.js';
 
 // ── Apps ────────────────────────────────────────────────────────────────────
-async function loadApps(preferDir) {
+async function fetchApps() {
   state.apps = await api('/api/apps');
-  // Fetched once: the offered lengths are a property of herocap, not of an app.
+  // Fetched once: the offered lengths are a property of cofisample, not of an app.
   if (!state.presets) state.presets = await api('/api/presets');
-  const sel = $('#apps');
-  sel.innerHTML = '';
-  if (state.apps.length === 0) {
-    sel.append(el('option', null, 'no applications yet'));
-    sel.disabled = true;
-    say('No applications connected. Use “+ connect an application”.');
-    return;
-  }
-  sel.disabled = false;
-  for (const a of state.apps) {
-    // Each option says what the video IS, not just what it is called. Two
-    // entries named "localhost" and "cofiswarm" tell you nothing about which is
-    // a teaser and which is a walkthrough.
-    const o = el('option', null, `${a.name}${appShape(a)}${a.exists ? '' : '  (missing)'}`);
-    o.value = a.dir;
-    sel.append(o);
-  }
-  const pick = resolvePick(preferDir);
-  sel.value = pick;
-  await selectApp(pick);
 }
 
 /**
- * Which app the page opens on: a directory, or the short name from `?app=`.
+ * Rebuild the header picker and the connect-form name list from `state.apps`.
  *
- * The name form exists because the UI is itself something you point a camera at,
- * and "whichever app happens to be first in the registry" is not a thing anyone
- * can film — the opening frame showed an unrelated project. A bad name is said
- * out loud rather than silently ignored: landing on the wrong app looks exactly
- * like landing on the right one.
+ * Called after a connect so the new profile is a choice, and when the connect
+ * dialog opens so an app registered from the CLI while this tab sat idle is
+ * not missing. Does not load beats — the connect button must not wipe the log.
  */
-function resolvePick(want) {
-  if (!want) return state.apps[0].dir;
-  const hit = state.apps.find((a) => a.dir === want) || state.apps.find((a) => a.name === want);
-  if (hit) return hit.dir;
-  say(`⚠ no connected application called "${want}" — opening ${state.apps[0].name}`);
-  return state.apps[0].dir;
+function paintPicker() {
+  const sel = $('#apps');
+  sel.innerHTML = '';
+  const apps = listedApps(state.apps);
+  fillNameList(apps);
+  if (apps.length === 0) {
+    sel.append(el('option', null, 'no applications yet'));
+    sel.disabled = true;
+    return null;
+  }
+  sel.disabled = false;
+  // A blank first option so the closed select does not look like an app is
+  // already chosen. Native selects otherwise pick option 0 — which used to be
+  // whichever name sorted first.
+  const blank = el('option', null, 'pick an application');
+  blank.value = '';
+  sel.append(blank);
+  for (const a of apps) {
+    // Name only: the closed native select is 260px, and "demo-app · 0:36, 5
+    // screens" truncated to an empty-looking box. Length lives on the re-cut
+    // chips beside it.
+    const o = el('option', null, a.name);
+    o.value = a.dir;
+    o.title = `${a.name}${appShape(a)}`;
+    sel.append(o);
+  }
+  return sel;
+}
+
+function fillNameList(apps) {
+  const list = $('#appnames');
+  if (!list) return;
+  list.innerHTML = '';
+  for (const a of apps) {
+    const o = document.createElement('option');
+    o.value = a.name;
+    list.append(o);
+  }
+}
+
+async function rebuildPicker() {
+  await fetchApps();
+  const sel = paintPicker();
+  if (!sel) {
+    showStudio(false);
+    return;
+  }
+  const pick = resolvePick(state.apps, state.dir);
+  sel.value = pick || '';
+  showStudio(!!pick);
+}
+
+async function loadApps(preferDir) {
+  await fetchApps();
+  const sel = paintPicker();
+  if (!sel) {
+    showStudio(false);
+    return;
+  }
+  const pick = resolvePick(state.apps, preferDir);
+  sel.value = pick || '';
+  if (preferDir && !pick) say(`⚠ no connected application called "${preferDir}"`);
+  await selectApp(pick);
+}
+
+function showStudio(on) {
+  const welcome = $('#welcome');
+  const main = $('#main');
+  if (welcome) welcome.hidden = on;
+  if (main) main.hidden = !on;
 }
 
 /** "  ·  1:15, 5 screens" — the shape of an app's video, for the picker. */
@@ -65,12 +111,12 @@ function appShape(a) {
 }
 
 /**
- * The one-click re-cuts, and what the app currently is.
+ * The one-click re-cuts, and the length Walk / Forget will overwrite at.
  *
  * Re-fitting needs no capture — it re-times beats.json — so offering it per app
- * is offering the thing you would otherwise run a command for. The current
- * length is shown as selected rather than as another button, because asking for
- * the length you already have should not look like an action.
+ * is offering the thing you would otherwise run a command for. The chip they
+ * last picked is selected even when it already matches the video, because Walk
+ * and Forget use that pick instead of the last cut's measured length.
  */
 async function renderLengths(app) {
   const box = $('#lengths');
@@ -78,18 +124,30 @@ async function renderLengths(app) {
   box.innerHTML = '';
   if (!app?.exists || app.error) return;
 
+  const chosen = state.wantTarget || app.preset || null;
   box.append(el('span', 'muted small', 'Re-cut to:'));
   for (const p of state.presets || []) {
     const isNow = app.preset === p.target;
-    const b = el('button', isNow ? 'chip chip-on' : 'chip', p.label);
-    b.title = isNow ? `already about ${p.label}` : `re-time this video to ${p.label}`;
-    b.disabled = isNow;
-    b.onclick = () => refit(app.dir, p.target, p.label);
+    const isChosen = chosen === p.target;
+    const b = el('button', isChosen ? 'chip chip-on' : 'chip', p.label);
+    b.title = isNow
+      ? `already about ${p.label} — Walk / Forget will recut at this length`
+      : `re-time this video to ${p.label}`;
+    b.onclick = () => pickLength(app, p);
     box.append(b);
   }
   if (app.renderedLength) {
     box.append(el('span', 'muted small', `rendered: ${app.renderedLength}`));
   }
+}
+
+function pickLength(app, p) {
+  state.wantTarget = p.target;
+  if (app.preset === p.target) {
+    renderLengths(app);
+    return;
+  }
+  refit(app.dir, p.target, p.label);
 }
 
 /**
@@ -110,14 +168,27 @@ async function refit(dir, target, label) {
 }
 
 async function selectApp(dir) {
-  state.dir = dir;
+  state.dir = dir || null;
   state.dirty = false;
   $('#save').disabled = true;
   $('#savenote').textContent = '';
+  $('#log').textContent = '';
+  if (!dir) {
+    state.spec = null;
+    showStudio(false);
+    $('#appurl').textContent = '';
+    const lengths = $('#lengths');
+    if (lengths) lengths.innerHTML = '';
+    const list = $('#beatlist');
+    if (list) list.innerHTML = '';
+    const count = $('#beatcount');
+    if (count) count.textContent = '';
+    return;
+  }
+  showStudio(true);
   const app = state.apps.find((a) => a.dir === dir);
   $('#appurl').textContent = app?.url || '';
   await renderLengths(app);
-  $('#log').textContent = '';
   try {
     state.spec = await api(`/api/beats?dir=${encodeURIComponent(dir)}`);
     renderBeats();
@@ -144,20 +215,18 @@ async function refreshStatus() {
   if (t) {
     add('beats', String(t.beats));
     add('length', `${t.duration ?? '?'}s`);
-    add('degapped', t.degapped ? 'yes' : 'no', t.degapped ? 'good' : 'warn');
-    if (t.gaps) add('dead air', `${t.deadAir.toFixed(1)}s`, 'warn');
-    add('failures', t.failures.length ? t.failures.join(', ') : 'none',
+    add('dead air', t.degapped ? 'cut' : 'still in the take', t.degapped ? 'good' : 'warn');
+    if (t.gaps) add('about', `${t.deadAir.toFixed(1)}s`, 'warn');
+    add('missed steps', t.failures.length ? t.failures.join(', ') : 'none',
       t.failures.length ? 'bad' : 'good');
   } else {
-    add('timeline', 'none yet — capture first', 'warn');
+    add('recording', 'none yet — Make video', 'warn');
   }
-  add('video', s.files.mp4 ? 'rendered' : 'not rendered', s.files.mp4 ? 'good' : 'warn');
+  add('video', s.files.mp4 ? 'ready' : 'not yet', s.files.mp4 ? 'good' : 'warn');
   if (s.files.mp4) {
-    // AV1 is the smallest cut and optional; saying it is absent is the only hint
-    // that this ffmpeg has no libsvtav1.
-    add('av1', s.files.av1 ? 'yes' : 'no', s.files.av1 ? 'good' : 'warn');
+    add('compact copy', s.files.av1 ? 'yes' : 'no', s.files.av1 ? 'good' : 'warn');
     if (!s.files.manifest) {
-      add('⚠', 'no dist/manifest.json — re-run render', 'warn');
+      add('⚠', 'export is incomplete — Export again', 'warn');
     }
   }
   renderNarration(s, add);
@@ -165,7 +234,7 @@ async function refreshStatus() {
   renderPresent(s);
   // The stale-cut trap render.sh refuses on, surfaced before you hit it.
   if (s.files.cut && t && !t.degapped) {
-    add('⚠', 'a stale degapped cut is present — render will refuse', 'bad');
+    add('⚠', 'an old trimmed cut is in the way — Cut silence or record again', 'bad');
   }
   await renderPreview(s);
 }
@@ -195,7 +264,7 @@ function renderNarration(s, add) {
 }
 
 /**
- * The app's own startup steps. herocap cannot bring someone else's application
+ * The app's own startup steps. cofisample cannot bring someone else's application
  * up — that is per-app knowledge — so the profile declares it and the UI shows
  * it rather than pretending a Capture button is all you need.
  */
@@ -204,7 +273,7 @@ function renderStartup(steps) {
   box.innerHTML = '';
   if (!steps || steps.length === 0) { box.hidden = true; return; }
   box.hidden = false;
-  box.append(el('strong', null, 'Before capturing, bring the app up:'));
+  box.append(el('strong', null, 'Before recording, bring the app up:'));
   const ol = el('ol');
   for (const st of steps) ol.append(el('li', null, st));
   box.append(ol);
@@ -220,7 +289,7 @@ async function renderPreview(s) {
   const box = $('#preview');
   box.innerHTML = '';
   if (!s.files.mp4 && !s.files.webm) {
-    box.append(el('p', 'muted small', 'Nothing rendered yet. Run build.'));
+    box.append(el('p', 'muted small', 'Nothing to play yet. Make a video.'));
     return;
   }
   const q = encodeURIComponent(state.dir);
@@ -278,35 +347,124 @@ function source(src, type) {
 /**
  * The autonomous loop for the app that is open.
  *
- * runStage, not a bare fetch: /api/run answers with an SSE stream and already
- * owns the running-lock, the button state and pumping the log — see refit above.
- * The laps and the build box are sent as args because the server validates them
- * (core/server-run.mjs's OPTIONS) and refuses anything outside 1–5 rather than
- * clamping, so a number typed past the input's max arrives as an error in the log
- * instead of silently becoming something else.
+ * Overwrites beats.json at the Re-cut chip they picked and sheds the last
+ * video, so a walk with AI is not a re-time of the previous narrative.
  */
+function currentApp() {
+  return (state.apps || []).find((a) => a.dir === state.dir) || null;
+}
+
+function recutArgs() {
+  const app = currentApp();
+  const target = chosenTarget({
+    wantTarget: state.wantTarget,
+    preset: app?.preset,
+    presets: state.presets,
+  });
+  return walkSpawnArgs({
+    laps: Number($('#agentlaps').value) || 3,
+    build: !!$('#agentbuild').checked,
+    target,
+    url: $('#llmurl')?.value,
+    model: $('#llmmodel')?.value,
+  });
+}
+
+function recutLabel() {
+  const app = currentApp();
+  return lengthLabel(chosenTarget({
+    wantTarget: state.wantTarget,
+    preset: app?.preset,
+    presets: state.presets,
+  }), state.presets);
+}
+
 function wireAgent() {
   const btn = $('#doagentrun');
   if (!btn) return;
-  btn.onclick = () => runStage('agent', btn, {
-    laps: Number($('#agentlaps').value) || 3,
-    build: !!$('#agentbuild').checked,
-  });
+  btn.onclick = () => {
+    try {
+      if (state.dirty) {
+        say('Save your beat edits first — this would discard what is on screen.');
+        return;
+      }
+      const ok = window.confirm(recutConfirm({ action: 'walk', label: recutLabel() }));
+      if (!ok) return;
+      runStage('agent', btn, recutArgs());
+    } catch (err) {
+      say(`✗ ${err.message}`);
+    }
+  };
+}
+
+function wireUnlearn() {
+  const btn = $('#dounlearn');
+  if (!btn) return;
+  btn.onclick = async () => {
+    try {
+      if (state.dirty) {
+        say('Save your beat edits first — this would discard what is on screen.');
+        return;
+      }
+      const ok = window.confirm(recutConfirm({ action: 'forget', label: recutLabel() }));
+      if (!ok) return;
+      await runStage('unlearn', btn);
+      await runStage('agent', btn, recutArgs());
+    } catch (err) {
+      say(`✗ ${err.message}`);
+    }
+  };
+}
+
+async function loadLlmServers() {
+  const urlEls = [$('#tourllmurl'), $('#llmurl')];
+  const modelEls = [$('#tourllmmodel'), $('#llmmodel')];
+  try {
+    const out = await api('/api/llm');
+    if (out.error) throw new Error(out.error);
+    const picks = llmPicks(out.servers);
+    for (const host of [$('#llmpicks'), $('#tourllmpicks')]) {
+      fillLlmPicks(host, picks, {
+        urlEls, modelEls, storage: window.localStorage, missed: out.missed,
+      });
+    }
+    if (picks.length) {
+      for (const id of ['#llmopts', '#llmbox']) {
+        const box = $(id);
+        if (box) box.open = true;
+      }
+    }
+  } catch (err) {
+    say(`✗ LLM scan: ${err.message}`);
+    for (const host of [$('#llmpicks'), $('#tourllmpicks')]) {
+      fillLlmPicks(host, [], { urlEls, modelEls, storage: window.localStorage });
+    }
+  }
 }
 
 // ── Wiring ──────────────────────────────────────────────────────────────────
 $('#apps').onchange = (e) => selectApp(e.target.value);
 wireStages();
 wireAgent();
+wireUnlearn();
+bindLlmFields(
+  [$('#tourllmurl'), $('#llmurl')],
+  [$('#tourllmmodel'), $('#llmmodel')],
+  window.localStorage,
+);
+loadLlmServers();
 onAfterRun(refreshStatus);
 wirePresent();
 wireSave();
-wireConnect(loadApps);
+wireConnect(loadApps, { refreshList: rebuildPicker });
+wireHelp();
+const welcomeGo = $('#welcomeconnect');
+if (welcomeGo) welcomeGo.onclick = () => $('#connect').click();
 window.addEventListener('beforeunload', (e) => {
   if (state.dirty) { e.preventDefault(); e.returnValue = ''; }
 });
 
-// `?app=demo-app` opens straight on one application, so a link (or a capture)
-// lands somewhere deterministic instead of on whatever is first in the registry.
+// Blank unless `?app=` names one — a link (or a capture of this UI) has to
+// land somewhere deterministic. Reloading must not reopen whoever was last.
 loadApps(new URLSearchParams(location.search).get('app'))
   .catch((err) => say(`✗ ${err.message}`));

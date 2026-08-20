@@ -13,7 +13,7 @@
  * the wrong control and reports success is worse than one beat that failed.
  *
  * `--repair` therefore needs no API key, which is the same bargain every other
- * key path in herocap makes (`--writer heuristic`, `--provider say`). A model
+ * key path in cofisample makes (`--writer heuristic`, `--provider say`). A model
  * can still be supplied to core/repair-loop.mjs as `propose`; this is what runs
  * when none is.
  *
@@ -168,7 +168,7 @@ export function proposeRepair(opts = {}) {
       // the selector this label was anchored to when it last succeeded, and
       // exactly one of the offers is that selector, then which one this beat
       // meant is known — by the same standard `offers` itself is trusted, which
-      // is that herocap observed it rather than reasoned about it.
+      // is that cofisample observed it rather than reasoned about it.
       const chose = opts.anchors?.[beat.label]?.chose?.selector
         || opts.anchors?.[beat.text]?.chose?.selector;
       const remembered = chose ? matches.filter((m) => m.selector === chose) : [];

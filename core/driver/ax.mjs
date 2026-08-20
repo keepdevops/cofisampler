@@ -1,8 +1,8 @@
 /**
- * The macOS accessibility driver — herocap looking at a native app that never
+ * The macOS accessibility driver — cofisample looking at a native app that never
  * agreed to be filmed.
  *
- * The ImGui driver needs the application to vendor herocap_bridge.cpp. This one
+ * The ImGui driver needs the application to vendor cofisample_bridge.cpp. This one
  * needs nothing from the app at all, because macOS already publishes a widget
  * tree for every process. What it gives up in exchange is precision: AX reports
  * the whole tree including things that are not on screen, so ax-map.mjs filters
@@ -36,12 +36,12 @@ export const surface = () => import('./ax-surface.mjs');
 export function available(config = {}) {
   // Only "is a target named". Whether the app is running is a question probe()
   // answers with a real error — see the comment on imgui's available().
-  return !!(config.bundleId || config.pid || process.env.HEROCAP_APP_PID);
+  return !!(config.bundleId || config.pid || process.env.COFISAMPLE_APP_PID);
 }
 
 export function unavailableReason() {
   return 'no application named. Set driver.bundleId (e.g. com.apple.TextEdit) '
-    + 'in the profile, or driver.pid / HEROCAP_APP_PID for an app with no bundle';
+    + 'in the profile, or driver.pid / COFISAMPLE_APP_PID for an app with no bundle';
 }
 
 /**
@@ -89,13 +89,13 @@ function isAlive(pid) {
  */
 export function resolveTarget(config = {}) {
   const explicit = config.pid != null && config.pid !== '';
-  const pid = Number(config.pid || process.env.HEROCAP_APP_PID) || null;
+  const pid = Number(config.pid || process.env.COFISAMPLE_APP_PID) || null;
   if (pid) {
     if (!isAlive(pid)) {
-      // Named explicitly, because a stale HEROCAP_APP_PID left in a shell
+      // Named explicitly, because a stale COFISAMPLE_APP_PID left in a shell
       // profile is invisible until something points at it — the wrong pid
       // looks exactly like the right one until it is used.
-      const source = explicit ? 'driver.pid' : 'HEROCAP_APP_PID';
+      const source = explicit ? 'driver.pid' : 'COFISAMPLE_APP_PID';
       throw new Error(
         `ax: pid ${pid} (from ${source}) is not running, so there is nothing to probe. `
         + 'A pid changes every launch — start the app and pass its current pid, '
@@ -111,7 +111,7 @@ export function resolveTarget(config = {}) {
     // the same refusal pidFromLsof makes about two listeners on a port.
     throw new Error(
       `ax: ${pids.length} processes are running ${config.bundleId} (${pids.join(', ')}). `
-      + 'Pick one with driver.pid or HEROCAP_APP_PID');
+      + 'Pick one with driver.pid or COFISAMPLE_APP_PID');
   }
   return { pid: pids[0] || null, from: 'bundleId' };
 }
@@ -122,7 +122,7 @@ export async function probe(target, opts = {}) {
   if (!pid) {
     throw new Error(
       `ax: ${config.bundleId || 'that application'} is not running, so there is nothing to `
-      + 'probe. herocap films a live UI — start it and leave its window on screen.');
+      + 'probe. cofisample films a live UI — start it and leave its window on screen.');
   }
 
   const payload = treeOf(pid, opts);
@@ -192,7 +192,7 @@ export function record(profile, opts = {}) {
 export const scaffold = {
   startupSteps: (driver = {}, name) => [
     `start ${name}${driver.bundleId ? ` (${driver.bundleId})` : ''}`,
-    'leave its window on screen, focused and not minimised — herocap films what is visible',
+    'leave its window on screen, focused and not minimised — cofisample films what is visible',
     'grant Accessibility and Screen Recording to your terminal, or every click is dropped silently',
   ],
   block: (driver = {}) => ({

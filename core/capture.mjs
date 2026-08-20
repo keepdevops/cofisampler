@@ -1,7 +1,7 @@
 /**
- * Stage 1 of the herocap pipeline: record a REAL application UI.
+ * Stage 1 of the cofisample pipeline: record a REAL application UI.
  *
- *   herocap capture --profile <dir> [--url ...] [--out work] [--only id,id]
+ *   cofisample capture --profile <dir> [--url ...] [--out work] [--only id,id]
  *
  * Produces, in the work directory:
  *   base.webm      — smooth screen recording of the whole run (Chromium's own)
@@ -26,6 +26,8 @@ import { collectControls } from './probe-controls.mjs';
 import { offeredControls } from './repair.mjs';
 import { timelineFields } from './beats-schema.mjs';
 import { fingerprint, compareFingerprint, hasEvidence } from './fingerprint.mjs';
+import { leaveOpenDialog } from './dialog.mjs';
+import { isCancel, isCommit } from './refusals.mjs';
 
 /**
  * One recorded beat, as timeline.json holds it: the authored half plus what the
@@ -78,7 +80,7 @@ export async function runCapture(profile, opts = {}) {
   const unknown = [...new Set(beats.map((b) => b.action))].filter((a) => !actions[a]);
   if (unknown.length > 0) {
     throw new Error(
-      `herocap: unknown action(s) ${unknown.join(', ')} in ${profile.beatsPath}. ` +
+      `cofisample: unknown action(s) ${unknown.join(', ')} in ${profile.beatsPath}. ` +
       `Available: ${Object.keys(actions).sort().join(', ')}`);
   }
 
@@ -148,7 +150,7 @@ export async function runCapture(profile, opts = {}) {
       } else {
         const verdict = compareFingerprint(profile.fingerprint, seen);
         for (const w of verdict.warnings) log(`  ⚠ ${w}`);
-        // No "herocap:" prefix — cli.mjs adds one, and two reads like a bug in
+        // No "cofisample:" prefix — cli.mjs adds one, and two reads like a bug in
         // the tool rather than a problem with the run.
         if (verdict.refuse) throw new Error(verdict.reason);
       }
@@ -160,7 +162,8 @@ export async function runCapture(profile, opts = {}) {
     // never opens on a half-painted frame.
     await page.waitForTimeout(1200);
 
-    for (const beat of beats) {
+    for (let i = 0; i < beats.length; i++) {
+      const beat = beats[i];
       const start = since();
       let error = null;
       log(`▸ ${beat.id}  (${beat.action})`);
@@ -198,6 +201,13 @@ export async function runCapture(profile, opts = {}) {
       // the picture sat there for its full length. Every later stage reads the
       // timeline, so the captions after it drifted out of sync with the video.
       await page.waitForTimeout(Math.round((beat.hold || 3) * 1000));
+
+      // Form-opener clicks leave the overlay up for the hold (that is the shot).
+      // Dismiss afterwards unless the next beat is already Cancel or Save.
+      const nextLabel = beats[i + 1]?.text || beats[i + 1]?.label || '';
+      if (!(isCancel(nextLabel) || isCommit(nextLabel))) {
+        await leaveOpenDialog(page, { beat, cursor, log });
+      }
 
       // Measure the highlight target IN ITS FINAL STATE, after the action ran —
       // this is what overlay.mjs draws its ring around.
@@ -255,7 +265,7 @@ export async function runCapture(profile, opts = {}) {
     if (timeline.gaps.length > 0) {
       const dead = timeline.gaps.reduce((a, g) => a + (g.to - g.from), 0);
       log(`  ${timeline.gaps.length} dead-air gap(s), ${dead.toFixed(1)}s total ` +
-          '— run: herocap degap  (before overlay)');
+          '— run: cofisample degap  (before overlay)');
     }
     if (timeline.failures.length > 0) {
       log('  failed beats: ' + timeline.failures.map((f) => f.id).join(', '));
@@ -263,4 +273,22 @@ export async function runCapture(profile, opts = {}) {
   }
 
   return timeline;
+}
+
+/**
+ * Last word of a `build` that encoded anyway after a beat failed on camera.
+ *
+ * Overlay, narrate and render still run — the video is in dist/ — but the
+ * process exits 1 so a missing scene is not a clean run. Without this, the last
+ * lines were render.sh's "preview: cofisample serve" plus the manifest tick, and
+ * the UI's "exited 1" looked like the player had failed to start.
+ */
+export function reportUncleanBuild(log, failures) {
+  const ids = (failures || []).map((f) => f.id || f).filter(Boolean);
+  if (ids.length) {
+    log(`✗ ${ids.length} beat(s) missed on camera: ${ids.join(', ')}`);
+    log('  dist/ has the video anyway. Exit 1 is those missing scenes, not cofisample serve.');
+    return;
+  }
+  log('✗ the run is not clean (a beat never worked). dist/ has the video anyway.');
 }

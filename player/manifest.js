@@ -9,7 +9,7 @@
  * page opens straight from disk, and a type="module" script is CORS-blocked over
  * file://, which would stop the page booting instead of letting it degrade.
  *
- * Exposes one global, window.herocapViewer.
+ * Exposes one global, window.cofisampleViewer.
  */
 
 (() => {
@@ -45,13 +45,13 @@
    */
   function validate(data, url) {
     if (!data || typeof data !== 'object') throw new Error(`${url} is not a JSON object`);
-    if (data.herocap !== SUPPORTED_VERSION) {
+    if (data.cofisample !== SUPPORTED_VERSION) {
       throw new Error(
-        `${url} declares herocap version ${JSON.stringify(data.herocap)}, `
+        `${url} declares cofisample version ${JSON.stringify(data.cofisample)}, `
         + `this player understands ${SUPPORTED_VERSION}`);
     }
     if (!Array.isArray(data.sources) || data.sources.length === 0) {
-      throw new Error(`${url} lists no video sources — run \`herocap render\``);
+      throw new Error(`${url} lists no video sources — run \`cofisample render\``);
     }
     data.sources.forEach((s, i) => {
       if (!s || !s.src || !s.type) {
@@ -144,7 +144,7 @@
         sources: LEGACY_SOURCES,
         poster: LEGACY_POSTER,
         note: `no manifest (${manifestErr.message}) — fell back to dist/chapters.json, `
-            + `${data.chapters.length} chapters. Re-run \`herocap render\` for the `
+            + `${data.chapters.length} chapters. Re-run \`cofisample render\` for the `
             + 'smaller cut and the app palette.',
       });
     } catch (err) {
@@ -161,11 +161,11 @@
           ? `using the built-in chapter list (${n}) — no manifest `
             + `(${manifestErr.message}) and no chapters (${err.message})`
           : `no manifest and no chapter list — ${manifestErr.message}; ${err.message}. `
-            + 'Open this page with `herocap serve`, or run `herocap build` if the '
+            + 'Open this page with `cofisample serve`, or run `cofisample build` if the '
             + 'video has not been rendered yet.',
       });
     }
   }
 
-  window.herocapViewer = { manifestUrl, load, resolveContent, DEFAULT_MANIFEST };
+  window.cofisampleViewer = { manifestUrl, load, resolveContent, DEFAULT_MANIFEST };
 })();

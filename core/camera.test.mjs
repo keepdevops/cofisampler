@@ -1,5 +1,5 @@
 /**
- * The parts of `herocap present` that must be right before a person has given a
+ * The parts of `cofisample present` that must be right before a person has given a
  * take, because a take is not cheap to repeat and some of these failures are
  * invisible until playback.
  *

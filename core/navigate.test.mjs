@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { vetChoice, chooseNext, normalizeAction, bareLabel, ACTION_SCHEMA , buildPrompt } from './navigate.mjs';
-import { mayOperate, DOES_THE_WORK } from './refusals.mjs';
+import { mayOperate, DOES_THE_WORK, pickDialogLeave } from './refusals.mjs';
 
 const controls = [
   { label: 'Configure Agents', kind: 'button' },
@@ -102,10 +102,26 @@ test('"done" ends the branch without being an error', () => {
   assert.equal(v.action, 'done');
 });
 
-test('an action herocap cannot take is refused', () => {
+test('an action cofisample cannot take is refused', () => {
   const v = vetChoice({ action: 'drag', label: 'Projects' }, controls);
   assert.equal(v.ok, false);
-  assert.match(v.reason, /not an action herocap can take/);
+  assert.match(v.reason, /not an action cofisample can take/);
+});
+
+test('selecting a dropdown option is an action cofisample can take', () => {
+  const opts = [{ label: 'alpha', kind: 'option', selector: '#graph' }];
+  const v = vetChoice({ action: 'select', label: 'alpha', why: 'load the other graph' }, opts);
+  assert.equal(v.ok, true);
+  assert.equal(v.action, 'select');
+  assert.equal(v.control.selector, '#graph');
+});
+
+test('clicking an option-shaped control is still a select', () => {
+  // Small models say "click" for everything. The kind is what we observed.
+  const opts = [{ label: 'alpha', kind: 'option', selector: '#graph' }];
+  const v = vetChoice({ action: 'click', label: 'alpha' }, opts);
+  assert.equal(v.ok, true);
+  assert.equal(v.action, 'select');
 });
 
 test('a typing choice carries its text, bounded', () => {
@@ -175,9 +191,12 @@ test('a small model saying "navigate" is understood, not refused', () => {
   assert.equal(v.action, 'click');
 });
 
-test('synonyms map onto the three things herocap can do', () => {
-  for (const verb of ['click', 'press', 'tap', 'select', 'open', 'go', 'follow']) {
+test('synonyms map onto the things cofisample can do', () => {
+  for (const verb of ['click', 'press', 'tap', 'open', 'go', 'follow']) {
     assert.equal(normalizeAction(verb), 'click', verb);
+  }
+  for (const verb of ['select', 'pick', 'choose']) {
+    assert.equal(normalizeAction(verb), 'select', verb);
   }
   for (const verb of ['type', 'enter', 'fill', 'input']) {
     assert.equal(normalizeAction(verb), 'type', verb);
@@ -226,6 +245,19 @@ test('creating records is what a product DOES — those are pressed', () => {
     const v = vetChoice({ action: 'click', label }, [{ label, kind: 'button' }]);
     assert.equal(v.ok, true, `${label} should be pressed`);
   }
+});
+
+test('an open dialog is left by Cancel; Save only if Cancel cannot', () => {
+  const save = { text: 'Save Changes', disabled: false };
+  const cancel = { text: 'Cancel', disabled: false };
+  assert.equal(pickDialogLeave([cancel, save]).text, 'Cancel');
+  assert.equal(pickDialogLeave([
+    { text: 'Save Changes', disabled: true },
+    cancel,
+  ]).text, 'Cancel');
+  assert.equal(pickDialogLeave([save]).text, 'Save Changes');
+  assert.equal(pickDialogLeave([cancel]).text, 'Cancel');
+  assert.equal(pickDialogLeave([]), null);
 });
 
 test('--refuse holds back a control, by decorated or bare name', () => {
@@ -288,7 +320,7 @@ test('a label that merely starts with hashes is not an ImGui id', () => {
 
 test('every refusal category holds against an ImGui-shaped label', () => {
   // One case per reason in refusals.mjs. A driver must not be able to change
-  // what "herocap refuses X" means.
+  // what "cofisample refuses X" means.
   for (const label of ['Delete##node42', 'Destroy workspace###destroy_ws',
     'Log out##logout_btn', 'Sign out###signout',
     'Pay now##checkout_1', 'Purchase credits###buy']) {
@@ -329,7 +361,7 @@ test('a control that displays nothing is still judged by its id', () => {
   // is a safety question, not an identity one: with no visible text the id is
   // the only thing naming the control, so that is what gets judged. Today
   // /^delete\b/ happens to match the raw string; after stripping it would not,
-  // and herocap would quietly gain the ability to press "delete".
+  // and cofisample would quietly gain the ability to press "delete".
   assert.equal(bareLabel('##delete_all'), '', 'nothing is displayed');
   assert.equal(mayOperate('##delete_all').ok, false, 'but it is still a delete button');
   assert.equal(mayOperate('###reset_everything').ok, false);

@@ -1,7 +1,7 @@
 /**
  * Timeline → subtitle sidecars (SRT and WebVTT).
  *
- * herocap burns its captions into the pixels, which is the right call for a
+ * cofisample burns its captions into the pixels, which is the right call for a
  * feed that autoplays muted — but a burned-in caption is invisible to screen
  * readers, to search indexes, and to the platforms that want a real caption
  * file. LinkedIn accepts an SRT alongside a native video upload; Cloudflare
@@ -73,7 +73,7 @@ export function spokenText(beat) {
 export function cuesFromTimeline(timeline) {
   const beats = timeline?.beats;
   if (!Array.isArray(beats)) {
-    throw new Error('subtitles: timeline has no beats array — run "herocap capture"');
+    throw new Error('subtitles: timeline has no beats array — run "cofisample capture"');
   }
   const cues = [];
   for (const beat of beats) {

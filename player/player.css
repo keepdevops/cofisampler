@@ -1,7 +1,7 @@
 /* Hero-video player chrome.
  *
  * Standalone page shared by every profile: it cannot import the recorded app's
- * cascade, so the palette is re-declared here as variables. These are herocap's
+ * cascade, so the palette is re-declared here as variables. These are cofisample's
  * own defaults, not any one application's.
  *
  * A profile does NOT need to fork this file to be on-brand. player.js stamps
@@ -59,7 +59,7 @@
     --color-border-subtle: #e6eaef;
     /* Both primaries that carry text are darkened here — see --color-primary-text.
        Derived from --color-primary, so a profile's stamped brand colour is
-       darkened for contrast rather than replaced by herocap's. */
+       darkened for contrast rather than replaced by cofisample's. */
     --color-primary-dim:  color-mix(in oklab, var(--color-primary) 55%, black);
     --color-primary-text: color-mix(in oklab, var(--color-primary) 45%, black);
     --color-primary-wash: color-mix(in srgb,  var(--color-primary) 9%, transparent);

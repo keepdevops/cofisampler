@@ -2,9 +2,10 @@
  * The registry endpoints: what applications exist, and managing that list.
  *
  * Split from server.mjs so that module stays the router and this stays the one
- * place the browser's app list is assembled. It is also where `herocap apps`
- * and the picker are held to the same story: both read the same registry, and
- * both must agree that forgetting an app never touches its files.
+ * place the browser's app list is assembled. It is also where `cofisample apps`
+ * and the picker are held to the same story: both read the registry plus
+ * profiles sitting in the checkout, and both must agree that forgetting an
+ * app never touches its files.
  */
 
 import { existsSync } from 'node:fs';
@@ -16,6 +17,7 @@ import { scaffoldProfile } from './scaffold.mjs';
 import { tourCommand } from './tour-command.mjs';
 import { agentCommand } from './agent-command.mjs';
 import { describe } from './agent-strategy.mjs';
+import { parseLlmUrl, parseLlmModel } from './llm/config.mjs';
 
 /**
  * Every registered application, with what its video amounts to.
@@ -26,8 +28,8 @@ import { describe } from './agent-strategy.mjs';
  * from files already on disk, so this costs no capture and no network, and is
  * therefore safe on every page load.
  */
-export function appList() {
-  return listApps().map((a) => {
+export function appList(root) {
+  return listApps({ root }).map((a) => {
     const summary = summariseApp(a.dir);
     return { ...a, ...summary, preset: currentPreset(summary.seconds) };
   });
@@ -46,7 +48,7 @@ export async function appsRoute(req, url, ctx) {
   } = ctx;
 
   if (req.method === 'GET' && url.pathname === '/api/apps') {
-    json(res, 200, appList());
+    json(res, 200, appList(ctx.root));
     return true;
   }
 
@@ -62,7 +64,7 @@ export async function appsRoute(req, url, ctx) {
     // Refused rather than registered-and-broken: an entry pointing at something
     // that is not a profile is a row in the picker that fails on every click.
     if (!existsSync(join(dir, 'profile.mjs'))) {
-      json(res, 400, { error: `no profile.mjs in ${dir} — that is not a herocap profile` });
+      json(res, 400, { error: `no profile.mjs in ${dir} — that is not a cofisample profile` });
       return true;
     }
     json(res, 200, addApp(dir, body.name || null));
@@ -114,14 +116,16 @@ export async function appsRoute(req, url, ctx) {
         writer: body.writer || undefined,
         'max-screens': body.maxScreens || undefined,
         'no-follow-buttons': !!body.noFollowButtons,
-        deep: !!body.deep,
+        deep: body.deep !== false,
         'no-press': !!body.noPress,
         refuse: body.refuse || undefined,
         path: body.path || undefined,
         'path-only': !!body.pathOnly,
         'llm-explore': !!body.llmExplore,
         'read-help': !!body.readHelp,
-        llm: body.llm || undefined,
+        llm: body.llm || (body.llmUrl ? 'compatible' : undefined),
+        'llm-url': body.llmUrl ? parseLlmUrl(body.llmUrl) : undefined,
+        'llm-model': body.llmModel ? parseLlmModel(body.llmModel) : undefined,
         settle: body.settle || undefined,
       };
 

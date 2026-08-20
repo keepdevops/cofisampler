@@ -1,29 +1,12 @@
 #!/usr/bin/env bash
 # herocap — single entrypoint. Run: ./scripts/herocap help
 set -euo pipefail
-
-# This file is package.json's `bin`, so it is normally reached through a symlink
-# in node_modules/.bin (or a Homebrew/npm-global equivalent). dirname of the
-# symlink is the wrong directory — resolve the chain first, or REPO_ROOT lands
-# in .bin and every source/CLI path below it is wrong. macOS readlink has no
-# -f, hence the loop.
-_self="${BASH_SOURCE[0]}"
-while [ -L "$_self" ]; do
-  _target="$(readlink "$_self")"
-  case "$_target" in
-    /*) _self="$_target" ;;
-    *)  _self="$(cd "$(dirname "$_self")" && pwd)/$_target" ;;
-  esac
-done
-SCRIPT_DIR="$(cd "$(dirname "$_self")" && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-unset _self _target
 export REPO_ROOT SCRIPT_DIR
 # shellcheck disable=SC1091
 source "$SCRIPT_DIR/herocap-core.sh"
 source "$SCRIPT_DIR/herocap-ux.sh"
-source "$SCRIPT_DIR/herocap-servers.sh"
-source "$SCRIPT_DIR/herocap-shutdown.sh"
 
 cmd="${1:-help}"
 shift || true
@@ -33,7 +16,7 @@ case "$cmd" in
   help|-h|--help) hc_help; exit 0 ;;
   profile)        hc_profile "$@"; exit 0 ;;
   # These create or list profiles, so they must not require one.
-  ui|ux|menu|wizard) hc_require; hc_ui; exit 0 ;;
+  ui|menu)        hc_require; hc_ui; exit 0 ;;
   init|connect)   hc_require; node "$REPO_ROOT/cli.mjs" init "$@"; exit 0 ;;
   probe)          hc_require; node "$REPO_ROOT/cli.mjs" probe "$@"; exit 0 ;;
   # Like init, tour SCAFFOLDS a profile — resolving one first would refuse the
@@ -44,17 +27,6 @@ case "$cmd" in
   # that is already connected, which the resolver would rewrite.
   agent)          hc_require; node "$REPO_ROOT/cli.mjs" agent "$@"; exit 0 ;;
   apps|list)      hc_require; node "$REPO_ROOT/cli.mjs" apps "$@"; exit 0 ;;
-  web|gui)        hc_require; hc_web "$@"; exit 0 ;;
-  # Long-running servers. `up web`, `stop` and `servers` need no profile;
-  # `up serve` does, so it falls through to the resolver below.
-  stop|down)      hc_stop "$@"; exit 0 ;;
-  # Shutdown goes further than stop and must work when no profile resolves —
-  # the usual reason to run it is that a run died and left things behind.
-  shutdown|halt)  hc_shutdown "$@"; exit 0 ;;
-  servers|ps)     hc_servers_status; exit 0 ;;
-  up|start)
-    if [ "${1:-web}" != "serve" ]; then hc_require; hc_up "$@"; exit 0; fi
-    ;;
 esac
 
 hc_require
@@ -62,7 +34,6 @@ hc_resolve_profile "$@"
 set -- ${PASSTHRU[@]+"${PASSTHRU[@]}"}
 
 case "$cmd" in
-  login)             hc_cli login "$@" ;;
   doctor|check)      hc_doctor  "$@" ;;
   capture|record)    hc_capture "$@" ;;
   degap|cut)         hc_degap   "$@" ;;
@@ -72,7 +43,6 @@ case "$cmd" in
   build|all)         hc_build   "$@" ;;
   loop)              hc_loop    "$@" ;;
   serve|preview)     hc_serve   "$@" ;;
-  up|start)          hc_up      "$@" ;;
   status)            hc_status ;;
   clean)             hc_clean   "$@" ;;
   # present spawns ffmpeg to record the camera; the others above that need it

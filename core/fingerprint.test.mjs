@@ -71,7 +71,7 @@ test('a different application answering the same URL is refused', () => {
 test('the refusal says what to do about it', () => {
   // Error messages here name the fix, not just the fault.
   const out = compareFingerprint(LAUNCHER, EVALUATOR);
-  assert.match(out.reason, /herocap init|re-scaffold/i);
+  assert.match(out.reason, /cofisample init|re-scaffold/i);
 });
 
 test('a shared screen name is not enough to pass', () => {

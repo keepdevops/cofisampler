@@ -9,8 +9,8 @@
  * Everything vendor-shaped now lives in core/llm/. This module's job is what it
  * should always have been: the prompt, and the shape of the answer.
  *
- *   herocap script --writer cloud --llm compatible     # a local model
- *   HEROCAP_LLM_URL=http://localhost:11434/v1 herocap script --writer cloud
+ *   cofisample script --writer cloud --llm compatible     # a local model
+ *   COFISAMPLE_LLM_URL=http://localhost:11434/v1 cofisample script --writer cloud
  *
  * What comes back is still not trusted: core/script/apply.mjs whitelists four
  * fields and drops the rest, so the worst a bad generation can do is write a

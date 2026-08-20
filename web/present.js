@@ -82,7 +82,7 @@ function intField(sel, label, min, max) {
 }
 
 /**
- * What the panel will pass to the stage. Absent means "let herocap choose".
+ * What the panel will pass to the stage. Absent means "let cofisample choose".
  *
  * The check takes only the three settings that change what it samples: a
  * countdown or a retry budget means nothing to a run that never asks anyone to
@@ -188,7 +188,7 @@ export function renderPresent(status) {
 export function wirePresent() {
   $('#docheck').onclick = (e) => runStage('check', e.target, chosen('check'));
   $('#dopresent').onclick = (e) => {
-    if (!state.dir) return say('✗ no application selected');
+    if (!state.dir) return say('Connect an application first.');
     const args = chosen('present');
     // Said before the screen is taken over, because once it is, this pane is not
     // visible to explain what just happened.

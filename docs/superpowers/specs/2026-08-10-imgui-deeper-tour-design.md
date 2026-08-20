@@ -100,7 +100,7 @@ and never returns.
 
 **Every candidate passes through `core/refusals.mjs` unchanged.** No new list,
 no per-driver copy — that module holds the entire refusal list precisely so
-"herocap refuses X" is a statement about herocap rather than about one code
+"cofisample refuses X" is a statement about cofisample rather than about one code
 path. It matters more here than anywhere in the browser: a `File` menu holds
 **Quit** (refused: exit), an `Edit` menu holds **Delete** (refused), and
 `Reset` / `Restore defaults` is refused for the reason CLAUDE.md records. A menu
@@ -155,19 +155,19 @@ that it multiplies the current 14 seconds by something like five, and that
 reaching three well-filled minutes needs Stage 2. The length is to be measured
 after Stage 1 and reported, not designed toward.
 
-## Stage 2 — excluded, and not blocked on herocap
+## Stage 2 — excluded, and not blocked on cofisample
 
 Treating each ImGui window, tab bar or dockable panel as a screen — the closest
 native analogue to a route — is **out of scope for this spec**.
 
 The reason is concrete: the bridge payload carries `id`, `label`, `rect`,
 `checkable`, `checked`, `disabled` and nothing else. There is no parent or
-window field, so herocap cannot tell which panel an item belongs to. Grouping by
+window field, so cofisample cannot tell which panel an item belongs to. Grouping by
 `rect` containment was considered and rejected: overlapping and docked ImGui
 windows make it a guess, and a guess about identity is the failure mode this
 codebase has paid for most often.
 
-Stage 2 therefore requires `herocap_bridge.cpp` in the aigui repo to emit a
+Stage 2 therefore requires `cofisample_bridge.cpp` in the aigui repo to emit a
 window id per item. That is a change to a different repository, it is small, and
 it should be made only once Stage 1's measured length shows how much more is
 needed.

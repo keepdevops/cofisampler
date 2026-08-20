@@ -10,7 +10,7 @@ Break this work into tickets.
 3. **Draft vertical slices.**
 
 Each ticket is a **tracer bullet**: a thin slice cutting through every
-integration layer, not a horizontal slice of one layer. In herocap that means a
+integration layer, not a horizontal slice of one layer. In cofisample that means a
 ticket usually touches a probe or a planner, a pure rule, the CLI flag table, and
 a test — and ends with something you can run. "Add the collector" is a horizontal
 slice and a bad ticket; "tour recognises checkboxes and films one" is a vertical

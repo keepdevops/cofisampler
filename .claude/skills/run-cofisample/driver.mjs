@@ -1,20 +1,20 @@
 #!/usr/bin/env node
 /**
- * Drive herocap without a human.
+ * Drive cofisample without a human.
  *
- * herocap films a LIVE application, so "run it" is not one command — it is an
+ * cofisample films a LIVE application, so "run it" is not one command — it is an
  * app to film, a pipeline over that app, and two browser surfaces that only
  * exist while a server is up. This drives all of it headlessly and leaves
  * screenshots on disk, so an agent can see what it did.
  *
- *   node .claude/skills/run-herocap/driver.mjs smoke      # everything, end to end
- *   node .claude/skills/run-herocap/driver.mjs serve-demo # the bundled app to film
- *   node .claude/skills/run-herocap/driver.mjs pipeline   # capture → render
- *   node .claude/skills/run-herocap/driver.mjs player     # preview + screenshot
- *   node .claude/skills/run-herocap/driver.mjs ui         # web UI + screenshot
- *   node .claude/skills/run-herocap/driver.mjs shoot URL OUT.png
+ *   node .claude/skills/run-cofisample/driver.mjs smoke      # everything, end to end
+ *   node .claude/skills/run-cofisample/driver.mjs serve-demo # the bundled app to film
+ *   node .claude/skills/run-cofisample/driver.mjs pipeline   # capture → render
+ *   node .claude/skills/run-cofisample/driver.mjs player     # preview + screenshot
+ *   node .claude/skills/run-cofisample/driver.mjs ui         # web UI + screenshot
+ *   node .claude/skills/run-cofisample/driver.mjs shoot URL OUT.png
  *
- * Everything lands in .claude/skills/run-herocap/out/.
+ * Everything lands in .claude/skills/run-cofisample/out/.
  * Exit code is 0 only if every check passed — safe for CI.
  *
  * Deliberate choices, each of which cost a debugging round:
@@ -22,7 +22,7 @@
  *  - Readiness is POLLED, never slept on. `python3 -m http.server` needs a
  *    beat before it answers, and a fixed sleep is a flake generator.
  *  - The pipeline runs stage by stage and renders with --no-audio rather than
- *    calling `build`. profiles/demo-app pins the Kokoro voice, and herocap
+ *    calling `build`. profiles/demo-app pins the Kokoro voice, and cofisample
  *    refuses to substitute a provider silently — so `build` fails on any
  *    machine without those models. Silent frames are still a real render.
  *  - work/ is wiped first. A capture that died leaves a 0-beat timeline.json
@@ -57,7 +57,7 @@ const log = (m) => process.stdout.write(`${m}\n`);
 const ok = (m) => log(`  ✓ ${m}`);
 const bad = (m) => { failed += 1; log(`  ✗ ${m}`); };
 
-/** Run a herocap command, streaming nothing; return { code, out }. */
+/** Run a cofisample command, streaming nothing; return { code, out }. */
 function hc(args, opts = {}) {
   const r = spawnSync(process.execPath, [join(UNIT, 'cli.mjs'), ...args], {
     cwd: UNIT, encoding: 'utf8', timeout: opts.timeoutMs ?? 600000,
@@ -124,7 +124,7 @@ async function shoot(url, outFile, { width = 1440, height = 900, wait = 1500 } =
 
 function stopAll() {
   for (const { p } of children) { try { p.kill('SIGTERM'); } catch { /* gone */ } }
-  // The preview and web servers are herocap's own; stop any that outlived us.
+  // The preview and web servers are cofisample's own; stop any that outlived us.
   spawnSync('pkill', ['-f', 'player/serve.mjs'], { stdio: 'ignore' });
   spawnSync('pkill', ['-f', 'cli.mjs web'], { stdio: 'ignore' });
   // `tour` registers what it scaffolds, so the controls run would otherwise
@@ -263,7 +263,7 @@ async function controls() {
 }
 
 /**
- * The NAVIGATION path — can herocap reach a second screen?
+ * The NAVIGATION path — can cofisample reach a second screen?
  *
  * `controls` covers finding and driving a control once you are on the screen it
  * lives on. Nothing covered GETTING there, and the two failure modes below are
@@ -503,7 +503,7 @@ const [cmd = 'smoke', ...rest] = process.argv.slice(2);
 try {
   switch (cmd) {
     case 'smoke':
-      log('herocap smoke');
+      log('cofisample smoke');
       if (await serveDemo()) { pipeline(); await player(); await ui(); }
       await controls();
       await nav();

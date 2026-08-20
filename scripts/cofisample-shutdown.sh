@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
-# herocap shutdown — take down everything this checkout left running.
+# cofisample shutdown — take down everything this checkout left running.
 #
-# `herocap stop` already stops the two servers it started, because it started
+# `cofisample stop` already stops the two servers it started, because it started
 # them and wrote a pidfile. This script exists for what has no pidfile: a
 # capture killed with ^C that left a headed Chromium on screen, a `render`
 # interrupted mid-encode with an ffmpeg still burning CPU, a stage the web UI
 # spawned whose parent died, the python fixture server the smoke driver starts.
 #
-# Sourced by scripts/herocap. Run directly it defines functions, calls none, and
+# Sourced by scripts/cofisample. Run directly it defines functions, calls none, and
 # exits 0 — which looks like "shutdown ran and found nothing", the most
 # dangerous silence of the four. Refuse instead.
 if [ "${BASH_SOURCE[0]}" = "${0}" ]; then
-  echo "herocap-shutdown.sh is a library, not a command — scripts/herocap sources it." >&2
-  echo "Run:  ./scripts/herocap shutdown   (--dry-run to look first)" >&2
+  echo "cofisample-shutdown.sh is a library, not a command — scripts/cofisample sources it." >&2
+  echo "Run:  ./scripts/cofisample shutdown   (--dry-run to look first)" >&2
   exit 64
 fi
 # After one of those, `stop` reports "not running" and the machine disagrees.
@@ -24,9 +24,9 @@ fi
 # be PROVEN, never guessed, and there are exactly two proofs:
 #
 #   1. a pidfile, cross-checked against the process's own command line
-#      (herocap-servers.sh already does this; it is sourced, not re-implemented)
+#      (cofisample-servers.sh already does this; it is sourced, not re-implemented)
 #   2. the command line contains this REPO_ROOT — a process cannot be running
-#      `node /Users/x/herocap/cli.mjs` and belong to another project
+#      `node /Users/x/cofisample/cli.mjs` and belong to another project
 #
 # A recording Chromium satisfies neither: Playwright launches it with a temp
 # --user-data-dir and no repo path anywhere in its argv. It is therefore
@@ -34,11 +34,11 @@ fi
 # used then is the recorder's own argument set, not "chromium".
 #
 # Usage:
-#   ./scripts/herocap shutdown              # servers + anything owned by this repo
-#   ./scripts/herocap shutdown --browsers   # also orphaned recording browsers
-#   ./scripts/herocap shutdown --dry-run    # print what it would signal
+#   ./scripts/cofisample shutdown              # servers + anything owned by this repo
+#   ./scripts/cofisample shutdown --browsers   # also orphaned recording browsers
+#   ./scripts/cofisample shutdown --dry-run    # print what it would signal
 #
-# Requires REPO_ROOT + the hc_* helpers; sourced by scripts/herocap.
+# Requires REPO_ROOT + the hc_* helpers; sourced by scripts/cofisample.
 
 HC_SHUTDOWN_DRY=0
 HC_SHUTDOWN_BROWSERS=0
@@ -81,7 +81,7 @@ hc_sd_kill() {
 # it spawned?
 #
 # Both directions matter, and the second one is not obvious. Invoked by its
-# absolute path, `bash /Users/me/herocap/scripts/herocap shutdown` has REPO_ROOT
+# absolute path, `bash /Users/me/cofisample/scripts/cofisample shutdown` has REPO_ROOT
 # in its own argv, and so does every subshell bash forks for the `$(...)` calls
 # below — those are DESCENDANTS, not ancestors, so filtering the parent chain
 # alone still put the script's own subshells on the kill list. Walking each
@@ -94,7 +94,7 @@ hc_sd_is_own() {
   # An ancestor is only ever ours as ITSELF. Matching one during the walk below
   # would swallow its other children too, and a capture started from the same
   # terminal as this shutdown is exactly such a sibling — that mistake made the
-  # script report "none" with two herocap processes still running.
+  # script report "none" with two cofisample processes still running.
   case " $HC_SD_ANCESTORS " in *" $pid "*) return 0 ;; esac
 
   while [ -n "$pid" ] && [ "$pid" != 0 ] && [ "$pid" != 1 ] && [ "$hops" -lt 40 ]; do
@@ -139,12 +139,12 @@ hc_sd_repo_pids() {
 hc_sd_describe() {
   local cmd="$1"
   case "$cmd" in
-    *cli.mjs\ *)          echo "herocap ${cmd#*cli.mjs }" | cut -c1-72 ;;
+    *cli.mjs\ *)          echo "cofisample ${cmd#*cli.mjs }" | cut -c1-72 ;;
     *player/serve.mjs*)   echo "preview player" ;;
     *ffmpeg*)             echo "ffmpeg (encode/overlay)" ;;
     *ffprobe*)            echo "ffprobe" ;;
     *http.server*)        echo "fixture app server" ;;
-    *driver.mjs*)         echo "run-herocap driver" ;;
+    *driver.mjs*)         echo "run-cofisample driver" ;;
     *)                    echo "$cmd" | cut -c1-72 ;;
   esac
 }
@@ -197,10 +197,10 @@ hc_shutdown() {
     esac
   done
 
-  [ -n "${REPO_ROOT:-}" ] || hc_die "shutdown: REPO_ROOT unset — run via ./scripts/herocap"
+  [ -n "${REPO_ROOT:-}" ] || hc_die "shutdown: REPO_ROOT unset — run via ./scripts/cofisample"
 
   local failed=0
-  hc_info "▸ herocap shutdown"
+  hc_info "▸ cofisample shutdown"
   [ "$HC_SHUTDOWN_DRY" = 1 ] && hc_warn "  dry run — nothing will be signalled"
   hc_info "  checkout: $REPO_ROOT"
 
@@ -244,7 +244,7 @@ hc_shutdown() {
   [ "$found" = 1 ] || echo "  none"
 
   # 3. Recording browsers — reported unless asked for. The report has to name
-  #    the flag, or the leftover window looks like something herocap cannot fix.
+  #    the flag, or the leftover window looks like something cofisample cannot fix.
   hc_info ""
   hc_info "recording browsers:"
   # `|| true`: the grep chain exits non-zero when there is no such browser, and
@@ -258,8 +258,8 @@ hc_shutdown() {
     done
   else
     hc_warn "  $(echo "$bpids" | wc -w | tr -d ' ') left running (pid $(echo "$bpids" | tr '\n' ' '))"
-    hc_warn "  these carry no repo path, so they are not provably herocap's:"
-    hc_warn "    ./scripts/herocap shutdown --browsers   # close them too"
+    hc_warn "  these carry no repo path, so they are not provably cofisample's:"
+    hc_warn "    ./scripts/cofisample shutdown --browsers   # close them too"
   fi
 
   # 4. Bookkeeping.
@@ -274,5 +274,5 @@ hc_shutdown() {
     return 1
   fi
   [ "$HC_SHUTDOWN_DRY" = 1 ] && { hc_ok "✔ dry run complete"; return 0; }
-  hc_ok "✔ herocap is down"
+  hc_ok "✔ cofisample is down"
 }

@@ -12,13 +12,14 @@
  *
  * It is a separate module for two reasons: explore.mjs is already at its size
  * budget, and — more usefully — this makes the LLM strictly additive. Delete
- * this file and herocap still tours applications; it just sees fewer of them.
+ * this file and cofisample still tours applications; it just sees fewer of them.
  */
 
 import { probePage } from './probe.mjs';
 import { signature } from './explore.mjs';
 import { digestEvidence } from './evidence.mjs';
 import { chooseNext } from './navigate.mjs';
+import { optionControls, pickOption } from './explore-options.mjs';
 
 /** Labels a model may choose from. Everything visible and clickable, named. */
 /* c8 ignore start — executes in the page, not under the test runner */
@@ -52,6 +53,9 @@ export function collectControls() {
   for (const el of document.querySelectorAll('input[type="text"], input:not([type]), textarea')) {
     add(el, 'input');
   }
+  for (const el of document.querySelectorAll('select, [role="combobox"], [role="listbox"]')) {
+    add(el, 'select');
+  }
   return out.slice(0, 30);
 }
 /* c8 ignore stop */
@@ -66,6 +70,21 @@ export async function performDecision(page, decision, settleMs) {
     await field.fill(decision.text || '', { timeout: 8000 });
     await page.waitForTimeout(settleMs);
     return { selector: control.tag, text: decision.text, action: 'type' };
+  }
+
+  if (decision.action === 'select' || control.kind === 'option') {
+    await pickOption(page, {
+      selector: control.selector,
+      text: control.label,
+      option: control.label,
+    });
+    await page.waitForTimeout(settleMs);
+    return {
+      selector: control.selector,
+      text: control.label,
+      action: 'selectOption',
+      option: control.label,
+    };
   }
 
   // Scoped to clickables: a bare text match hits any node containing the string,
@@ -112,7 +131,10 @@ export async function walkWithLLM(page, opts = {}) {
     }
 
     const here = await probePage(page, { url: page.url(), settleMs: 0, log: () => {} });
-    const controls = await page.evaluate(collectControls);
+    const controls = [
+      ...await page.evaluate(collectControls),
+      ...optionControls(here),
+    ];
 
     const decision = await chooseNext({
       // What earlier tours of this app learned. It widens what the model is
