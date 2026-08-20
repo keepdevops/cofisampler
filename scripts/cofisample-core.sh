@@ -290,6 +290,7 @@ Connect an application (no profile needed):
                       length you pick (--target 1:30)
   agent --url URL     tour it again and again (--laps 3), each lap starting
                       from what the last one learned
+  guide               append a validated beat (proposal or heuristic); --build films it
   unlearn             wipe those lessons and the last video so the next walk
                       starts empty (then Walk overwrites beats at the length you pick)
   probe --url URL     report the handles cofisample can drive on that page
@@ -315,7 +316,7 @@ Other:
   profile [DIR]       show or remember the default profile
   clean [--yes]       remove work/ (add --all to also remove dist/)
   help                this
-  help <topic>        how-to: path, llm, beats, unlearn, pipeline, press, wait
+  help <topic>        how-to: path, llm, beats, edit, unlearn, pipeline, press, guide, wait
 
 Profile resolution:
   --profile DIR  >  $COFISAMPLE_PROFILE  >  .cofisample-profile  >  ./profile.mjs

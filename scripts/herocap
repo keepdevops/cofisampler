@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# herocap — single entrypoint. Run: ./scripts/herocap help
+set -euo pipefail
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+export REPO_ROOT SCRIPT_DIR
+# shellcheck disable=SC1091
+source "$SCRIPT_DIR/herocap-core.sh"
+source "$SCRIPT_DIR/herocap-ux.sh"
+
+cmd="${1:-help}"
+shift || true
+
+# help and profile need no profile resolved; everything else does.
+case "$cmd" in
+  help|-h|--help) hc_help; exit 0 ;;
+  profile)        hc_profile "$@"; exit 0 ;;
+  # These create or list profiles, so they must not require one.
+  ui|menu)        hc_require; hc_ui; exit 0 ;;
+  init|connect)   hc_require; node "$REPO_ROOT/cli.mjs" init "$@"; exit 0 ;;
+  probe)          hc_require; node "$REPO_ROOT/cli.mjs" probe "$@"; exit 0 ;;
+  apps|list)      hc_require; node "$REPO_ROOT/cli.mjs" apps "$@"; exit 0 ;;
+esac
+
+hc_require
+hc_resolve_profile "$@"
+set -- ${PASSTHRU[@]+"${PASSTHRU[@]}"}
+
+case "$cmd" in
+  doctor|check)      hc_doctor  "$@" ;;
+  capture|record)    hc_capture "$@" ;;
+  degap|cut)         hc_degap   "$@" ;;
+  overlay|captions)  hc_overlay "$@" ;;
+  render|encode)     hc_render  "$@" ;;
+  build|all)         hc_build   "$@" ;;
+  loop)              hc_loop    "$@" ;;
+  serve|preview)     hc_serve   "$@" ;;
+  status)            hc_status ;;
+  clean)             hc_clean   "$@" ;;
+  *)                 echo "Unknown: $cmd" >&2; hc_help; exit 1 ;;
+esac
