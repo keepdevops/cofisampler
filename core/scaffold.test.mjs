@@ -72,6 +72,14 @@ test('init does not scaffold a click on a destructive button', () => {
   assert.equal(click.selector, '#go', 'the survivable button is chosen');
 });
 
+test('Cancel is a clickable action, not dropped as chrome', () => {
+  const { beats } = proposeBeats({
+    ...base,
+    buttons: [{ text: 'Cancel', selector: '#c', disabled: false }],
+  }, 'x');
+  assert.equal(beats.find((b) => b.action === 'click')?.selector, '#c');
+});
+
 test('a utility button loses to one that does something', () => {
   // `settings` and `toggle` were dropped from UTILITY when the list moved into
   // refusals.mjs, which quietly promoted a Settings button to headline action.

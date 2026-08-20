@@ -143,8 +143,12 @@ export function isWorkSurface(probe) {
  * `pickButton` drops anything scoring zero or less, so a screen whose ONLY
  * button is "Settings" gets no press. Deliberate — a hero video opening on a
  * settings dialog is not a demonstration — but it is a floor, not a preference.
+ *
+ * Cancel is not on this list. It dismisses a dialog the tour opened, and a
+ * beat that never presses it leaves the overlay up for every later shot.
+ * "Cancel subscription" remains refused via DESTROYS.
  */
-export const UTILITY = /(theme|dark mode|light mode|close|dismiss|cancel|menu|settings|toggle|expand|collapse|help|search|sign in|log ?in)/i;
+export const UTILITY = /(theme|dark mode|light mode|close|dismiss|menu|settings|toggle|expand|collapse|help|search|sign in|log ?in)/i;
 
 /** Opens a blank card or dialog that still has to be filled and saved. */
 export function isFormOpener(label) {
@@ -159,6 +163,26 @@ export function isFormOpener(label) {
 /** Commits that dialog. Not the opener — "+ Add Agent" is not Save. */
 export function isCommit(label) {
   return /^(save|done|ok|apply|confirm)\b/i.test(bareLabel(label));
+}
+
+/** Dismisses it without committing. */
+export function isCancel(label) {
+  return /^cancel\b/i.test(bareLabel(label));
+}
+
+/**
+ * Which footer button to press on an open dialog.
+ *
+ * Save if it is enabled; otherwise Cancel. An Edit Agent card whose Save stays
+ * disabled (no backend picked) would otherwise trap the rest of the capture
+ * behind the overlay.
+ */
+export function pickDialogLeave(buttons = []) {
+  const enabled = (buttons || []).filter((b) => b && !b.disabled);
+  const text = (b) => b.text || b.label || '';
+  return enabled.find((b) => isCommit(text(b)))
+    || enabled.find((b) => isCancel(text(b)))
+    || null;
 }
 
 /** Starts the product so later beats have something to talk to. */

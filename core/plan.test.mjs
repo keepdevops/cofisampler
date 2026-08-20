@@ -260,6 +260,25 @@ test('a destructive button is never the one clicked', () => {
   assert.match(notes.join('\n'), /destroys/);
 });
 
+test('Cancel is pressed — it is a dialog action, not chrome', () => {
+  // UTILITY used to penalise Cancel below the score floor, so a dialog whose
+  // way out is Cancel never got a click beat. Close/Dismiss stay utility.
+  const only = home();
+  only.probe.buttons = [{ text: 'Cancel', selector: '#c', disabled: false }];
+  const { beats } = planTour({ screens: [only], name: 'x' });
+  assert.equal(beats.find((b) => b.action === 'click')?.label, 'Cancel');
+
+  const mixed = home();
+  mixed.probe.buttons = [
+    { text: 'Cancel', selector: '#c', disabled: false },
+    { text: 'Launch Agent Swarm', selector: '#go', disabled: false },
+  ];
+  const labels = planTour({ screens: [mixed], name: 'x' })
+    .beats.filter((b) => b.action === 'click').map((b) => b.label);
+  assert.ok(labels.includes('Cancel'), `Cancel missing from ${labels}`);
+  assert.ok(labels.includes('Launch Agent Swarm'));
+});
+
 test('a button that DOES the work is exactly what gets pressed', () => {
   const h = home();
   h.probe.buttons = [
@@ -631,6 +650,23 @@ test('adding an agent types a description and saves before leaving the card', ()
   const save = actions.findIndex((a) => /Save/.test(a));
   assert.ok(add >= 0 && type > add && save > type,
     `add, type, save in order, got ${actions.join(' → ')}`);
+});
+
+test('one agent card is edited and closed, not every Edit on the roster', () => {
+  const { beats } = planTour({
+    screens: [home({
+      buttons: [
+        { text: '✎ Edit', selector: '#e1', disabled: false },
+        { text: '✎ Edit', selector: '#e2', disabled: false },
+        { text: 'Save Changes', selector: '#s', disabled: false },
+        { text: 'Cancel', selector: '#c', disabled: false },
+      ],
+    })],
+    name: 'x',
+  });
+  const clicks = beats.filter((b) => b.action === 'click').map((b) => b.label);
+  assert.equal(clicks.filter((t) => /Edit/i.test(t)).length, 1, `got ${clicks.join(' → ')}`);
+  assert.ok(clicks.some((t) => /Save Changes/i.test(t)), `dialog left, got ${clicks.join(' → ')}`);
 });
 
 test('an open agent card is edited and saved before Workspace Prompt', () => {

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { vetChoice, chooseNext, normalizeAction, bareLabel, ACTION_SCHEMA , buildPrompt } from './navigate.mjs';
-import { mayOperate, DOES_THE_WORK } from './refusals.mjs';
+import { mayOperate, DOES_THE_WORK, pickDialogLeave } from './refusals.mjs';
 
 const controls = [
   { label: 'Configure Agents', kind: 'button' },
@@ -245,6 +245,18 @@ test('creating records is what a product DOES — those are pressed', () => {
     const v = vetChoice({ action: 'click', label }, [{ label, kind: 'button' }]);
     assert.equal(v.ok, true, `${label} should be pressed`);
   }
+});
+
+test('an open dialog is left by Save if it is enabled, otherwise Cancel', () => {
+  const save = { text: 'Save Changes', disabled: false };
+  const cancel = { text: 'Cancel', disabled: false };
+  assert.equal(pickDialogLeave([cancel, save]).text, 'Save Changes');
+  assert.equal(pickDialogLeave([
+    { text: 'Save Changes', disabled: true },
+    cancel,
+  ]).text, 'Cancel');
+  assert.equal(pickDialogLeave([cancel]).text, 'Cancel');
+  assert.equal(pickDialogLeave([]), null);
 });
 
 test('--refuse holds back a control, by decorated or bare name', () => {

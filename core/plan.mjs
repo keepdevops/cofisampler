@@ -23,7 +23,7 @@ import { screenBeats } from './plan-screen.mjs';
 import { orderScreensByFlow } from './knowledge/flows.mjs';
 
 import { mayOperate, bareLabel, UTILITY, AGENT_WORK, workBoost, isWorkSurface,
-  isFormOpener, isCommit, isStarter, isTeardown } from './refusals.mjs';
+  isFormOpener, isCommit, isStarter, isTeardown, pickDialogLeave } from './refusals.mjs';
 import { isSpecific } from './selector-rank.mjs';
 import { isPlaceName } from './explore-nav.mjs';
 
@@ -335,7 +335,9 @@ export function planTour(opts = {}) {
 
     const allOpeners = buttons.filter((b) => isFormOpener(b.text || ''));
     const edits = allOpeners.filter((b) => /^edit\b/i.test(bareLabel(b.text || '')));
-    const openers = edits.length ? edits : allOpeners;
+    // One card, then Save or Cancel. Clicking every ✎ Edit on the roster opens
+    // a modal the rest of the capture cannot reach through.
+    const openers = (edits.length ? edits : allOpeners).slice(0, 1);
     const allStarters = buttons.filter((b) => isStarter(b.text || ''));
     const launches = allStarters.filter((b) => /^launch\b/i.test(bareLabel(b.text || '')));
     const starters = launches.length ? launches : allStarters.slice(0, 1);
@@ -344,7 +346,7 @@ export function planTour(opts = {}) {
       : [];
     const tearing = buttons.filter((b) => isTeardown(b.text || ''));
     const teardowns = i === teardownAt ? tearing : [];
-    const used = new Set([...allOpeners, ...allStarters, ...commits, ...tearing]);
+    const used = new Set([...openers, ...allStarters, ...commits, ...tearing]);
     // A form is one arc (open → type → save). A launched work surface is
     // launch → prompt → named places (Live Statistics), not Run + Session + New.
     const rest = openers.length
@@ -356,6 +358,10 @@ export function planTour(opts = {}) {
     emitClicks(openers);
     if (openers.length) emitType(false);
     emitClicks(commits);
+    if (openers.length && commits.length === 0) {
+      const leave = pickDialogLeave(fresh);
+      if (leave) emitClicks([leave]);
+    }
     emitClicks(starters);
     if (isWorkSurface(probe)) emitType(true);
     emitClicks(rest);

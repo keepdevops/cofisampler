@@ -22,6 +22,7 @@ import { isSpecific } from '../core/selector-rank.mjs';
 // Every `timeout` in a beats.json is in SECONDS. It used to be milliseconds
 // here and seconds everywhere else — see timeoutMs for what that cost.
 import { timeoutMs } from '../core/beats-schema.mjs';
+import { leaveOpenDialog } from '../core/dialog.mjs';
 import { interactActions } from './interact.mjs';
 
 const settle = (page, pacing) => page.waitForTimeout(Math.round((pacing?.settle ?? 0.45) * 1000));
@@ -143,6 +144,7 @@ export const builtinActions = {
     await glideClick(page, cursor, loc, beat.label || sel, beat.glideMs ?? 650);
     if (beat.expect) await visible(page, beat.expect, beat, timeoutMs(beat.timeout, 20, beat));
     log(`  clicked ${beat.label || sel}`);
+    await leaveOpenDialog(page, { beat, cursor, log });
   },
 
   /** Move the cursor onto an element without clicking — for a callout shot. */
