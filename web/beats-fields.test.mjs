@@ -11,7 +11,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readNarration, writeNarration } from './beats-fields.js';
+import { readNarration, writeNarration, writePosition } from './beats-fields.js';
 
 test('an absent narration speaks the caption', () => {
   assert.deepEqual(readNarration({ caption: 'Hi' }), { text: '', silent: false });
@@ -44,4 +44,12 @@ test('the silent flag is false, not an empty string', () => {
   const beat = { caption: 'Hi', narration: 'Meet the product.' };
   writeNarration(beat, { text: 'ignored when silent', silent: true });
   assert.equal(beat.narration, false);
+});
+
+test('writePosition only accepts the overlay slots', () => {
+  const beat = {};
+  writePosition(beat, 'center');
+  assert.equal(beat.position, 'center');
+  writePosition(beat, 'middle');
+  assert.equal(beat.position, 'bottom');
 });

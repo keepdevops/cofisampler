@@ -258,3 +258,16 @@ test('an authored field outside the list does not reach the timeline', () => {
   const f = timelineFields({ id: 'x', selector: '#a', weight: 50, hold: 3 });
   assert.deepEqual(Object.keys(f).sort(), ['caption', 'chapter', 'id', 'position']);
 });
+
+test('an unknown video key is a warning, not a silent no-op', () => {
+  const found = warnings(spec([ok()], { video: { url: 'http://x', wdith: 1600 } }));
+  assert.match(joined(found), /video.*"wdith"/);
+  assert.match(joined(found), /width/);
+});
+
+test('pacing.captionFade in milliseconds is refused', () => {
+  assert.match(
+    joined(problems(spec([ok()], { pacing: { captionFade: 35000 } }))),
+    /SECONDS/,
+  );
+});

@@ -41,6 +41,19 @@ test('never lets a writer set a selector, action or hold', () => {
   assert.match(out.notes.join('\n'), /ignored "action"/);
 });
 
+test('never lets a writer invent highlight, theme or caption position', () => {
+  const out = applyScript(beats(), {
+    lines: [{
+      id: '90-do', highlight: '#x', theme: 'light', position: 'center', caption: 'Ship it.',
+    }],
+  });
+  assert.equal(out.beats[2].highlight, undefined);
+  assert.equal(out.beats[2].position, undefined);
+  assert.match(out.notes.join('\n'), /ignored "highlight"/);
+  assert.match(out.notes.join('\n'), /ignored "theme"/);
+  assert.match(out.notes.join('\n'), /ignored "position"/);
+});
+
 test('refuses a caption too long to lay out, and keeps the old one', () => {
   const long = 'x'.repeat(CAPTION_HARD + 1);
   const out = applyScript(beats(), { lines: [{ id: '01-open', caption: long }] });

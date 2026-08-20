@@ -69,11 +69,11 @@ export const COMMON = {
 
   selector: sel('what the beat operates on'),
   label: str('what to call the target in logs and in a repair'),
-  highlight: sel('drawn around this element while the beat runs'),
+  highlight: sel('drawn around this element while the beat runs — measured at capture; applyScript must not invent this'),
   text: str('the words to type, or the text that disambiguates a target'),
 
   hold: secs('how long to stay on this beat after the action'),
-  position: str('where the caption sits: top, center or bottom'),
+  position: str('where the caption sits: top, bottom, center (title plate), left or right'),
   weight: num('what fit.mjs drops first — higher survives longer'),
   pinned: bool('fit.mjs may never drop this beat'),
   needs: str('id of a beat this one depends on; fit drops dependants together'),
@@ -86,6 +86,30 @@ export const COMMON = {
   // the first click on focusing an unfocused panel, so the real press lands on
   // nothing — see the _why-focusfirst notes in profiles/aigui-deep.
   focusFirst: { ...sel('a harmless control to click first, to spend the focus click'), drivers: ['native'] },
+};
+
+/**
+ * Spec-level look and length. Same shape as COMMON so doctor can name a typo
+ * in `video{}` / `pacing{}` the way it already names one on a beat.
+ *
+ * A writer (`applyScript`) must not set these. Theme and frame size live here
+ * or in profile.mjs — never in a generated caption line.
+ */
+export const VIDEO = {
+  width: num('capture viewport width in px — wrong size letterboxes or crops; recapture to change'),
+  height: num('capture viewport height in px'),
+  fps: num('recording frame rate'),
+  theme: str('Playwright colorScheme: dark or light — the filmed app, not the overlay palette'),
+  url: str('page the browser driver opens; native profiles may omit this'),
+  title: str('product name on the title plate and in the player'),
+  tagline: str('line under the title on a center-position plate'),
+  captionFade: secs('overlay crossfade; prefer pacing.captionFade — overlay reads that first'),
+};
+
+export const PACING = {
+  settle: secs('pause after an action before the next (goto skips this)'),
+  captionFade: secs('how long caption/ring layers fade in and out — overlay, no recapture'),
+  typeDelay: num('ms between typed characters'),
 };
 
 /** Fields specific to one action. Never redeclare a COMMON field here. */

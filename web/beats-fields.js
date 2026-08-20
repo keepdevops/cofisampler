@@ -14,6 +14,11 @@
  * then fails to boot (empty picker, no beats).
  */
 
+/** Same ceiling as core/script/apply.mjs CAPTION_SOFT — feeds autoplay muted. */
+export const CAPTION_SOFT = 52;
+
+export const CAPTION_POSITIONS = ['bottom', 'top', 'center', 'left', 'right'];
+
 export function readNarration(beat) {
   if (beat?.narration === false) return { text: '', silent: true };
   if (typeof beat?.narration === 'string') return { text: beat.narration, silent: false };
@@ -28,4 +33,9 @@ export function writeNarration(beat, { text, silent }) {
   const spoken = String(text ?? '').replace(/\s+/g, ' ').trim();
   if (spoken) beat.narration = spoken;
   else delete beat.narration;
+}
+
+export function writePosition(beat, value) {
+  const pos = String(value || 'bottom');
+  beat.position = CAPTION_POSITIONS.includes(pos) ? pos : 'bottom';
 }

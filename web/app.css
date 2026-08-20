@@ -188,6 +188,9 @@ label input { margin-top: var(--space-xs); }
 .beat .tools button { padding: 2px 9px; font-size: 12px; background: transparent; }
 .beat.failed { border-color: var(--danger); }
 .beat .hold { width: 70px; }
+.beat .pos { width: 7.2em; background: var(--bg); }
+.beat .caplen { display: block; margin-top: 2px; }
+.beat .caplen.warn { color: var(--warn); }
 
 /* App startup steps — declared by the profile, since cofisample cannot know how to
    start someone else's application. */

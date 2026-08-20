@@ -509,6 +509,7 @@ async function main() {
     await runOverlay({
       work,
       themeTokens: profile.themeTokens,
+      captionFade: profile.spec.pacing?.captionFade ?? profile.spec.video?.captionFade,
       // What the player calls this app. Optional in beats.json; the profile
       // name is a usable fallback because it is always present.
       title: profile.spec.video.title || profile.name,

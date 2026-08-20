@@ -80,6 +80,17 @@ test('wait is for a finished result, not the first spinner', () => {
   assert.match(body, /connect/);
 });
 
+test('look is the director palette and refuses Walk plus off-box frames', () => {
+  const body = lookupTopic('look').lines.join('\n');
+  assert.match(body, /themeTokens/);
+  assert.match(body, /highlight/);
+  assert.match(body, /captionFade/);
+  assert.match(body, /--target|fit/);
+  assert.match(body, /Walk/);
+  assert.match(body, /poster\.jpg/);
+  assert.match(body, /applyScript/);
+});
+
 test('unknown topic names the ones that exist', () => {
   assert.throws(() => lookupTopic('telepathy'), /telepathy/);
   assert.throws(() => lookupTopic('telepathy'), new RegExp(topicIds().join(', ')));

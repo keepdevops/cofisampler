@@ -7,7 +7,7 @@
  */
 
 import { $, el, api, say, state, markDirty } from './shared.js';
-import { readNarration, writeNarration } from './beats-fields.js';
+import { readNarration, writeNarration, writePosition, CAPTION_SOFT, CAPTION_POSITIONS } from './beats-fields.js';
 import { renderTourMap } from './tour-map.js';
 
 export function renderBeats() {
@@ -40,9 +40,18 @@ export function renderBeats() {
 
     const cap = el('input', 'caption');
     cap.value = b.caption || '';
-    cap.placeholder = 'caption shown over this beat';
-    cap.oninput = () => { b.caption = cap.value; markDirty(); };
+    cap.placeholder = `caption shown over this beat (≤${CAPTION_SOFT} chars)`;
+    cap.title = `Burned into the picture. Keep to ${CAPTION_SOFT} characters — most feeds autoplay muted.`;
+    const capHint = el('span', 'muted small caplen', `${(b.caption || '').length}/${CAPTION_SOFT}`);
+    const paintCap = () => {
+      const n = (b.caption || '').length;
+      capHint.textContent = `${n}/${CAPTION_SOFT}`;
+      capHint.classList.toggle('warn', n > CAPTION_SOFT);
+    };
+    paintCap();
+    cap.oninput = () => { b.caption = cap.value; paintCap(); markDirty(); };
     li.append(cap);
+    li.append(capHint);
 
     const spoken = readNarration(b);
     const mute = el('input');
@@ -68,6 +77,18 @@ export function renderBeats() {
     hold.value = b.hold ?? 3;
     hold.oninput = () => { b.hold = Number(hold.value); markDirty(); };
     row.append(el('span', 'muted small', 'hold s'), hold);
+
+    const pos = el('select', 'pos');
+    pos.title = 'Where the caption card sits. center is a full-frame title plate.';
+    for (const name of CAPTION_POSITIONS) {
+      const opt = document.createElement('option');
+      opt.value = name;
+      opt.textContent = name;
+      pos.append(opt);
+    }
+    pos.value = CAPTION_POSITIONS.includes(b.position) ? b.position : 'bottom';
+    pos.onchange = () => { writePosition(b, pos.value); markDirty(); };
+    row.append(el('span', 'muted small', 'caption'), pos);
 
     const muteLab = el('label', 'pick check');
     mute.onchange = () => {
