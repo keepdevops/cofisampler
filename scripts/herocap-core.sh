@@ -6,14 +6,6 @@
 # Every hc_* function assumes REPO_ROOT and SCRIPT_DIR are exported by the
 # dispatcher, and that hc_resolve_profile has set PROFILE_DIR.
 
-# Run directly this file defines functions, calls none, and exits 0 — silence
-# that reads as "herocap is broken". Say which command was meant instead.
-if [ "${BASH_SOURCE[0]}" = "${0}" ]; then
-  echo "herocap-core.sh is a library, not a command — scripts/herocap sources it." >&2
-  echo "Run:  ./scripts/herocap help" >&2
-  exit 64
-fi
-
 # Colors
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -116,6 +108,7 @@ hc_doctor()  { hc_cli doctor  "$@"; }
 hc_capture() { hc_cli capture "$@"; }
 hc_degap()   { hc_require_ffmpeg; hc_cli degap   "$@"; }
 hc_overlay() { hc_cli overlay "$@"; }
+hc_narrate() { hc_require_ffmpeg; hc_cli narrate "$@"; }
 hc_render()  { hc_require_ffmpeg; hc_cli render  "$@"; }
 
 hc_build() {
@@ -230,8 +223,9 @@ Change the cut without re-recording:
   present             play the finished cut fullscreen and record you narrating
 
 Connect an application (no profile needed):
-  ui | menu           interactive wizard: pick an app, or connect a new one
-  web | gui           browser UI on :4180
+  ui | ux | menu | wizard
+                      interactive wizard: pick an app, or connect a new one
+  web | gui           browser UI on :4180 — visual element picker, beat editor
   init --url URL      probe a running app and scaffold a working profile
   tour --url URL      walk the whole app and scaffold a video of it, at a
                       length you pick (--target 1:30)
@@ -248,6 +242,15 @@ Other:
   serve | preview     preview server on :4173 (Range-aware, so seeking works)
   startup             print the profile's manual startup steps — what to bring
                       up before a capture films an empty page
+
+  Long-running servers (these outlive the terminal you start them from):
+  up [web|serve]      start one detached, and say where it landed
+  stop [web|serve]    stop it — all of them if you name none
+  servers | ps        what is running
+  shutdown            stop everything this checkout left running — servers plus
+                      a killed capture's browser, a half-finished ffmpeg, a
+                      fixture server (--dry-run to look, --browsers to include
+                      orphaned recording windows)
   loop                render a seamless silent loop (trims the outro)
   status              what is in work/ and dist/, and whether it is consistent
   profile [DIR]       show or remember the default profile
