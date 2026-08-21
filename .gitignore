@@ -15,6 +15,9 @@ profiles/*/auth.json
 profiles/*/work/
 profiles/*/dist/
 
+# Last-good demo score. Per-profile run memory, not an authored artefact.
+profiles/*/score-baseline.json
+
 # macOS Finder metadata. Written into any directory the user browses, so it
 # turns up anywhere rather than in one place.
 .DS_Store

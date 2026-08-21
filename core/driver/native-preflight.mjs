@@ -62,10 +62,55 @@ export function executableOf(pid) {
   return r.status === 0 ? commandFromPs(r.stdout) : null;
 }
 
+/** Finder osascript with no timeout is how doctor / Check setup froze. */
+export const SCREEN_SIZE_MS = 2500;
+
+/** One-frame avfoundation probe. A hang here used to look like a TCC denial. */
+export const SCREEN_PROBE_MS = 20000;
+
+/**
+ * Who macOS TCC actually keys Screen Recording / Accessibility against —
+ * this Node binary, and the .app bundle it lives in when Cursor (or similar)
+ * spawned the doctor, not "this terminal".
+ */
+export function recordingGrantee(execPath = process.execPath) {
+  const bin = String(execPath);
+  const m = bin.match(/\/([^/]+\.app)\//);
+  return m ? `${bin} (${m[1]})` : bin;
+}
+
+/**
+ * A killed/hung ffmpeg probe is `status !== 0` the same way a TCC denial is.
+ * Doctor must not tell someone to grant Screen Recording when they already did
+ * and the probe just never returned.
+ */
+export function interpretScreenProbe(shot = {}) {
+  if (shot.status === 0) return { screenRecording: true, screenProbe: 'ok' };
+  const timedOut = shot.error?.code === 'ETIMEDOUT' || shot.signal === 'SIGKILL';
+  if (timedOut) return { screenRecording: false, screenProbe: 'timeout' };
+  return { screenRecording: false, screenProbe: 'denied' };
+}
+
 /** The display size, so a window hanging off the edge can be noticed. */
-export function screenSize() {
-  const r = spawnSync('osascript', ['-e',
-    'tell application "Finder" to get bounds of window of desktop'], { encoding: 'utf8' });
+export function screenSize({ spawn = spawnSync } = {}) {
+  // The cursor shim reads NSScreen. Finder's osascript activates Finder, and
+  // Stage Manager then puts the app being filmed in the sidebar — the same
+  // failure as clicking the cofisample tab at :4180.
+  if (spawn === spawnSync) {
+    try {
+      const bin = ensureCursor(() => {});
+      const r = spawnSync(bin, ['screensize'], {
+        encoding: 'utf8', timeout: SCREEN_SIZE_MS, killSignal: 'SIGKILL',
+      });
+      const j = JSON.parse(String(r.stdout || '').trim());
+      if (Number.isFinite(j.w) && Number.isFinite(j.h) && j.w > 0) {
+        return { w: j.w, h: j.h };
+      }
+    } catch { /* osascript fallback below */ }
+  }
+  const r = spawn('osascript', ['-e',
+    'tell application "Finder" to get bounds of window of desktop'],
+  { encoding: 'utf8', timeout: SCREEN_SIZE_MS, killSignal: 'SIGKILL' });
   const nums = (r.stdout || '').split(',').map((n) => Number(n.trim()));
   return nums.length === 4 && nums.every(Number.isFinite)
     ? { w: nums[2], h: nums[3] } : null;
@@ -129,8 +174,8 @@ export async function observeMachine(config = {}) {
   // in the middle of a capture".
   const shot = spawnSync('ffmpeg', ['-hide_banner', '-v', 'error', '-f', 'avfoundation',
     '-framerate', '30', '-i', String(config.display ?? 1), '-frames:v', '1', '-f', 'null', '-'],
-  { encoding: 'utf8', timeout: 20000 });
-  seen.screenRecording = shot.status === 0;
+  { encoding: 'utf8', timeout: SCREEN_PROBE_MS, killSignal: 'SIGKILL' });
+  Object.assign(seen, interpretScreenProbe(shot));
 
   return seen;
 }
@@ -189,20 +234,32 @@ export function machineReport(seen = {}, opts = {}) {
   }
 
   // The silent one, first among equals.
+  const who = recordingGrantee();
   lines.push(`cursor       ${seen.trusted ? 'Accessibility granted' : 'NOT trusted'}`);
   if (!seen.trusted) {
     problems.push(
-      'this terminal is not trusted for Accessibility, so every synthetic click is '
+      `${who} is not trusted for Accessibility, so every synthetic click is `
       + 'dropped WITHOUT ERROR — the capture would film an app nobody touched. Grant it '
       + 'in System Settings > Privacy & Security > Accessibility');
   }
 
-  lines.push(`screen       ${seen.screenRecording ? 'recording permitted' : 'NOT permitted'}`);
+  lines.push(`screen       ${
+    seen.screenRecording ? 'recording permitted'
+      : seen.screenProbe === 'timeout' ? 'probe TIMED OUT'
+        : 'NOT permitted'
+  }`);
   if (!seen.screenRecording) {
-    problems.push(
-      'Screen Recording is not permitted for this terminal, so avfoundation delivers no '
-      + 'frames and the capture hangs. Grant it in System Settings > Privacy & Security '
-      + '> Screen Recording');
+    if (seen.screenProbe === 'timeout') {
+      problems.push(
+        `ffmpeg's 1-frame avfoundation probe timed out after ${SCREEN_PROBE_MS / 1000}s `
+        + '(killed — not a Screen Recording denial). Re-run Check setup; if it keeps hanging, '
+        + 'ffmpeg is stuck on the capture device');
+    } else {
+      problems.push(
+        `Screen Recording is not permitted for ${who}, so avfoundation delivers no `
+        + 'frames and the capture hangs. Grant it in System Settings > Privacy & Security '
+        + '> Screen Recording (the host app that launched this node, not only Terminal)');
+    }
   }
 
   if (!seen.swiftc) {

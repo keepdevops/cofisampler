@@ -9,15 +9,22 @@
  */
 
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, statSync, readFileSync, unlinkSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SOURCE = join(HERE, 'native-shim.swift');
 const BIN_DIR = join(homedir(), '.cofisample', 'bin');
 const BIN = join(BIN_DIR, 'cofisample-cursor');
+
+/** Bring a pid to the front without talking to the pointer session. */
+function bringForwardViaSystemEvents(pid) {
+  return spawnSync('osascript', ['-e',
+    `tell application "System Events" to set frontmost of (first process whose unix id is ${pid}) to true`],
+  { encoding: 'utf8' });
+}
 
 /**
  * Build the shim if it is missing or older than its source.
@@ -48,12 +55,24 @@ export function ensureCursor(log = () => {}) {
  * on nothing and reports success — which is precisely what happened while
  * Accessibility permission was missing.
  */
-export async function openCursor(log = () => {}) {
-  const bin = ensureCursor(log);
-  const proc = spawn(bin, [], { stdio: ['pipe', 'pipe', 'pipe'] });
+export async function openCursor(log = () => {}, opts = {}) {
+  const bin = opts.bin || ensureCursor(log);
+  const proc = spawn(bin, opts.args || [], { stdio: ['pipe', 'pipe', 'pipe'] });
+  const timeoutMs = Number.isFinite(opts.timeoutMs) ? opts.timeoutMs : 15000;
 
   const waiting = [];
   let buf = '';
+  let dead = null;
+
+  const failAll = (err) => {
+    dead = err;
+    while (waiting.length) {
+      const w = waiting.shift();
+      clearTimeout(w.timer);
+      w.reject(err);
+    }
+  };
+
   proc.stdout.on('data', (d) => {
     buf += d.toString();
     let i = buf.indexOf('\n');
@@ -61,21 +80,50 @@ export async function openCursor(log = () => {}) {
       const line = buf.slice(0, i).trim();
       buf = buf.slice(i + 1);
       const next = waiting.shift();
-      if (next) next(line);
+      if (next) {
+        clearTimeout(next.timer);
+        if (line.startsWith('err')) next.reject(new Error(`native: ${line.slice(4)}`));
+        else next.resolve(line.slice(3).trim());
+      }
       i = buf.indexOf('\n');
     }
   });
   proc.stderr.on('data', (d) => log(`  cursor: ${d.toString().trim()}`));
+  // EPIPE is what a write looks like after the shim has already exited. It is
+  // an 'error' event, not a thrown exception, so a try/catch around write
+  // does not catch it — and an unhandled one takes the web UI down with the
+  // failed tour. Swallow the event and fail any command that is still waiting.
+  proc.stdin.on('error', (err) => {
+    failAll(new Error(`native: cursor shim pipe closed (${err.code || err.message})`));
+  });
+  proc.on('exit', (code, signal) => {
+    const why = signal ? `signal ${signal}` : `code ${code}`;
+    failAll(new Error(`native: cursor shim exited (${why})`));
+  });
 
   const send = (cmd) => new Promise((resolve, reject) => {
-    const timer = setTimeout(
-      () => reject(new Error(`native: the cursor shim did not answer "${cmd}" in 15s`)), 15000);
-    waiting.push((line) => {
-      clearTimeout(timer);
-      if (line.startsWith('err')) reject(new Error(`native: ${line.slice(4)}`));
-      else resolve(line.slice(3).trim());
-    });
-    if (cmd) proc.stdin.write(`${cmd}\n`);
+    if (dead) {
+      reject(dead);
+      return;
+    }
+    const w = { resolve, reject, timer: null };
+    w.timer = setTimeout(() => {
+      const i = waiting.indexOf(w);
+      if (i !== -1) waiting.splice(i, 1);
+      reject(new Error(
+        `native: the cursor shim did not answer "${cmd}" in ${timeoutMs / 1000}s. `
+        + 'It is stuck inside that command (a mouse event that never returned). '
+        + 'Bring the app forward on this Space, confirm Accessibility is granted to this terminal, '
+        + 'and retry — a click that lands in another app\'s mouse-tracking loop hangs the same way.'));
+    }, timeoutMs);
+    waiting.push(w);
+    if (cmd) {
+      try {
+        proc.stdin.write(`${cmd}\n`);
+      } catch (err) {
+        failAll(new Error(`native: cursor shim pipe closed (${err.code || err.message})`));
+      }
+    }
   });
 
   // The shim greets with `ok ready`, or refuses with `err not trusted`. Reading
@@ -85,26 +133,24 @@ export async function openCursor(log = () => {}) {
 
   return {
     raise: async (pid) => {
-      try {
-        return await send(`raise ${pid}`);
-      } catch (err) {
-        // Same fallback, same reason as `dismiss` below: the shim's own AX +
-        // NSRunningApplication.activate stopped bringing aigui forward
-        // mid-session while System Events kept working. `activate(options:)`
-        // is at the mercy of macOS focus-stealing prevention; System Events is
-        // not. Measured, not guessed — the shim failed and this succeeded
-        // against the same pid, seconds apart.
-        const r = spawnSync('osascript', ['-e',
-          `tell application "System Events" to set frontmost of (first process whose unix id is ${pid}) to true`],
-        { encoding: 'utf8' });
-        if (r.status !== 0) {
-          throw new Error(
-            `${err.message}\n  System Events could not raise it either: ${r.stderr?.trim() || 'no reason given'}\n`
-            + '  cofisample films what is on screen — click the app once and run again.');
-        }
-        log(`  raised pid ${pid} via System Events (the shim could not)`);
-        return 'ok raised';
+      const n = Number(pid);
+      if (!Number.isInteger(n) || n <= 0) {
+        throw new Error(`native: raise needs a process id, not ${pid}`);
       }
+      // System Events, never the shim. Swift raise() calls AX on the same
+      // thread that reads stdin; a blocked AX call means the click that
+      // follows is written into a pipe nobody is reading, and Connect reports
+      // `the cursor shim did not answer "click …" in 15s` after the raise
+      // timeout is swallowed by this function's old fallback. Measured
+      // earlier: the shim's AX + activate also failed mid-session while this
+      // same osascript succeeded against the same pid.
+      const r = (opts.bringForward || bringForwardViaSystemEvents)(n);
+      if (r && r.status !== 0) {
+        throw new Error(
+          `native: System Events could not bring pid ${n} to the front: ${r.stderr?.trim() || 'no reason given'}\n`
+          + '  cofisample films what is on screen — click the app once and run again.');
+      }
+      return 'ok raised';
     },
     // System Events rather than the shim's own CGEvent: a synthetic key posted
     // to the HID tap did not reach the app, while this did — proven in the T1
@@ -126,7 +172,11 @@ export async function openCursor(log = () => {}) {
     // so the shim moves there first. Negative scrolls back up.
     scroll: (x, y, ticks) => send(`scroll ${Math.round(x)} ${Math.round(y)} ${Math.round(ticks)}`),
     position: () => send('pos'),
-    close: () => { try { proc.stdin.write('quit\n'); } catch { /* already gone */ } proc.kill(); },
+    close: () => {
+      dead = dead || new Error('native: cursor shim closed');
+      try { if (proc.exitCode == null && proc.signalCode == null) proc.stdin.write('quit\n'); } catch { /* already gone */ }
+      proc.kill();
+    },
   };
 }
 
@@ -159,4 +209,37 @@ export function windowFrame(pid, log = () => {}) {
     throw err;
   }
   return JSON.parse(out);
+}
+
+/**
+ * A still of a screen rectangle, as a JPEG buffer.
+ *
+ * Connect draws hotspots over this, so the rect must be the same coordinate
+ * space the probe's items use — for ImGui that is the bridge's `window`, in
+ * points. `screencapture -R` is also in points. A PNG would be several
+ * megabytes across the HTTP boundary the web UI sits on, the same reason the
+ * browser probe uses JPEG.
+ *
+ * Returns null rather than throwing: Look at it still has the control list if
+ * Screen Recording is denied, and a missing picture is a worse outcome than a
+ * failed connect.
+ */
+export function captureRect(rect) {
+  if (!rect || !Number.isFinite(rect.w) || rect.w < 1
+    || !Number.isFinite(rect.h) || rect.h < 1
+    || !Number.isFinite(rect.x) || !Number.isFinite(rect.y)) {
+    return null;
+  }
+  const dest = join(tmpdir(), `cofisample-shot-${process.pid}.jpg`);
+  const r = spawnSync('screencapture', [
+    '-x', '-t', 'jpg',
+    '-R', `${Math.round(rect.x)},${Math.round(rect.y)},${Math.round(rect.w)},${Math.round(rect.h)}`,
+    dest,
+  ], { encoding: 'utf8' });
+  if (r.status !== 0 || !existsSync(dest)) return null;
+  try {
+    return readFileSync(dest);
+  } finally {
+    try { unlinkSync(dest); } catch { /* leftover jpeg in tmp is harmless */ }
+  }
 }

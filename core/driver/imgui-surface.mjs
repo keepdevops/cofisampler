@@ -41,6 +41,9 @@ export async function exploreLive(opts = {}) {
 
   const cursor = await openCursor(log);
   try {
+    // Clicking cofisample (:4180) sends this window to Stage Manager's strip.
+    // Pull it back before the first probe, not only before the first press.
+    await cursor.raise(pid);
     const surface = {
       probe: () => probeBridge(url, { log: () => {} }),
 
@@ -62,7 +65,10 @@ export async function exploreLive(opts = {}) {
       },
     };
 
-    return exploreNative(surface, opts);
+    // Must await: `return exploreNative(...)` runs this finally as soon as the
+    // inner promise is *returned*, which SIGTERMs the shim during the first
+    // click (`native: cursor shim exited (signal SIGTERM)` at lap 1).
+    return await exploreNative(surface, opts);
   } finally {
     // A tour that threw must not leave the shim running: it holds the cursor.
     cursor.close();

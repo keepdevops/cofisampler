@@ -11,11 +11,19 @@ import { spawnSync } from 'node:child_process';
 import { parseDevices, pickDevice } from './camera.mjs';
 import { runCheck } from './preflight.mjs';
 
+/**
+ * ffmpeg -list_devices with no timeout blocked the web process: Advanced's
+ * camera pickers call this on `/api/devices`, Node is single-threaded, and
+ * AVFoundation waiting on a permission prompt never returns. SIGKILL because
+ * ffmpeg ignores SIGTERM on this probe (same lesson as the native screen shot).
+ */
+export const LIST_DEVICES_MS = 5000;
+
 /** List what this machine can record from. */
-export function listDevices() {
-  const r = spawnSync('ffmpeg',
+export function listDevices({ spawn = spawnSync } = {}) {
+  const r = spawn('ffmpeg',
     ['-hide_banner', '-f', 'avfoundation', '-list_devices', 'true', '-i', ''],
-    { encoding: 'utf8' });
+    { encoding: 'utf8', timeout: LIST_DEVICES_MS, killSignal: 'SIGKILL' });
   // Listing devices IS a non-zero exit for ffmpeg — it has no input to open. A
   // status check here would report every healthy machine as broken.
   const devices = parseDevices(r.stderr || '');

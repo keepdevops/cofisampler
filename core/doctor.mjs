@@ -148,7 +148,14 @@ export async function doctor(profile, flags = {}, log = (m) => process.stdout.wr
       port: flags['bridge-port'] || profile.spec.driver?.port,
       name: profile.name,
     });
-    const native = chosen.checks(seen, { port: seen.port, screen: screenSize(), machineReport });
+    // observe() that did not look at the machine (no port, nothing to film)
+    // must not prompt osascript / Finder here — screenSize() used to have no
+    // timeout and a stuck Finder froze doctor (and the web UI's Check setup).
+    const native = chosen.checks(seen, {
+      port: seen.port,
+      screen: seen.probed === false ? null : screenSize(),
+      machineReport,
+    });
     log('');
     log(`driver       ${driverName}`);
     for (const line of native.lines) log(line);

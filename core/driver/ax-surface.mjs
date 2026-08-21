@@ -48,6 +48,7 @@ export async function exploreLive(opts = {}) {
   const cursor = await openCursor(log);
   const reveal = revealFor(pid, log);
   try {
+    await cursor.raise(pid);
     const surface = {
       probe: () => probeAx(null, { config, log: () => {} }),
 
@@ -73,7 +74,7 @@ export async function exploreLive(opts = {}) {
       reveal,
     };
 
-    return exploreNative(surface, opts);
+    return await exploreNative(surface, opts);
   } finally {
     // A tour that threw must not leave the shim running: it holds the cursor.
     cursor.close();

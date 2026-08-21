@@ -7,13 +7,14 @@
  *
  * Routes
  *   GET  /api/apps                     registered applications
- *   POST /api/probe    {url,settle?}   look at a URL (screenshot + handles)
+ *   POST /api/probe    {url,settle?}   look at a URL or ImGui bridge (screenshot + handles)
  *   POST /api/connect  {url,name,dir}  probe + scaffold + register
  *   GET  /api/beats?dir=              the profile's beats
  *   PUT  /api/beats    {dir,spec}      overwrite them (validated)
  *   GET  /api/status?dir=             work/ + dist/ state
  *   GET  /api/devices                 cameras and microphones this machine has
  *   GET  /api/llm                     OpenAI-compatible servers answering locally
+ *   POST /api/chat     {url,model,messages,stream?}  in-process LLM chat (SSE or JSON)
  *   GET  /api/help                    how-to topics (same list as cofisample help)
  *   POST /api/run      {dir,stage,args?}  run a stage, streaming its log as SSE
  *   GET  /dist/*?dir=                 the rendered video, Range-capable
@@ -27,7 +28,7 @@ import { join, resolve, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { appsRoute } from './server-apps.mjs';
 import { loadProfile } from './profile.mjs';
-import { probeUrl } from './probe.mjs';
+import { probeTarget } from './driver/probe-target.mjs';
 
 import { BACKUP_SUFFIX } from './script-command.mjs';
 import { statusFor } from './server-status.mjs';
@@ -35,6 +36,7 @@ import { runStage } from './server-run.mjs';
 import { listDevices } from './present-devices.mjs';
 import { listenOnFreePort, alsoListenIpv6 } from './listen.mjs';
 import { discoverLlms } from './llm/discover.mjs';
+import { handleChat } from './llm/chat-route.mjs';
 import { helpPayload } from './help.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -167,6 +169,12 @@ async function route(req, res, url) {
       return json(res, 200, { servers: [], missed: [], error: err.message });
     }
   }
+  if (req.method === 'POST' && url.pathname === '/api/chat') {
+    // In-process fetch to the URL the user typed. Not spawn — chat is not a
+    // pipeline stage and must never go through argv allowlists.
+    const body = await readBody(req);
+    return handleChat({ json, res, body });
+  }
   if (req.method === 'GET' && url.pathname === '/api/help') {
     return json(res, 200, helpPayload());
   }
@@ -197,7 +205,7 @@ async function route(req, res, url) {
     return json(res, 200, { ok: true, beats: spec.beats.length, backup });
   }
   if (req.method === 'POST' && url.pathname === '/api/probe') {
-    const { url: target, width, height, settle } = await readBody(req);
+    const { url: target, width, height, settle, driver } = await readBody(req);
     if (!target) throw new Error('url is required');
     // `settle` arrives in seconds from the UI, same units as the --settle flag.
     let ms;
@@ -208,8 +216,8 @@ async function route(req, res, url) {
       }
       ms = Math.round(secs * 1000);
     }
-    return json(res, 200, await probeUrl(target, {
-      withShot: true, width, height, settleMs: ms,
+    return json(res, 200, await probeTarget(target, {
+      withShot: true, width, height, settleMs: ms, driver,
     }));
   }
   if (req.method === 'POST' && url.pathname === '/api/run') {
@@ -228,11 +236,12 @@ async function route(req, res, url) {
     return sendFile(req, res, file);
   }
 
-  // The beat-path mapper is the same module the CLI tests. Serving it here
-  // keeps the graph in the UI from growing a second grouping rule.
-  if (url.pathname === '/core/tour-map.mjs') {
-    return sendFile(req, res, join(HERE, 'tour-map.mjs'));
-  }
+  // Modules the UI imports so it cannot grow a second copy of the rule.
+  const coreWeb = {
+    '/core/tour-map.mjs': join(HERE, 'tour-map.mjs'),
+    '/core/llm/chat-parse.mjs': join(HERE, 'llm/chat-parse.mjs'),
+  };
+  if (coreWeb[url.pathname]) return sendFile(req, res, coreWeb[url.pathname]);
 
   // Static UI.
   const rel = url.pathname === '/' ? '/index.html' : url.pathname;

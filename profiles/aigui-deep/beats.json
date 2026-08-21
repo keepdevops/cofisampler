@@ -5,13 +5,13 @@
     "height": 1052,
     "fps": 30,
     "theme": "dark",
-    "url": "http://127.0.0.1:7788/widgets",
+    "url": "http://127.0.0.1:8765/widgets",
     "title": "aigui",
     "tagline": "aigui — a node-based IDE with a local model"
   },
   "driver": {
     "name": "imgui",
-    "port": 7788
+    "port": 8765
   },
   "pacing": {
     "settle": 0.45,

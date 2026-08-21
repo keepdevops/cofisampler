@@ -15,7 +15,10 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { machineChecks, commandFromPs, commandFromLsof } from './native-preflight.mjs';
+import {
+  machineChecks, machineReport, commandFromPs, commandFromLsof, screenSize, SCREEN_SIZE_MS,
+  interpretScreenProbe, SCREEN_PROBE_MS, recordingGrantee,
+} from './native-preflight.mjs';
 
 /* ── What doctor must refuse, with no bridge in the picture ──────────────── */
 
@@ -58,6 +61,49 @@ test('a machine that cannot move the cursor is a problem, not a warning', () => 
 test('a machine that cannot record the screen is a problem too', () => {
   const problems = machineChecks({ ...ok, screenRecording: false });
   assert.match(problems.join(), /Screen Recording/);
+  assert.match(problems.join(), /System Settings/);
+  assert.match(problems.join(), new RegExp(recordingGrantee().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+  assert.doesNotMatch(problems.join(), /this terminal/);
+});
+
+test('a timed-out ffmpeg probe is not reported as a Screen Recording denial', () => {
+  // timeout: SIGKILL looks like status !== 0, which used to print "grant Screen
+  // Recording" over a machine that already had it.
+  const problems = machineChecks({ ...ok, screenRecording: false, screenProbe: 'timeout' });
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /timed out|stuck/i);
+  assert.match(problems[0], new RegExp(String(SCREEN_PROBE_MS / 1000)));
+  assert.match(problems[0], /Check setup|re-run|retry/i);
+  assert.doesNotMatch(problems[0], /Grant it in System Settings/);
+});
+
+test('interpretScreenProbe treats a clean one-frame capture as permitted', () => {
+  assert.deepEqual(interpretScreenProbe({ status: 0 }), {
+    screenRecording: true, screenProbe: 'ok',
+  });
+});
+
+test('interpretScreenProbe distinguishes kill/timeout from a TCC denial', () => {
+  assert.equal(interpretScreenProbe({
+    status: null, signal: 'SIGKILL', error: { code: 'ETIMEDOUT' },
+  }).screenProbe, 'timeout');
+  assert.equal(interpretScreenProbe({ status: null, signal: 'SIGKILL' }).screenProbe, 'timeout');
+  assert.equal(interpretScreenProbe({
+    status: 1, stderr: 'Input/output error\n',
+  }).screenProbe, 'denied');
+});
+
+test('the Screen Recording grant names the host .app when node lives inside one', () => {
+  assert.match(
+    recordingGrantee('/Applications/Cursor.app/Contents/Resources/app/resources/helpers/node'),
+    /Cursor\.app/);
+  assert.equal(recordingGrantee('/opt/homebrew/bin/node'), '/opt/homebrew/bin/node');
+});
+
+test('a timed-out probe still prints as a doctor problem, not a warning', () => {
+  const out = machineReport({ ...ok, screenRecording: false, screenProbe: 'timeout' });
+  assert.equal(out.warnings.length, 0);
+  assert.match(out.lines.join('\n'), /NOT permitted|probe timed out|timed out/i);
 });
 
 test('an app with no window on screen cannot be filmed', () => {
@@ -98,4 +144,15 @@ test('the command is absolute, or it only works from one directory', () => {
     commandFromLsof('p50319\nftxt\nn/Users/caribou/aigui/build-release/aigui\n'),
     '/Users/caribou/aigui/build-release/aigui');
   assert.equal(commandFromLsof('p50319\nftxt\n'), null);
+});
+
+test('reading the display size cannot hang doctor on a stuck Finder', () => {
+  let opts;
+  const spawn = (_bin, _args, o) => {
+    opts = o;
+    return { stdout: '0, 0, 1440, 900\n', status: 0 };
+  };
+  assert.deepEqual(screenSize({ spawn }), { w: 1440, h: 900 });
+  assert.equal(opts.timeout, SCREEN_SIZE_MS);
+  assert.equal(opts.killSignal, 'SIGKILL');
 });

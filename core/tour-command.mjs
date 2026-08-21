@@ -76,6 +76,24 @@ export function walkKindFor(flags = {}) {
 }
 
 /**
+ * Flags a recut / `agent --profile` needs that the web UI does not send.
+ *
+ * Re-cut posts --profile and --target. Capture already reads `spec.driver`;
+ * the agent used to copy only `video.url`, so walkKindFor defaulted to cdp
+ * and Chromium opened the bridge URL. Connection refused, or a JSON dump.
+ */
+export function walkFlagsFromProfile(flags = {}, spec = {}) {
+  const driver = spec.driver || {};
+  const next = { ...flags };
+  if (!next.url && spec.video?.url) next.url = spec.video.url;
+  if (!next.driver && driver.name) next.driver = driver.name;
+  if (next['bridge-port'] == null && driver.port != null) {
+    next['bridge-port'] = Number(driver.port);
+  }
+  return next;
+}
+
+/**
  * Walk the application with whichever explorer its driver calls for.
  *
  * Both return the same { screens, skipped, tail }, which is the contract
@@ -131,7 +149,8 @@ async function walkNative(chosen, flags, { name, refuse, log }) {
   const budget = walkBudget(flags);
   return exploreLive({
     url: flags.url,
-    port: flags.port,
+    port: flags['bridge-port'] || flags.port,
+    pid: flags.pid,
     config: {
       bundleId: flags['bundle-id'],
       pid: flags.pid,

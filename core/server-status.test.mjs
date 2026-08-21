@@ -40,6 +40,7 @@ test('a profile that has run nothing reports absence, not zeroes', () => {
   const s = statusFor(p.dir);
   // null and 0 are different answers: "no take" versus "a take of no length".
   assert.equal(s.timeline, null);
+  assert.equal(s.score, null);
   assert.equal(s.narration, null);
   assert.equal(s.present, null);
   assert.equal(s.preflight, null);
@@ -110,6 +111,25 @@ test('a timeline with no gaps has no dead air, rather than NaN', () => {
   const s = statusFor(p.dir).timeline;
   assert.equal(s.deadAir, 0);
   assert.equal(s.gaps, 0);
+  p.clean();
+});
+
+test('the status payload carries this-run vs the last-good baseline', () => {
+  const p = profile({
+    'timeline.json': {
+      beats: [
+        { id: 'a', chapter: 'Home', action: 'click' },
+        { id: 'b', chapter: 'Run', action: 'click' },
+      ],
+      failures: [],
+    },
+  });
+  const s = statusFor(p.dir);
+  assert.equal(s.score.run.kind, 'build');
+  assert.equal(s.score.run.evidence.captureFailures, 0);
+  assert.equal(s.score.run.evidence.screens, 2);
+  assert.equal('payoffs' in s.score.run.evidence, false);
+  assert.equal(s.score.role, 'unsaved');
   p.clean();
 });
 

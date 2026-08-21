@@ -1,7 +1,7 @@
 /**
  * cofisample profile: aigui-deep
  *
- * Scaffolded by `cofisample init` from a live probe of http://127.0.0.1:7788/widgets.
+ * Scaffolded by `cofisample init` from a live probe of http://127.0.0.1:8765/widgets.
  * Every beat uses a built-in action, so this runs as-is:
  *
  *   cofisample doctor --profile .
@@ -25,8 +25,8 @@ export default {
   // How a person brings this app up before a capture. cofisample films a LIVE UI,
   // so fill this in — doctor, the wizard and the web UI all show it.
   startup: [
-    'start aigui with the cofisample bridge enabled:  COFISAMPLE_BRIDGE_PORT=7788 /Users/caribou/aigui/build-release/aigui',
-    'wait for http://127.0.0.1:7788/widgets to answer',
+    'start aigui with the bridge enabled:  HEROCAP_BRIDGE_PORT=8765 /Users/caribou/aigui/build/aigui',
+    'wait for http://127.0.0.1:8765/widgets to answer',
     'leave its window on screen and not minimised — cofisample films what is visible',
   ],
 

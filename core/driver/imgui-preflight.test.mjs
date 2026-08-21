@@ -12,7 +12,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { pidFromLsof, nativeChecks } from './imgui-preflight.mjs';
+import { pidFromLsof, nativeChecks, observe } from './imgui-preflight.mjs';
 
 /* ── Finding the app without being told ───────────────────────────────────── */
 
@@ -34,6 +34,28 @@ test('two processes on one port is refused rather than picked between', () => {
 test('nothing listening is a clear answer, not a crash', () => {
   assert.equal(pidFromLsof(''), null);
   assert.equal(pidFromLsof('\n  \n'), null);
+});
+
+test('observe with no port does not touch the machine', async () => {
+  // doctor --driver imgui on a fixture (and the registry-name test) has no
+  // bridge port. The old path still fetched /widgets, pgrep'd the profile name
+  // (matching almost everything when the name is "p"), and ran ffmpeg
+  // avfoundation — which hangs this suite when Screen Recording is not granted.
+  // No port means there is nothing to film; report that and stop.
+  const prev = process.env.COFISAMPLE_BRIDGE_PORT;
+  delete process.env.COFISAMPLE_BRIDGE_PORT;
+  try {
+    const t0 = Date.now();
+    const seen = await observe({ name: 'p' });
+    assert.ok(Date.now() - t0 < 1000, 'must not wait on fetch/ffmpeg/shim');
+    assert.equal(seen.probed, false);
+    assert.match(seen.bridge.reason, /no port/);
+    const out = nativeChecks(seen);
+    assert.match(out.problems.join(), /bridge-port|driver\.port/i);
+    assert.doesNotMatch(out.problems.join(), /Accessibility|Screen Recording|swiftc/);
+  } finally {
+    if (prev !== undefined) process.env.COFISAMPLE_BRIDGE_PORT = prev;
+  }
 });
 
 /* ── What doctor prints for an ImGui profile: bridge + machine, combined ─── */

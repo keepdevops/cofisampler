@@ -50,10 +50,21 @@ test('/api/help is the same topics as cofisample help', async () => {
   assert.ok(body.topics[0].lines.length);
 });
 
-test('the HTML ships a Help control', async () => {
+test('the HTML ships an Advanced chat panel', async () => {
   const html = await (await fetch(`${base}/`)).text();
-  assert.match(html, /id="help"/);
-  assert.match(html, /id="helpdlg"/);
+  assert.match(html, /id="agentchat"/);
+  assert.match(html, /id="agentsend"/);
+});
+
+test('/api/chat without a URL names the fix', async () => {
+  const res = await fetch(`${base}/api/chat`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ messages: [{ role: 'user', content: 'hi' }] }),
+  });
+  assert.equal(res.status, 400);
+  const body = await res.json();
+  assert.match(body.error, /URL/);
 });
 
 test('the HTML ships a tour path map', async () => {
@@ -65,4 +76,10 @@ test('the beat-path mapper is the same file the tests import', async () => {
   const res = await fetch(`${base}/core/tour-map.mjs`);
   assert.equal(res.status, 200);
   assert.match(await res.text(), /export function tourMap/);
+});
+
+test('the chat SSE parser is the same file the tests import', async () => {
+  const res = await fetch(`${base}/core/llm/chat-parse.mjs`);
+  assert.equal(res.status, 200);
+  assert.match(await res.text(), /export function parseJsonValues/);
 });

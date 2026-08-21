@@ -59,6 +59,18 @@ export async function observe(config = {}) {
   const port = config.port || process.env.COFISAMPLE_BRIDGE_PORT;
   const seen = { port, bridge: { reachable: false }, discovered: false };
 
+  // No port means there is no bridge to ask and no pid to discover from it.
+  // Fetching `http://127.0.0.1:undefined/widgets`, pgrep -f of a short profile
+  // name, and ffmpeg avfoundation (whose spawnSync timeout does not actually
+  // kill the capture) are how `doctor --driver imgui` on a fixture hung the
+  // test suite. Doctor is supposed to cost a second; skip the machine until
+  // there is something to film. checks() reports the missing port instead.
+  if (!port) {
+    seen.bridge = { reachable: false, reason: 'no port configured' };
+    seen.probed = false;
+    return seen;
+  }
+
   try {
     const res = await fetch(`http://127.0.0.1:${port}/widgets`, { signal: AbortSignal.timeout(3000) });
     const payload = await res.json();
@@ -110,6 +122,12 @@ export function nativeChecks(seen = {}, opts = {}) {
   const lines = [];
 
   const port = opts.port ?? seen.port;
+  if (seen.probed === false) {
+    lines.push('bridge       no port configured');
+    problems.push(
+      'no ImGui bridge port is set. Put driver.port in the profile or pass --bridge-port');
+    return { problems, warnings, lines };
+  }
   if (seen.bridge?.reachable) {
     lines.push(`bridge       :${port ?? '?'} answering — ${seen.bridge.items} control(s)`);
     if (!seen.bridge.items) {
