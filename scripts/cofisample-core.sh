@@ -304,8 +304,10 @@ Other:
                       up before a capture films an empty page
 
   Long-running servers (these outlive the terminal you start them from):
-  up [web|serve]      start one detached, and say where it landed
-  stop [web|serve]    stop it — all of them if you name none
+  up [web|serve|llm]  start one detached, and say where it landed
+                      llm starts llama-server on :8080 with COFISAMPLE_LLAMA_MODEL
+                      (or Llama-3.1-8B-Instruct if that GGUF is on this machine)
+  stop [web|serve|llm] stop it — all of them if you name none
   servers | ps        what is running
   shutdown            stop everything this checkout left running — servers plus
                       a killed capture's browser, a half-finished ffmpeg, a
@@ -322,7 +324,8 @@ Profile resolution:
   --profile DIR  >  $COFISAMPLE_PROFILE  >  .cofisample-profile  >  ./profile.mjs
 
 Examples:
-  ./scripts/cofisample ui                                  # start here
+  ./scripts/cofisample up llm                           # llama.cpp on :8080
+  ./scripts/cofisample up web
   ./scripts/cofisample init --url http://localhost:5173    # connect any app
   ./scripts/cofisample profile ~/myapp/hero-video          # remember one
   ./scripts/cofisample doctor

@@ -68,7 +68,8 @@ ux_connect() {
 
   echo
   echo "  An OpenAI-compatible server writes better captions. Leave blank to stay offline."
-  echo "  llama.cpp: http://127.0.0.1:9000/v1   Ollama: http://127.0.0.1:11434/v1"
+  echo "  llama.cpp: http://127.0.0.1:8080/v1   Ollama: http://127.0.0.1:11434/v1"
+  echo "  start llama.cpp:  ./scripts/cofisample up llm"
   local llmurl llmmodel extra=()
   llmurl="$(ux_ask 'LLM server URL (blank = offline)' '')" || return 0
   if [ -n "$llmurl" ]; then
