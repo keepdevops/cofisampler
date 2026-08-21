@@ -68,7 +68,7 @@ function tourBody() {
 import { $, el, api, say, state } from './shared.js';
 import { llmConnectBody } from './llm-fields.js';
 
-const KINDS = ['buttons', 'inputs', 'tabs', 'scrollables', 'landmarks'];
+const KINDS = ['buttons', 'checkboxes', 'inputs', 'tabs', 'scrollables', 'landmarks'];
 
 export function wireConnect(onConnected, { refreshList } = {}) {
   wireTourToggle();
@@ -121,18 +121,24 @@ function showProbe(p) {
   $('#probeout').hidden = false;
   const counts = KINDS.map((k) => `${(p[k] || []).length} ${k}`).join(' · ');
   const waited = p.settleMs != null ? ` after ${p.settleMs / 1000}s` : '';
-  $('#probesum').textContent =
-    `${p.title || p.url} — ready: ${p.ready}${waited} — ${counts}`;
-  // A near-empty result is usually an app that had not finished rendering.
+  const kind = p.driver === 'imgui' ? 'native ImGui  ·  ' : '';
+  const ready = p.ready != null ? ` — ready: ${p.ready}` : '';
+  $('#probesum').textContent = `${kind}${p.title || p.url}${ready}${waited} — ${counts}`;
   const total = KINDS.reduce((a, k) => a + (p[k] || []).length, 0);
-  if (total <= 2) {
+  if (total <= 2 && p.driver !== 'imgui') {
     $('#probesum').textContent += ' — try a longer settle time';
   }
+  // A native app has no hostname worth scaffolding under. Prefill the binary
+  // name Look at it already saw, unless the operator has typed something.
+  if (p.suggestedName && !$('#name').value.trim()) $('#name').value = p.suggestedName;
 
   const wrap = $('#shotwrap');
   wrap.innerHTML = '';
   if (!p.shot) {
-    wrap.append(el('p', 'muted small', 'no screenshot returned'));
+    wrap.append(el('p', 'muted small',
+      p.driver === 'imgui'
+        ? 'Could not capture the window (Screen Recording permission). The tour still films the native app, not the JSON bridge.'
+        : 'no screenshot returned'));
     return;
   }
   const img = document.createElement('img');
@@ -187,6 +193,7 @@ async function doConnect(onConnected, force = false) {
         url: state.probe.url,
         name: $('#name').value.trim() || undefined,
         probe: state.probe,
+        driver: state.probe.driver,
         // The tour options. Sent only when the tour is asked for, so the plain
         // path stays exactly the one-page-load scaffold it always was.
         ...(tourBody()),

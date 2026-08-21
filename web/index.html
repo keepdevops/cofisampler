@@ -51,6 +51,7 @@
         <button data-stage="build" class="primary">Make video</button>
       </div>
       <pre id="log" class="log" aria-live="polite"></pre>
+      <div id="demoscore" class="status" aria-live="polite"></div>
       <div id="preview" class="preview"></div>
 
       <details id="advanced" class="opts">
@@ -76,6 +77,17 @@
             above, with new captions. Fill both fields to write them with this
             model; leave blank to stay offline. Same fields as Connect — the last
             URL is remembered.</p>
+          <div class="agentchat" id="agentchat">
+            <p class="muted small">Chat uses the URL and Model fields above — that
+              exact GGUF id, not a guessed “strong” name. llama.cpp is usually
+              <code>http://127.0.0.1:8080/v1</code> and whatever <code>GET /v1/models</code> lists.</p>
+            <p class="muted small" id="agentusing"></p>
+            <div id="agentlog" class="agentlog" aria-live="polite"></div>
+            <div class="row wrap">
+              <input id="agentq" type="text" placeholder="Ask the local model…" autocomplete="off">
+              <button type="button" id="agentsend" class="ghost">Send</button>
+            </div>
+          </div>
         </details>
         <div class="row wrap" id="agentrow">
           <label class="pick">Walks
@@ -155,8 +167,9 @@
         <button id="doprobe" value="probe" class="primary">Look at it</button>
         <button value="cancel" class="ghost">Cancel</button>
       </div>
-      <p class="muted small">cofisample opens the page and reports what it can drive.
-        Nothing is written to your app.</p>
+      <p class="muted small">Looks at the running app — a web page, or a native
+        ImGui window if the URL is its <code>/widgets</code> bridge. Nothing is
+        written to your app.</p>
     </form>
     <div id="probeout" hidden>
       <p id="probesum" class="muted"></p>

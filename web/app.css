@@ -126,6 +126,24 @@ button.ghost { background: transparent; }
 button.on { border-color: var(--primary); color: var(--primary); }
 .llmpicks { display: flex; flex-wrap: wrap; gap: var(--space-sm); margin-top: var(--space-sm); }
 .llmpicks button { font-size: 12px; }
+
+.agentchat { margin-top: var(--space-md); }
+.agentlog {
+  margin: var(--space-sm) 0;
+  padding: var(--space-md);
+  background: #0a0e14;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: 13px;
+  line-height: 1.45;
+  max-height: 28vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.agentlog:empty { display: none; }
+.agentlog .who { color: var(--muted); font-size: 11px; font-family: var(--mono); }
+.agentlog .turn { margin: 0 0 var(--space-sm); }
 /* Destructive, and coloured like it — overwriting a profile discards every
    caption and timing edited since it was scaffolded. */
 button.danger { color: var(--danger); border-color: var(--danger); }
