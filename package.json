@@ -26,9 +26,9 @@
     "test": "node --test core/*.test.mjs core/tts/*.test.mjs core/asr/*.test.mjs core/script/*.test.mjs core/llm/*.test.mjs core/knowledge/*.test.mjs core/driver/*.test.mjs actions/*.test.mjs scripts/*.test.mjs web/*.test.mjs"
   },
   "dependencies": {
-    "playwright-core": "^1.49.0"
+    "playwright-core": "^1.62.1"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=22"
   }
 }

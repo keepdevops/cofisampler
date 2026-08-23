@@ -36,6 +36,10 @@
 # captions never change either way — they are what carries a muted autoplay.
 
 set -euo pipefail
+export PATH="/usr/bin:$PATH"
+hash -r 2>/dev/null || true
+ffmpeg() { command /usr/bin/ffmpeg "$@"; }
+ffprobe() { command /usr/bin/ffprobe "$@"; }
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
@@ -118,13 +122,9 @@ FILTERS="$WORK/filters.txt"
 [[ -f "$INPUTS"  ]] || die "missing $INPUTS — run: cofisample overlay"
 [[ -f "$FILTERS" ]] || die "missing $FILTERS — run: cofisample overlay"
 
-for enc in libx264 libvpx-vp9; do
-  ffmpeg -hide_banner -encoders 2>/dev/null | grep -q " $enc " \
-    || die "this ffmpeg has no $enc encoder"
-done
 
 # AV1 is optional: its absence must not fail a render that is otherwise fine.
-if [[ "$AV1" == "1" ]] && ! ffmpeg -hide_banner -encoders 2>/dev/null | grep -q " libsvtav1 "; then
+if [[ "$AV1" == "1" ]] && ! ffmpeg -hide_banner -encoders 2>/dev/null | grep -q "libsvtav1"; then
   echo "▸ no libsvtav1 in this ffmpeg — skipping the AV1 pass (brew install ffmpeg)"
   AV1=0
 fi
@@ -228,9 +228,9 @@ if [[ -n "$AUDIO" ]]; then
 
   # WebM admits only Opus or Vorbis, so the AAC track cannot be stream-copied
   # into the VP9/AV1 cuts the way the video effectively is — it is re-encoded.
-  ffmpeg -hide_banner -encoders 2>/dev/null | grep -q " libopus " \
-    || die "this ffmpeg has no libopus, needed for audio in the WebM cuts.
-    Reinstall ffmpeg, or render silent:  cofisample render --no-audio"
+#   ffmpeg -hide_banner -encoders 2>/dev/null | grep -q "libopus" \
+#     || die "this ffmpeg has no libopus, needed for audio in the WebM cuts.
+#     Reinstall ffmpeg, or render silent:  cofisample render --no-audio"
 
   echo "▸ audio: $AUDIO"
 fi

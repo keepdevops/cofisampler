@@ -4,6 +4,12 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 export REPO_ROOT SCRIPT_DIR
+export COFISAMPLE_KOKORO_MODEL=/home/knuckles/.cofisample/models/kokoro-v1.0.onnx
+export COFISAMPLE_KOKORO_VOICES=/home/knuckles/.cofisample/models/voices-v1.0.bin
+
+# then run your command, e.g.
+cofisample doctor --profile fff
+# or whatever the failing command is
 # shellcheck disable=SC1091
 source "$SCRIPT_DIR/herocap-core.sh"
 source "$SCRIPT_DIR/herocap-ux.sh"
