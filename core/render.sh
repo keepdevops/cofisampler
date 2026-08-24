@@ -314,7 +314,92 @@ ffmpeg -hide_banner -loglevel error -y \
   -ss 1.6 -i "$DIST/hero.mp4" -frames:v 1 -q:v 2 "$DIST/poster.jpg"
 
 [[ -f "$WORK/chapters.json" ]] && cp "$WORK/chapters.json" "$DIST/chapters.json"
+# ── Stamp this run (keep hero.* playable) ───────────────────────────────────
+STAMP="$(date +%Y%m%d-%H%M%S)"
+ARCH="$DIST/../archive/$STAMP"
+mkdir -p "$ARCH"
 
+stamp() {
+  local src="$1" dest="$2"
+  [[ -f "$DIST/$src" ]] || return 0
+  cp -a -- "$DIST/$src" "$DIST/$dest"
+  cp -a -- "$DIST/$dest" "$ARCH/$dest"
+}
+
+stamp hero.mp4      "hero-${STAMP}.mp4"
+stamp hero.webm     "hero-${STAMP}.webm"
+stamp hero.av1.webm "hero-${STAMP}.av1.webm"
+stamp poster.jpg    "poster-${STAMP}.jpg"
+stamp hero.vtt      "hero-${STAMP}.vtt"
+stamp hero.srt      "hero-${STAMP}.srt"
+stamp chapters.json "chapters-${STAMP}.json"
+
+link_live() {
+  local live="$1" stamped="$2"
+  [[ -f "$DIST/$stamped" ]] || return 0
+  ln -sfn -- "$stamped" "$DIST/$live"
+}
+
+link_live hero.mp4      "hero-${STAMP}.mp4"
+link_live hero.webm     "hero-${STAMP}.webm"
+link_live hero.av1.webm "hero-${STAMP}.av1.webm"
+link_live poster.jpg    "poster-${STAMP}.jpg"
+link_live hero.vtt      "hero-${STAMP}.vtt"
+link_live hero.srt      "hero-${STAMP}.srt"
+
+if [[ -f "$DIST/manifest.json" ]] && command -v python3 >/dev/null; then
+  STAMP="$STAMP" python3 - "$DIST/manifest.json" <<'PY'
+import json, os, sys
+path = sys.argv[1]
+stamp = os.environ["STAMP"]
+with open(path) as f:
+    data = json.load(f)
+
+def stamped(name):
+    if not name or not isinstance(name, str):
+        return name
+    base = name.rsplit("/", 1)[-1]
+    mapping = {
+        "hero.mp4": f"hero-{stamp}.mp4",
+        "hero.webm": f"hero-{stamp}.webm",
+        "hero.av1.webm": f"hero-{stamp}.av1.webm",
+        "poster.jpg": f"poster-{stamp}.jpg",
+        "hero.vtt": f"hero-{stamp}.vtt",
+        "hero.srt": f"hero-{stamp}.srt",
+        "chapters.json": f"chapters-{stamp}.json",
+    }
+    return mapping.get(base, name)
+
+for s in data.get("sources") or []:
+    if isinstance(s, dict) and "src" in s:
+        s["src"] = stamped(s["src"])
+if "poster" in data:
+    data["poster"] = stamped(data["poster"])
+for cap in data.get("captions") or data.get("tracks") or []:
+    if isinstance(cap, dict) and "src" in cap:
+        cap["src"] = stamped(cap["src"])
+if isinstance(data.get("chapters"), str):
+    data["chapters"] = stamped(data["chapters"])
+data["run"] = stamp
+with open(path, "w") as f:
+    json.dump(data, f, indent=2)
+    f.write("\n")
+PY
+  cp -a -- "$DIST/manifest.json" "$ARCH/manifest.json"
+fi
+
+echo "▸ stamped run $STAMP → $ARCH"
+
+echo "✓ rendered:"
+for f in \
+  hero.mp4 hero.webm hero.av1.webm poster.jpg chapters.json hero.vtt hero.srt \
+  "hero-${STAMP}.mp4" "hero-${STAMP}.webm" "hero-${STAMP}.av1.webm" \
+  "poster-${STAMP}.jpg"
+do
+  [[ -f "$DIST/$f" ]] && printf ' %-28s %s\n' "$f" "$(du -h "$DIST/$f" | cut -f1)"
+done
+echo
+echo " to watch: cofisample serve"
 echo
 echo "✓ rendered:"
 for f in hero.mp4 hero.webm hero.av1.webm poster.jpg chapters.json hero.vtt hero.srt; do
