@@ -1,0 +1,35 @@
+1
+00:00:02,390 --> 00:00:06,371
+Welcome to Cofiswarm, your local AI workbench.
+
+2
+00:00:06,371 --> 00:00:11,436
+Select how your agents will work together.
+
+3
+00:00:11,436 --> 00:00:13,533
+Let's configure your agents in the Orchestrator.
+
+4
+00:00:13,534 --> 00:00:16,577
+Select Orchestrator to manage agents.
+
+5
+00:00:16,577 --> 00:00:20,410
+Now, configure your agents individually.
+
+6
+00:00:20,411 --> 00:00:25,596
+Edit an agent's settings.
+
+7
+00:00:25,596 --> 00:00:30,646
+See the changes you made.
+
+8
+00:00:30,647 --> 00:00:37,928
+Explore all the configurations and interactions.
+
+9
+00:00:37,928 --> 00:00:41,891
+Thank you for using Cofiswarm. Back to the start.

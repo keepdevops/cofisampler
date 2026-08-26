@@ -1,0 +1,32 @@
+{
+  "title": "Cofiswarm",
+  "tagline": "Cofiswarm — a walkthrough",
+  "duration": 68.541,
+  "chapters": [
+    {
+      "title": "Cofiswarm",
+      "start": 2.458,
+      "end": 6.427
+    },
+    {
+      "title": "Choose Coordinator",
+      "start": 6.428,
+      "end": 11.47
+    },
+    {
+      "title": "Configure Agents Orchestrator",
+      "start": 11.47,
+      "end": 18.313
+    },
+    {
+      "title": "Workspace Prompt ↻ LIVE",
+      "start": 18.318,
+      "end": 64.578
+    },
+    {
+      "title": "Cofiswarm",
+      "start": 64.578,
+      "end": 68.54
+    }
+  ]
+}

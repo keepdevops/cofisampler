@@ -1,0 +1,179 @@
+[   0.000][d][global] user path: 'mpv.log' -> 'mpv.log'
+[   0.005][v][cplayer] mpv 0.37.0 Copyright © 2000-2023 mpv/MPlayer/mplayer2 projects
+[   0.005][v][cplayer] libplacebo version: v6.338.2
+[   0.005][v][cplayer] FFmpeg version: 6.1.1-3ubuntu5
+[   0.005][v][cplayer] FFmpeg library versions:
+[   0.005][v][cplayer]    libavutil       58.29.100
+[   0.005][v][cplayer]    libavcodec      60.31.102
+[   0.005][v][cplayer]    libavformat     60.16.100
+[   0.005][v][cplayer]    libswscale      7.5.100
+[   0.005][v][cplayer]    libavfilter     9.12.100
+[   0.005][v][cplayer]    libswresample   4.12.100
+[   0.005][v][cplayer] 
+[   0.005][v][cplayer] Configuration: -Dpython.bytecompile=-1 -Dlibmpv=true -Dbuild-date=false -Dcdda=enabled -Ddvdnav=enabled -Dsdl2=enabled -Dsndio=disabled -Ddvbin=enabled -Dprefix=/usr -Dlibdir=lib/x86_64-linux-gnu -Dlocalstatedir=/var -Dsysconfdir=/etc -Dbuildtype=plain -Dwrap_mode=nodownload
+[   0.005][v][cplayer] List of enabled features: alsa av-channel-layout avif-muxer caca cdda cplugins cuda-hwaccel cuda-interop dmabuf-interop-gl dmabuf-wayland drm dvbin dvdnav egl egl-drm egl-helpers egl-wayland egl-x11 ffmpeg ffnvcodec gbm gl glibc-thread-name glob glob-posix gpl iconv jack javascript jpeg jpegxl lavu-uuid lcms2 libarchive libass libavdevice libbluray libdl libm libplacebo librt linux-fstatfs lua52 manpage-build memfd-create noexecstack pipewire posix posix-shm ppoll pulse rubberband rubberband-3 sdl2 sdl2-audio sdl2-gamepad sdl2-video sixel spirv-cross threads uchardet vaapi vaapi-drm vaapi-wayland vaapi-x11 vdpau vector vk-khr-display vt.h vulkan vulkan-interop wayland wayland-protocols-1-27 wayland-protocols-1-31 wayland-protocols-1-32 x11 xv zimg zimg-st428 zlib
+[   0.005][v][cplayer] Command line options: '-v' '--log-file=mpv.log' 'somevideo.mp4'
+[   0.005][v][cplayer] mpv 0.37.0 Copyright © 2000-2023 mpv/MPlayer/mplayer2 projects
+[   0.005][v][cplayer] libplacebo version: v6.338.2
+[   0.005][v][cplayer] FFmpeg version: 6.1.1-3ubuntu5
+[   0.005][v][cplayer] FFmpeg library versions:
+[   0.005][v][cplayer]    libavutil       58.29.100
+[   0.005][v][cplayer]    libavcodec      60.31.102
+[   0.005][v][cplayer]    libavformat     60.16.100
+[   0.005][v][cplayer]    libswscale      7.5.100
+[   0.005][v][cplayer]    libavfilter     9.12.100
+[   0.005][v][cplayer]    libswresample   4.12.100
+[   0.005][v][cplayer] 
+[   0.005][v][cplayer] Configuration: -Dpython.bytecompile=-1 -Dlibmpv=true -Dbuild-date=false -Dcdda=enabled -Ddvdnav=enabled -Dsdl2=enabled -Dsndio=disabled -Ddvbin=enabled -Dprefix=/usr -Dlibdir=lib/x86_64-linux-gnu -Dlocalstatedir=/var -Dsysconfdir=/etc -Dbuildtype=plain -Dwrap_mode=nodownload
+[   0.005][v][cplayer] List of enabled features: alsa av-channel-layout avif-muxer caca cdda cplugins cuda-hwaccel cuda-interop dmabuf-interop-gl dmabuf-wayland drm dvbin dvdnav egl egl-drm egl-helpers egl-wayland egl-x11 ffmpeg ffnvcodec gbm gl glibc-thread-name glob glob-posix gpl iconv jack javascript jpeg jpegxl lavu-uuid lcms2 libarchive libass libavdevice libbluray libdl libm libplacebo librt linux-fstatfs lua52 manpage-build memfd-create noexecstack pipewire posix posix-shm ppoll pulse rubberband rubberband-3 sdl2 sdl2-audio sdl2-gamepad sdl2-video sixel spirv-cross threads uchardet vaapi vaapi-drm vaapi-wayland vaapi-x11 vdpau vector vk-khr-display vt.h vulkan vulkan-interop wayland wayland-protocols-1-27 wayland-protocols-1-31 wayland-protocols-1-32 x11 xv zimg zimg-st428 zlib
+[   0.005][d][global] home path: '' -> '/home/knuckles/.config/mpv'
+[   0.005][d][global] user path: '~~home/' -> '/home/knuckles/.config/mpv'
+[   0.005][d][global] user path: '~~old_home/' -> '/home/knuckles/.mpv'
+[   0.005][d][global] config path: 'encoding-profiles.conf' -/-> '/home/knuckles/.config/mpv/encoding-profiles.conf'
+[   0.005][d][global] config path: 'encoding-profiles.conf' -/-> '/home/knuckles/.mpv/encoding-profiles.conf'
+[   0.005][d][global] config path: 'encoding-profiles.conf' -> '/etc/mpv/encoding-profiles.conf'
+[   0.005][v][cplayer] Reading config file /etc/mpv/encoding-profiles.conf
+[   0.005][v][ifo_dvdnav] Opening /etc/mpv/encoding-profiles.conf
+[   0.005][v][bdmv/bluray] Opening /etc/mpv/encoding-profiles.conf
+[   0.005][v][file] Opening /etc/mpv/encoding-profiles.conf
+[   0.005][d][file] resize stream to 131072 bytes, drop 0 bytes
+[   0.005][d][file] Stream opened successfully.
+[   0.007][v][cplayer] Applying profile 'default'...
+[   0.007][d][global] config path: 'mpv.conf' -/-> '/home/knuckles/.config/mpv/mpv.conf'
+[   0.007][d][global] config path: 'config' -/-> '/home/knuckles/.config/mpv/config'
+[   0.007][d][global] config path: 'mpv.conf' -/-> '/home/knuckles/.mpv/mpv.conf'
+[   0.007][d][global] config path: 'config' -/-> '/home/knuckles/.mpv/config'
+[   0.007][d][global] config path: 'mpv.conf' -> '/etc/mpv/mpv.conf'
+[   0.007][d][global] config path: 'config' -/-> '/etc/mpv/config'
+[   0.007][v][cplayer] Reading config file /etc/mpv/mpv.conf
+[   0.007][v][ifo_dvdnav] Opening /etc/mpv/mpv.conf
+[   0.007][v][bdmv/bluray] Opening /etc/mpv/mpv.conf
+[   0.007][v][file] Opening /etc/mpv/mpv.conf
+[   0.007][d][file] resize stream to 131072 bytes, drop 0 bytes
+[   0.007][d][file] Stream opened successfully.
+[   0.007][v][cplayer] Applying profile 'default'...
+[   0.007][v][cplayer] Setting option 'hwdec' = 'vaapi' (flags = 4)
+[   0.007][v][cplayer] Setting option 'v' = '' (flags = 8)
+[   0.007][v][cplayer] Setting option 'log-file' = 'mpv.log' (flags = 8)
+[   0.009][d][global] config path: 'input.conf' -/-> '/home/knuckles/.config/mpv/input.conf'
+[   0.009][d][global] config path: 'input.conf' -/-> '/home/knuckles/.mpv/input.conf'
+[   0.009][d][global] config path: 'input.conf' -/-> '/etc/mpv/input.conf'
+[   0.009][d][global] user path: 'mpv.log' -> 'mpv.log'
+[   0.010][d][osc] Loading lua script @osc.lua...
+[   0.010][d][ytdl_hook] Loading lua script @ytdl_hook.lua...
+[   0.010][d][stats] Loading lua script @stats.lua...
+[   0.010][d][console] Loading lua script @console.lua...
+[   0.010][d][auto_profiles] Loading lua script @auto_profiles.lua...
+[   0.010][d][osc] loading mp.defaults
+[   0.010][d][console] loading mp.defaults
+[   0.010][d][stats] loading mp.defaults
+[   0.010][d][ytdl_hook] loading mp.defaults
+[   0.010][d][global] config path: 'scripts' -/-> '/home/knuckles/.config/mpv/scripts'
+[   0.010][d][global] config path: 'scripts' -/-> '/home/knuckles/.mpv/scripts'
+[   0.010][d][global] config path: 'scripts' -/-> '/etc/mpv/scripts'
+[   0.010][v][cplayer] Waiting for scripts...
+[   0.010][d][auto_profiles] loading mp.defaults
+[   0.012][d][console] loading @console.lua
+[   0.012][d][ytdl_hook] loading @ytdl_hook.lua
+[   0.012][d][osc] loading @osc.lua
+[   0.013][d][stats] loading @stats.lua
+[   0.013][d][auto_profiles] loading @auto_profiles.lua
+[   0.014][d][console] reading options for console 
+[   0.014][d][global] config path: 'script-opts/console.conf' -/-> '/home/knuckles/.config/mpv/script-opts/console.conf'
+[   0.014][d][global] config path: 'script-opts/console.conf' -/-> '/home/knuckles/.mpv/script-opts/console.conf'
+[   0.014][d][global] config path: 'script-opts/console.conf' -/-> '/etc/mpv/script-opts/console.conf'
+[   0.014][d][console] script-opts/console.conf not found. 
+[   0.014][d][global] config path: 'lua-settings/console.conf' -/-> '/home/knuckles/.config/mpv/lua-settings/console.conf'
+[   0.014][d][global] config path: 'lua-settings/console.conf' -/-> '/home/knuckles/.mpv/lua-settings/console.conf'
+[   0.014][d][global] config path: 'lua-settings/console.conf' -/-> '/etc/mpv/lua-settings/console.conf'
+[   0.014][d][console] lua-settings/console.conf not found. 
+[   0.014][d][ytdl_hook] reading options for ytdl_hook 
+[   0.014][d][global] config path: 'script-opts/ytdl_hook.conf' -/-> '/home/knuckles/.config/mpv/script-opts/ytdl_hook.conf'
+[   0.014][d][global] config path: 'script-opts/ytdl_hook.conf' -/-> '/home/knuckles/.mpv/script-opts/ytdl_hook.conf'
+[   0.014][d][global] config path: 'script-opts/ytdl_hook.conf' -/-> '/etc/mpv/script-opts/ytdl_hook.conf'
+[   0.014][d][ytdl_hook] script-opts/ytdl_hook.conf not found. 
+[   0.014][d][global] config path: 'lua-settings/ytdl_hook.conf' -/-> '/home/knuckles/.config/mpv/lua-settings/ytdl_hook.conf'
+[   0.014][d][global] config path: 'lua-settings/ytdl_hook.conf' -/-> '/home/knuckles/.mpv/lua-settings/ytdl_hook.conf'
+[   0.014][d][global] config path: 'lua-settings/ytdl_hook.conf' -/-> '/etc/mpv/lua-settings/ytdl_hook.conf'
+[   0.014][d][ytdl_hook] lua-settings/ytdl_hook.conf not found. 
+[   0.015][d][auto_profiles] Exiting...
+[   0.015][d][cplayer] Run command: define-section, flags=64, args=[name="input_console", contents="", flags="default"]
+[   0.015][d][cplayer] Run command: enable-section, flags=64, args=[name="input_console", flags="allow-hide-cursor+allow-vo-dragging"]
+[   0.015][d][cplayer] Run command: define-section, flags=64, args=[name="input_forced_console", contents="", flags="force"]
+[   0.015][d][cplayer] Run command: enable-section, flags=64, args=[name="input_forced_console", flags="allow-hide-cursor+allow-vo-dragging"]
+[   0.015][d][stats] reading options for stats 
+[   0.015][d][global] config path: 'script-opts/stats.conf' -/-> '/home/knuckles/.config/mpv/script-opts/stats.conf'
+[   0.015][d][global] config path: 'script-opts/stats.conf' -/-> '/home/knuckles/.mpv/script-opts/stats.conf'
+[   0.015][d][global] config path: 'script-opts/stats.conf' -/-> '/etc/mpv/script-opts/stats.conf'
+[   0.015][d][stats] script-opts/stats.conf not found. 
+[   0.015][d][global] config path: 'lua-settings/stats.conf' -/-> '/home/knuckles/.config/mpv/lua-settings/stats.conf'
+[   0.015][d][global] config path: 'lua-settings/stats.conf' -/-> '/home/knuckles/.mpv/lua-settings/stats.conf'
+[   0.015][d][global] config path: 'lua-settings/stats.conf' -/-> '/etc/mpv/lua-settings/stats.conf'
+[   0.015][d][stats] lua-settings/stats.conf not found. 
+[   0.016][d][cplayer] Run command: define-section, flags=64, args=[name="input_stats", contents="", flags="default"]
+[   0.016][d][cplayer] Run command: enable-section, flags=64, args=[name="input_stats", flags="allow-hide-cursor+allow-vo-dragging"]
+[   0.016][d][cplayer] Run command: define-section, flags=64, args=[name="input_forced_stats", contents="", flags="force"]
+[   0.016][d][cplayer] Run command: enable-section, flags=64, args=[name="input_forced_stats", flags="allow-hide-cursor+allow-vo-dragging"]
+[   0.018][d][osc] reading options for osc 
+[   0.018][d][global] config path: 'script-opts/osc.conf' -/-> '/home/knuckles/.config/mpv/script-opts/osc.conf'
+[   0.018][d][global] config path: 'script-opts/osc.conf' -/-> '/home/knuckles/.mpv/script-opts/osc.conf'
+[   0.018][d][global] config path: 'script-opts/osc.conf' -/-> '/etc/mpv/script-opts/osc.conf'
+[   0.018][d][osc] script-opts/osc.conf not found. 
+[   0.018][d][global] config path: 'lua-settings/osc.conf' -/-> '/home/knuckles/.config/mpv/lua-settings/osc.conf'
+[   0.018][d][global] config path: 'lua-settings/osc.conf' -/-> '/home/knuckles/.mpv/lua-settings/osc.conf'
+[   0.018][d][global] config path: 'lua-settings/osc.conf' -/-> '/etc/mpv/lua-settings/osc.conf'
+[   0.018][d][osc] lua-settings/osc.conf not found. 
+[   0.018][d][cplayer] Run command: define-section, flags=64, args=[name="showhide", contents="mouse_move script-binding osc/__keybinding1\nmouse_leave script-binding osc/__keybinding2\n", flags="force"]
+[   0.018][d][cplayer] Run command: define-section, flags=64, args=[name="showhide_wc", contents="mouse_move script-binding osc/__keybinding3\nmouse_leave script-binding osc/__keybinding4\n", flags="force"]
+[   0.018][d][cplayer] Run command: enable-section, flags=64, args=[name="showhide", flags="allow-hide-cursor+allow-vo-dragging"]
+[   0.018][d][cplayer] Run command: enable-section, flags=64, args=[name="showhide_wc", flags="allow-hide-cursor+allow-vo-dragging"]
+[   0.018][d][cplayer] Run command: define-section, flags=64, args=[name="input", contents="mbtn_left script-binding osc/__keybinding5\nshift+mbtn_left script-binding osc/__keybinding6\nmbtn_right script-binding osc/__keybinding7\nmbtn_mid script-binding osc/__keybinding8\nwheel_up script-binding osc/__keybinding9\nwheel_down script-binding osc/__keybinding10\nmbtn_left_dbl ignore\nshift+mbtn_left_dbl ignore\nmbtn_right_dbl ignore\n", flags="force"]
+[   0.018][d][cplayer] Run command: enable-section, flags=64, args=[name="input", flags=""]
+[   0.018][d][cplayer] Run command: define-section, flags=64, args=[name="window-controls", contents="mbtn_left script-binding osc/__keybinding11\n", flags="force"]
+[   0.018][d][cplayer] Run command: enable-section, flags=64, args=[name="window-controls", flags=""]
+[   0.018][v][cplayer] Set property: user-data/osc/visibility="auto" -> 1
+[   0.018][d][cplayer] Run command: disable-section, flags=64, args=[name="input"]
+[   0.018][d][cplayer] Run command: disable-section, flags=64, args=[name="window-controls"]
+[   0.019][v][cplayer] Set property: user-data/osc/margins={"l":0,"b":0,"r":0,"t":0} -> 1
+[   0.019][v][cplayer] Done loading scripts.
+[   0.019][d][global] state path: 'watch_later' -> '/home/knuckles/.local/state/mpv/watch_later'
+[   0.019][d][global] state path: 'watch_later' -> '/home/knuckles/.local/state/mpv/watch_later'
+[   0.019][v][cplayer] Running hook: ytdl_hook/on_load
+[   0.019][v][ytdl_hook] ytdl:// hook 
+[   0.019][v][ytdl_hook] not a ytdl:// url 
+[   0.019][v][cplayer] Running hook: ytdl_hook/on_load
+[   0.019][v][ytdl_hook] playlist hook 
+[   0.019][v][cplayer] Set property: user-data/osc/margins={"l":0,"b":0,"r":0,"t":0} -> 1
+[   0.019][v][ifo_dvdnav] Opening somevideo.mp4
+[   0.019][d][osc] osc_init 
+[   0.019][v][bdmv/bluray] Opening somevideo.mp4
+[   0.019][v][file] Opening somevideo.mp4
+[   0.019][e][file] Cannot open file 'somevideo.mp4': No such file or directory
+[   0.019][e][stream] Failed to open somevideo.mp4.
+[   0.019][v][cplayer] Opening failed or was aborted: somevideo.mp4
+[   0.019][v][cplayer] Running hook: ytdl_hook/on_load_fail
+[   0.020][v][ytdl_hook] full hook 
+[   0.020][v][cplayer] finished playback, loading failed (reason 4)
+[   0.020][i][cplayer] Exiting... (Errors when loading file)
+[   0.020][d][ytdl_hook] Exiting...
+[   0.020][d][stats] Exiting...
+[   0.020][v][cplayer] Set property: user-data/osc/margins={"l":0,"b":0,"r":0,"t":0} -> 1
+[   0.020][d][console] Exiting...
+[   0.020][d][global] config path: 'fonts' -/-> '/home/knuckles/.config/mpv/fonts'
+[   0.020][d][global] config path: 'fonts' -/-> '/home/knuckles/.mpv/fonts'
+[   0.020][d][global] config path: 'fonts' -/-> '/etc/mpv/fonts'
+[   0.020][d][osd/libass] ASS library version: 0x1701000 (runtime 0x1701000)
+[   0.020][v][osd/libass] libass API version: 0x1701000
+[   0.020][v][osd/libass] libass source: tarball: 0.17.1
+[   0.020][v][osd/libass] Shaper: FriBidi 1.0.13 (SIMPLE) HarfBuzz-ng 8.3.0 (COMPLEX)
+[   0.020][d][global] config path: 'subfont.ttf' -/-> '/home/knuckles/.config/mpv/subfont.ttf'
+[   0.020][d][global] config path: 'subfont.ttf' -/-> '/home/knuckles/.mpv/subfont.ttf'
+[   0.020][d][global] config path: 'subfont.ttf' -/-> '/etc/mpv/subfont.ttf'
+[   0.020][d][global] config path: 'fonts.conf' -/-> '/home/knuckles/.config/mpv/fonts.conf'
+[   0.020][d][global] config path: 'fonts.conf' -/-> '/home/knuckles/.mpv/fonts.conf'
+[   0.020][d][global] config path: 'fonts.conf' -/-> '/etc/mpv/fonts.conf'
+[   0.020][v][osd/libass] Setting up fonts...
+[   0.034][v][osd/libass] Using font provider fontconfig
+[   0.034][v][osd/libass] Done.
+[   0.035][d][cplayer] Run command: del, flags=64, args=[name="user-data/osc"]
+[   0.035][d][osc] Exiting...

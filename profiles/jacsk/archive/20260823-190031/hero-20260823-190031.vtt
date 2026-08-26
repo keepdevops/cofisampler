@@ -1,0 +1,37 @@
+WEBVTT
+
+01-open
+00:00:02.392 --> 00:00:06.363
+Welcome to Cofiswarm, your local multi-agent LLM workbench.
+
+10-see-0
+00:00:06.364 --> 00:00:11.432
+Navigate to the Coordinator section to start.
+
+20-back-1
+00:00:11.432 --> 00:00:13.571
+Return to the main menu.
+
+20-to-1-1
+00:00:13.571 --> 00:00:16.575
+Select Orchestrator mode.
+
+20-to-1-2
+00:00:16.576 --> 00:00:20.543
+Configure your agents for efficient parallel execution.
+
+81-do
+00:00:20.543 --> 00:00:25.764
+Edit the agent configuration to fine-tune your setup.
+
+81-result
+00:00:25.764 --> 00:00:30.804
+See the updated agent configuration in action.
+
+81-read
+00:00:30.804 --> 00:00:38.046
+Review the complete agent execution graph.
+
+99-outro
+00:00:38.047 --> 00:00:42.013
+Thank you for using Cofiswarm. Return anytime for more.

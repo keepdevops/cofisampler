@@ -1,0 +1,54 @@
+{
+  "cofisample": 1,
+  "title": "Cofiswarm",
+  "tagline": "Cofiswarm \u2014 a walkthrough",
+  "duration": 41.859,
+  "poster": "poster-20260823-184828.jpg",
+  "sources": [
+    {
+      "src": "hero-20260823-184828.webm",
+      "type": "video/webm",
+      "bytes": 2811702
+    },
+    {
+      "src": "hero-20260823-184828.mp4",
+      "type": "video/mp4",
+      "bytes": 3880929
+    }
+  ],
+  "audio": true,
+  "captions": [
+    {
+      "src": "hero-20260823-184828.vtt",
+      "srclang": "en",
+      "label": "English"
+    }
+  ],
+  "theme": {
+    "color-primary": "#4c8dff",
+    "color-accent": "#37d5a8"
+  },
+  "chapters": [
+    {
+      "title": "Cofiswarm",
+      "start": 2.426,
+      "end": 6.397
+    },
+    {
+      "title": "Choose Coordinator",
+      "start": 6.398,
+      "end": 11.453
+    },
+    {
+      "title": "Configure Agents Orchestrator",
+      "start": 11.453,
+      "end": 37.896
+    },
+    {
+      "title": "Cofiswarm",
+      "start": 37.896,
+      "end": 41.858
+    }
+  ],
+  "run": "20260823-184828"
+}

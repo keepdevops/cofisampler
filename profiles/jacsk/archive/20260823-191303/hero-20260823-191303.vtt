@@ -1,0 +1,37 @@
+WEBVTT
+
+01-open
+00:00:02.402 --> 00:00:06.372
+Welcome to Cofiswarm, your local AI coding assistant.
+
+10-see-0
+00:00:06.373 --> 00:00:11.454
+Select how your agents will work together.
+
+20-back-1
+00:00:11.454 --> 00:00:13.498
+Let's go back to the beginning.
+
+20-to-1-1
+00:00:13.499 --> 00:00:16.489
+Select Orchestrator mode to manage agents.
+
+20-to-1-2
+00:00:16.489 --> 00:00:20.459
+Edit the details of each agent.
+
+81-do
+00:00:20.459 --> 00:00:25.672
+Click to make changes to your agent setup.
+
+81-result
+00:00:25.672 --> 00:00:30.708
+See how your changes are reflected.
+
+81-read
+00:00:30.708 --> 00:00:37.944
+Explore all the features and options.
+
+99-outro
+00:00:37.945 --> 00:00:41.909
+Back to the start for more.
