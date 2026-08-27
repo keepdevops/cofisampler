@@ -7,6 +7,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { narrationCheck, llmCheck, doctor } from './doctor.mjs';
+import { available as sayAvailable } from './tts/say.mjs';
 
 const LLM_KEYS = ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'COFISAMPLE_LLM_URL', 'COFISAMPLE_LLM_MODEL', 'COFISAMPLE_LLM_KEY'];
 
@@ -135,9 +136,13 @@ test('narration switched off is reported and never a problem', () => {
   assert.match(out.line, /off/);
 });
 
-test('a usable voice reports what it will actually say it with', () => {
-  // `say` needs nothing, so this is the one engine that is safe to assert on
-  // any machine — including CI, which has no models and no key.
+test('a usable voice reports what it will actually say it with', {
+  // `say` needs no model or key, so this is the one engine that is safe to
+  // assert on any machine that HAS it — but it is macOS-only (core/tts/say.mjs),
+  // so a Linux runner (this repo's own CI included) must skip it rather than
+  // fail on a fact the code already reports correctly.
+  skip: sayAvailable() ? false : `"say" is macOS-only and unavailable on ${process.platform}`,
+}, () => {
   const out = narrationCheck(profile({ enabled: true, provider: 'say' }));
   assert.equal(out.problem, undefined);
   assert.match(out.line, /say\//, `expected an engine/voice line, got "${out.line}"`);
