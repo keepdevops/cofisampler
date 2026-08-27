@@ -1,0 +1,35 @@
+1
+00:00:03,417 --> 00:00:07,391
+Welcome to Cofiswarm, the local multi-agent LLM workbench.
+
+2
+00:00:07,392 --> 00:00:12,421
+Let's explore how to configure your agents.
+
+3
+00:00:12,422 --> 00:00:14,546
+We'll return to the main screen.
+
+4
+00:00:14,547 --> 00:00:17,608
+Select Orchestrator mode.
+
+5
+00:00:17,608 --> 00:00:21,681
+Now, configure the agents in your workspace.
+
+6
+00:00:21,681 --> 00:00:26,909
+Edit the agent relationships.
+
+7
+00:00:26,909 --> 00:00:31,937
+See the updated agent execution graph.
+
+8
+00:00:31,938 --> 00:00:39,124
+Explore the full capabilities of Cofiswarm.
+
+9
+00:00:39,125 --> 00:00:43,092
+Thank you for using Cofiswarm.

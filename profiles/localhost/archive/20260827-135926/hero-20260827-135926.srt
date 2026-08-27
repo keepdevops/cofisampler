@@ -1,0 +1,19 @@
+1
+00:00:03,205 --> 00:00:07,177
+CofiSwarm.
+
+2
+00:00:07,178 --> 00:00:12,205
+Choose Coordinator
+
+3
+00:00:12,206 --> 00:00:14,331
+Back to the start.
+
+4
+00:00:14,331 --> 00:00:17,367
+Orchestrator, and the app takes…
+
+5
+00:00:17,367 --> 00:00:21,296
+Configure Agents — and that is the whole…

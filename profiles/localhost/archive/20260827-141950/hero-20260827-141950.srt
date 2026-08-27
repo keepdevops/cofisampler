@@ -1,0 +1,35 @@
+1
+00:00:03,068 --> 00:00:07,043
+Local Multi-Agent LLM Workbench
+
+2
+00:00:07,043 --> 00:00:12,051
+Choose Coordinator
+
+3
+00:00:12,051 --> 00:00:14,158
+Back to the start.
+
+4
+00:00:14,159 --> 00:00:17,182
+Orchestrator
+
+5
+00:00:17,182 --> 00:00:20,988
+Configure Agents
+
+6
+00:00:20,988 --> 00:00:26,177
+✎ Edit
+
+7
+00:00:26,177 --> 00:00:31,211
+And here is the result.
+
+8
+00:00:31,212 --> 00:00:38,373
+Everything, end to end.
+
+9
+00:00:38,374 --> 00:00:42,337
+Local Multi-Agent LLM Workbench

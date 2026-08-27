@@ -1,0 +1,31 @@
+1
+00:00:03,152 --> 00:00:07,121
+CofiSwarm.
+
+2
+00:00:07,121 --> 00:00:12,152
+Choose Coordinator
+
+3
+00:00:12,153 --> 00:00:14,268
+Back to the start.
+
+4
+00:00:14,269 --> 00:00:17,260
+Orchestrator, and the app takes…
+
+5
+00:00:17,260 --> 00:00:21,104
+Configure Agents — and that is the whole…
+
+6
+00:00:21,104 --> 00:00:26,331
+One press of ✎ Edit, and the work…
+
+7
+00:00:26,331 --> 00:00:31,373
+And here is the result.
+
+8
+00:00:31,373 --> 00:00:38,588
+Synced with graph.

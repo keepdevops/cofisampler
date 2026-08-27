@@ -1,0 +1,27 @@
+{
+  "title": "CofiSwarm",
+  "tagline": "CofiSwarm — a walkthrough",
+  "duration": 36.607,
+  "chapters": [
+    {
+      "title": "CofiSwarm",
+      "start": 3.358,
+      "end": 7.328
+    },
+    {
+      "title": "Choose Coordinator",
+      "start": 7.328,
+      "end": 12.335
+    },
+    {
+      "title": "Configure Agents Orchestrator",
+      "start": 12.336,
+      "end": 32.643
+    },
+    {
+      "title": "CofiSwarm",
+      "start": 32.643,
+      "end": 36.606
+    }
+  ]
+}

@@ -24,8 +24,7 @@
       "hold": 3.5,
       "position": "center",
       "weight": 100,
-      "pinned": true,
-      "narration": "Welcome to Cofiswarm, the local multi-agent LLM workbench."
+      "pinned": true
     },
     {
       "id": "10-see-0",
@@ -36,8 +35,7 @@
       "position": "bottom",
       "weight": 50,
       "selector": "header.cf-header",
-      "highlight": "header.cf-header",
-      "narration": "Let's explore how to configure your agents."
+      "highlight": "header.cf-header"
     },
     {
       "id": "20-back-1",
@@ -47,8 +45,7 @@
       "url": "http://localhost:3000",
       "hold": 1.6,
       "position": "bottom",
-      "weight": 47,
-      "narration": "We'll return to the main screen."
+      "weight": 47
     },
     {
       "id": "20-to-1-1",
@@ -60,8 +57,7 @@
       "label": "Orchestrator",
       "hold": 1.6,
       "position": "bottom",
-      "weight": 46,
-      "narration": "Select Orchestrator mode."
+      "weight": 46
     },
     {
       "id": "20-to-1-2",
@@ -74,8 +70,7 @@
       "hold": 2.5,
       "position": "bottom",
       "weight": 46,
-      "needs": "20-to-1-1",
-      "narration": "Now, configure the agents in your workspace."
+      "needs": "20-to-1-1"
     },
     {
       "id": "81-do",
@@ -88,8 +83,7 @@
       "selector": "div:nth-child(2) > div:nth-child(6) > div:nth-child(1) > aside:nth-child(1) > ul:nth-child(3) > li:nth-child(1) > div:nth-child(2) > button:nth-child(1)",
       "text": "✎ Edit",
       "label": "✎ Edit",
-      "needs": "20-to-1-2",
-      "narration": "Edit the agent relationships."
+      "needs": "20-to-1-2"
     },
     {
       "id": "81-result",
@@ -101,8 +95,7 @@
       "quiet": 1.5,
       "hold": 3.5,
       "position": "bottom",
-      "weight": 44,
-      "narration": "See the updated agent execution graph."
+      "weight": 44
     },
     {
       "id": "81-read",
@@ -113,8 +106,7 @@
       "scrollSeconds": 3,
       "hold": 3.5,
       "position": "top",
-      "weight": 39,
-      "narration": "Explore the full capabilities of Cofiswarm."
+      "weight": 39
     },
     {
       "id": "99-outro",
@@ -125,8 +117,7 @@
       "hold": 3.5,
       "position": "center",
       "weight": 100,
-      "pinned": true,
-      "narration": "Thank you for using Cofiswarm."
+      "pinned": true
     }
   ]
 }

@@ -1,0 +1,37 @@
+WEBVTT
+
+01-open
+00:00:03.090 --> 00:00:07.059
+Local Multi-Agent LLM Workbench
+
+10-see-0
+00:00:07.059 --> 00:00:12.077
+Choose Coordinator
+
+20-back-1
+00:00:12.078 --> 00:00:14.215
+Back to the start.
+
+20-to-1-1
+00:00:14.216 --> 00:00:17.192
+Orchestrator
+
+20-to-1-2
+00:00:17.192 --> 00:00:20.950
+Configure Agents
+
+81-do
+00:00:20.950 --> 00:00:26.191
+✎ Edit
+
+81-result
+00:00:26.191 --> 00:00:31.217
+And here is the result.
+
+81-read
+00:00:31.217 --> 00:00:38.505
+Everything, end to end.
+
+99-outro
+00:00:38.505 --> 00:00:42.466
+Local Multi-Agent LLM Workbench
