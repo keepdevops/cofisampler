@@ -6,7 +6,18 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { narrationCheck, doctor } from './doctor.mjs';
+import { narrationCheck, llmCheck, doctor } from './doctor.mjs';
+
+const LLM_KEYS = ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'COFISAMPLE_LLM_URL', 'COFISAMPLE_LLM_MODEL', 'COFISAMPLE_LLM_KEY'];
+
+/** Run with a known-empty LLM environment, so a real key cannot skew a test. */
+function bareLlm(fn) {
+  const saved = {};
+  for (const k of LLM_KEYS) { saved[k] = process.env[k]; delete process.env[k]; }
+  try { return fn(); } finally {
+    for (const [k, v] of Object.entries(saved)) if (v !== undefined) process.env[k] = v;
+  }
+}
 
 const profile = (narration) => ({ name: 'p', narration: { enabled: false, ...narration } });
 
@@ -130,4 +141,33 @@ test('a usable voice reports what it will actually say it with', () => {
   const out = narrationCheck(profile({ enabled: true, provider: 'say' }));
   assert.equal(out.problem, undefined);
   assert.match(out.line, /say\//, `expected an engine/voice line, got "${out.line}"`);
+});
+
+// ── llm: opt-in only, since most profiles never touch one ──────────────────
+
+test('no --llm* flags: no llm line, and doctor is unaffected', async () => {
+  await bareLlm(async () => {
+    const out = await loggedLines({}, {});
+    assert.doesNotMatch(out, /\bllm\s/);
+  });
+});
+
+test('--llm-url with no model is UNUSABLE and a problem', () => {
+  bareLlm(() => {
+    const out = llmCheck({ 'llm-url': 'http://127.0.0.1:9/v1' });
+    assert.match(out.line, /UNUSABLE/);
+    assert.ok(out.problem);
+  });
+});
+
+test('a working --llm compatible + url + model is clean, no problem', () => {
+  bareLlm(() => {
+    const out = llmCheck({
+      llm: 'compatible',
+      'llm-url': 'http://127.0.0.1:9/v1',
+      'llm-model': 'm',
+    });
+    assert.equal(out.problem, undefined);
+    assert.match(out.line, /compatible\/m/);
+  });
 });

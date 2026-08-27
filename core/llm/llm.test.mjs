@@ -76,6 +76,45 @@ test('an unknown engine names the ones that exist', () => {
   assert.deepEqual(ENGINE_NAMES, ['compatible', 'anthropic', 'openai']);
 });
 
+// ── named connectors: reachable by name, never by 'auto' ───────────────────
+
+test('a named connector is reachable by --llm name without a URL or model flag', () => {
+  bare(() => {
+    assert.equal(resolveLLM('llama-server').name, 'llama-server');
+  });
+});
+
+test("'auto' never picks a named connector — a baked-in default is not evidence it is running", () => {
+  bare(() => {
+    // Nothing at all configured: 'auto' must still give the current, complete
+    // "no engine is configured" message, not silently try localhost:11434.
+    try {
+      resolveLLM('auto');
+      assert.fail('should have thrown');
+    } catch (err) {
+      assert.match(err.message, /no engine is configured/);
+      assert.doesNotMatch(err.message, /ollama/);
+      assert.doesNotMatch(err.message, /llama-server/);
+    }
+  });
+});
+
+test('ollama requires a model name — it cannot guess which of several to use', () => {
+  bare(() => {
+    assert.throws(() => resolveLLM('ollama'), /COFISAMPLE_LLM_MODEL/);
+    process.env.COFISAMPLE_LLM_MODEL = 'llama3.1';
+    assert.equal(resolveLLM('ollama').name, 'ollama');
+  });
+});
+
+test('matrix-safe requires an agent name — it cannot guess which one to use', () => {
+  bare(() => {
+    assert.throws(() => resolveLLM('matrix-safe'), /COFISAMPLE_MATRIX_SAFE_AGENT/);
+    process.env.COFISAMPLE_LLM_MODEL = 'developer.json';
+    assert.equal(resolveLLM('matrix-safe').name, 'matrix-safe');
+  });
+});
+
 test('a profile may supply its own engine object', () => {
   const mine = { name: 'mine', complete: async () => ({ ok: true }) };
   const picked = resolveLLM('mine', {}, [mine]);
