@@ -111,5 +111,8 @@ function decorate(t) {
     gutter: 52,
     radius: 12,
     ringRadius: 14,
+    // Height of the letterboxed strip captions live in, added below the
+    // captured frame so a caption never sits over the app it is describing.
+    captionBand: 160,
   };
 }

@@ -33,3 +33,19 @@ test('a title plate does not also draw the chip', () => {
   assert.equal(html.includes('class="chapter"'), false);
   assert.match(html, /class="plate"/);
 });
+
+test('a connect beat with measured ports draws an edge between them', () => {
+  const fromBox = { x: 100, y: 200, width: 20, height: 20 };
+  const toBox = { x: 900, y: 400, width: 20, height: 20 };
+  const html = overlayHtml({ ...beat, fromBox, toBox }, theme, video);
+  assert.match(html, /class="edge"/);
+  assert.match(html, /<line x1="110" y1="210" x2="910" y2="410"/);
+  // Two rings for the ports, plus none from a single `box` — this beat never set one.
+  assert.equal((html.match(/class="ring"/g) || []).length, 2);
+});
+
+test('a beat with no highlight and no connect draws neither a ring nor an edge', () => {
+  const html = overlayHtml(beat, theme, video);
+  assert.equal(html.includes('class="ring"'), false);
+  assert.equal(html.includes('class="edge"'), false);
+});

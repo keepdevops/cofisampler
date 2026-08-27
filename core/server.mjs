@@ -10,7 +10,10 @@
  *   POST /api/probe    {url,settle?}   look at a URL (screenshot + handles)
  *   POST /api/connect  {url,name,dir}  probe + scaffold + register
  *   GET  /api/beats?dir=              the profile's beats
- *   PUT  /api/beats    {dir,spec}      overwrite them (validated)
+ *   PUT  /api/beats    {dir,spec,structural?}   overwrite them (validated);
+ *                                     structural:true also sheds work/+dist/
+ *   POST /api/beat-candidates {dir,beforeIndex}  replay beats[0..beforeIndex)
+ *                                     and probe what's on screen there
  *   GET  /api/status?dir=             work/ + dist/ state
  *   GET  /api/devices                 cameras and microphones this machine has
  *   GET  /api/llm                     OpenAI-compatible servers answering locally
@@ -27,7 +30,7 @@ import { join, resolve, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { appsRoute } from './server-apps.mjs';
 import { loadProfile } from './profile.mjs';
-import { probeUrl } from './probe.mjs';
+import { probeUrl, replayAndProbe } from './probe.mjs';
 
 import { BACKUP_SUFFIX } from './script-command.mjs';
 import { statusFor } from './server-status.mjs';
@@ -36,6 +39,9 @@ import { listDevices } from './present-devices.mjs';
 import { listenOnFreePort, alsoListenIpv6 } from './listen.mjs';
 import { discoverLlms } from './llm/discover.mjs';
 import { helpPayload } from './help.mjs';
+import { validateBeats } from './beats-validate.mjs';
+import { resolveActions } from '../actions/builtin.mjs';
+import { shedCut } from './shed.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..');
@@ -179,12 +185,21 @@ async function route(req, res, url) {
     const dir = profileDir(body.dir);
     const spec = body.spec;
     // Validate before writing: a malformed beats.json breaks every later stage,
-    // and this is the one route that can destroy hand-written work.
+    // and this is the one route that can destroy hand-written work. The real
+    // per-action validator (core/beats-validate.mjs) — the same one `doctor`
+    // runs — catches what the ad hoc checks this used to do could not, such as
+    // a `click` beat the panel spliced in with no selector.
     if (!spec?.video?.url) throw new Error('spec.video.url is required');
     if (!Array.isArray(spec.beats) || spec.beats.length === 0) throw new Error('spec.beats is empty');
-    for (const b of spec.beats) {
-      if (!b.id || !b.action) throw new Error(`every beat needs id and action (got ${JSON.stringify(b).slice(0, 60)})`);
-    }
+    const profile = await loadProfile(dir);
+    const { problems } = validateBeats(spec, {
+      actions: Object.keys(resolveActions(profile.actions)),
+      // null, not a guess: this route does not know which driver will run
+      // these beats, and validateBeats skips the driver-specific checks rather
+      // than assume browser.
+      driver: null,
+    });
+    if (problems.length) throw new Error(problems.join('; '));
     // Kept as beats.json.bak, the same undo `script` and `fit` leave, and for
     // the same reason: the beat panel's ✕ removes a beat on one click and Save
     // makes that permanent, over captions and timings someone hand-wrote. The
@@ -194,7 +209,12 @@ async function route(req, res, url) {
     const backup = `${path}${BACKUP_SUFFIX}`;
     if (existsSync(path)) copyFileSync(path, backup);
     writeFileSync(path, `${JSON.stringify(spec, null, 2)}\n`);
-    return json(res, 200, { ok: true, beats: spec.beats.length, backup });
+    // A beat was added or removed, not just retimed or recaptioned: work/base
+    // was recorded against the OLD beat list, so it no longer belongs to this
+    // one — same rule capture.mjs enforces on the way in, applied here on the
+    // way out instead of waiting for a later stage to refuse a mismatch.
+    const shed = body.structural ? shedCut(dir).removed : [];
+    return json(res, 200, { ok: true, beats: spec.beats.length, backup, shed });
   }
   if (req.method === 'POST' && url.pathname === '/api/probe') {
     const { url: target, width, height, settle } = await readBody(req);
@@ -211,6 +231,20 @@ async function route(req, res, url) {
     return json(res, 200, await probeUrl(target, {
       withShot: true, width, height, settleMs: ms,
     }));
+  }
+  if (req.method === 'POST' && url.pathname === '/api/beat-candidates') {
+    const { dir, beforeIndex } = await readBody(req);
+    const pdir = profileDir(dir);
+    const profile = await loadProfile(pdir);
+    // Reads beats.json itself rather than trusting a client-sent array, so this
+    // probes against the canonical saved order — same trust boundary as
+    // GET /api/beats.
+    const spec = JSON.parse(readFileSync(beatsPathFor(pdir), 'utf8'));
+    const idx = Number(beforeIndex);
+    if (!Number.isInteger(idx) || idx < 0 || idx > spec.beats.length) {
+      throw new Error(`beforeIndex out of range (got "${beforeIndex}")`);
+    }
+    return json(res, 200, await replayAndProbe(profile, spec.beats, idx, { withShot: true }));
   }
   if (req.method === 'POST' && url.pathname === '/api/run') {
     const { dir, stage, args } = await readBody(req);
@@ -232,6 +266,11 @@ async function route(req, res, url) {
   // keeps the graph in the UI from growing a second grouping rule.
   if (url.pathname === '/core/tour-map.mjs') {
     return sendFile(req, res, join(HERE, 'tour-map.mjs'));
+  }
+  // Same reason: the insert-a-beat picker needs the SAME hold/action-cost
+  // constants fit.mjs and capture pace by, not a second copy hand-kept in sync.
+  if (url.pathname === '/core/duration.mjs') {
+    return sendFile(req, res, join(HERE, 'duration.mjs'));
   }
 
   // Static UI.

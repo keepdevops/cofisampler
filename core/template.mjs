@@ -12,21 +12,14 @@ const esc = (s) => String(s ?? '')
   .replace(/"/g, '&quot;');
 
 /**
- * Where the caption card sits. `box` (the measured highlight target) is avoided
- * so the card never covers the thing it describes: for top/bottom we pin to the
- * frame edge opposite the box's centre of mass.
+ * Where the caption text sits inside the letterboxed band below the captured
+ * frame (see `.caption-band` below). The band already keeps every caption off
+ * the app, so `position` only ever controls horizontal alignment now —
+ * 'right' hugs the right edge, everything else (including the legacy
+ * 'top'/'left'/'bottom' values) sits left.
  */
-function captionRect(position, box, W, H, theme) {
-  const g = theme.gutter;
-  const maxW = Math.min(760, W - g * 2);
-  switch (position) {
-    case 'top':    return { left: g, top: g + 46, width: maxW, align: 'left' };
-    case 'left':   return { left: g, top: Math.round(H * 0.62), width: maxW, align: 'left' };
-    case 'right':  return { left: W - g - maxW, top: Math.round(H * 0.62), width: maxW, align: 'left' };
-    case 'center': return null; // handled by the title plate
-    case 'bottom':
-    default:       return { left: g, top: H - g - 132, width: maxW, align: 'left' };
-  }
+function captionAlign(position) {
+  return position === 'right' ? 'right' : 'left';
 }
 
 /** Ring geometry, clamped into frame and padded off the element's own border. */
@@ -43,16 +36,37 @@ function ringRect(box, W, H) {
   };
 }
 
+/**
+ * A DAG/graph edge, when `connect` measured both ports (core/capture.mjs sets
+ * `fromBox`/`toBox` the same way `highlight` sets `box`). The app already
+ * draws its own wire while the drag happens, but node editors often render it
+ * thin or low-contrast, so this reinforces it with a line the overlay
+ * controls — visible even when the app's own wire is easy to miss on video.
+ */
+function edgeLine(fromBox, toBox) {
+  if (!fromBox || !toBox) return null;
+  return {
+    a: { x: fromBox.x + fromBox.width / 2, y: fromBox.y + fromBox.height / 2 },
+    b: { x: toBox.x + toBox.width / 2, y: toBox.y + toBox.height / 2 },
+  };
+}
+
 export function overlayHtml(beat, theme, video) {
   const { width: W, height: H } = video;
+  const band = theme.captionBand;
+  const totalH = H + band;
   const isPlate = beat.position === 'center';
-  const cap = captionRect(beat.position, beat.box, W, H, theme);
+  const align = captionAlign(beat.position);
   const ring = ringRect(beat.box, W, H);
+  const edge = edgeLine(beat.fromBox, beat.toBox);
+  // A ring per port instead of the single-box one above — a connect beat has
+  // two targets, not one.
+  const edgeRings = edge ? [ringRect(beat.fromBox, W, H), ringRect(beat.toBox, W, H)] : [];
 
   return `<!doctype html>
 <html><head><meta charset="utf-8"><style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
-  html, body { width: ${W}px; height: ${H}px; background: transparent; overflow: hidden; }
+  html, body { width: ${W}px; height: ${totalH}px; background: transparent; overflow: hidden; }
   body { font-family: ${theme.fontUi}; -webkit-font-smoothing: antialiased; }
 
   /* Highlight ring: a hairline stroke plus an outward glow, both in the app's
@@ -69,6 +83,15 @@ export function overlayHtml(beat, theme, video) {
     border-radius: ${theme.ringRadius + 8}px;
   }
 
+  /* DAG/graph edge: a dashed line between the two ports a connect beat
+     wired, drawn over whatever line the app itself rendered. */
+  .edge { position: absolute; left: 0; top: 0; overflow: visible; }
+  .edge line {
+    stroke: ${theme['color-primary']}; stroke-width: 3; stroke-linecap: round;
+    stroke-dasharray: 11 7;
+    filter: drop-shadow(0 0 6px ${theme['color-primary-glow']});
+  }
+
   /* Chapter chip, top-right. Top-left is where File / Import / lang dropdowns
      live; a chip there covers the controls the video exists to show. The
      caption already owns the left edge, so the chapter sits on the other side. */
@@ -83,18 +106,22 @@ export function overlayHtml(beat, theme, video) {
     padding: 9px 15px; border-radius: 4px;
   }
 
-  /* Caption card. Left rule in accent blue distinguishes narration from the
-     chapter chip's green without introducing a new hue. */
+  /* The caption's own strip below the captured frame — see overlay.mjs's pad
+     filter, which extends the base video by the same captionBand height and
+     fills it with this same bg-base, so the seam is invisible. Text lives
+     here instead of on a card floating over the app, so it never covers the
+     thing it describes. */
+  .caption-band {
+    position: absolute; left: 0; top: ${H}px; width: ${W}px; height: ${band}px;
+    display: flex; align-items: center;
+    padding: 0 ${theme.gutter}px;
+  }
   .caption {
-    position: absolute;
-    background: ${theme['color-bg-surface']}f2;
-    border: 1px solid ${theme['color-border']};
-    border-left: 3px solid ${theme['color-accent']};
-    border-radius: ${theme.radius}px;
-    padding: ${theme.pad}px ${theme.pad + 4}px;
+    max-width: 760px;
     color: ${theme['color-text-body']};
     font-size: ${theme.captionSize}px; line-height: 1.4; font-weight: 450;
-    box-shadow: 0 18px 44px rgba(0,0,0,.55);
+    border-left: 3px solid ${theme['color-accent']};
+    padding-left: ${theme.pad}px;
   }
 
   /* Full-frame title plate for the brand/outro beats. */
@@ -117,6 +144,12 @@ export function overlayHtml(beat, theme, video) {
   }
 </style></head><body>
 ${ring ? `<div class="ring" style="left:${ring.x}px;top:${ring.y}px;width:${ring.width}px;height:${ring.height}px"></div>` : ''}
+${edge ? `<svg class="edge" width="${W}" height="${H}">
+  <line x1="${edge.a.x}" y1="${edge.a.y}" x2="${edge.b.x}" y2="${edge.b.y}" />
+</svg>
+${edgeRings.map((r) => r
+  ? `<div class="ring" style="left:${r.x}px;top:${r.y}px;width:${r.width}px;height:${r.height}px"></div>`
+  : '').join('')}` : ''}
 ${isPlate ? `
   <div class="plate">
     <h1>${esc(beat.chapter)}</h1>
@@ -124,8 +157,10 @@ ${isPlate ? `
     <p>${esc(beat.caption)}</p>
   </div>` : `
   <div class="chapter">${esc(beat.chapter)}</div>
-  <div class="caption" style="left:${cap.left}px;top:${cap.top}px;width:${cap.width}px;text-align:${cap.align}">
-    ${esc(beat.caption)}
+  <div class="caption-band" style="justify-content:${align === 'right' ? 'flex-end' : 'flex-start'}">
+    <div class="caption" style="${align === 'right'
+      ? `border-left:none;border-right:3px solid ${theme['color-accent']};padding-left:0;padding-right:${theme.pad}px;text-align:right`
+      : ''}">${esc(beat.caption)}</div>
   </div>`}
 </body></html>`;
 }

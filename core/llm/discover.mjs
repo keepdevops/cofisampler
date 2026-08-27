@@ -6,15 +6,48 @@
  * named miss, not a silent skip — an empty picker with no reason looks like
  * discovery never ran.
  *
- * Scan is :9000–:9090 — the band local llama-server / matrix-safe writers bind.
- * A port that serves `/api/agents` is matrix-safe's control plane: visible, not
- * a writer. chat/completions is the llama-server in the same range.
+ * Scan is :9000–:9090 by default — the band local llama-server / matrix-safe
+ * writers bind. A port that serves `/api/agents` is matrix-safe's control
+ * plane: visible, not a writer. chat/completions is the llama-server in the
+ * same range.
  *
  * Not probed: app ports (4180, 5173, 5180…). Those are pages to film, and a
  * Vite index.html is not a chat/completions server.
+ *
+ * The default band is a guess, not everyone's layout — a swarm of matrix
+ * llama-server instances (e.g. CofiSwarm) commonly sits on 8080–8199 instead.
+ * COFISAMPLE_LLM_PORTS overrides it: comma-separated ports and/or `lo-hi`
+ * ranges, e.g. "8080-8199,11434". Malformed input throws naming the fix
+ * rather than silently falling back to the default band, which would look
+ * like a scan that ran and found nothing.
  */
 
 export const LLM_PORTS = Array.from({ length: 91 }, (_, i) => 9000 + i);
+
+export function parsePortSpec(spec) {
+  const ports = [];
+  for (const part of String(spec).split(',').map((s) => s.trim()).filter(Boolean)) {
+    const range = part.match(/^(\d+)-(\d+)$/);
+    if (range) {
+      const lo = Number(range[1]);
+      const hi = Number(range[2]);
+      if (lo > hi) {
+        throw new Error(`COFISAMPLE_LLM_PORTS: "${part}" has a start after its end`);
+      }
+      for (let p = lo; p <= hi; p++) ports.push(p);
+      continue;
+    }
+    if (/^\d+$/.test(part)) {
+      ports.push(Number(part));
+      continue;
+    }
+    throw new Error(`COFISAMPLE_LLM_PORTS: "${part}" is not a port or a lo-hi range`);
+  }
+  if (!ports.length) {
+    throw new Error('COFISAMPLE_LLM_PORTS is set but names no ports');
+  }
+  return ports;
+}
 
 export function parseModels(body) {
   if (Array.isArray(body?.data)) {
@@ -73,7 +106,9 @@ async function probe(port, timeoutMs) {
  * @returns {{ servers: object[], missed: object[] }}
  */
 export async function discoverLlms(opts = {}) {
-  const ports = opts.ports || LLM_PORTS;
+  const ports = opts.ports || (process.env.COFISAMPLE_LLM_PORTS
+    ? parsePortSpec(process.env.COFISAMPLE_LLM_PORTS)
+    : LLM_PORTS);
   const timeoutMs = opts.timeoutMs ?? 400;
   const rows = await Promise.all(ports.map((p) => probe(p, timeoutMs)));
   return {

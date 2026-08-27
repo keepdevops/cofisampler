@@ -45,6 +45,18 @@ test('a highlight box is rounded to whole pixels; no box stays null', () => {
   assert.equal(timelineBeat({ id: 'x' }, AT).box, null);
 });
 
+test('connect endpoints are rounded to whole pixels; missing ones stay null', () => {
+  const b = timelineBeat({ id: 'x', action: 'connect', from: '#a', to: '#b' }, {
+    ...AT,
+    fromBox: { x: 0.4, y: 1.6, width: 20.2, height: 20.2 },
+    toBox: { x: 900.6, y: 400.4, width: 20.2, height: 20.2 },
+  });
+  assert.deepEqual(b.fromBox, { x: 0, y: 2, width: 20, height: 20 });
+  assert.deepEqual(b.toBox, { x: 901, y: 400, width: 20, height: 20 });
+  assert.equal(timelineBeat({ id: 'x' }, AT).fromBox, null);
+  assert.equal(timelineBeat({ id: 'x' }, AT).toBox, null);
+});
+
 test('an unset narration is absent, not undefined — the two mean different things', () => {
   const b = timelineBeat({ id: 'x', caption: 'Hello' }, AT);
   assert.ok(!('narration' in b), 'narration should not be written when it was not authored');

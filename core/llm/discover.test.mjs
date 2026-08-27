@@ -7,7 +7,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { parseModels, isChatModel, discoverLlms, LLM_PORTS } from './discover.mjs';
+import { parseModels, isChatModel, discoverLlms, LLM_PORTS, parsePortSpec } from './discover.mjs';
 
 test('OpenAI { data: [{ id }] } and llama.cpp { models: [{ name }] } both parse', () => {
   assert.deepEqual(parseModels({ data: [{ id: 'llama3.1' }, { id: 'qwen' }] }),
@@ -56,6 +56,41 @@ test('the scan is :9000–:9090, not Ollama or the old 8xxx llama-server ports',
   assert.equal(LLM_PORTS.includes(8765), false);
   assert.equal(LLM_PORTS.includes(8092), false);
   assert.equal(LLM_PORTS.includes(11434), false);
+});
+
+test('COFISAMPLE_LLM_PORTS parses ports and lo-hi ranges', () => {
+  assert.deepEqual(parsePortSpec('8080-8082,11434'), [8080, 8081, 8082, 11434]);
+  assert.deepEqual(parsePortSpec(' 9001 , 9003 '), [9001, 9003]);
+});
+
+test('COFISAMPLE_LLM_PORTS names the fix instead of silently falling back', () => {
+  assert.throws(() => parsePortSpec('8080-abc'), /not a port or a lo-hi range/);
+  assert.throws(() => parsePortSpec('9010-9000'), /start after its end/);
+  assert.throws(() => parsePortSpec('  '), /names no ports/);
+});
+
+test('discoverLlms uses COFISAMPLE_LLM_PORTS over the default band when set', async () => {
+  const s = createServer((req, res) => {
+    if (req.url === '/v1/models') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ data: [{ id: 'qwen2.5' }] }));
+      return;
+    }
+    res.writeHead(404).end();
+  });
+  await new Promise((r) => s.listen(0, '127.0.0.1', r));
+  const port = s.address().port;
+  const prev = process.env.COFISAMPLE_LLM_PORTS;
+  process.env.COFISAMPLE_LLM_PORTS = String(port);
+  try {
+    const out = await discoverLlms({ timeoutMs: 200 });
+    assert.equal(out.servers.length, 1);
+    assert.equal(out.servers[0].port, port);
+  } finally {
+    if (prev === undefined) delete process.env.COFISAMPLE_LLM_PORTS;
+    else process.env.COFISAMPLE_LLM_PORTS = prev;
+    await new Promise((r) => s.close(r));
+  }
 });
 
 test('a /api/agents listener is named as matrix-safe, not a generic HTTP 404', async () => {
