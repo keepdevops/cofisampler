@@ -9,6 +9,10 @@
 import { $, el, api, say, state, markDirty } from './shared.js';
 import { readNarration, writeNarration, writePosition, CAPTION_SOFT, CAPTION_POSITIONS } from './beats-fields.js';
 import { renderTourMap } from './tour-map.js';
+import { drawHotspots, KINDS, CONTROL_KINDS } from './connect.js';
+import { buildInsertedBeat, buildConnectionBeat } from './beat-insert.js';
+
+const PICKABLE_KINDS = [...KINDS, ...CONTROL_KINDS];
 
 export function renderBeats() {
   const list = $('#beatlist');
@@ -29,8 +33,10 @@ export function renderBeats() {
     tools.append(
       toolBtn('↑', 'move earlier', i === 0, () => move(i, -1)),
       toolBtn('↓', 'move later', i === beats.length - 1, () => move(i, 1)),
+      toolBtn('+', 'insert a beat after this one', false, () => openInsertPicker(b.id, i + 1)),
       toolBtn('✕', 'remove this beat', false, () => {
         beats.splice(i, 1);
+        state.structuralDirty = true;
         markDirty();
         renderBeats();
       }),
@@ -79,7 +85,7 @@ export function renderBeats() {
     row.append(el('span', 'muted small', 'hold s'), hold);
 
     const pos = el('select', 'pos');
-    pos.title = 'Where the caption card sits. center is a full-frame title plate.';
+    pos.title = 'Captions live in their own strip below the video. right aligns them there; center is a full-frame title plate.';
     for (const name of CAPTION_POSITIONS) {
       const opt = document.createElement('option');
       opt.value = name;
@@ -103,6 +109,14 @@ export function renderBeats() {
 
     list.append(li);
   });
+
+  const addAtEnd = el('li', 'beat addend');
+  const addBtn = el('button', 'ghost', '+ add a beat at the end');
+  addBtn.type = 'button';
+  addBtn.disabled = beats.length === 0;
+  addBtn.onclick = () => openInsertPicker(beats[beats.length - 1]?.id ?? null, beats.length);
+  addAtEnd.append(addBtn);
+  list.append(addAtEnd);
 }
 
 function toolBtn(label, title, disabled, onclick) {
@@ -125,16 +139,113 @@ function move(i, delta) {
 /** Save, and report a refusal rather than losing the edit silently. */
 export async function saveBeats() {
   if (!state.dir || !state.spec) throw new Error('Connect an application first.');
+  const structural = !!state.structuralDirty;
   const out = await api('/api/beats', {
     method: 'PUT',
-    body: JSON.stringify({ dir: state.dir, spec: state.spec }),
+    body: JSON.stringify({ dir: state.dir, spec: state.spec, structural }),
   });
   state.dirty = false;
+  state.structuralDirty = false;
   $('#save').disabled = true;
   // Naming the backup is what makes it an undo. A .bak nobody is told about
   // is a file on disk, not a way back from having removed the wrong beat.
-  $('#savenote').textContent = `saved ${out.beats} beats — previous kept as beats.json.bak`;
+  $('#savenote').textContent = out.shed?.length
+    ? `saved ${out.beats} beats — cleared ${out.shed.join(' and ')}, recapture needed `
+      + '(previous kept as beats.json.bak)'
+    : `saved ${out.beats} beats — previous kept as beats.json.bak`;
   return out;
+}
+
+/**
+ * Reach the state after beat `afterId` and offer what's on screen there.
+ *
+ * @param afterId  the beat this one follows, or null to insert at the start
+ * @param atIndex  where in the array to splice the picked beat
+ */
+async function openInsertPicker(afterId, atIndex) {
+  const dlg = $('#insertdlg');
+  const sum = $('#insertsum');
+  const wrap = $('#insertshotwrap');
+  sum.textContent = 'reaching that point in the app…';
+  wrap.innerHTML = '';
+  dlg.showModal();
+  let probe;
+  try {
+    probe = await api('/api/beat-candidates', {
+      method: 'POST',
+      body: JSON.stringify({ dir: state.dir, beforeIndex: atIndex }),
+    });
+  } catch (err) {
+    sum.textContent = `✗ ${err.message}`;
+    return;
+  }
+  const counts = PICKABLE_KINDS.map((k) => `${(probe[k] || []).length} ${k}`).join(' · ');
+  const basePrompt = `${counts} — click one to add a beat for it, or a port to start a connection`;
+  sum.textContent = basePrompt;
+  if (!probe.shot) {
+    wrap.append(el('p', 'muted small', 'no screenshot returned'));
+    return;
+  }
+  const img = document.createElement('img');
+  img.src = probe.shot;
+  img.alt = 'the application at this point in the tour';
+  wrap.append(img);
+  // A connection needs two picks. `pending` holds the first port between the
+  // two clicks — nothing else in this dialog needs cross-click state, so it
+  // lives locally rather than on `state`.
+  let pending = null;
+  const draw = () => drawHotspots(wrap, img, probe, {
+    kinds: PICKABLE_KINDS,
+    isPicked: (kind, item) => kind === 'ports' && item === pending,
+    onPick: (kind, item) => {
+      if (kind === 'ports') {
+        if (pending === item) {
+          // Clicking the armed port again cancels it rather than connecting a
+          // port to itself.
+          pending = null;
+          sum.textContent = basePrompt;
+          draw();
+          return;
+        }
+        if (!pending) {
+          pending = item;
+          sum.textContent = `picked ${item.text || item.node || 'a port'} — click a second, different port to connect it to`;
+          draw();
+          return;
+        }
+        let beat;
+        try {
+          beat = buildConnectionBeat(state.spec.beats, afterId, pending, item);
+        } catch (err) {
+          sum.textContent = `✗ ${err.message}`;
+          return;
+        }
+        state.spec.beats.splice(atIndex, 0, beat);
+        state.structuralDirty = true;
+        markDirty();
+        renderBeats();
+        dlg.close();
+        return;
+      }
+      let beat;
+      try {
+        beat = buildInsertedBeat(state.spec.beats, afterId, kind, item);
+      } catch (err) {
+        sum.textContent = `✗ ${err.message}`;
+        return;
+      }
+      state.spec.beats.splice(atIndex, 0, beat);
+      state.structuralDirty = true;
+      markDirty();
+      renderBeats();
+      dlg.close();
+    },
+  });
+  if (img.complete) draw(); else img.onload = draw;
+}
+
+export function wireInsert() {
+  $('#insertclose').onclick = () => $('#insertdlg').close();
 }
 
 export function wireSave() {

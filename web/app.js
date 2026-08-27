@@ -6,7 +6,7 @@
  */
 
 import { $, el, api, say, state } from './shared.js';
-import { renderBeats, wireSave } from './beats.js';
+import { renderBeats, wireSave, wireInsert } from './beats.js';
 import { wireConnect } from './connect.js';
 import { renderPresent, wirePresent } from './present.js';
 import { wireStages, onAfterRun, runStage } from './runner.js';
@@ -456,6 +456,7 @@ loadLlmServers();
 onAfterRun(refreshStatus);
 wirePresent();
 wireSave();
+wireInsert();
 wireConnect(loadApps, { refreshList: rebuildPicker });
 wireHelp();
 const welcomeGo = $('#welcomeconnect');
