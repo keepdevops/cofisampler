@@ -35,18 +35,23 @@ hc_srv_port() {
   case "$1" in
     web)   echo "${COFISAMPLE_WEB_PORT:-4180}" ;;
     serve) echo "${COFISAMPLE_SERVE_PORT:-4173}" ;;
+    llama) echo "${COFISAMPLE_LLAMA_PORT:-9001}" ;;
   esac
 }
 hc_srv_pattern() {
   case "$1" in
     web)   echo "cli.mjs web" ;;
     serve) echo "player/serve.mjs" ;;
+    # Read live, not hardcoded: if COFISAMPLE_LLAMA_BIN names a custom
+    # binary, hc_is_ours must recognise THAT command line, not the default's.
+    llama) echo "${COFISAMPLE_LLAMA_BIN:-llama-server}" ;;
   esac
 }
 hc_srv_label() {
   case "$1" in
     web)   echo "web UI" ;;
     serve) echo "preview player" ;;
+    llama) echo "llama-server" ;;
   esac
 }
 
@@ -122,7 +127,20 @@ hc_up() {
         nohup node "$CLI" serve --dist "$dist" >"$log" 2>&1 &
       fi
       ;;
-    *) hc_die "unknown server \"$which\" — one of: web, serve" ;;
+    llama)
+      local bin; bin="${COFISAMPLE_LLAMA_BIN:-llama-server}"
+      command -v "$bin" >/dev/null 2>&1 \
+        || hc_die "llama-server binary not found: $bin (install llama.cpp, or set COFISAMPLE_LLAMA_BIN to its path)"
+      local model="${COFISAMPLE_LLAMA_MODEL:-}"
+      [ -n "$model" ] \
+        || hc_die "COFISAMPLE_LLAMA_MODEL is not set — point it at a .gguf file to launch $bin with"
+      [ -f "$model" ] || hc_die "no such model file: $model (COFISAMPLE_LLAMA_MODEL)"
+      # No dynamic port reassignment, unlike web/serve: a llama-server that
+      # can't bind the configured port should fail loudly, not silently move —
+      # the whole point of a fixed, well-known door for --llm llama-server.
+      nohup "$bin" -m "$model" --port "$port" --host 127.0.0.1 >"$log" 2>&1 &
+      ;;
+    *) hc_die "unknown server \"$which\" — one of: web, serve, llama" ;;
   esac
   local pid=$!
   echo "$pid" > "$(hc_pidfile "$which")"
@@ -150,11 +168,27 @@ hc_up() {
       rm -f "$(hc_pidfile "$which")"
       return 1
     fi
-    if grep -qE 'https?://' "$log" 2>/dev/null; then break; fi
+    # llama-server's own startup banner can print an unrelated https:// link
+    # (its CORS warning points at a docs URL) BEFORE its real "listening on"
+    # line — the generic grep-the-log-for-a-URL check below picks that one,
+    # confirmed live: `up llama` reported the CORS warning's github.com link
+    # as the server's address while the server was actually fine. llama's
+    # port is fixed and known ahead of time here (no move-off-busy-default,
+    # unlike web/serve), so poll it directly instead of trusting the log.
+    if [ "$which" = "llama" ] && command -v curl >/dev/null 2>&1; then
+      curl -sf -m 1 "http://127.0.0.1:$port/health" >/dev/null 2>&1 && break
+    elif grep -qE 'https?://' "$log" 2>/dev/null; then
+      break
+    fi
     sleep 0.4
   done
 
-  local url; url="$(grep -oE 'https?://[^ ]+' "$log" 2>/dev/null | head -1)"
+  local url
+  if [ "$which" = "llama" ]; then
+    url="http://127.0.0.1:$port/v1"
+  else
+    url="$(grep -oE 'https?://[^ ]+' "$log" 2>/dev/null | head -1)"
+  fi
   hc_info "▸ $(hc_srv_label "$which") up (pid $pid) — ${url:-http://localhost:$port}"
   hc_info "    log:  $log"
   hc_info "    stop: ./scripts/cofisample stop $which"
@@ -198,9 +232,9 @@ hc_stop_one() {
 hc_stop() {
   local what="${1:-all}"
   case "$what" in
-    web|serve) hc_stop_one "$what" ;;
-    all)       hc_stop_one web; hc_stop_one serve ;;
-    *)         hc_die "stop what? one of: web, serve, all" ;;
+    web|serve|llama) hc_stop_one "$what" ;;
+    all)              hc_stop_one web; hc_stop_one serve; hc_stop_one llama ;;
+    *)                hc_die "stop what? one of: web, serve, llama, all" ;;
   esac
 }
 
@@ -211,6 +245,13 @@ hc_stop() {
 # the configured port is only the fallback.
 hc_srv_url() {
   local which="$1" url
+  if [ "$which" = "llama" ]; then
+    # Fixed, known port — no move-off-busy-default, and its log can contain
+    # an unrelated https:// link (see hc_up's llama readiness check), so the
+    # generic log-grep below is not trustworthy for this one.
+    echo "http://127.0.0.1:$(hc_srv_port "$which")/v1"
+    return
+  fi
   url="$(grep -oE 'https?://[^ ]+' "$HC_RUN_DIR/$which.log" 2>/dev/null | head -1)"
   [ -n "$url" ] && { echo "$url"; return; }
   echo "http://localhost:$(hc_srv_port "$which")"
@@ -218,7 +259,7 @@ hc_srv_url() {
 
 hc_servers_status() {
   local which pids
-  for which in web serve; do
+  for which in web serve llama; do
     pids="$(hc_srv_pids "$which")"
     if [ -n "$pids" ]; then
       printf '  %-16s running  pid %-16s %s\n' \
