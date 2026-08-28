@@ -10,10 +10,25 @@ profiles/*/auth.json
 # somebody's application — so it follows the clone, never the repository.
 .cofisample-profile
 
+# Machine-local env overrides (e.g. COFISAMPLE_LLM_PORTS for this box's llama
+# server layout), sourced by scripts/cofisample. Same reasoning as
+# .cofisample-profile above — this machine's ports, not the repository's.
+.cofisample-env
+
 # Pipeline output. Regenerate with `cofisample build`; committing it ships frames
 # of whatever application was last recorded.
 profiles/*/work/
 profiles/*/dist/
+
+# Archived hero videos from previous builds, and raw capture footage — same
+# reasoning as work/ and dist/ above: regenerable, and it ships frames of
+# whatever application was last recorded.
+profiles/*/archive/
+profiles/*/capture/
+*.mp4
+*.webm
+*.mov
+*.mkv
 
 # macOS Finder metadata. Written into any directory the user browses, so it
 # turns up anywhere rather than in one place.

@@ -14,6 +14,7 @@ import { probePage } from './probe.mjs';
 import { digestEvidence } from './evidence.mjs';
 import { signature } from './explore.mjs';
 import { isAdvance, isPlaceName, pickAdvance, FORBIDDEN, collectNav } from './explore-nav.mjs';
+import { optionTargets } from './explore-options.mjs';
 
 /**
  * Press the advance control, if the screen has one.
@@ -160,6 +161,20 @@ export async function followForward(page, base, opts) {
       continue;
     }
     seen.add(sig);
+
+    // Feed this screen's own breadth back to the outer queue. A screen reached
+    // by depth-first still has a tab strip or a picker of its own — without
+    // this, whatever's only visible from HERE (a "History" link behind a tab
+    // that itself only got reached this way) is never queued at all, because
+    // this screen's signature is now `seen` and the outer loop's own copy of
+    // it — the one whose arrival would normally trigger this exact offer — is
+    // skipped as already toured.
+    if (opts.offerTargets) {
+      const viaSteps = [...steps, step];
+      const rawNav = await page.evaluate(collectNav, opts.navOpts || {});
+      opts.offerTargets(rawNav, { fromHere: true, viaSteps });
+      opts.offerTargets(optionTargets(probe), { fromHere: true, viaSteps });
+    }
 
     steps.push(step);
     found.push({
