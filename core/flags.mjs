@@ -249,6 +249,7 @@ export const COMMANDS = {
       'llm-explore': { type: 'boolean', doc: 'let the model find screens the patterns missed' },
       deep: { type: 'boolean', doc: "follow the app's flow forward, not just out from the home screen" },
       'no-deep': { type: 'boolean', doc: 'stay at the front door even when --target is long' },
+      'explore-all-cards': { type: 'boolean', doc: 'also follow payoff verbs (Edit, Launch, ...) as destinations during discovery, not just corridor buttons (a fuller inventory, a longer walk)' },
       'read-help': { type: 'boolean', doc: "read the app's own Help/Docs page for what it says it does" },
       refuse: { arg: 'A,B', doc: 'labels to leave alone, e.g. "Reindex everything"' },
       allow: { arg: 'A,B', doc: 'deprecated — cofisample presses by default; use --refuse to hold something back' },

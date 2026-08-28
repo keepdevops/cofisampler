@@ -91,31 +91,6 @@ export function needsHome(target, state = {}) {
 }
 
 /**
- * Directed exits first, then rank.
- *
- * After a wizard step, collectNav offers the next corridor button with
- * `fromHere`. Sibling picker cards are still in the queue at a better rank.
- * Sorting by rank alone goes home and clicks another card, which undoes the
- * walk this screen just opened.
- */
-export function preferDirected(a, b) {
-  const af = a?.t?.fromHere ? 0 : 1;
-  const bf = b?.t?.fromHere ? 0 : 1;
-  if (af !== bf) return af - bf;
-  return (a?.rank ?? 0) - (b?.rank ?? 0);
-}
-
-/**
- * One exclusive picker card is enough. Visiting every sibling then
- * `page.goto` home between them is the dead space between chapters; the
- * product is the corridor after the choice, not a catalogue of the grid.
- */
-export function skipSiblingPicker(t, screens = []) {
-  if (t?.kind !== 'card' && t?.kind !== 'option') return false;
-  return screens.some((s) => s.kind === 'card' || s.kind === 'option');
-}
-
-/**
  * What to call a screen. Its name becomes a CHAPTER in the finished video, and
  * the app picker counts screens by distinct name.
  *
@@ -259,10 +234,22 @@ export async function exploreApp(url, opts = {}) {
           rank: j.rank - boost,
         });
       }
-      queue.sort(preferDirected);
+      // Rank alone, stable — a `fromHere` tier that jumps directed exits ahead
+      // of already-queued siblings sounds right, but the queue is walked by a
+      // simple `queue[qi++]` cursor: re-sorting the WHOLE array (not just the
+      // unprocessed tail) on every arrival moves a newly-appended item into a
+      // slot at or before `qi` that the cursor has already passed and will
+      // never read again. On a real app that stranded "Workspace Prompt" —
+      // offered, accepted, ranked, and never once dequeued — while a sibling
+      // card two tiers "worse" got reprocessed a second time because the
+      // reshuffle moved it back into the unread tail. Equal-rank items keep
+      // insertion order under a stable sort, so anything appended mid-walk
+      // simply joins the end of the line, exactly where `qi` will reach it.
+      queue.sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0));
     };
 
-    offerTargets(await page.evaluate(collectNav));
+    const navOpts = { allCards: !!opts.exploreAllCards };
+    offerTargets(await page.evaluate(collectNav, navOpts));
     offerTargets(optionTargets(home));
     log(`  ${queue.length} place(s) to look, ${skipped.length} skipped`);
 
@@ -283,11 +270,6 @@ export async function exploreApp(url, opts = {}) {
         skipped.push(`${t.text} — stopped at --max-screens ${maxScreens}`);
         continue;
       }
-      if (skipSiblingPicker(t, screens)) {
-        skipped.push(`${t.text} — one picker card is enough; going deeper instead`);
-        continue;
-      }
-
       let beforeSig;
       let beforeUrl;
       try {
@@ -386,7 +368,7 @@ export async function exploreApp(url, opts = {}) {
       log(`  + ${t.kind === 'tab' ? 'tab' : 'screen'}: ${t.text}`);
 
       const before = queue.length;
-      offerTargets(await page.evaluate(collectNav), { fromHere: true });
+      offerTargets(await page.evaluate(collectNav, navOpts), { fromHere: true });
       offerTargets(optionTargets(probe), { fromHere: true });
       if (queue.length > before) {
         log(`  · ${queue.length - before} more place(s) from ${arrived.name}`);
@@ -409,6 +391,7 @@ export async function exploreApp(url, opts = {}) {
           llm: opts.llm,
           llmConfig: opts.llmConfig,
           engines: opts.engines,
+          exploreAllCards: opts.exploreAllCards,
         }));
       }
     }
