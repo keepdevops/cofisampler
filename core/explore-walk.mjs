@@ -129,7 +129,7 @@ export async function followForward(page, base, opts) {
     if (!step) step = await pressAdvance(page, settleMs, refuse, steps.map((x) => x.text), policy);
 
     if (!step && opts.useLLM) {
-      const here = await probePage(page, { url: page.url(), settleMs: 0, log: () => {} });
+      const here = await probePage(page, { url: page.url(), settleMs: 0, kind: opts.kind, log: () => {} });
       const { chooseNext } = await import('./navigate.mjs');
       const { collectControls, performDecision } = await import('./explore-llm.mjs');
       const decision = await chooseNext({
@@ -152,7 +152,7 @@ export async function followForward(page, base, opts) {
 
     if (!step) break;
 
-    const probe = await probePage(page, { url: page.url(), settleMs: 0, log: () => {} });
+    const probe = await probePage(page, { url: page.url(), settleMs: 0, kind: opts.kind, log: () => {} });
     const sig = signature(probe);
     if (seen.has(sig)) {
       // The current-step button is still an "advance" in the DOM. Clicking it
@@ -223,7 +223,7 @@ export async function walkRoute(page, route, opts) {
     }
     await page.waitForTimeout(settleMs);
 
-    const probe = await probePage(page, { url: page.url(), settleMs: 0, log: () => {} });
+    const probe = await probePage(page, { url: page.url(), settleMs: 0, kind: opts.kind, log: () => {} });
     steps.push({ selector: 'button', text: label });
 
     const sig = signature(probe);
