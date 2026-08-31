@@ -130,6 +130,10 @@ test('pagination is view-only even when it has no text at all', () => {
   // The case the verb list can never catch: a listings site's next-page control
   // is routinely a bare chevron with an aria-label and nothing else.
   assert.equal(mayOperate(ctl({ text: '', rel: 'next', tag: 'a', href: '/p/2' }), THIRD).ok, true);
+  // Isolates the rel branch: no href and not an <a>, so the same-origin link
+  // rule cannot answer this one. Without it the assertion above passes on the
+  // link rule alone and rel could be deleted with every test still green.
+  assert.equal(mayOperate(ctl({ text: '', rel: 'next', tag: 'button' }), THIRD).ok, true);
   assert.equal(mayOperate(ctl({ text: '›', ariaLabel: 'Next page' }), THIRD).ok, true);
   assert.equal(mayOperate(ctl({ text: '‹', ariaLabel: 'Previous page' }), THIRD).ok, true);
   assert.equal(mayOperate(ctl({ text: '2', ariaLabel: 'Go to page 2' }), THIRD).ok, true);
