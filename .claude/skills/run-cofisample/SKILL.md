@@ -61,7 +61,7 @@ cofisample smoke
   ✓ dist/hero.mp4
   ✓ dist/poster.jpg
   ✓ dist/manifest.json
-  ✓ player: hero.av1.webm, 36.3s
+  ✓ player: hero.av1.webm, 36.5s
   ✓ played to 1.9s
   ✓ out/player.png
   ✓ picker: pick an application | cofisample | demo-app | hc-thirdparty | localhost | …
@@ -75,7 +75,8 @@ cofisample smoke
   ✓ tour planned a choose beat
   ✓ tour planned a selectOption beat
   ✓ tour planned a connect beat
-  ✓ capture drove 12 beats, none failed
+  ✓ 1 connection(s) planned, no pair filmed twice
+  ✓ capture drove 11 beats, none failed
   ✓ out/controls-final.png — read it: the page prints its own state as JSON
   ✓ tabs fixture on :5172
   ✓ probe: 4 tabs
@@ -120,8 +121,9 @@ OK
 ```
 
 The `picker:` line lists whatever profiles are registered on the machine, so it
-differs from run to run — `cofiswarm` and `localhost` above are local to this
-checkout.
+differs from run to run and is abbreviated above — `localhost` and the rest are
+local to this checkout, and `hc-thirdparty` is one the smoke run itself left
+behind (see the gotcha on `tour` registering what it scaffolds).
 
 Pieces, when you want one:
 
@@ -195,11 +197,22 @@ page, where module scope does not exist, so none of them can import the others.
 and run `nav`: it is the only thing standing between them and a silent drift.
 
 **Read the state line in the final frame — it is the assertion.** The fixture
-prints its own state as JSON, so `{"cache":true,…,"roles":4,"wires":1}` says
+prints its own state as JSON, so `{"cache":true,…,"roles":2,"wires":1}` says
 what cofisample actually drove without trusting a log line. Expect the "Delete
 documents" row to stay **unticked in both columns**: that is the refusal in
 `core/refusals.mjs` working, and it is the one thing in the frame that proves
 the refusals are live rather than merely tested.
+
+**A self-verifying frame must not disagree with itself.** It did: the state line
+read `"wires":2` over a picture containing one wire. Not a repaint artifact —
+`controlBeats` deduped every control kind against `seen` *except* connections,
+so a second screen re-picked `loader-out → transform-in` and the video dragged
+the same wire twice under the identical caption. The fixture appended a second
+`<line>` on exactly the coordinates of the first, which is the one kind of
+duplicate a picture cannot show. Connections are now keyed on the sorted pair
+and `controls` asserts no pair is planned twice — read off `beats.json`, because
+a stacked line is precisely what nobody can see. A *different* pair on a later
+screen is still filmed; that is a different thing to demonstrate.
 
 Every usable control gets a beat now — a page with eight checkboxes yields
 eight `check` beats, and `core/fit.mjs` decides which survive `--target`. If
@@ -587,6 +600,16 @@ broken, and the runtime check costs a browser and a minute.
   nothing at all until this round. If you add a beat kind that operates a
   control, ask whether it needs `kind` threaded to it — "cofisample refuses X"
   has to be a statement about cofisample, not about the click path.
+- **A beat kind added to `controlBeats` must consult `seen`.** It is the
+  across-screens dedupe, and connections were added without it for long enough
+  to ship a video that dragged the same wire twice. The repeat is worst on the
+  kinds where it is invisible: a duplicate checkbox tick is obvious in the
+  frame, a duplicate wire lands on the pixels of the first one.
+- **Trust the fixture's state line over the drawing, then reconcile them.** The
+  JSON is the page's own account of what happened and the picture is a render of
+  it; when they disagree, the drawing is usually right about what a viewer will
+  see and the JSON is right about what was driven. Both mattering is the point —
+  `"wires":2` with one visible wire was a real duplicated beat, not a paint bug.
 - **`[hidden]` loses to `display: grid`.** A fixture panel marked `hidden` inside
   a `.cards { display: grid }` rule stays on screen, and the tab that switches to
   it is then skipped as "pressing it changed nothing on the page" — which reads
@@ -595,9 +618,12 @@ broken, and the runtime check costs a browser and a minute.
   resolves the repo from its own location, but every other command in this
   file — `node cli.mjs …`, the Chromium one-liner — is relative to the repo
   root and fails with `ERR_MODULE_NOT_FOUND` anywhere else.
-- **`tour` registers the profile it writes.** `hc-controls`, `hc-tabs` and
-  `hc-thirdparty` show up in the web UI's picker after a `smoke` run. Harmless,
-  but that is why the picker line grows.
+- **`tour` registers the profile it writes**, so the driver un-registers
+  `hc-controls`, `hc-tabs` and `hc-thirdparty` in `stopAll`. That list is
+  hand-maintained: a new command that tours leaks its fixture into the user's
+  own app picker, pointing at a path under `.claude/` that means nothing to
+  them, and it only shows up a run later. Add to the list when you add a
+  command.
 - **Poll for readiness, never sleep.** `python3 -m http.server` did not answer
   within 1.5s on the first attempt and did on the second.
 - **`shoot`'s second argument is a bare filename, not a path.** It is joined

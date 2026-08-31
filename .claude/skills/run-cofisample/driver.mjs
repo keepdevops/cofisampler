@@ -132,7 +132,11 @@ function stopAll() {
   spawnSync('pkill', ['-f', 'cli.mjs web'], { stdio: 'ignore' });
   // `tour` registers what it scaffolds, so the controls run would otherwise
   // leave a fixture profile in the user's app picker after every smoke.
-  for (const name of ['hc-controls', 'hc-tabs']) {
+  // Every profile any command here scaffolds. Add to this when you add a
+  // command that tours: the leak is silent, and it shows up as a stranger's
+  // fixture in the user's own app picker one run later, pointing at a path
+  // under .claude/ that means nothing to them.
+  for (const name of ['hc-controls', 'hc-tabs', 'hc-thirdparty']) {
     spawnSync(process.execPath, [join(UNIT, 'cli.mjs'), 'apps', '--rm', name],
       { cwd: UNIT, stdio: 'ignore' });
   }
@@ -247,6 +251,21 @@ async function controls() {
     if (planned.has(action)) ok(`tour planned a ${action} beat`);
     else bad(`tour planned no ${action} beat — the probe gave the planner nothing to anchor it to`);
   }
+
+  // The frame below is only evidence if the page's own count matches what is
+  // drawn in it, and a repeated pair breaks exactly that: the second drag lands
+  // on the coordinates of the first, so the fixture appends a second <line> on
+  // top of the first and reports `"wires":2` over a picture with one wire in
+  // it. Read off the plan rather than the picture, because a stacked line is
+  // precisely what nobody can see.
+  const wires = list.filter((b) => b.action === 'connect')
+    .map((b) => [b.from, b.to].sort().join(' → '));
+  const dupeWire = wires.find((w, i) => wires.indexOf(w) !== i);
+  dupeWire
+    ? bad(`the same wire is planned twice (${dupeWire}) — the second drag lands on the `
+        + "first, so the state line counts 2 and the picture shows 1, and the frame "
+        + 'that exists to prove what was driven now disagrees with itself')
+    : ok(`${wires.length} connection(s) planned, no pair filmed twice`);
 
   const cap = hc(['capture', '--profile', dir]);
   if (cap.code !== 0) { bad(`capture: ${cap.out.trim().split('\n').slice(-3).join(' ')}`); return false; }
