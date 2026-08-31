@@ -26,6 +26,8 @@ import { chromium } from 'playwright-core';
 import { resolveExecutable } from './browser.mjs';
 import { probePage, DEFAULT_SETTLE_MS } from './probe.mjs';
 import { digestEvidence } from './evidence.mjs';
+import { dismissConsent } from './consent.mjs';
+import { assertOpenDoor } from './access.mjs';
 import { collectNav, judgeTarget, isAdvance, FORBIDDEN } from './explore-nav.mjs';
 import { optionTargets, pickOption } from './explore-options.mjs';
 import { findHelpLink, readHelp } from './help-page.mjs';
@@ -197,12 +199,28 @@ export async function exploreApp(url, opts = {}) {
     if (opts.storageState) ctxOpts.storageState = opts.storageState;
     const page = await (await browser.newContext(ctxOpts)).newPage();
 
+    let response = null;
     try {
-      await page.goto(url, { waitUntil: 'domcontentloaded', timeout: opts.timeoutMs || 30000 });
+      response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: opts.timeoutMs || 30000 });
     } catch (err) {
       throw new Error(
         `explore: cannot reach ${url} — ${err.message}\n`
         + '  Is the app running? cofisample films a live UI; there is nothing to tour otherwise.');
+    }
+
+    // A tour is where third-party mode is actually entered — `capture` runs much
+    // later, at build time — so the door has to be checked HERE too, or a
+    // blocked site is toured, scaffolded and reported as a success, and the
+    // captcha is only discovered by watching the finished video.
+    //
+    // Consent first, then the door, in that order and for the same reason
+    // capture uses it: a consent wall reads like an interstitial, so judging
+    // before dismissal would refuse an ordinary GDPR banner as bot detection.
+    // probePage dismisses again a moment later and finds nothing — cheap, and
+    // far better than making the door check depend on probePage's internals.
+    if (kind === 'third-party') {
+      await dismissConsent(page, log);
+      await assertOpenDoor(page, { response, url });
     }
 
     const home = await probePage(page, { ...opts, url, log });
