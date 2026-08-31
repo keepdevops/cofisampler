@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 // cheapest possible test that the allowlist is exported under the name the rest
 // of the plan (and core/analysis.mjs, later) will import it by.
 import { mayOperate, normalisePolicy, VIEW_ONLY, isWorkSurface } from './refusals.mjs';
+import { DESCRIPTOR_KEYS } from './descriptor.mjs';
 
 const THIRD = { kind: 'third-party' };
 
@@ -46,7 +47,7 @@ test('the allowlist carries no industry vocabulary — structure does that job',
   // viewOnlyByStructure instead, which needs no vocabulary at all.
   for (const noun of ['Map', 'Photos', 'Gallery', 'Street View']) {
     assert.equal(mayOperate(noun, THIRD).ok, false, noun);
-    assert.equal(mayOperate({ text: noun, role: 'tab' }, THIRD).ok, true, `${noun} as a tab`);
+    assert.equal(mayOperate(ctl({ text: noun, role: 'tab' }), THIRD).ok, true, `${noun} as a tab`);
   }
 });
 
@@ -78,21 +79,37 @@ test('the allowlist matches bareLabel, like every other rule here', () => {
 });
 
 test('a control object is ruled on by its text, in either mode', () => {
-  // Task 3 gives mayOperate structural signals to read; this only fixes the
-  // calling convention, so that the probe's own descriptor can be handed
-  // straight in rather than every call site remembering to unwrap `.text`.
-  assert.equal(mayOperate({ text: 'Search', selector: '#s' }, THIRD).ok, true);
-  assert.equal(mayOperate({ text: 'Contact agent', selector: '#c' }, THIRD).ok, false);
+  // The calling convention: the probe's own descriptor is handed straight in
+  // rather than every call site remembering to unwrap `.text`.
+  assert.equal(mayOperate(ctl({ text: 'Search' }), THIRD).ok, true);
+  assert.equal(mayOperate(ctl({ text: 'Contact agent' }), THIRD).ok, false);
   assert.equal(mayOperate({ text: 'Log out', selector: '#o' }, []).ok, false);
   // A control with no text at all must not read as an empty-label pass.
-  assert.equal(mayOperate({ selector: '#x' }, THIRD).ok, false);
+  assert.equal(mayOperate(ctl({ text: null }), THIRD).ok, false);
   assert.ok(VIEW_ONLY instanceof RegExp);
 });
 
 // Structure, from Task 3 on. `ctl()` builds the probe's descriptor shape with a
 // deliberately unremarkable label, so every assertion below is about the fields
 // rather than about the word.
-const ctl = (over = {}) => ({ text: 'Go', tag: 'button', selector: '#g', ...over });
+/**
+ * A control as a COLLECTOR would produce it — every key in the schema present.
+ *
+ * Built from DESCRIPTOR_KEYS rather than hand-listed, so a field added to the
+ * descriptor cannot quietly go untested here: the helper grows with it. This
+ * used to be a three-key literal, which meant every test in this file was
+ * asserting rules against a shape no real page ever produces — the same gap, in
+ * the tests, that the collectors had in production.
+ */
+const ctl = (over = {}) => ({
+  ...Object.fromEntries(DESCRIPTOR_KEYS.map((k) => [k, null])),
+  inForm: false,
+  formInputTypes: [],
+  text: 'Go',
+  tag: 'button',
+  selector: '#g',
+  ...over,
+});
 
 test('a same-origin link is view-only whatever it is called', () => {
   assert.equal(mayOperate(ctl({ text: 'Homes in Austin', tag: 'a', href: '/austin' }), THIRD).ok, true);
@@ -133,11 +150,40 @@ test('structure is ignored entirely in own-app mode', () => {
     ctl({ text: 'Send', inForm: true, formInputTypes: ['email'] }), []).ok, true);
 });
 
-test('a control carrying none of the new fields still falls back to the verbs', () => {
-  // Task 4 makes the probe supply them; until then — and for any driver that
-  // never will — a bare descriptor must rule exactly as its label did before.
-  assert.equal(mayOperate({ text: 'Search', selector: '#s' }, THIRD).ok, true);
-  assert.equal(mayOperate({ text: 'Contact agent', selector: '#c' }, THIRD).ok, false);
+test('a control carrying none of the fields is UNKNOWN, not view-only', () => {
+  // This used to assert the opposite: a bare descriptor "must rule exactly as
+  // its label did before". That fallback was the incident. Missing read as no,
+  // and no selected a branch — the verb list — which refused a disclosure for
+  // being view-only and pressed a lead-capture form for being called "Search".
+  //
+  // Silence is now a stop, not a guess. Note that BOTH labels are refused now,
+  // including the one that used to pass: the point is that cofisample cannot
+  // tell what either control is.
+  const bare = { text: 'Search', selector: '#s' };
+  const v = mayOperate(bare, THIRD);
+  assert.equal(v.ok, false);
+  assert.equal(v.unknown, true, 'refused for being unreadable, not for being a verb');
+  assert.match(v.reason, /rel|ariaExpanded|formInputTypes/, 'names what did not arrive');
+  assert.match(v.reason, /descriptor\.mjs/, 'names where the schema lives');
+
+  assert.equal(mayOperate({ text: 'Contact agent', selector: '#c' }, THIRD).unknown, true);
+});
+
+test('unknown never outranks a safety refusal', () => {
+  // A "Delete" button whose structure never arrived is still destructive.
+  // Answering "unknown" to it would trade a correct refusal for a question.
+  const v = mayOperate({ text: 'Delete workspace', selector: '#d' }, THIRD);
+  assert.equal(v.ok, false);
+  assert.ok(!v.unknown, 'destructive, not merely unreadable');
+  assert.match(v.reason, /destroys/);
+});
+
+test('own-app mode does not demand a full descriptor', () => {
+  // Own-app presses by default and consults no structure, so requiring the
+  // whole schema there would fail tours of applications working perfectly —
+  // including the native drivers, which have no DOM to read attributes from.
+  const v = mayOperate({ text: 'Launch Agent Swarm', selector: '#l' }, []);
+  assert.equal(v.ok, true);
 });
 
 test('pagination is view-only even when it has no text at all', () => {

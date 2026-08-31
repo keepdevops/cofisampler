@@ -38,9 +38,15 @@ const ADVANCE = /^(continue|next|proceed|configure|review|get started)\b|→\s*$
  * Runs in the browser, so it is self-contained — every constant it needs is
  * declared inside it. (A module-level regex here is a ReferenceError at
  * evaluate time; see core/evidence.mjs for the same rule and the same reason.)
+ *
+ * The one exception is `attrs`: WHICH fields a descriptor carries is knowledge
+ * shared with core/refusals.mjs, and it arrives as an argument rather than
+ * being restated here. This collector restated a shorter list than the rules
+ * read, so every navigation target was judged as a bare label.
  */
 /* c8 ignore start — executes in the page, not under the test runner */
-export function collectNav() {
+export function collectNav({ attrs } = {}) {
+  const ATTRS = attrs || [];
   // A card is a heading plus a paragraph of explanation. Its NAME is the first
   // line; taking the whole innerText gives "Router Intelligently classifies
   // requests…", which is not what anyone calls that screen. Same rule the
@@ -151,44 +157,33 @@ export function collectNav() {
   };
 
   /**
-   * The fields core/refusals.mjs rules on, carried with the target.
+   * The schema reader, called with the list that arrived as an argument.
    *
    * A nav target used to be `{ kind, text, href?, selector }`, and judgeTarget
-   * hands the whole target to mayOperate — but a target with no `tag` and no
-   * `role` cannot satisfy viewOnlyByStructure, so on a site we do not own EVERY
-   * navigation target fell through to the verb list. A tab called "Rent", a
-   * disclosure called "Neighborhood" and a next-page chevron were all refused
-   * as "not a view-only control" while being exactly that. Third copy of this
-   * list (probe.mjs, probe-controls.mjs, here) for the same reason as the
-   * others: it is serialised into the page and cannot import.
+   * hands the whole target to mayOperate — so a target with no `tag` and no
+   * `role` could not satisfy viewOnlyByStructure, and on a site we do not own
+   * EVERY navigation target fell through to the verb list. A tab called "Rent",
+   * a disclosure called "Neighborhood" and a next-page chevron were all refused
+   * as "not a view-only control" while being exactly that.
    */
-  const structure = (el) => ({
-    tag: el.tagName.toLowerCase(),
-    // The form around it, not just the element. Without this the single worst
-    // case on a public site goes through: "Search homes near me" is a lone
-    // button naming a place, so it is collected as a forward target, and its
-    // label matches VIEW_ONLY's ^search — it was pressed, and the POST it
-    // submitted was a stranger's lead form. transmitsToAPerson is the rule that
-    // stops it and it can only see a form it was given.
-    ...(() => {
-      const form = el.closest('form');
-      if (!form) return { inForm: false, formInputTypes: [] };
-      const types = new Set();
-      for (const i of form.querySelectorAll('input, textarea, select')) {
-        types.add(i.tagName.toLowerCase() === 'input'
-          ? (i.getAttribute('type') || 'text').toLowerCase()
-          : i.tagName.toLowerCase());
-      }
-      return { inForm: true, formInputTypes: Array.from(types) };
-    })(),
-    href: el.getAttribute('href') || null,
-    role: el.getAttribute('role') || null,
-    ariaExpanded: el.getAttribute('aria-expanded'),
-    ariaControls: el.getAttribute('aria-controls') || null,
-    rel: el.getAttribute('rel') || null,
-    ariaLabel: el.getAttribute('aria-label') || null,
-    type: el.getAttribute('type') || null,
-  });
+  const readControl = (el, list, extra) => {
+    const out = { tag: el.tagName.toLowerCase(), text: extra?.text ?? null };
+    for (const [attr, key] of list) out[key] = el.getAttribute(attr);
+    const form = el.closest('form');
+    // The form around it, not just the element. Without this the worst case on
+    // a public site goes through: "Search homes near me" is a lone button
+    // naming a place, so it is collected as a forward target, and its label
+    // matches VIEW_ONLY's ^search — it was pressed, and the POST it submitted
+    // was a stranger's lead form.
+    if (!form) return { ...out, inForm: false, formInputTypes: [] };
+    const types = new Set();
+    for (const i of form.querySelectorAll('input, textarea, select')) {
+      types.add(i.tagName.toLowerCase() === 'input'
+        ? (i.getAttribute('type') || 'text').toLowerCase()
+        : i.tagName.toLowerCase());
+    }
+    return { ...out, inForm: true, formInputTypes: Array.from(types) };
+  };
 
   const out = [];
   const seen = new Set();
@@ -203,9 +198,9 @@ export function collectNav() {
     if (!text || !href) continue;
     if (seen.has(href)) continue;
     seen.add(href);
-    // structure() first: `href` here is the RESOLVED a.href, and judgeTarget
+    // readControl first: `href` here is the RESOLVED a.href, and judgeTarget
     // builds a URL from it. The raw attribute must not overwrite it.
-    out.push({ kind: 'goto', text: text.slice(0, 40), selector: sel(a), ...structure(a), href });
+    out.push({ kind: 'goto', selector: sel(a), ...readControl(a, ATTRS, { text: text.slice(0, 40) }), href });
   }
 
   for (const t of document.querySelectorAll('[role="tab"], .tab, [class*="tab-item"]')) {
@@ -213,7 +208,7 @@ export function collectNav() {
     const text = clean(t.innerText || t.getAttribute('aria-label'));
     if (!text || seen.has(`tab:${text}`)) continue;
     seen.add(`tab:${text}`);
-    out.push({ kind: 'tab', text: text.slice(0, 40), selector: sel(t) || '[role="tab"]', ...structure(t) });
+    out.push({ kind: 'tab', selector: sel(t) || '[role="tab"]', ...readControl(t, ATTRS, { text: text.slice(0, 40) }) });
   }
 
   // Card pickers. Plenty of applications navigate with neither links nor tabs:
@@ -259,7 +254,7 @@ export function collectNav() {
   for (const { cls, chosen } of grids(document.querySelectorAll('button, [role="button"]'))) {
     if (seen.has(`card:${chosen.text}`)) continue;
     seen.add(`card:${chosen.text}`);
-    out.push({ kind: 'card', text: chosen.text, selector: sel(chosen.el) || `${chosen.tag}.${cls}`, ...structure(chosen.el) });
+    out.push({ kind: 'card', selector: sel(chosen.el) || `${chosen.tag}.${cls}`, ...readControl(chosen.el, ATTRS, { text: chosen.text }) });
   }
 
   // The same grid, made of LINKS.
@@ -284,9 +279,8 @@ export function collectNav() {
     seen.add(chosen.el.href);
     out.push({
       kind: 'goto',
-      text: chosen.text,
       selector: sel(chosen.el) || `${chosen.tag}.${cls}`,
-      ...structure(chosen.el),
+      ...readControl(chosen.el, ATTRS, { text: chosen.text }),
       href: chosen.el.href,   // resolved, like the nav loop — see the note there
     });
   }
@@ -331,7 +325,7 @@ export function collectNav() {
     const selector = sel(b)
       || (cls ? `${b.tagName.toLowerCase()}.${cls}` : b.tagName.toLowerCase());
     seen.add(`fwd:${text}`);
-    out.push({ kind: 'forward', text, selector, ...structure(b) });
+    out.push({ kind: 'forward', selector, ...readControl(b, ATTRS, { text }) });
   }
 
   return out;
@@ -343,7 +337,10 @@ export function collectNav() {
  * Exported because the rules are the interesting part of this module and
  * deserve to be testable without a browser.
  *
- * @returns { ok, rank, reason } — rank orders the survivors, lower first
+ * @param {import('./descriptor.mjs').Descriptor & { kind: string }} target
+ *   A nav target carries the whole descriptor. It used to carry four keys,
+ *   which is why every navigation target was judged as a bare label.
+ * @returns { ok, rank, reason, unknown } — rank orders the survivors, lower first
  */
 export function judgeTarget(target, startUrl, opts = {}) {
   const text = target?.text || '';
@@ -364,7 +361,12 @@ export function judgeTarget(target, startUrl, opts = {}) {
   // The whole target, not its text: href and role are what let the structural
   // rules recognise a link or a tab on a site we do not own.
   const allowed = mayOperate(target, { refuse: opts.refuse || [], kind: opts.kind || 'own-app' });
-  if (!allowed.ok) return { ok: false, rank: 99, reason: allowed.reason };
+  // `unknown` travels with the verdict. Collapsing it into an ordinary refusal
+  // here would put a broken collector back into the skipped list, which is
+  // where it hid the first time.
+  if (!allowed.ok) {
+    return { ok: false, rank: 99, reason: allowed.reason, unknown: allowed.unknown };
+  }
 
   // Cards and lone forward buttons are both BUTTONS, and following them is what
   // --no-follow-buttons turns off. On by default: plenty of applications have no

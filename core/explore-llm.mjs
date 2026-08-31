@@ -20,10 +20,17 @@ import { signature } from './explore.mjs';
 import { digestEvidence } from './evidence.mjs';
 import { chooseNext } from './navigate.mjs';
 import { optionControls, pickOption } from './explore-options.mjs';
+import { DESCRIPTOR_ATTRS, assertComplete } from './descriptor.mjs';
 
 /** Labels a model may choose from. Everything visible and clickable, named. */
 /* c8 ignore start — executes in the page, not under the test runner */
-export function collectControls() {
+export function collectControls({ attrs } = {}) {
+  // The FOURTH collector, and the one whose output the model gets to choose
+  // from. It emitted `{ label, kind, tag }` — three keys — so on a site we do
+  // not own every control the navigator proposed reached mayOperate as a bare
+  // label and was judged by the verb list, which is the polarity flip again on
+  // the one path where a model is doing the proposing. `unknown` found it.
+  const ATTRS = attrs || [];
   const clean = (s) => (s || '').split('\n')[0].replace(/\s+/g, ' ').trim();
   const visible = (el) => {
     const r = el.getBoundingClientRect();
@@ -37,6 +44,22 @@ export function collectControls() {
     return !el.closest('[aria-hidden="true"], [inert]');
   };
 
+  // Same reader as every other collector: a loop over the list it was handed,
+  // naming no field. See core/descriptor.mjs.
+  const readControl = (el, list, extra) => {
+    const o = { tag: el.tagName.toLowerCase(), text: extra?.text ?? null };
+    for (const [attr, key] of list) o[key] = el.getAttribute(attr);
+    const form = el.closest('form');
+    if (!form) return { ...o, inForm: false, formInputTypes: [] };
+    const types = new Set();
+    for (const i of form.querySelectorAll('input, textarea, select')) {
+      types.add(i.tagName.toLowerCase() === 'input'
+        ? (i.getAttribute('type') || 'text').toLowerCase()
+        : i.tagName.toLowerCase());
+    }
+    return { ...o, inForm: true, formInputTypes: Array.from(types) };
+  };
+
   const out = [];
   const seen = new Set();
   const add = (el, kind) => {
@@ -44,7 +67,9 @@ export function collectControls() {
     const label = clean(el.innerText || el.getAttribute('aria-label') || el.placeholder);
     if (!label || label.length > 60 || seen.has(label)) return;
     seen.add(label);
-    out.push({ label, kind, tag: el.tagName.toLowerCase() });
+    // `label` is this path's name for it; `text` is the schema's. Both, because
+    // navigate.mjs maps one to the other and the structural rules read the rest.
+    out.push({ label, kind, ...readControl(el, ATTRS, { text: label }) });
   };
 
   for (const el of document.querySelectorAll('button, [role="button"]')) add(el, 'button');
@@ -131,10 +156,10 @@ export async function walkWithLLM(page, opts = {}) {
     }
 
     const here = await probePage(page, { url: page.url(), settleMs: 0, log: () => {} });
-    const controls = [
-      ...await page.evaluate(collectControls),
+    const controls = assertComplete([
+      ...await page.evaluate(collectControls, { attrs: DESCRIPTOR_ATTRS }),
       ...optionControls(here),
-    ];
+    ], 'explore-llm.mjs collectControls()');
 
     const decision = await chooseNext({
       // What earlier tours of this app learned. It widens what the model is

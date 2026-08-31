@@ -42,6 +42,9 @@ const PROMPTISH = /prompt|message|query|instruction|chat/i;
  *
  * Returns null rather than falling back when every field on the screen
  * transmits: a cut with no typing beat is a smaller loss than that one.
+ *
+ * @param {import('./descriptor.mjs').Descriptor[]} inputs  whole descriptors
+ * @param {{refuse?: string[], kind?: string}|string[]|null} policy
  */
 export function pickTypeInput(inputs = [], policy = null) {
   let enabled = (inputs || []).filter((i) => i && !i.disabled && (i.selector || i.tag));

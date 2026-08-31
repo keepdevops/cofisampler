@@ -23,6 +23,7 @@ import { collectControls } from './probe-controls.mjs';
 import { harvestSelectOptions } from './explore-options.mjs';
 import { resolveSelectors } from './selector-rank.mjs';
 import { dismissConsent } from './consent.mjs';
+import { DESCRIPTOR_ATTRS, assertComplete } from './descriptor.mjs';
 
 // Candidates for "the app has booted", in descending order of specificity.
 const READY_CANDIDATES = ['#root', '#app', '[role="main"]', 'main', 'body'];
@@ -39,9 +40,15 @@ export const DEFAULT_SETTLE_MS = 1500;
 /**
  * The in-page collector. Runs in the browser, so it must be self-contained —
  * no imports, no closures over Node values.
+ *
+ * `attrs` is DESCRIPTOR_ATTRS, serialised in as an argument rather than
+ * restated here. WHICH attributes exist is knowledge, and knowledge retyped
+ * inside three separate `page.evaluate` bodies is knowledge that drifts — it
+ * did, and the third-party press policy inverted for every button and tab. The
+ * loop stays here; the list arrives.
  */
 /* c8 ignore start — executes in the page, not under the test runner */
-function collect(maxPerKind) {
+function collect({ maxPerKind, attrs }) {
   const path = (el) => {
     const parts = [];
     let node = el;
@@ -185,24 +192,30 @@ function collect(maxPerKind) {
     || (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') && el.readOnly === true;
 
   /**
-   * What the form around a control collects, if it is in one.
+   * The schema reader, called with the list that arrived as an argument.
    *
-   * Declared INSIDE the collector, like everything else here: this function is
-   * serialised into the page, where a module-level helper is a ReferenceError
-   * at probe time rather than a build error. Same body as the one in
-   * core/probe-controls.mjs, deliberately — see the note in `take`.
+   * Its body is a loop and names no field. Same shape in every collector,
+   * because each is serialised into a realm with no modules and cannot import
+   * core/descriptor.mjs — but the KNOWLEDGE is the argument, and that is the
+   * half that used to drift.
    */
-  const formTypes = (el) => {
+  const readControl = (el, list, extra) => {
+    const out = { tag: el.tagName.toLowerCase(), text: extra?.text ?? null };
+    // No `|| null`, ever: getAttribute already returns the tri-state the rules
+    // need ('true' / 'false' / null), and coalescing turns "this disclosure is
+    // closed" into "this is not a disclosure".
+    for (const [attr, key] of list) out[key] = el.getAttribute(attr);
     const form = el.closest('form');
-    if (!form) return { inForm: false, formInputTypes: [] };
+    // Written even when absent. After the hop, `inForm === undefined` must mean
+    // the collector is broken, not "not in a form".
+    if (!form) return { ...out, inForm: false, formInputTypes: [] };
     const types = new Set();
     for (const i of form.querySelectorAll('input, textarea, select')) {
-      const t = i.tagName.toLowerCase() === 'input'
+      types.add(i.tagName.toLowerCase() === 'input'
         ? (i.getAttribute('type') || 'text').toLowerCase()
-        : i.tagName.toLowerCase();
-      types.add(t);
+        : i.tagName.toLowerCase());
     }
-    return { inForm: true, formInputTypes: Array.from(types) };
+    return { ...out, inForm: true, formInputTypes: Array.from(types) };
   };
 
   const take = (nodes) => {
@@ -230,34 +243,18 @@ function collect(maxPerKind) {
       (off ? held : out).push({
         selectors: s,
         selector: null,
-        text: t || null,
-        tag: el.tagName.toLowerCase(),
         disabled: off,
         rect: {
           x: Math.round(r.x), y: Math.round(r.y),
           w: Math.round(r.width), h: Math.round(r.height),
         },
-        // Structural identity, the same set core/probe-controls.mjs collects and
-        // for the same consumer: the third-party rules in core/refusals.mjs.
-        // Duplicated rather than shared because both collectors are serialised
-        // into the page, where module scope does not exist — but the DUPLICATION
-        // is what broke it. probe-controls.mjs carried these and this one did
-        // not, so every checkbox and select arrived at mayOperate with its
-        // structure intact while every BUTTON and TAB — the controls the
-        // third-party policy is entirely about — arrived as a bare label. The
-        // policy then fell through to the verb list, which refuses "Neighborhood"
-        // and "›" (both view-only) and permits "Search homes near me" (a lead
-        // form over an email field). Keep the two lists identical.
-        href: el.getAttribute('href') || null,
-        role: el.getAttribute('role') || null,
-        // No `|| null`: refusals.mjs tests aria-expanded for PRESENCE, and ''
-        // would turn "a closed disclosure" into "not a disclosure".
-        ariaExpanded: el.getAttribute('aria-expanded'),
-        ariaControls: el.getAttribute('aria-controls') || null,
-        type: el.getAttribute('type') || null,
-        rel: el.getAttribute('rel') || null,
-        ariaLabel: el.getAttribute('aria-label') || null,
-        ...formTypes(el),
+        // Every key in the schema, written by the shared reader — never a
+        // hand-listed subset. This collector once carried a shorter list than
+        // core/refusals.mjs reads, and an absent field reads as "no" there
+        // rather than as "unknown": a disclosure was refused for being
+        // view-only and a lead form was pressed for being called "Search".
+        // `tag` and `text` come from here too, so nothing above sets them.
+        ...readControl(el, attrs, { text: t || null }),
       });
       if (out.length >= maxPerKind) break;
     }
@@ -364,7 +361,14 @@ export async function probePage(page, opts = {}) {
       if (await page.locator(cand).first().count() > 0) { ready = cand; break; }
     }
 
-    const found = await page.evaluate(collect, MAX_PER_KIND);
+    const found = await page.evaluate(collect, { maxPerKind: MAX_PER_KIND, attrs: DESCRIPTOR_ATTRS });
+    // Prove the schema survived the boundary, BEFORE anything judges it.
+    // `page.evaluate` structured-clones its result and will not check this for
+    // you: a descriptor missing half its keys is a valid object, and the wall
+    // only copies. This is the type system the isolate does not have.
+    for (const kind of ['buttons', 'tabs', 'inputs', 'scrollables', 'landmarks']) {
+      assertComplete(found[kind], `probe.mjs collect() ${kind}`);
+    }
 
     // The words on the page, which is a different question from the handles on
     // it: this is what `cofisample script` writes dialogue from. Main frame only —
@@ -375,7 +379,10 @@ export async function probePage(page, opts = {}) {
     // The controls that are not buttons: checkboxes, radios, selects, and the
     // ports of a node graph. An application is operated with these, so a
     // walkthrough that cannot see them can only ever film navigation.
-    const controls = await page.evaluate(collectControls, MAX_PER_KIND);
+    const controls = await page.evaluate(collectControls, { maxPerKind: MAX_PER_KIND, attrs: DESCRIPTOR_ATTRS });
+    for (const kind of ['checkboxes', 'radios', 'selects', 'ports']) {
+      assertComplete(controls[kind], `probe-controls.mjs collectControls() ${kind}`);
+    }
     await harvestSelectOptions(page, controls.selects || []);
 
     // Iframes are separate documents: nothing above sees inside them. Walk the
@@ -397,7 +404,7 @@ export async function probePage(page, opts = {}) {
       }
       let inner;
       try {
-        inner = await frame.evaluate(collect, MAX_PER_KIND);
+        inner = await frame.evaluate(collect, { maxPerKind: MAX_PER_KIND, attrs: DESCRIPTOR_ATTRS });
       } catch {
         // Cross-origin frames cannot be read. Say so rather than pretend the
         // page has nothing in it.

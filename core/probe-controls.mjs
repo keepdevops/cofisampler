@@ -23,10 +23,14 @@
  */
 
 /* c8 ignore start — executes in the page, not under the test runner */
-export function collectControls(maxPerKind) {
+export function collectControls({ maxPerKind, attrs } = {}) {
   // Everything this needs is declared INSIDE the function: the body is
-  // serialised into the browser, where module scope does not exist.
+  // serialised into the browser, where module scope does not exist. WHICH
+  // fields the descriptor carries is the exception — that arrives as `attrs`,
+  // because it is knowledge shared with core/refusals.mjs and three collectors
+  // retyping it from memory is what let the third-party policy invert.
   const CAP = maxPerKind || 24;
+  const ATTRS = attrs || [];
 
   // The first NON-EMPTY line, not simply the first. A flex-layout
   // `<label><input/> Clear KV after each run</label>` renders the input as its
@@ -209,54 +213,40 @@ export function collectControls(maxPerKind) {
   };
 
   /**
-   * What the form around a control collects, if it is in one.
+   * The schema reader, called with the list that arrived as an argument.
    *
-   * The third-party allowlist in core/refusals.mjs rules on this: a button
-   * inside a form carrying an email field transmits to a person whatever the
-   * button's label says, and the label is the half the site's copywriter
-   * controls. Collected for every control because it is two DOM reads, and the
-   * alternative is a second probe pass that would have to re-find each element.
+   * Body is a loop and names no field. The same shape lives in the other two
+   * collectors, because each is serialised into a realm with no modules and
+   * cannot import core/descriptor.mjs — but the knowledge is the argument, and
+   * that is the half that drifted.
    */
-  const formTypes = (el) => {
+  const readControl = (el, list, extra) => {
+    const out = { tag: el.tagName.toLowerCase(), text: extra?.text ?? null };
+    // No `|| null`, ever: getAttribute already returns the tri-state the rules
+    // need ('true' / 'false' / null). Coalescing turns "this disclosure is
+    // closed" into "this is not a disclosure".
+    for (const [attr, key] of list) out[key] = el.getAttribute(attr);
     const form = el.closest('form');
-    if (!form) return { inForm: false, formInputTypes: [] };
+    if (!form) return { ...out, inForm: false, formInputTypes: [] };
     const types = new Set();
     for (const i of form.querySelectorAll('input, textarea, select')) {
-      const t = i.tagName.toLowerCase() === 'input'
+      types.add(i.tagName.toLowerCase() === 'input'
         ? (i.getAttribute('type') || 'text').toLowerCase()
-        : i.tagName.toLowerCase();
-      types.add(t);
+        : i.tagName.toLowerCase());
     }
-    return { inForm: true, formInputTypes: Array.from(types) };
+    return { ...out, inForm: true, formInputTypes: Array.from(types) };
   };
 
   const base = (el, extra) => ({
     selectors: sel(el),
     selector: null,
-    text: labelFor(el) || null,
-    tag: el.tagName.toLowerCase(),
     disabled: disabled(el),
     rect: rectOf(el),
-    // Structural identity, for the third-party allowlist in core/refusals.mjs.
-    // Always collected, in every mode: the probe does not know which mode will
-    // read it, and a field that is only sometimes there is a field every
-    // consumer has to guard.
-    href: el.getAttribute('href') || null,
-    role: el.getAttribute('role') || null,
-    // No `|| null` here, deliberately: refusals.mjs tests aria-expanded for
-    // PRESENCE, and getAttribute already returns null when it is absent. A
-    // fallback to '' would turn "this is a disclosure, currently closed" into
-    // "this has no aria-expanded at all".
-    ariaExpanded: el.getAttribute('aria-expanded'),
-    ariaControls: el.getAttribute('aria-controls') || null,
-    type: el.getAttribute('type') || null,
-    // rel and aria-label are what make pagination visible. A listings site's
-    // next-page control is routinely a bare chevron, so `text` is "›" and no
-    // verb list can ever reach it — these two attributes are the only thing
-    // that says what it does.
-    rel: el.getAttribute('rel') || null,
-    ariaLabel: el.getAttribute('aria-label') || null,
-    ...formTypes(el),
+    // Every key in the schema, written by the shared reader. Always collected,
+    // in every mode: the probe does not know which mode will read it, and a
+    // field that is only sometimes there is a field every consumer has to
+    // guard — which is the guard nobody wrote, so absent read as "no".
+    ...readControl(el, ATTRS, { text: labelFor(el) || null }),
     ...extra,
   });
 

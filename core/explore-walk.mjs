@@ -14,6 +14,7 @@ import { probePage } from './probe.mjs';
 import { digestEvidence } from './evidence.mjs';
 import { signature } from './explore.mjs';
 import { isAdvance, isPlaceName, pickAdvance, isForbidden, collectNav } from './explore-nav.mjs';
+import { DESCRIPTOR_ATTRS, assertComplete } from './descriptor.mjs';
 // The forward pass operates controls, so it imports the refusal list like every
 // other path that can — see the note at the top of core/refusals.mjs.
 import { mayOperate } from './refusals.mjs';
@@ -70,7 +71,10 @@ export async function pressAdvance(page, settleMs, refuse = [], tried = [], poli
 export async function pressForward(page, settleMs, refuse = [], tried = [], policy = null) {
   let targets = [];
   try {
-    targets = await page.evaluate(collectNav);
+    targets = assertComplete(
+      await page.evaluate(collectNav, { attrs: DESCRIPTOR_ATTRS }),
+      'explore-nav.mjs collectNav()',
+    );
   } catch {
     return null;   // a page mid-navigation; the caller simply stops here
   }
@@ -134,7 +138,10 @@ export async function followForward(page, base, opts) {
       const { collectControls, performDecision } = await import('./explore-llm.mjs');
       const decision = await chooseNext({
         digest: digestEvidence(here),
-        controls: await page.evaluate(collectControls),
+        controls: assertComplete(
+          await page.evaluate(collectControls, { attrs: DESCRIPTOR_ATTRS }),
+          'explore-llm.mjs collectControls()',
+        ),
         tried: steps.map((s) => s.text),
         refuse,
         kind: opts.kind,

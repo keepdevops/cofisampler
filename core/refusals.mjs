@@ -29,6 +29,12 @@
  * Pure — no I/O, no browser — so every rule is testable from plain strings.
  */
 
+// The shape these rules read. Imported, never restated: a rule that reaches for
+// a field no collector writes is permanently undefined, and undefined reads as
+// "no". core/collectors.test.mjs pins that every `control.x` here is in the
+// schema. descriptor.mjs imports nothing, so there is no cycle.
+import { DESCRIPTOR_KEYS, isComplete } from './descriptor.mjs';
+
 /**
  * Ends the session. Every beat after it films a login screen.
  */
@@ -335,12 +341,21 @@ export function normalisePolicy(policy) {
  * indistinguishable from one the probe never saw — and that ambiguity has cost
  * real debugging time here.
  *
- * @param labelOrControl  the control's visible text, or the probe's whole
- *   descriptor — taking both means a caller cannot forget to unwrap `.text`,
- *   which is how a control object once evaluated as an unrecognised label and
- *   sailed past all three refusals
+ * @param {import('./descriptor.mjs').Descriptor|string} labelOrControl
+ *   The probe's whole descriptor, or a bare label. An OBJECT must carry the
+ *   entire schema: a partial one is answered `unknown` in third-party mode
+ *   rather than judged on the fields that happen to be there. Plain ESM, so
+ *   nothing checks this at the call — the runtime verdict is the enforcement.
+ *
+ *   Taking both a string and an object means a caller cannot forget to unwrap
+ *   `.text`, which is how a control object once evaluated as an unrecognised
+ *   label and sailed past all three refusals.
  * @param policy  `--refuse` labels as an array, or `{ refuse, kind }`
- * @returns { ok: true } | { ok: false, reason: string }
+ * @returns {{ ok: true }
+ *   | { ok: false, reason: string, unknown?: true }}
+ *   `unknown` marks a descriptor cofisample could not read, as distinct from a
+ *   control it read and refused. Callers must not flatten the two: an unknown
+ *   is a broken collector and stops the tour, a refusal is the policy working.
  */
 export function mayOperate(labelOrControl, policy = []) {
   const { refuse, kind } = normalisePolicy(policy);
@@ -373,6 +388,34 @@ export function mayOperate(labelOrControl, policy = []) {
   // this one is about whose site it is. Inside the branch, and nowhere else — a
   // gate one line further out would make own-app mode press nothing at all.
   if (kind === 'third-party') {
+    // UNKNOWN is a verdict, and it is not "no".
+    //
+    // Every rule below reads a field, and an absent field used to be
+    // indistinguishable from an element that does not have one — so missing
+    // read as no, and no SELECTED A BRANCH. A disclosure with no `ariaExpanded`
+    // fell to the verb list and was refused; a lead form with no
+    // `formInputTypes` fell to the verb list and was PRESSED, because it was
+    // called "Search homes near me". The incident was a wrong branch, not a
+    // missing one, which is why silence here has to become a stop.
+    //
+    // Below the safety refusals on purpose: a "Delete" button whose structure
+    // never arrived is still destructive, and answering "unknown" to it would
+    // trade a correct refusal for a question.
+    //
+    // Only in third-party mode. Own-app mode presses by default and does not
+    // consult structure, so demanding a full descriptor there would fail tours
+    // of applications that are working perfectly.
+    if (control && !isComplete(control)) {
+      const missing = DESCRIPTOR_KEYS.filter((k) => !Object.hasOwn(control, k));
+      return {
+        ok: false,
+        unknown: true,
+        reason: `"${label}" arrived without ${missing.join(', ')} — cofisample cannot tell `
+          + 'what this control is, and on a site we do not own it will not guess. '
+          + 'The collector that produced it is not writing the whole descriptor: see '
+          + 'DESCRIPTOR_KEYS in core/descriptor.mjs.',
+      };
+    }
     // Order is the whole design. Transmitting structure is asked first so it
     // OVERRIDES view-only wording; only then may structure grant a pass; the
     // verb list is the last resort, for controls the probe described thinly.

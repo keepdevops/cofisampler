@@ -4,6 +4,7 @@ import { planTour } from './plan.mjs';
 import { judgeTarget } from './explore.mjs';
 import { fitToTarget } from './fit.mjs';
 import { AGENT_RESULT_TIMEOUT } from './plan-controls.mjs';
+import { DESCRIPTOR_KEYS } from './descriptor.mjs';
 
 const screen = (name, over = {}) => ({
   name,
@@ -841,14 +842,32 @@ test('a later connect drops an earlier type into the code editor', () => {
 // assert only that its answer actually arrives here. The mode was declared on
 // the profile and parsed from the flag long before it changed a single beat.
 
+/**
+ * A button as a COLLECTOR produces it: every key in the schema present.
+ *
+ * Built from DESCRIPTOR_KEYS rather than hand-listed. A partial literal here
+ * used to plan fine and is now refused as `unknown` — deliberately, because a
+ * partial literal is exactly what production was passing when the third-party
+ * policy inverted, and a test fixture that cannot happen on a real page proves
+ * nothing about a real page.
+ */
+const control = (over = {}) => ({
+  ...Object.fromEntries(DESCRIPTOR_KEYS.map((k) => [k, null])),
+  inForm: false,
+  formInputTypes: [],
+  tag: 'button',
+  disabled: false,
+  ...over,
+});
+
 const listings = (over = {}) => ({
   ...screen('Results'),
   probe: {
     ready: '#root',
     landmarks: [{ selector: 'main', tag: 'main', text: 'Results' }],
     buttons: [
-      { text: 'Search', selector: '#s', tag: 'button', disabled: false, inForm: true, formInputTypes: ['search'] },
-      { text: 'Contact agent', selector: '#c', tag: 'button', disabled: false, inForm: true, formInputTypes: ['email'] },
+      control({ text: 'Search', selector: '#s', inForm: true, formInputTypes: ['search'] }),
+      control({ text: 'Contact agent', selector: '#c', inForm: true, formInputTypes: ['email'] }),
     ],
     inputs: [],
     scrollables: [],
@@ -876,10 +895,10 @@ test('the planner rules on the CONTROL, not just its label', () => {
   // and this button is pressed — which mails a stranger.
   const { beats } = planTour({
     screens: [listings({
-      buttons: [{
-        text: 'Search homes near me', selector: '#lead', tag: 'button', disabled: false,
+      buttons: [control({
+        text: 'Search homes near me', selector: '#lead',
         inForm: true, formInputTypes: ['text', 'email', 'tel'],
-      }],
+      })],
     })],
     name: 'x',
     kind: 'third-party',

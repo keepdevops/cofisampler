@@ -171,7 +171,12 @@ function pickSelects(list = [], policy = []) {
  * descend within a screen, so when fit does cut it takes the twelfth checkbox
  * before the first.
  *
- * @param probe   a probed screen
+ * @param {{checkboxes?: import('./descriptor.mjs').Descriptor[],
+ *          radios?: import('./descriptor.mjs').Descriptor[],
+ *          selects?: import('./descriptor.mjs').Descriptor[],
+ *          ports?: import('./descriptor.mjs').Descriptor[]}} probe
+ *        a probed screen — whole descriptors, because the tick paths ask
+ *        mayOperate the same question the press path does
  * @param opts { id, chapter, weight, seen, filmed, refuse, kind } — `seen` is a Set of
  *        labels already filmed anywhere in the video, so a control sitting in a
  *        sidebar on every screen is demonstrated once rather than six times

@@ -35,6 +35,7 @@ function isAfterWork(label) {
   return /^(history|statistics|stats|logs|reports)\b/i.test(words[0] || '');
 }
 import { CODE_HOST, pickTypeInput, sampleInput, willRepair, looksLikeCode } from './type-sample.mjs';
+import { describeControl } from './descriptor.mjs';
 
 /** Weight of the first screen's beats; each later screen is worth less. */
 const SCREEN_WEIGHT = 50;
@@ -74,7 +75,15 @@ function pickButtons(buttons = [], refuse = [], inert = new Set(), cap = PRESS_P
     // rules in refusals.mjs are what catch a lead-capture form wearing a
     // view-only button — pass a bare string and every one of them is dead code.
     const verdict = mayOperate(b, { refuse, kind });
-    if (!verdict.ok) refused.push(verdict.reason);
+    // UNKNOWN is not a skip. A control cofisample cannot read is a broken
+    // collector, and carrying on would press or skip on a coin toss — which is
+    // what the lead-form incident actually was. Fail the tour and name the fix.
+    if (verdict.unknown) throw new Error(`plan: ${verdict.reason}`);
+    // The DESCRIPTOR, not the label. The run that exposed the polarity flip
+    // logged "skipped Search homes near me", which is the bare-label view — the
+    // very view that was wrong. describeControl omits empty fields, so an
+    // ordinary button still prints as one short pair.
+    if (!verdict.ok) refused.push(`${verdict.reason}  ${describeControl(b)}`);
     return verdict.ok;
   });
   const scored = candidates.map((b, i) => {

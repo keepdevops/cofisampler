@@ -29,6 +29,7 @@ import { digestEvidence } from './evidence.mjs';
 import { dismissConsent } from './consent.mjs';
 import { assertOpenDoor } from './access.mjs';
 import { collectNav, judgeTarget, isAdvance } from './explore-nav.mjs';
+import { DESCRIPTOR_ATTRS, assertComplete, describeControl } from './descriptor.mjs';
 import { optionTargets, pickOption } from './explore-options.mjs';
 import { findHelpLink, readHelp } from './help-page.mjs';
 import { flowRankBoost } from './knowledge/flows.mjs';
@@ -40,6 +41,26 @@ import { followForward, walkRoute, pressAdvance } from './explore-walk.mjs';
 export { judgeTarget, isAdvance };
 
 export const DEFAULT_MAX_SCREENS = 12;
+
+/**
+ * Read the page's navigation targets, and prove the schema came back whole.
+ *
+ * The assertion is the point of the wrapper. `page.evaluate` structured-clones
+ * its result and checks nothing: a target missing `rel` or `formInputTypes` is
+ * a perfectly valid object, and `mayOperate` then reads `undefined` — which is
+ * indistinguishable from "this element does not have that attribute". Missing
+ * read as NO, no selected a branch, and a lead-capture form was pressed for
+ * being called "Search homes near me".
+ *
+ * So it throws here, at the seam, before anything judges anything. This is the
+ * type system the isolate does not have.
+ */
+async function readNav(page) {
+  return assertComplete(
+    await page.evaluate(collectNav, { attrs: DESCRIPTOR_ATTRS }),
+    'explore-nav.mjs collectNav()',
+  );
+}
 
 /** One navigation target, deduped across home and per-screen rescans. */
 function targetKey(t) {
@@ -244,7 +265,7 @@ export async function exploreApp(url, opts = {}) {
     //
     // The help page never becomes a screen. See core/help-page.mjs.
     if (opts.readHelp) {
-      const link = findHelpLink({ nav: await page.evaluate(collectNav) });
+      const link = findHelpLink({ nav: await readNav(page) });
       if (link) help = await readHelp(page, link, { url, settleMs, log });
       else log('  · --read-help: this app exposes no Help, Docs or About link');
     }
@@ -271,8 +292,13 @@ export async function exploreApp(url, opts = {}) {
         const key = targetKey(t);
         if (targetKeys.has(key)) continue;
         const j = judgeTarget(t, url, { followButtons: opts.followButtons, refuse, kind });
+        if (j.unknown) {
+          // Not a skip. See pickButtons in core/plan.mjs for why silence has to
+          // be a stop rather than a guess on a site we do not own.
+          throw new Error(`explore: ${j.reason}`);
+        }
         if (!j.ok) {
-          skipped.push(`${t.text || '(unlabelled)'} — ${j.reason}`);
+          skipped.push(`${t.text || '(unlabelled)'} — ${j.reason}  ${describeControl(t)}`);
           continue;
         }
         targetKeys.add(key);
@@ -285,7 +311,7 @@ export async function exploreApp(url, opts = {}) {
       queue.sort(preferDirected);
     };
 
-    offerTargets(await page.evaluate(collectNav));
+    offerTargets(await readNav(page));
     offerTargets(optionTargets(home));
     log(`  ${queue.length} place(s) to look, ${skipped.length} skipped`);
 
@@ -409,7 +435,7 @@ export async function exploreApp(url, opts = {}) {
       log(`  + ${t.kind === 'tab' ? 'tab' : 'screen'}: ${t.text}`);
 
       const before = queue.length;
-      offerTargets(await page.evaluate(collectNav), { fromHere: true });
+      offerTargets(await readNav(page), { fromHere: true });
       offerTargets(optionTargets(probe), { fromHere: true });
       if (queue.length > before) {
         log(`  · ${queue.length - before} more place(s) from ${arrived.name}`);

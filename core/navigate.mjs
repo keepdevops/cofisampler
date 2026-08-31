@@ -141,7 +141,10 @@ export function vetChoice(choice, controls = [], tried = [], policy = []) {
   // collected travel with it — dropping to a bare string would disable every
   // structural rule on a third-party site.
   const verdict = mayOperate({ ...control, text: control.label }, policy);
-  if (!verdict.ok) return { ok: false, reason: verdict.reason };
+  // `unknown` travels. Flattening it into an ordinary refusal here would hide a
+  // broken collector behind "the model picked something we do not press", which
+  // is the sentence that made this whole class of bug invisible.
+  if (!verdict.ok) return { ok: false, reason: verdict.reason, unknown: verdict.unknown };
 
   // The kind we observed wins over the verb. Small models say "click" for a
   // dropdown option; "select" on a button is just click with a synonym.
