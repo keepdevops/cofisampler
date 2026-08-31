@@ -199,7 +199,17 @@ async function main() {
       throw new Error('probe: --url is required for the browser driver');
     }
     const found = await driver.probe(flags.url, {
-      log, settleMs: settleMs(flags), storageState: flags['storage-state'], config,
+      log,
+      settleMs: settleMs(flags),
+      storageState: flags['storage-state'],
+      config,
+      // Governs one thing here: whether a consent wall is dismissed before the
+      // probe reads the page. Without it, probing a site that puts up a cookie
+      // dialog reports whatever is UNDER the overlay while `tour` — which does
+      // dismiss it — sees something else entirely, so the command you reach for
+      // to find out why a tour went wrong disagrees with the tour. It writes
+      // nothing and presses nothing; the press policy is not consulted.
+      kind: flags['third-party'] ? 'third-party' : 'own-app',
     });
     log(JSON.stringify(found, null, 2));
     return;

@@ -283,6 +283,10 @@ export const COMMANDS = {
       pid: PID,
       settle: { type: 'number', arg: 'N', doc: 'seconds to let the app render first (default 1.5)' },
       'storage-state': { arg: 'FILE', doc: 'a session saved by login, for apps behind auth' },
+      // Here it dismisses a consent wall and nothing else — probe never
+      // presses. Without it, probing a walled site reads what is UNDER the
+      // overlay, so the command used to debug a tour disagreed with the tour.
+      'third-party': { type: 'boolean', doc: 'a public site you do not own: dismiss its consent wall before reading' },
     },
   },
   apps: {

@@ -28,7 +28,7 @@ import { probePage, DEFAULT_SETTLE_MS } from './probe.mjs';
 import { digestEvidence } from './evidence.mjs';
 import { dismissConsent } from './consent.mjs';
 import { assertOpenDoor } from './access.mjs';
-import { collectNav, judgeTarget, isAdvance, FORBIDDEN } from './explore-nav.mjs';
+import { collectNav, judgeTarget, isAdvance } from './explore-nav.mjs';
 import { optionTargets, pickOption } from './explore-options.mjs';
 import { findHelpLink, readHelp } from './help-page.mjs';
 import { flowRankBoost } from './knowledge/flows.mjs';

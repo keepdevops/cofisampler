@@ -277,7 +277,9 @@ export function planTour(opts = {}) {
       const form = (probe?.buttons || []).some((b) => isFormOpener(b.text || ''));
       if (!work && !form) return;
       if (opts.typedOn === true && !work) return;
-      const input = pickTypeInput(probe?.inputs);
+      const input = pickTypeInput(probe?.inputs, {
+        refuse: opts.refuse || [], kind: opts.kind || 'own-app',
+      });
       if (!input) return;
       const repair = willRepair(probe?.buttons);
       if (looksLikeCode(input) && !repair) return;

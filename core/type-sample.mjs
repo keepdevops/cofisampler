@@ -17,6 +17,7 @@
  */
 
 import { query } from './knowledge/retrieve.mjs';
+import { normalisePolicy, reachesAPerson } from './refusals.mjs';
 
 export const GREETING = 'Hello from cofisample';
 
@@ -30,9 +31,23 @@ const PROMPTISH = /prompt|message|query|instruction|chat/i;
  *
  * A filter next to a prompt textarea used to win because it was first in the
  * DOM, so the work screen never received a prompt.
+ *
+ * On a site we do not own, a field that collects a way to reach someone is not
+ * a candidate at all. The press policy governs BUTTONS, and typing is not
+ * pressing — so a listings site's lead-capture form won this on nothing but DOM
+ * order (its "Your name" is a bare `type="text"`; the search box is
+ * `type="search"`, which the probe collects later) and the tour filmed
+ * "City, ZIP or address" typed into a stranger's contact form. Nothing
+ * submitted it, which is luck rather than a rule.
+ *
+ * Returns null rather than falling back when every field on the screen
+ * transmits: a cut with no typing beat is a smaller loss than that one.
  */
-export function pickTypeInput(inputs = []) {
-  const enabled = (inputs || []).filter((i) => i && !i.disabled && (i.selector || i.tag));
+export function pickTypeInput(inputs = [], policy = null) {
+  let enabled = (inputs || []).filter((i) => i && !i.disabled && (i.selector || i.tag));
+  if (normalisePolicy(policy).kind === 'third-party') {
+    enabled = enabled.filter((i) => !reachesAPerson(i));
+  }
   if (enabled.length === 0) return null;
   const score = (i) => {
     const blob = [i.placeholder, i.name, i.label, i.selector, i.tag].join(' ');

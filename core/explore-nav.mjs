@@ -6,12 +6,16 @@
  * a rule you can only exercise by launching Chromium is a rule nobody tests.
  * explore.mjs drives the page; this decides where driving it is worthwhile.
  */
-// Shared with every other path — see core/refusals.mjs. Kept exported under the
-// old name because explore-walk.mjs and the tests import it from here.
-import { mayOperate, workBoost, isTeardown } from './refusals.mjs';
+// Shared with every other path — see core/refusals.mjs, which owns the entire
+// refusal list. Re-exported here because explore-walk.mjs and the tests import
+// them from this address; imported, never restated.
+//
+// `isForbidden` replaced a local FORBIDDEN regex that was the fourth copy of
+// that list. It answered ahead of mayOperate on every navigation target and had
+// already drifted five entries behind — see the note on isForbidden itself.
+import { mayOperate, workBoost, isTeardown, isForbidden } from './refusals.mjs';
 
-export { mayOperate };
-export const FORBIDDEN = /^(log ?out|sign ?out|exit|quit|delete|destroy|remove|uninstall|revoke|wipe|purge|reset|deactivate|cancel subscription|close account|pay|purchase|buy|checkout|subscribe)\b/i;
+export { mayOperate, isForbidden };
 
 /** Visited last if at all: real, but nobody's product tour opens on them. */
 const LOW_VALUE = /(settings|preferences|profile|account|billing|admin|help|support|docs|documentation|about|legal|privacy|terms|changelog)/i;
@@ -146,6 +150,46 @@ export function collectNav() {
     return uniq(path(el));
   };
 
+  /**
+   * The fields core/refusals.mjs rules on, carried with the target.
+   *
+   * A nav target used to be `{ kind, text, href?, selector }`, and judgeTarget
+   * hands the whole target to mayOperate — but a target with no `tag` and no
+   * `role` cannot satisfy viewOnlyByStructure, so on a site we do not own EVERY
+   * navigation target fell through to the verb list. A tab called "Rent", a
+   * disclosure called "Neighborhood" and a next-page chevron were all refused
+   * as "not a view-only control" while being exactly that. Third copy of this
+   * list (probe.mjs, probe-controls.mjs, here) for the same reason as the
+   * others: it is serialised into the page and cannot import.
+   */
+  const structure = (el) => ({
+    tag: el.tagName.toLowerCase(),
+    // The form around it, not just the element. Without this the single worst
+    // case on a public site goes through: "Search homes near me" is a lone
+    // button naming a place, so it is collected as a forward target, and its
+    // label matches VIEW_ONLY's ^search — it was pressed, and the POST it
+    // submitted was a stranger's lead form. transmitsToAPerson is the rule that
+    // stops it and it can only see a form it was given.
+    ...(() => {
+      const form = el.closest('form');
+      if (!form) return { inForm: false, formInputTypes: [] };
+      const types = new Set();
+      for (const i of form.querySelectorAll('input, textarea, select')) {
+        types.add(i.tagName.toLowerCase() === 'input'
+          ? (i.getAttribute('type') || 'text').toLowerCase()
+          : i.tagName.toLowerCase());
+      }
+      return { inForm: true, formInputTypes: Array.from(types) };
+    })(),
+    href: el.getAttribute('href') || null,
+    role: el.getAttribute('role') || null,
+    ariaExpanded: el.getAttribute('aria-expanded'),
+    ariaControls: el.getAttribute('aria-controls') || null,
+    rel: el.getAttribute('rel') || null,
+    ariaLabel: el.getAttribute('aria-label') || null,
+    type: el.getAttribute('type') || null,
+  });
+
   const out = [];
   const seen = new Set();
 
@@ -159,7 +203,9 @@ export function collectNav() {
     if (!text || !href) continue;
     if (seen.has(href)) continue;
     seen.add(href);
-    out.push({ kind: 'goto', text: text.slice(0, 40), href, selector: sel(a) });
+    // structure() first: `href` here is the RESOLVED a.href, and judgeTarget
+    // builds a URL from it. The raw attribute must not overwrite it.
+    out.push({ kind: 'goto', text: text.slice(0, 40), selector: sel(a), ...structure(a), href });
   }
 
   for (const t of document.querySelectorAll('[role="tab"], .tab, [class*="tab-item"]')) {
@@ -167,7 +213,7 @@ export function collectNav() {
     const text = clean(t.innerText || t.getAttribute('aria-label'));
     if (!text || seen.has(`tab:${text}`)) continue;
     seen.add(`tab:${text}`);
-    out.push({ kind: 'tab', text: text.slice(0, 40), selector: sel(t) || '[role="tab"]' });
+    out.push({ kind: 'tab', text: text.slice(0, 40), selector: sel(t) || '[role="tab"]', ...structure(t) });
   }
 
   // Card pickers. Plenty of applications navigate with neither links nor tabs:
@@ -176,32 +222,73 @@ export function collectNav() {
   // the same class and different labels is that shape and almost nothing else —
   // a row of verbs does not come in sixes with a shared class and distinct
   // nouns. They are still BUTTONS, so exploring them is opt-in; see the header.
-  const groups = new Map();
-  for (const b of document.querySelectorAll('button, [role="button"]')) {
-    if (!visible(b)) continue;
-    const cls = (b.className || '').toString().trim().split(/\s+/)
-      .filter((c) => c && !/^(is-|has-)/.test(c) && !/\d{3,}/.test(c))[0];
-    const text = clean(b.innerText);
-    if (!cls || !text || text.length < 3) continue;
-    if (!groups.has(cls)) groups.set(cls, []);
-    // `el` is kept only to build the selector below — it is a live node and
-    // must never reach `out`, which is serialised back out of the page.
-    groups.get(cls).push({ text: text.slice(0, 40), cls, tag: b.tagName.toLowerCase(), el: b });
-  }
-  for (const [cls, members] of groups) {
-    const labels = new Set(members.map((m) => m.text));
-    if (members.length < 3 || labels.size !== members.length) continue;
-    // Exclusive: one pick, then the advance control. Enqueueing every sibling
-    // is "one then another" on the same picker.
-    const chosen = members.find((x) => {
-      const on = x.el.getAttribute('aria-checked') === 'true'
-        || x.el.getAttribute('aria-pressed') === 'true'
-        || x.el.getAttribute('aria-selected') === 'true';
-      return !on;
-    }) || members[0];
+  //
+  // The grid TEST, shared by the two kinds of grid below. It returns one member
+  // per group, never all of them: enqueueing every sibling is how a walk once
+  // filmed Orchestrator, then Hierarchical, then Router — the same screen three
+  // times, one selection apart — and never reached the screen after the picker.
+  // See pickExclusiveMember for that bug in full.
+  const grids = (nodes) => {
+    const groups = new Map();
+    for (const el of nodes) {
+      if (!visible(el)) continue;
+      const cls = (el.className || '').toString().trim().split(/\s+/)
+        .filter((c) => c && !/^(is-|has-)/.test(c) && !/\d{3,}/.test(c))[0];
+      const text = clean(el.innerText);
+      if (!cls || !text || text.length < 3) continue;
+      if (!groups.has(cls)) groups.set(cls, []);
+      // `el` is kept only to build the selector below — it is a live node and
+      // must never reach `out`, which is serialised back out of the page.
+      groups.get(cls).push({ text: text.slice(0, 40), cls, tag: el.tagName.toLowerCase(), el });
+    }
+    const picked = [];
+    for (const [cls, members] of groups) {
+      const labels = new Set(members.map((m) => m.text));
+      if (members.length < 3 || labels.size !== members.length) continue;
+      const chosen = members.find((x) => {
+        const on = x.el.getAttribute('aria-checked') === 'true'
+          || x.el.getAttribute('aria-pressed') === 'true'
+          || x.el.getAttribute('aria-selected') === 'true';
+        return !on;
+      }) || members[0];
+      picked.push({ cls, chosen });
+    }
+    return picked;
+  };
+
+  for (const { cls, chosen } of grids(document.querySelectorAll('button, [role="button"]'))) {
     if (seen.has(`card:${chosen.text}`)) continue;
     seen.add(`card:${chosen.text}`);
-    out.push({ kind: 'card', text: chosen.text, selector: sel(chosen.el) || `${chosen.tag}.${cls}` });
+    out.push({ kind: 'card', text: chosen.text, selector: sel(chosen.el) || `${chosen.tag}.${cls}`, ...structure(chosen.el) });
+  }
+
+  // The same grid, made of LINKS.
+  //
+  // The link loop at the top only looks inside nav / aside / header / sidebar,
+  // because that is where an application keeps its menu. A content grid is not
+  // there — and on a listings, catalogue or gallery site the grid IS the site.
+  // Three `<a class="card">`s in a `.cards` div matched neither that loop nor
+  // the button grid above, so the listings on a listings page were not merely
+  // ranked low, they were never candidates: a tour of one reported "1 screen"
+  // and skipped nothing, because there was nothing to skip.
+  //
+  // Emitted as `goto` rather than `card`: an anchor has an href, so it gets the
+  // protocol, same-host and bare-fragment checks the link path already does,
+  // and it is not gated behind --follow-buttons, which is about pressing things
+  // that are not links.
+  const linkGrids = Array.from(document.querySelectorAll('a[href]'))
+    .filter((a) => !seen.has(a.href));   // already taken by the nav loop
+  for (const { cls, chosen } of grids(linkGrids)) {
+    if (seen.has(`card:${chosen.text}`) || seen.has(chosen.el.href)) continue;
+    seen.add(`card:${chosen.text}`);
+    seen.add(chosen.el.href);
+    out.push({
+      kind: 'goto',
+      text: chosen.text,
+      selector: sel(chosen.el) || `${chosen.tag}.${cls}`,
+      ...structure(chosen.el),
+      href: chosen.el.href,   // resolved, like the nav loop — see the note there
+    });
   }
 
   // A LONE button that names a place.
@@ -244,7 +331,7 @@ export function collectNav() {
     const selector = sel(b)
       || (cls ? `${b.tagName.toLowerCase()}.${cls}` : b.tagName.toLowerCase());
     seen.add(`fwd:${text}`);
-    out.push({ kind: 'forward', text, selector });
+    out.push({ kind: 'forward', text, selector, ...structure(b) });
   }
 
   return out;
@@ -261,7 +348,7 @@ export function collectNav() {
 export function judgeTarget(target, startUrl, opts = {}) {
   const text = target?.text || '';
   if (!text) return { ok: false, rank: 99, reason: 'no label' };
-  if (FORBIDDEN.test(text)) {
+  if (isForbidden(text)) {
     return { ok: false, rank: 99, reason: 'destructive or terminal — not pressed' };
   }
   // The caller's list — what the operator typed with --refuse, and what an
@@ -374,7 +461,7 @@ export function isAdvance(label, allow = [], policy = null) {
     return want === raw.toLowerCase() || want === text.toLowerCase();
   })) return true;
 
-  if (FORBIDDEN.test(text)) return false;
+  if (isForbidden(text)) return false;
 
   // The advance vocabulary is written for an app you own, where "Continue" and
   // "Get started" walk a wizard you built. On a site we do not own they are the

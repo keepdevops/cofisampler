@@ -184,6 +184,27 @@ function collect(maxPerKind) {
     || el.hasAttribute('disabled')
     || (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') && el.readOnly === true;
 
+  /**
+   * What the form around a control collects, if it is in one.
+   *
+   * Declared INSIDE the collector, like everything else here: this function is
+   * serialised into the page, where a module-level helper is a ReferenceError
+   * at probe time rather than a build error. Same body as the one in
+   * core/probe-controls.mjs, deliberately — see the note in `take`.
+   */
+  const formTypes = (el) => {
+    const form = el.closest('form');
+    if (!form) return { inForm: false, formInputTypes: [] };
+    const types = new Set();
+    for (const i of form.querySelectorAll('input, textarea, select')) {
+      const t = i.tagName.toLowerCase() === 'input'
+        ? (i.getAttribute('type') || 'text').toLowerCase()
+        : i.tagName.toLowerCase();
+      types.add(t);
+    }
+    return { inForm: true, formInputTypes: Array.from(types) };
+  };
+
   const take = (nodes) => {
     const out = [];
     const held = [];        // disabled ones, appended after the usable ones
@@ -216,6 +237,27 @@ function collect(maxPerKind) {
           x: Math.round(r.x), y: Math.round(r.y),
           w: Math.round(r.width), h: Math.round(r.height),
         },
+        // Structural identity, the same set core/probe-controls.mjs collects and
+        // for the same consumer: the third-party rules in core/refusals.mjs.
+        // Duplicated rather than shared because both collectors are serialised
+        // into the page, where module scope does not exist — but the DUPLICATION
+        // is what broke it. probe-controls.mjs carried these and this one did
+        // not, so every checkbox and select arrived at mayOperate with its
+        // structure intact while every BUTTON and TAB — the controls the
+        // third-party policy is entirely about — arrived as a bare label. The
+        // policy then fell through to the verb list, which refuses "Neighborhood"
+        // and "›" (both view-only) and permits "Search homes near me" (a lead
+        // form over an email field). Keep the two lists identical.
+        href: el.getAttribute('href') || null,
+        role: el.getAttribute('role') || null,
+        // No `|| null`: refusals.mjs tests aria-expanded for PRESENCE, and ''
+        // would turn "a closed disclosure" into "not a disclosure".
+        ariaExpanded: el.getAttribute('aria-expanded'),
+        ariaControls: el.getAttribute('aria-controls') || null,
+        type: el.getAttribute('type') || null,
+        rel: el.getAttribute('rel') || null,
+        ariaLabel: el.getAttribute('aria-label') || null,
+        ...formTypes(el),
       });
       if (out.length >= maxPerKind) break;
     }

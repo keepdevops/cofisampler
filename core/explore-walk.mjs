@@ -13,7 +13,7 @@
 import { probePage } from './probe.mjs';
 import { digestEvidence } from './evidence.mjs';
 import { signature } from './explore.mjs';
-import { isAdvance, isPlaceName, pickAdvance, FORBIDDEN, collectNav } from './explore-nav.mjs';
+import { isAdvance, isPlaceName, pickAdvance, isForbidden, collectNav } from './explore-nav.mjs';
 // The forward pass operates controls, so it imports the refusal list like every
 // other path that can — see the note at the top of core/refusals.mjs.
 import { mayOperate } from './refusals.mjs';
@@ -78,7 +78,7 @@ export async function pressForward(page, settleMs, refuse = [], tried = [], poli
   const hit = targets.find((t) => t.kind === 'forward'
     && isPlaceName(t.text)
     && !done.has(String(t.text).toLowerCase())
-    && !FORBIDDEN.test(t.text)
+    && !isForbidden(t.text)
     && !refuse.some((r) => String(t.text).toLowerCase().includes(String(r).toLowerCase()))
     // The forward pass presses without consulting refusals.mjs anywhere else in
     // this function; on a site we do not own that is how "Get started" gets
@@ -209,7 +209,7 @@ export async function walkRoute(page, route, opts) {
     const label = String(wanted).trim();
     if (!label) continue;
 
-    if (!isAdvance(label, refuse, policy) && FORBIDDEN.test(label)) {
+    if (!isAdvance(label, refuse, policy) && isForbidden(label)) {
       log(`  ⚠ route step "${label}" is destructive — refused, and the route stops here`);
       break;
     }

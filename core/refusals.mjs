@@ -143,6 +143,21 @@ function transmitsToAPerson(control) {
 }
 
 /**
+ * Would operating this control reach a person?
+ *
+ * Exported so `pickTypeInput` can ask the same question about a FIELD that
+ * `mayOperate` asks about a button. Typing is not pressing and the press policy
+ * never governed it — so on a listings site the type beat chose the lead form's
+ * "Your name" input (a bare `type="text"`, first in the probe's inputs) over
+ * the search box, and the video was a stranger's contact form with
+ * "City, ZIP or address" typed into it. Nothing submitted it. Nothing was
+ * stopping the next beat either.
+ */
+export function reachesAPerson(control) {
+  return transmitsToAPerson(control) !== null;
+}
+
+/**
  * Structure that can only change what is displayed.
  *
  * This is what stops the allowlist being a losing game of guessing each site's
@@ -176,6 +191,27 @@ export {
   DOES_THE_WORK, AGENT_WORK, workBoost, viewBoost, isWorkSurface, UTILITY, isFormOpener,
 } from './refusals-score.mjs';
 
+
+/**
+ * The three safety refusals as one yes/no, for callers that only need the
+ * answer and not the sentence explaining it.
+ *
+ * This exists so `core/explore-nav.mjs` can stop keeping its own regex. That
+ * copy was the fourth, it was checked BEFORE `mayOperate` so it always
+ * answered first, and it had already drifted: it was missing `restore
+ * defaults`, `revert to defaults`, `upgrade plan`, `place order` and `confirm
+ * payment`. A tour following navigation therefore judged those five with a list
+ * the rest of cofisample had moved on from — which is the exact failure that
+ * made this module the single owner in the first place.
+ *
+ * Matched against `nameForSafety`, like `mayOperate`, so "🗑 Delete" and
+ * "##delete_all" are both caught. The old copy tested the raw string and missed
+ * both.
+ */
+export function isForbidden(label) {
+  const bare = nameForSafety(label);
+  return ENDS_SESSION.test(bare) || DESTROYS.test(bare) || SPENDS.test(bare);
+}
 
 /** Commits that dialog. Not the opener — "+ Add Agent" is not Save. */
 export function isCommit(label) {
