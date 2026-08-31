@@ -12,8 +12,8 @@ import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { listApps, addApp, removeApp, pruneApps } from './registry.mjs';
 import { summariseApp, PRESET_LENGTHS, currentPreset } from './app-summary.mjs';
-import { probeUrl } from './probe.mjs';
 import { scaffoldProfile } from './scaffold.mjs';
+import { probeTarget, driverFromConnect, scaffoldDriver } from './driver/probe-target.mjs';
 import { tourCommand } from './tour-command.mjs';
 import { agentCommand } from './agent-command.mjs';
 import { describe } from './agent-strategy.mjs';
@@ -86,7 +86,13 @@ export async function appsRoute(req, url, ctx) {
   if (req.method === 'POST' && url.pathname === '/api/connect') {
     const body = await readBody(req);
     if (!body.url) throw new Error('url is required');
-    const name = body.name || new URL(body.url).hostname.replace(/[^a-z0-9]+/gi, '-');
+    const chosen = driverFromConnect(body);
+    // A native app has no hostname worth naming a profile after — 127.0.0.1
+    // became the title card "127-0-0-1" over a JSON dump. Look at it already
+    // saw the binary (aigui); use that unless the operator typed a name.
+    const name = body.name
+      || body.probe?.suggestedName
+      || new URL(body.url).hostname.replace(/[^a-z0-9]+/gi, '-');
     const dir = resolve(body.dir || join(ctx.root, 'profiles', name));
 
     // Answered as structured data, not just a message, because the UI can offer
@@ -109,9 +115,12 @@ export async function appsRoute(req, url, ctx) {
     // original single-screen scaffold, which is still the right answer for a
     // one-page app and costs one page load.
     if (body.tour) {
+      const spec = scaffoldDriver(chosen, body.url);
       const flags = {
         url: body.url,
         name,
+        driver: chosen,
+        ...(spec?.port ? { 'bridge-port': spec.port } : {}),
         target: body.target || undefined,
         writer: body.writer || undefined,
         'max-screens': body.maxScreens || undefined,
@@ -147,6 +156,7 @@ export async function appsRoute(req, url, ctx) {
         probe: toured.screens[0].probe,
         proposal: { beats: toured.beats, notes: toured.notes },
         force: !!body.force,
+        driver: spec,
       });
       json(res, 200, {
         ...addApp(scaffolded.dir, name),
@@ -174,8 +184,11 @@ export async function appsRoute(req, url, ctx) {
       return true;
     }
 
-    const probe = body.probe || await probeUrl(body.url, {});
-    const out = scaffoldProfile({ dir, name, probe, force: !!body.force });
+    const probe = body.probe || await probeTarget(body.url, {});
+    const driverName = chosen || driverFromConnect({ ...body, probe });
+    const out = scaffoldProfile({
+      dir, name, probe, force: !!body.force, driver: scaffoldDriver(driverName, body.url),
+    });
     json(res, 200, { ...addApp(out.dir, name), notes: out.notes, beats: out.beats.length });
     return true;
   }

@@ -41,11 +41,12 @@ import { probeUrl } from './core/probe.mjs';
 import { scaffoldProfile, proposeBeats } from './core/scaffold.mjs';
 import { composeScript, scriptCommand } from './core/script-command.mjs';
 import { llmConfigFrom, llmEngineFrom } from './core/llm/config.mjs';
-import { tourCommand, fitCommand } from './core/tour-command.mjs';
+import { tourCommand, fitCommand, walkFlagsFromProfile } from './core/tour-command.mjs';
 import { agentCommand } from './core/agent-command.mjs';
 import { forget } from './core/learned-cycle.mjs';
 import { shedCut } from './core/shed.mjs';
 import { statusFor } from './core/server-status.mjs';
+import { recordFromEvidence, rememberFromWork, rememberScore } from './core/score-record.mjs';
 import { listApps, addApp, removeApp, pruneApps } from './core/registry.mjs';
 import { startServer } from './core/server.mjs';
 import { captureLogin } from './core/login.mjs';
@@ -298,7 +299,7 @@ async function main() {
     let outDir = flags.dir ? resolve(flags.dir) : null;
     if (flags.profile) {
       const p = await loadProfile(resolve(flags.profile));
-      agentFlags.url = flags.url || p.spec.video.url;
+      Object.assign(agentFlags, walkFlagsFromProfile(agentFlags, p.spec));
       agentFlags.name = flags.name || p.name;
       outDir = outDir || p.dir;
     }
@@ -324,6 +325,13 @@ async function main() {
           probe: toured.screens[0].probe,
           proposal: { beats: toured.beats, notes: toured.notes },
           themeTokens: flags['theme-tokens'] || null,
+          // Capture already reads spec.driver; a recut that omitted it left
+          // the next capture on Chromium. Same driverSpec tour uses.
+          driver: driverSpec(
+            resolveDriver(agentFlags.driver, { port: agentFlags['bridge-port'] }),
+            agentFlags,
+            { port: agentFlags['bridge-port'] },
+          ),
           // A profile someone ELSE wrote is left alone until --force is asked
           // for by name: a scaffold regenerates beats.json and discards every
           // hand-written caption and timing in it, and the loop learns just as
@@ -337,6 +345,12 @@ async function main() {
       },
       build: flags.build ? buildForAgent : null,
     });
+    if (out.dir && out.laps.length) {
+      const last = out.laps[out.laps.length - 1];
+      rememberScore(out.dir, recordFromEvidence(last.evidence, {
+        kind: 'agent', failures: last.failures,
+      }));
+    }
     if (out.dir) {
       const entry = addApp(out.dir, out.name);
       log(`✓ registered "${entry.name}" — ${entry.dir}`);
@@ -469,6 +483,7 @@ async function main() {
     // up is a smaller video AND a non-zero exit — reaching "0 failed" by
     // dropping is reported, never rewarded.
     if (!out.converged) process.exitCode = 1;
+    rememberFromWork(profile.dir);
     if (command === 'capture') return;
     // build carries on with the repaired cut, which is already on disk.
     profile = await loadProfile(profile.dir);
@@ -490,6 +505,7 @@ async function main() {
     });
     // Fail the pipeline rather than publish a video with missing scenes.
     if (timeline.failures.length > 0) process.exitCode = 1;
+    rememberFromWork(profile.dir);
     if (command === 'capture') return;
   }
 

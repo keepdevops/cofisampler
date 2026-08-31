@@ -14,6 +14,7 @@
 
 import { readFileSync, existsSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import { viewScore } from './score-record.mjs';
 
 /** Read a stage's JSON report, or null. Never throws. */
 function readReport(path) {
@@ -126,6 +127,7 @@ export function statusFor(dir) {
   return {
     dir,
     timeline: timelineFor(work),
+    score: viewScore(dir),
     narration: narrationFor(work),
     present: presentFor(work),
     preflight: preflightFor(work),

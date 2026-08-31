@@ -21,8 +21,12 @@ import { runStage } from './runner.js';
 /** How the verdict levels colour, using the same classes as the status row. */
 const TONE = { ok: 'good', quiet: 'warn', hot: 'warn', unknown: 'warn', silent: 'bad' };
 
-/** Fill the two device pickers. Called once — devices belong to the machine. */
+/** Fill the two device pickers. Deferred until Advanced opens — listing
+ *  cameras via ffmpeg/AVFoundation blocked the whole web server when it hung. */
+let devicesAsked = false;
 async function loadDevices() {
+  if (devicesAsked) return;
+  devicesAsked = true;
   const cam = $('#camera');
   const mic = $('#mic');
   let devices;
@@ -207,7 +211,14 @@ export function wirePresent() {
     $(sel).onchange = summariseOpts;
   }
   summariseOpts();
-  loadDevices().catch((err) => say(`✗ ${err.message}`));
+  const ask = () => loadDevices().catch((err) => say(`✗ ${err.message}`));
+  const adv = $('#advanced');
+  if (adv) {
+    adv.addEventListener('toggle', () => { if (adv.open) ask(); });
+    if (adv.open) ask();
+  } else {
+    ask();
+  }
 }
 
 /** Put the non-default take settings on the collapsed summary. */

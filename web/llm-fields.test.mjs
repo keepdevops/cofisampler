@@ -76,7 +76,23 @@ test('discovered servers become buttons labelled by the short model and port', (
     url: 'http://127.0.0.1:8092/v1',
     model: '/Users/Shared/llama/models/large/Qwen2.5-14B-Instruct-Q4_K_M.gguf',
     label: 'Qwen2.5-14B-Instruct-Q4_K_M · :8092',
+    preferred: false,
   }]);
+});
+
+test('the preferred chat model is listed first', () => {
+  assert.deepEqual(llmPicks([{
+    port: 9000,
+    url: 'http://127.0.0.1:9000/v1',
+    preferred: 'Qwen2.5-14B-Instruct',
+    models: [{ id: 'tinyllama-1.1b' }, { id: 'Qwen2.5-14B-Instruct' }],
+  }]).map((p) => p.model), ['Qwen2.5-14B-Instruct', 'tinyllama-1.1b']);
+  assert.equal(llmPicks([{
+    port: 9000,
+    url: 'http://127.0.0.1:9000/v1',
+    preferred: 'Qwen2.5-14B-Instruct',
+    models: [{ id: 'tinyllama-1.1b' }, { id: 'Qwen2.5-14B-Instruct' }],
+  }])[0].preferred, true);
 });
 
 test('an empty scan names matrix-safe as the control plane, not a missing writer', () => {

@@ -39,8 +39,8 @@ export const surface = () => import('./imgui-surface.mjs');
 export { observe, nativeChecks as checks } from './imgui-preflight.mjs';
 
 export const scaffold = {
-  startupSteps: (driver = {}, name) => {
-    const port = driver.port || 7788;
+  startupSteps: (driver = {}, name, url) => {
+    const port = driver.port || portFromUrl(url) || 7788;
     // The command that was actually running when this profile was made. Falling
     // back to the bare name is a last resort and usually wrong — it is what made
     // the first version of this hint unrunnable.
@@ -55,6 +55,15 @@ export const scaffold = {
 };
 
 /** Where the bridge listens. Set by the app, so its absence is the signal. */
+const portFromUrl = (url) => {
+  try {
+    const p = new URL(url).port;
+    return p ? Number(p) : null;
+  } catch {
+    return null;
+  }
+};
+
 const port = (config = {}) => config.port || process.env.COFISAMPLE_BRIDGE_PORT || null;
 
 const endpoint = (config = {}) => `http://127.0.0.1:${port(config)}/widgets`;

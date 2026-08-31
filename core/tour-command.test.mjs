@@ -10,7 +10,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { walkKindFor, walkBudget } from './tour-command.mjs';
+import { walkKindFor, walkBudget, walkFlagsFromProfile } from './tour-command.mjs';
 import { DEFAULT_MAX_SCREENS } from './explore.mjs';
 
 test('a tour with no driver flag is a browser tour, as it always was', () => {
@@ -19,6 +19,26 @@ test('a tour with no driver flag is a browser tour, as it always was', () => {
 
 test('--driver imgui tours through the bridge, never through Chromium', () => {
   assert.equal(walkKindFor({ url: 'http://127.0.0.1:7788/widgets', driver: 'imgui' }), 'native');
+});
+
+test('a recut of an imgui profile walks natively, even with no --driver on the flags', () => {
+  // The web UI's Re-cut path sends --profile and --target, not --driver.
+  // walkKindFor then defaulted to cdp and Chromium opened /widgets — connection
+  // refused on a stale port, or a JSON dump if anything answered.
+  const flags = walkFlagsFromProfile(
+    { url: 'http://127.0.0.1:7788/widgets' },
+    { driver: { name: 'imgui', port: 8765 }, video: { url: 'http://127.0.0.1:8765/widgets' } },
+  );
+  assert.equal(walkKindFor(flags), 'native');
+  assert.equal(flags['bridge-port'], 8765);
+});
+
+test('an explicit --driver still beats the profile block', () => {
+  const flags = walkFlagsFromProfile(
+    { driver: 'cdp' },
+    { driver: { name: 'imgui', port: 8765 } },
+  );
+  assert.equal(walkKindFor(flags), 'browser');
 });
 
 test('--driver cdp is honoured even when the url looks like a bridge', () => {

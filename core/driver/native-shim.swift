@@ -390,6 +390,12 @@ if CommandLine.arguments.count > 1 {
     if argv[0] == "trusted" {
         print(AXIsProcessTrusted() ? "yes" : "no"); exit(0)
     }
+    // Display size without talking to Finder — `tell application "Finder"`
+    // activates Finder, and Stage Manager then parks the app being filmed.
+    if argv[0] == "screensize" {
+        let f = NSScreen.main?.frame ?? .zero
+        print("{\"w\":\(Int(f.width)),\"h\":\(Int(f.height))}"); exit(0)
+    }
     if argv[0] == "frame", argv.count == 2, let pid = pid_t(argv[1]) {
         if let f = frame(pid: pid) { print(f); exit(0) }
         print("err \(windowFault(pid: pid))"); exit(1)

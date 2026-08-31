@@ -12,7 +12,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { preflightGate, RELEASE_MS } from './present-devices.mjs';
+import { preflightGate, RELEASE_MS, listDevices, LIST_DEVICES_MS } from './present-devices.mjs';
 
 const CAM = { index: 0, name: 'FaceTime HD Camera' };
 const MIC = { index: 1, name: 'MacBook Pro Microphone' };
@@ -119,6 +119,17 @@ test('--no-check skips it entirely and reports no check, rather than one that pa
   assert.equal(report, null);
   assert.equal(check.calls.length, 0);
   assert.equal(out, '');
+});
+
+test('listing cameras cannot hang the web UI waiting on AVFoundation', () => {
+  let opts;
+  const spawn = (_bin, _args, o) => {
+    opts = o;
+    return { status: 1, stderr: '' };
+  };
+  assert.throws(() => listDevices({ spawn }), /no capture devices/);
+  assert.equal(opts.timeout, LIST_DEVICES_MS);
+  assert.equal(opts.killSignal, 'SIGKILL');
 });
 
 test('the device is given time to be released before the recorder opens it', async () => {

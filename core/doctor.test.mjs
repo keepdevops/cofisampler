@@ -88,8 +88,19 @@ test('a registered driver name (cdp) is never reported as unknown', async () => 
 });
 
 test('a registered driver name (imgui) is never reported as unknown', async () => {
-  const out = await loggedLines({}, { driver: 'imgui' });
-  assert.doesNotMatch(out, /unknown driver/);
+  // imgui.observe() is live native preflight. With no port it must not touch
+  // ffmpeg/avfoundation (see imgui-preflight observe()); a leftover
+  // COFISAMPLE_BRIDGE_PORT would still probe a real bridge. This assertion is
+  // only that the name is registered, so keep the environment from inventing
+  // a port the fixture never set.
+  const prev = process.env.COFISAMPLE_BRIDGE_PORT;
+  delete process.env.COFISAMPLE_BRIDGE_PORT;
+  try {
+    const out = await loggedLines({}, { driver: 'imgui' });
+    assert.doesNotMatch(out, /unknown driver/);
+  } finally {
+    if (prev !== undefined) process.env.COFISAMPLE_BRIDGE_PORT = prev;
+  }
 });
 
 test('a real typo in --driver is reported, naming the drivers that do exist', async () => {

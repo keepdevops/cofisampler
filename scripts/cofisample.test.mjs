@@ -72,6 +72,12 @@ test('the wrapper help names every how-to topic', () => {
   );
 });
 
+test('wrapper help documents up llm for llama.cpp', () => {
+  const help = execFileSync(wrapper, ['help'], { encoding: 'utf8' });
+  assert.match(help, /up \[web\|serve\|llm\]/);
+  assert.match(help, /llama-server/);
+});
+
 test('cofisample help path prints the route how-to, not the command list', () => {
   const out = execFileSync(wrapper, ['help', 'path'], { encoding: 'utf8' });
   assert.match(out, /--path/);

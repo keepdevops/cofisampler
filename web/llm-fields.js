@@ -106,19 +106,25 @@ export function llmEmptyHint(missed) {
     return `matrix-safe is on :${ms.port} — that is agents, not a writer. `
       + 'Start llama-server on :9000–:9090 and pick the chat model GET /v1/models lists.';
   }
-  return 'No LLM server answered on :9000–:9090. Type a URL below, or start llama-server. '
+  return 'No LLM server answered on :8080 or :9000–:9090. Type llama.cpp as '
+    + 'http://127.0.0.1:8080/v1 and the GGUF id GET /v1/models lists. '
     + 'A matrix-safe /api/agents port in that range is the swarm control plane, not /v1/chat/completions.';
 }
 
-/** Buttons the panel can render from /api/llm's `servers`. */
+/** Buttons the panel can render from /api/llm's `servers`. Preferred model first. */
 export function llmPicks(servers) {
   const out = [];
   for (const s of servers || []) {
-    for (const m of s.models || []) {
+    const models = [...(s.models || [])];
+    if (s.preferred) {
+      models.sort((a, b) => Number(b.id === s.preferred) - Number(a.id === s.preferred));
+    }
+    for (const m of models) {
       out.push({
         url: s.url,
         model: m.id,
         label: `${shortModel(m.id)} · :${s.port}`,
+        preferred: Boolean(s.preferred && m.id === s.preferred),
       });
     }
   }

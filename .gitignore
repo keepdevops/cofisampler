@@ -20,6 +20,8 @@ profiles/*/auth.json
 profiles/*/work/
 profiles/*/dist/
 
+# Last-good demo score. Per-profile run memory, not an authored artefact.
+profiles/*/score-baseline.json
 # Archived hero videos from previous builds, and raw capture footage — same
 # reasoning as work/ and dist/ above: regenerable, and it ships frames of
 # whatever application was last recorded.

@@ -45,7 +45,7 @@
  * startup naming the field, not 40s into a recording as a missing selector.
  */
 
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import { normalizePresenter } from './presenter.mjs';
@@ -62,6 +62,13 @@ function fromProfile(dir, p) {
  *                    `profile.mjs`.
  * @returns { name, dir, beats, spec, actions, themeTokens, work, dist, preflight }
  */
+/**
+ * Load and validate a profile.
+ *
+ * @param profilePath path to the profile module, or to a directory containing
+ *                    `profile.mjs`.
+ * @returns { name, dir, beats, spec, actions, themeTokens, work, dist, preflight }
+ */
 export async function loadProfile(profilePath) {
   const target = /\.mjs$|\.js$/.test(profilePath)
     ? resolve(profilePath)
@@ -69,7 +76,11 @@ export async function loadProfile(profilePath) {
 
   let mod;
   try {
-    mod = await import(pathToFileURL(target).href);
+    // Query string busts the ESM cache. The web UI's long-lived process otherwise
+    // keeps the first profile.mjs it loaded, so Advanced still said :7788 after
+    // beats.json and the file on disk had moved to the live port.
+    const href = `${pathToFileURL(target).href}?t=${statSync(target).mtimeMs}`;
+    mod = await import(href);
   } catch (err) {
     throw new Error(
       `cofisample: could not load profile ${target} — ${err.message}\n` +
@@ -160,7 +171,7 @@ export async function loadProfile(profilePath) {
     work: fromProfile(dir, p.work || 'work'),
     dist: fromProfile(dir, p.dist || 'dist'),
     // Normalised to an array so every consumer renders it the same way.
-    startup: p.startup ? [].concat(p.startup) : [],
+    startup: alignStartup(p.startup ? [].concat(p.startup) : [], spec),
     storageState: p.storageState ? fromProfile(dir, p.storageState) : null,
     // Off unless the profile opts in, so every existing profile keeps rendering
     // the silent cut it rendered before narration existed.
@@ -182,4 +193,35 @@ export async function loadProfile(profilePath) {
     assertSelectors: p.assertSelectors || null,
     preflight: p.preflight || null,
   };
+}
+
+/**
+ * Keep human startup steps pointed at the URL/port beats.json currently uses.
+ *
+ * Scaffold writes a literal port into profile.mjs. Editing video.url later
+ * (or a recut that only rewrote beats) left Advanced and doctor telling you
+ * to wait on :7788 while the live bridge was elsewhere.
+ */
+export function alignStartup(startup = [], spec = {}) {
+  const steps = [].concat(startup || []);
+  const url = spec.video?.url;
+  if (!url) return steps;
+  let port = spec.driver?.port;
+  try {
+    const parsed = new URL(url);
+    if (port == null && parsed.port) port = Number(parsed.port);
+  } catch {
+    // Leave the written steps alone if video.url is not a URL.
+    return steps;
+  }
+  return steps.map((st) => {
+    let s = String(st);
+    s = s.replace(/https?:\/\/[^\s]+\/widgets\b/g, url.replace(/\/$/, ''));
+    if (port != null && Number.isFinite(Number(port))) {
+      const p = Number(port);
+      s = s.replace(/\bCOFISAMPLE_BRIDGE_PORT=\d+/g, `COFISAMPLE_BRIDGE_PORT=${p}`);
+      s = s.replace(/\bHEROCAP_BRIDGE_PORT=\d+/g, `HEROCAP_BRIDGE_PORT=${p}`);
+    }
+    return s;
+  });
 }

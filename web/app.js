@@ -11,9 +11,12 @@ import { wireConnect } from './connect.js';
 import { renderPresent, wirePresent } from './present.js';
 import { wireStages, onAfterRun, runStage } from './runner.js';
 import { listedApps, resolvePick } from './apps-list.js';
-import { bindLlmFields, llmPicks, fillLlmPicks } from './llm-fields.js';
+import { bindLlmFields, llmPicks, fillLlmPicks, saveLlm } from './llm-fields.js';
+import { chatPayload, withSystem, parseAgentFrame, readChatHttpBody, usingLine } from './agent-chat.js';
+import { splitSse } from '../core/llm/chat-parse.mjs';
 import { chosenTarget, lengthLabel, walkSpawnArgs, recutConfirm } from './walk-args.js';
 import { wireHelp } from './help.js';
+import { formatScore } from './score.js';
 
 // ── Apps ────────────────────────────────────────────────────────────────────
 async function fetchApps() {
@@ -183,6 +186,8 @@ async function selectApp(dir) {
     if (list) list.innerHTML = '';
     const count = $('#beatcount');
     if (count) count.textContent = '';
+    const score = $('#demoscore');
+    if (score) score.innerHTML = '';
     return;
   }
   showStudio(true);
@@ -230,6 +235,7 @@ async function refreshStatus() {
     }
   }
   renderNarration(s, add);
+  renderDemoScore(s.score);
   renderStartup(s.startup);
   renderPresent(s);
   // The stale-cut trap render.sh refuses on, surfaced before you hit it.
@@ -250,6 +256,22 @@ async function refreshStatus() {
  * that log scrolls away, and a line running past its beat is a defect you want
  * to still be told about when you come back to the tab.
  */
+/**
+ * This run vs the profile's last-good baseline. Lives next to the log so a
+ * Make video or Walk result is visible without opening Advanced.
+ */
+function renderDemoScore(view) {
+  const box = $('#demoscore');
+  if (!box) return;
+  box.innerHTML = '';
+  for (const row of formatScore(view)) {
+    const pair = el('span', 'pair');
+    pair.append(el('span', 'k', row.k));
+    pair.append(el('span', row.cls || null, row.v));
+    box.append(pair);
+  }
+}
+
 function renderNarration(s, add) {
   const n = s.narration;
   if (!n && !s.files.narration) return;
@@ -416,6 +438,120 @@ function wireUnlearn() {
   };
 }
 
+function wireAgentChat() {
+  const log = $('#agentlog');
+  const input = $('#agentq');
+  const send = $('#agentsend');
+  const using = $('#agentusing');
+  if (!log || !input || !send) return;
+  const history = [];
+  let busy = false;
+
+  const showUsing = () => {
+    if (using) using.textContent = usingLine({ url: $('#llmurl')?.value, model: $('#llmmodel')?.value });
+  };
+  showUsing();
+  for (const id of ['#llmurl', '#llmmodel']) {
+    $(id)?.addEventListener('input', showUsing);
+  }
+
+  const add = (role, text) => {
+    const wrap = document.createElement('div');
+    wrap.className = 'turn';
+    const who = document.createElement('div');
+    who.className = 'who';
+    who.textContent = role === 'user' ? 'you' : 'model';
+    const body = document.createElement('div');
+    body.textContent = text;
+    wrap.append(who, body);
+    log.append(wrap);
+    log.scrollTop = log.scrollHeight;
+    return body;
+  };
+
+  const go = async () => {
+    const text = input.value.trim();
+    if (!text || busy) return;
+    let payload;
+    try {
+      payload = chatPayload({
+        url: $('#llmurl')?.value,
+        model: $('#llmmodel')?.value,
+        messages: withSystem([...history, { role: 'user', content: text }]),
+      });
+    } catch (err) {
+      say(`✗ ${err.message}`);
+      return;
+    }
+    showUsing();
+    busy = true;
+    send.disabled = true;
+    input.value = '';
+    history.push({ role: 'user', content: text });
+    add('user', text);
+    const bubble = add('assistant', '');
+    try {
+      const res = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const ctype = res.headers.get('content-type') || '';
+      if (ctype.includes('event-stream') && res.body) {
+        const dec = new TextDecoder();
+        let buf = '';
+        let reply = '';
+        const reader = res.body.getReader();
+        const takeFrames = (chunk) => {
+          buf += chunk;
+          const split = splitSse(buf);
+          buf = split.rest;
+          for (const frame of split.frames) {
+            let parsed;
+            try { parsed = parseAgentFrame(frame); } catch { continue; }
+            if (!parsed) continue;
+            if (parsed.event === 'delta' && parsed.data?.text) reply += parsed.data.text;
+            if (parsed.event === 'error') throw new Error(parsed.data.error);
+            if (parsed.event === 'done' && parsed.data?.text && !reply) reply = parsed.data.text;
+          }
+          bubble.textContent = reply;
+          log.scrollTop = log.scrollHeight;
+        };
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          takeFrames(dec.decode(value, { stream: true }));
+        }
+        takeFrames('');
+        if (buf.trim()) takeFrames('\n\n');
+        if (!reply.trim()) throw new Error('the model returned an empty reply');
+        history.push({ role: 'assistant', content: reply });
+      } else {
+        const out = readChatHttpBody(await res.text());
+        if (out.error) throw new Error(out.error);
+        if (!res.ok) throw new Error(out.error || `HTTP ${res.status}`);
+        bubble.textContent = out.reply;
+        history.push({ role: 'assistant', content: out.reply });
+      }
+    } catch (err) {
+      bubble.textContent = `✗ ${err.message}`;
+      history.pop();
+    } finally {
+      busy = false;
+      send.disabled = false;
+      input.focus();
+    }
+  };
+
+  send.onclick = go;
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      go();
+    }
+  });
+}
+
 async function loadLlmServers() {
   const urlEls = [$('#tourllmurl'), $('#llmurl')];
   const modelEls = [$('#tourllmmodel'), $('#llmmodel')];
@@ -428,12 +564,20 @@ async function loadLlmServers() {
         urlEls, modelEls, storage: window.localStorage, missed: out.missed,
       });
     }
+    const preferred = picks.find((p) => p.preferred) || picks[0];
+    if (preferred && !urlEls[0]?.value && !modelEls[0]?.value) {
+      for (const el of urlEls) if (el) el.value = preferred.url;
+      for (const el of modelEls) if (el) el.value = preferred.model;
+      saveLlm(preferred, window.localStorage);
+    }
     if (picks.length) {
       for (const id of ['#llmopts', '#llmbox']) {
         const box = $(id);
         if (box) box.open = true;
       }
     }
+    const using = $('#agentusing');
+    if (using) using.textContent = usingLine({ url: $('#llmurl')?.value, model: $('#llmmodel')?.value });
   } catch (err) {
     say(`✗ LLM scan: ${err.message}`);
     for (const host of [$('#llmpicks'), $('#tourllmpicks')]) {
@@ -453,6 +597,7 @@ bindLlmFields(
   window.localStorage,
 );
 loadLlmServers();
+wireAgentChat();
 onAfterRun(refreshStatus);
 wirePresent();
 wireSave();
