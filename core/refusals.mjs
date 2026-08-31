@@ -88,6 +88,16 @@ export const VIEW_ONLY = new RegExp(
 const CONTACT_INPUT = /^(email|tel|password)$/i;
 /** Input types that mean a form asks a question about the site's own data. */
 const QUERY_INPUT = /^(text|search|number|range|date)$/i;
+/**
+ * Pagination, read off `rel` and `aria-label`.
+ *
+ * Kept beside the other patterns rather than inline, like every rule in this
+ * file. It exists because a next-page control on a listings site is very often
+ * a bare chevron — no text for VIEW_ONLY to match, and frequently not an `<a>`
+ * either — so the two attributes below are the only thing on the element that
+ * says what it does.
+ */
+const PAGING = /\b(next|previous|prev|page \d+|go to page)\b/i;
 
 /**
  * Why this control would send something to a person, or null if it would not.
@@ -130,6 +140,13 @@ function viewOnlyByStructure(control) {
   if (String(control.role || '') === 'tab') return true;
   if (control.ariaExpanded !== undefined && control.ariaExpanded !== null) return true;
   if (control.ariaControls) return true;
+  // Pagination, named separately from the link rule above because the control
+  // is so often neither a link nor labelled. This runs AFTER transmitsToAPerson
+  // in mayOperate, so the override still holds: a "Next" inside a lead form
+  // stays refused.
+  const rel = String(control.rel || '').toLowerCase();
+  if (rel === 'next' || rel === 'prev' || rel === 'previous') return true;
+  if (PAGING.test(String(control.ariaLabel || ''))) return true;
   return false;
 }
 

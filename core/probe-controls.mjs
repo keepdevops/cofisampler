@@ -208,6 +208,28 @@ export function collectControls(maxPerKind) {
     return '';
   };
 
+  /**
+   * What the form around a control collects, if it is in one.
+   *
+   * The third-party allowlist in core/refusals.mjs rules on this: a button
+   * inside a form carrying an email field transmits to a person whatever the
+   * button's label says, and the label is the half the site's copywriter
+   * controls. Collected for every control because it is two DOM reads, and the
+   * alternative is a second probe pass that would have to re-find each element.
+   */
+  const formTypes = (el) => {
+    const form = el.closest('form');
+    if (!form) return { inForm: false, formInputTypes: [] };
+    const types = new Set();
+    for (const i of form.querySelectorAll('input, textarea, select')) {
+      const t = i.tagName.toLowerCase() === 'input'
+        ? (i.getAttribute('type') || 'text').toLowerCase()
+        : i.tagName.toLowerCase();
+      types.add(t);
+    }
+    return { inForm: true, formInputTypes: Array.from(types) };
+  };
+
   const base = (el, extra) => ({
     selectors: sel(el),
     selector: null,
@@ -215,6 +237,26 @@ export function collectControls(maxPerKind) {
     tag: el.tagName.toLowerCase(),
     disabled: disabled(el),
     rect: rectOf(el),
+    // Structural identity, for the third-party allowlist in core/refusals.mjs.
+    // Always collected, in every mode: the probe does not know which mode will
+    // read it, and a field that is only sometimes there is a field every
+    // consumer has to guard.
+    href: el.getAttribute('href') || null,
+    role: el.getAttribute('role') || null,
+    // No `|| null` here, deliberately: refusals.mjs tests aria-expanded for
+    // PRESENCE, and getAttribute already returns null when it is absent. A
+    // fallback to '' would turn "this is a disclosure, currently closed" into
+    // "this has no aria-expanded at all".
+    ariaExpanded: el.getAttribute('aria-expanded'),
+    ariaControls: el.getAttribute('aria-controls') || null,
+    type: el.getAttribute('type') || null,
+    // rel and aria-label are what make pagination visible. A listings site's
+    // next-page control is routinely a bare chevron, so `text` is "›" and no
+    // verb list can ever reach it — these two attributes are the only thing
+    // that says what it does.
+    rel: el.getAttribute('rel') || null,
+    ariaLabel: el.getAttribute('aria-label') || null,
+    ...formTypes(el),
     ...extra,
   });
 

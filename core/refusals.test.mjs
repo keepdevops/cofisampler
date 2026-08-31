@@ -125,3 +125,16 @@ test('a control carrying none of the new fields still falls back to the verbs', 
   assert.equal(mayOperate({ text: 'Search', selector: '#s' }, THIRD).ok, true);
   assert.equal(mayOperate({ text: 'Contact agent', selector: '#c' }, THIRD).ok, false);
 });
+
+test('pagination is view-only even when it has no text at all', () => {
+  // The case the verb list can never catch: a listings site's next-page control
+  // is routinely a bare chevron with an aria-label and nothing else.
+  assert.equal(mayOperate(ctl({ text: '', rel: 'next', tag: 'a', href: '/p/2' }), THIRD).ok, true);
+  assert.equal(mayOperate(ctl({ text: '›', ariaLabel: 'Next page' }), THIRD).ok, true);
+  assert.equal(mayOperate(ctl({ text: '‹', ariaLabel: 'Previous page' }), THIRD).ok, true);
+  assert.equal(mayOperate(ctl({ text: '2', ariaLabel: 'Go to page 2' }), THIRD).ok, true);
+});
+
+test('an aria-label that is not pagination grants nothing', () => {
+  assert.equal(mayOperate(ctl({ text: '', ariaLabel: 'Contact this agent' }), THIRD).ok, false);
+});
