@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * What a control descriptor IS. One schema, owned beside core/refusals.mjs.
  *
@@ -170,6 +171,20 @@ export function collectorArgs(extra = {}) {
 }
 
 /**
+ * @typedef {Descriptor & {
+ *   selector?: string|null,
+ *   selectors?: object[],
+ *   disabled?: boolean,
+ *   kind?: string,
+ * }} Collected
+ *
+ * What a collector actually emits: the schema, plus the handle it found for the
+ * element and whatever that collector needs. The schema is the part every rule
+ * reads and every collector must write; the rest is the collector's own
+ * business and deliberately not pinned here.
+ */
+
+/**
  * Prove the schema survived the boundary. Runs in Node, at the seam.
  *
  * `page.evaluate` structured-clones its result and will not do this for you: a
@@ -180,7 +195,7 @@ export function collectorArgs(extra = {}) {
  * Throws rather than warns. A warning here scrolls past and the tour goes on to
  * press whatever the incomplete descriptor happened to select.
  *
- * @param {Descriptor[]} items
+ * @param {Collected[]} items
  * @param {string} where  the collector, named so the message says what to fix
  */
 export function assertComplete(items, where) {

@@ -25,7 +25,7 @@ headless Chromium), but the `say` voice is darwin-only, so plan on
 node -v            # >= 18
 ffmpeg -version    # needs libx264 + libvpx-vp9
 python3 -V         # serves the bundled demo app
-npm install        # one dependency: playwright-core
+npm install        # playwright-core, plus typescript + @types/node for `npm run typecheck`
 ```
 
 Chromium is found automatically — Playwright's cache or a local Chrome. Check
@@ -540,7 +540,8 @@ so the driver reads it off `beats.json` rather than the log.
 ## Test
 
 ```bash
-npm test                                # 1481 tests, ~8s, no browser or API key
+npm test                                # 1489 tests, ~8s, no browser or API key
+npm run typecheck                       # tsc --checkJs over the policy path, ~3s
 node --test core/fit.test.mjs           # one file
 node --test core/collectors.test.mjs    # one descriptor schema, nobody inventing keys
 ```
@@ -555,6 +556,45 @@ key and names it, and — the one worth the file on its own — that **every
 `control.x` in `core/refusals.mjs` is a key some collector writes**. A rule
 reaching for a field nothing writes compiles, runs, reads `undefined` forever
 and reports nothing.
+
+## Types, where they are switched on
+
+```bash
+npm run typecheck        # exits 0; anything else is a real finding
+```
+
+`tsconfig.json` sets **`checkJs: false`**, so a file is checked only while it
+carries `// @ts-check` on line 1. Nine modules are opted in — the ones that read
+a descriptor or ask the policy a question:
+
+`descriptor` · `refusals` · `explore-nav` · `explore-walk` · `plan` ·
+`plan-controls` · `navigate` · `scaffold` · `type-sample`
+
+Opting in per file rather than repo-wide is deliberate. `checkJs: true`
+everywhere produced **268 errors across ~50 files** — unreviewable in one pass,
+and about a hundred of them were noise: missing `@types/node`, and JSDoc like
+`@param opts { id, chapter, weight }`, which is this repo's house style for
+*prose* and which tsc reads as a type expression. Widen the ladder one module at
+a time, when you are already working in it.
+
+**The `// @ts-check` line is load-bearing.** Deleting it silences that whole
+file — a tempting way to make `typecheck` green, and the exact opposite of the
+point. `collectors.test.mjs` asserts all nine still carry it.
+
+Three findings from switching it on, none of which any test could have caught:
+
+- **`mayOperate` returned a discriminated union** — `{ok:true} | {ok:false,
+  reason}` — and every caller read `verdict.reason` without narrowing, so they
+  were reading a field that does not exist on half the union. It now always
+  carries `reason`, `null` when the answer is yes. That is the same rule as the
+  descriptor's, one layer up: **always write the key**, because absent and empty
+  are indistinguishable to whoever reads it.
+- **`assertComplete` read `item.selector`**, which is not in the schema.
+  Collectors do add it, so there is now a `Collected` typedef — the schema plus
+  the handle the collector found — and the schema stays the part every rule
+  reads.
+- **`policy = []`** made TypeScript infer `any[]`, so every `{ refuse, kind }`
+  call site was an error. There is a named `Policy` type now.
 
 ## Gotchas
 

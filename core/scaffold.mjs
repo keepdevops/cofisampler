@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Turn a probe into a working profile.
  *
@@ -76,11 +77,12 @@ import { mayOperate, UTILITY, workBoost } from './refusals.mjs';
 /**
  * A beat referencing an element, or null when the probe found nothing usable.
  *
+ * @param {object} opts
  * @param opts.matchByText  add a text filter to disambiguate. Right for buttons
  *   and tabs; wrong for inputs (their "text" is a value, which hasText will not
  *   match) and wrong for landmarks (whose innerText is the entire section).
  */
-function elementBeat(el, beat, opts = {}) {
+function elementBeat(el, beat, /** @type {{ matchByText?: boolean }} */ opts = {}) {
   const { matchByText = true } = opts;
   if (!el) return null;
   // An element the probe found inside an iframe is only reachable through it.
@@ -136,7 +138,7 @@ function pickButton(buttons = [], refuse = [], kind = 'own-app') {
 
 /**
  * Propose beats for whatever the probe found.
- * @returns { beats, notes } — notes explain what was skipped and why.
+ * @returns `{ beats, notes }` — notes explain what was skipped and why.
  */
 export function proposeBeats(probe, name) {
   // Order matters more than narrative here. The probe saw ONE state — the page
@@ -407,7 +409,7 @@ ${printNote}
 /**
  * Write a profile directory.
  *
- * @param opts { dir, name, probe, themeTokens, force, log, proposal, title, kind }
+ * @param {object} opts  `{ dir, name, probe, themeTokens, force, log, proposal, title, kind }`
  *   kind      'own-app' (default) or 'third-party'. Written INTO the profile,
  *             not just used here: a --third-party tour that only set the press
  *             policy for its own run would leave a profile that the next
@@ -416,7 +418,7 @@ ${printNote}
  *             dialogue writer over the proposed beats can scaffold the written
  *             version instead of the plain one. Omitted, the beats are proposed
  *             here exactly as before.
- * @returns { dir, files, notes }
+ * @returns `{ dir, files, notes }`
  * @throws if the target already holds a profile and force is not set — silently
  *         overwriting someone's edited beats would be unforgivable.
  */

@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Beats for the controls that are not buttons.
  *
@@ -51,7 +52,7 @@ export function pickerCardLabels(probe) {
 // The control object goes to mayOperate, never just its text: a checkbox inside
 // a form that collects an email is refused on a site we do not own, and that is
 // invisible from the label alone.
-const usable = (c, policy = []) => Boolean(
+const usable = (c, /** @type {import('./refusals.mjs').Policy} */ policy = []) => Boolean(
   c && !c.disabled && c.selector && mayOperate(c, policy).ok,
 );
 
@@ -73,7 +74,7 @@ const alreadyFilmed = (c, labels) => labels.some((l) =>
  * something already ticked is a beat where nothing visibly happens, so those
  * sort last and are the first thing `fit` drops.
  */
-function pickCheckboxes(list = [], policy = []) {
+function pickCheckboxes(list = [], /** @type {import('./refusals.mjs').Policy} */ policy = []) {
   const candidates = list.filter((c) => usable(c, policy) && !NOISE.test(c.text || ''));
   return [...candidates.filter((c) => !c.checked), ...candidates.filter((c) => c.checked)];
 }
@@ -85,7 +86,7 @@ function pickCheckboxes(list = [], policy = []) {
  * itself — the last one wins and the earlier beats are wasted. Picking an
  * unselected one guarantees the picture changes.
  */
-function pickRadios(list = [], policy = [], filmed = []) {
+function pickRadios(list = [], /** @type {import('./refusals.mjs').Policy} */ policy = [], filmed = []) {
   const byGroup = new Map();
   for (const r of list) {
     if (!usable(r, policy) || NOISE.test(r.text || '')) continue;
@@ -145,7 +146,7 @@ const OPTIONS_PER_SELECT = 3;
  * behind it filmed as a single "Sequence" beat, which is a click, not a tour
  * of the product. Length is fit.mjs's problem; this produces the pool.
  */
-function pickSelects(list = [], policy = []) {
+function pickSelects(list = [], /** @type {import('./refusals.mjs').Policy} */ policy = []) {
   const out = [];
   for (const s of list) {
     if (!usable(s, policy) || NOISE.test(s.text || '')) continue;
@@ -177,7 +178,7 @@ function pickSelects(list = [], policy = []) {
  *          ports?: import('./descriptor.mjs').Descriptor[]}} probe
  *        a probed screen — whole descriptors, because the tick paths ask
  *        mayOperate the same question the press path does
- * @param opts { id, chapter, weight, seen, filmed, refuse, kind } — `seen` is a Set of
+ * @param {object} opts  `{ id, chapter, weight, seen, filmed, refuse, kind }` — `seen` is a Set of
  *        labels already filmed anywhere in the video, so a control sitting in a
  *        sidebar on every screen is demonstrated once rather than six times
  * @returns beats, possibly empty

@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * The two ways of walking forward through an application.
  *
@@ -33,6 +34,7 @@ export async function pressAdvance(page, settleMs, refuse = [], tried = [], poli
       return s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) > 0.05;
     };
     return Array.from(document.querySelectorAll('button, [role="button"], a'))
+      .map((el) => /** @type {HTMLElement & { disabled?: boolean }} */ (el))
       .filter((el) => visible(el) && !el.disabled)
       .map((el) => ({
         text: (el.innerText || '').split('\n')[0].replace(/\s+/g, ' ').trim(),

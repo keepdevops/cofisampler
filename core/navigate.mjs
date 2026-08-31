@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * "What should we do next?" — asked of a model instead of a regex.
  *
@@ -108,9 +109,9 @@ export function normalizeAction(raw) {
  * @param choice    the model's reply
  * @param controls  [{ label, kind }] actually observed on the page
  * @param tried     labels already used
- * @returns { ok, action, control, reason }
+ * @returns `{ ok, action, control, reason }`
  */
-export function vetChoice(choice, controls = [], tried = [], policy = []) {
+export function vetChoice(choice, controls = [], tried = [], /** @type {import('./refusals.mjs').Policy} */ policy = []) {
   const label = String(choice?.label ?? '').replace(/\s+/g, ' ').trim();
 
   // A small model that names a control but omits or garbles the action has
@@ -254,7 +255,7 @@ export function buildPrompt(opts = {}) {
 /**
  * Ask what to do next on this screen.
  *
- * @param opts { digest, controls, tried, refuse, knowledge, visited, llm, config,
+ * @param {object} opts  `{ digest, controls, tried, refuse, knowledge, visited, llm, config,
  *               engines, log } — `visited` is the screen names toured so far,
  *               which is what a learned flow is keyed on
  * @returns the vetted decision, or { ok:false } — a navigator that cannot

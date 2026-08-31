@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * What a type beat should type.
  *
@@ -43,8 +44,9 @@ const PROMPTISH = /prompt|message|query|instruction|chat/i;
  * Returns null rather than falling back when every field on the screen
  * transmits: a cut with no typing beat is a smaller loss than that one.
  *
- * @param {import('./descriptor.mjs').Descriptor[]} inputs  whole descriptors
- * @param {{refuse?: string[], kind?: string}|string[]|null} policy
+ * @param {import('./descriptor.mjs').Collected[]} inputs  whole descriptors,
+ *   as a collector emits them — the schema plus the handle it found
+ * @param {import('./refusals.mjs').Policy} policy
  */
 export function pickTypeInput(inputs = [], policy = null) {
   let enabled = (inputs || []).filter((i) => i && !i.disabled && (i.selector || i.tag));
@@ -100,10 +102,12 @@ function excerpt(had, { repair = false } = {}) {
 
 /**
  * @param input  a probed text field
+ * @param {object} opts
  * @param opts.repair     the screen has a Fix/Repair control
  * @param opts.knowledge  indexed learned store; absent on a first tour
  */
-export function sampleInput(input = {}, { repair = false, knowledge = null } = {}) {
+export function sampleInput(input = {},
+  /** @type {{ repair?: boolean, knowledge?: object|null }} */ { repair = false, knowledge = null } = {}) {
   const live = String(input.text || input.value || '');
   // A live code document is what later screens (Graph connect) were probed
   // against. A prompt in the store ("Generate a sequence diagram") must not

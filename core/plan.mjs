@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Screens → a video with a shape.
  *
@@ -55,7 +56,7 @@ const SCREEN_STEP = 6;
  * survive on the "> 0" test at the end, which happened to work — but a refusal
  * expressed as a preference is one scoring tweak away from being outvoted.
  *
- * @returns { buttons, refused } — refusals are returned so the caller can say
+ * @returns `{ buttons, refused }` — refusals are returned so the caller can say
  *   why there is no click beat, rather than leaving the user to guess.
  */
 const PRESS_PER_SCREEN = 4;
@@ -146,8 +147,8 @@ function anchored(el, beat, { matchByText = true } = {}) {
 /**
  * Plan a video.
  *
- * @param opts { screens, name, tail, title, press, refuse, kind }
- * @returns { beats, notes }
+ * @param {object} opts  `{ screens, name, tail, title, press, refuse, kind }`
+ * @returns `{ beats, notes }`
  */
 export function planTour(opts = {}) {
   const screens = opts.knowledge
@@ -174,6 +175,10 @@ export function planTour(opts = {}) {
     return raw.length > 52 ? `${raw.slice(0, 51).replace(/[,;:.\s]+$/, '')}…` : raw;
   })();
 
+  // Beats are heterogeneous by design — a hold, a click, a scroll and an
+  // awaitResult carry different fields — so the array must not take its type
+  // from whichever kind is seeded first, which is the opening title plate.
+  /** @type {object[]} */
   const beats = [{
     id: '01-open',
     // The title plate renders `chapter` as its headline and `caption` beneath

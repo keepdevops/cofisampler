@@ -23,12 +23,17 @@
     "./navigate": "./core/navigate.mjs"
   },
   "scripts": {
-    "test": "node --test core/*.test.mjs core/tts/*.test.mjs core/asr/*.test.mjs core/script/*.test.mjs core/llm/*.test.mjs core/knowledge/*.test.mjs core/driver/*.test.mjs actions/*.test.mjs scripts/*.test.mjs web/*.test.mjs"
+    "test": "node --test core/*.test.mjs core/tts/*.test.mjs core/asr/*.test.mjs core/script/*.test.mjs core/llm/*.test.mjs core/knowledge/*.test.mjs core/driver/*.test.mjs actions/*.test.mjs scripts/*.test.mjs web/*.test.mjs",
+    "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
     "playwright-core": "^1.49.0"
   },
   "engines": {
     "node": ">=18"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.1",
+    "typescript": "5.6"
   }
 }

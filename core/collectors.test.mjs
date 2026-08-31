@@ -303,3 +303,27 @@ test('tag is lowercased and text comes from the caller', () => {
   assert.equal(d.text, '1234 Elm St');
   assert.equal(readControl(el('A'), DESCRIPTOR_ATTRS).text, null);
 });
+
+// ── the type ladder does not slide back down ───────────────────────────────
+
+test('every module on the policy path is opted in to type checking', () => {
+  // `tsconfig.json` has `checkJs: false`, so a file is checked only while it
+  // carries `// @ts-check`. That makes the comment load-bearing: deleting one
+  // line silences a whole file's worth of errors, which is a tempting way to
+  // make `npm run typecheck` green and the exact opposite of what it is for.
+  //
+  // These are the modules that read a Descriptor or ask the policy a question.
+  // If you widen the ladder, add the file here too.
+  const OPTED_IN = [
+    'descriptor.mjs', 'refusals.mjs',
+    'explore-nav.mjs', 'explore-walk.mjs', 'plan.mjs', 'plan-controls.mjs',
+    'navigate.mjs', 'scaffold.mjs', 'type-sample.mjs',
+  ];
+  for (const file of OPTED_IN) {
+    assert.match(
+      read(file).slice(0, 200), /^\/\/ @ts-check/,
+      `${file} lost its // @ts-check. With checkJs:false that silences the file `
+      + 'entirely — npm run typecheck goes green while nothing is checked.',
+    );
+  }
+});

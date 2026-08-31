@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * The short list of things cofisample will not press, in one place.
  *
@@ -199,6 +200,29 @@ export {
 
 
 /**
+ * @typedef {string[] | { refuse?: string[], kind?: string } | null | undefined} Policy
+ *   `--refuse` labels as a bare array, or the whole policy object. Both shapes
+ *   are accepted because callers acquired them at different times;
+ *   `normalisePolicy` is the only place that has to know.
+ */
+
+/**
+ * @typedef {{ ok: boolean, reason: string|null, unknown?: true }} Verdict
+ *   `reason` is ALWAYS present — null when the answer is yes.
+ *
+ *   It was a discriminated union (`{ok:true} | {ok:false, reason}`), which is
+ *   tidier and was wrong for every caller: they all read `verdict.reason`
+ *   without narrowing first, so the field they read did not exist on half the
+ *   union. That is the same defect as a descriptor omitting a key, one layer
+ *   up — an absent field is indistinguishable from an empty one, and the
+ *   caller cannot tell which it got. Always write the key.
+ *
+ *   `unknown` marks a descriptor cofisample could not read, as distinct from a
+ *   control it read and refused. Callers must not flatten the two: unknown is a
+ *   broken collector and stops the tour; a refusal is the policy working.
+ */
+
+/**
  * The three safety refusals as one yes/no, for callers that only need the
  * answer and not the sentence explaining it.
  *
@@ -323,9 +347,13 @@ export function refusedByUser(refuse, label) {
  * cofisample press this", which is the exact drift this module was created to
  * end.
  *
- * @returns { refuse: string[], kind: 'own-app' | 'third-party' }
+ * @returns {{ refuse: string[], kind: string }}
+ *   `kind` stays a plain string: it arrives from a profile on disk and from a
+ *   CLI flag, so narrowing it to a literal union here would only move the cast
+ *   to every caller. mayOperate compares it to 'third-party' and treats
+ *   anything else as own-app, which is the safe direction.
  */
-export function normalisePolicy(policy) {
+export function normalisePolicy(/** @type {Policy} */ policy) {
   if (Array.isArray(policy)) return { refuse: policy, kind: 'own-app' };
   if (policy && typeof policy === 'object') {
     return { refuse: [].concat(policy.refuse || []), kind: policy.kind || 'own-app' };
@@ -350,12 +378,8 @@ export function normalisePolicy(policy) {
  *   Taking both a string and an object means a caller cannot forget to unwrap
  *   `.text`, which is how a control object once evaluated as an unrecognised
  *   label and sailed past all three refusals.
- * @param policy  `--refuse` labels as an array, or `{ refuse, kind }`
- * @returns {{ ok: true }
- *   | { ok: false, reason: string, unknown?: true }}
- *   `unknown` marks a descriptor cofisample could not read, as distinct from a
- *   control it read and refused. Callers must not flatten the two: an unknown
- *   is a broken collector and stops the tour, a refusal is the policy working.
+ * @param {Policy} policy  `--refuse` labels as an array, or `{ refuse, kind }`
+ * @returns {Verdict}
  */
 export function mayOperate(labelOrControl, policy = []) {
   const { refuse, kind } = normalisePolicy(policy);
@@ -423,7 +447,7 @@ export function mayOperate(labelOrControl, policy = []) {
     if (transmit) {
       return { ok: false, reason: `"${label}" ${transmit} — refused: it transmits rather than changes the view` };
     }
-    if (viewOnlyByStructure(control)) return { ok: true };
+    if (viewOnlyByStructure(control)) return { ok: true, reason: null };
     if (!VIEW_ONLY.test(bare)) {
       return {
         ok: false,
@@ -433,5 +457,5 @@ export function mayOperate(labelOrControl, policy = []) {
       };
     }
   }
-  return { ok: true };
+  return { ok: true, reason: null };
 }

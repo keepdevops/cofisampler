@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * What counts as navigation, and what cofisample refuses to press.
  *
@@ -45,7 +46,9 @@ const ADVANCE = /^(continue|next|proceed|configure|review|get started)\b|→\s*$
  * read, so every navigation target was judged as a bare label.
  */
 /* c8 ignore start — executes in the page, not under the test runner */
-export function collectNav({ attrs, readerSrc } = {}) {
+export function collectNav(
+  /** @type {{ attrs?: Array<[string, string]>, readerSrc?: string }} */ { attrs, readerSrc } = {},
+) {
   const ATTRS = attrs;
   // A card is a heading plus a paragraph of explanation. Its NAME is the first
   // line; taking the whole innerText gives "Router Intelligently classifies
@@ -175,8 +178,9 @@ export function collectNav({ attrs, readerSrc } = {}) {
 
   // Links first: a link names a destination, which is the strongest signal an
   // application gives about what its screens are.
-  for (const a of document.querySelectorAll(
+  for (const el of document.querySelectorAll(
     'nav a[href], [role="navigation"] a[href], aside a[href], header a[href], [class*="sidebar"] a[href]')) {
+    const a = /** @type {HTMLAnchorElement} */ (el);
     if (!visible(a)) continue;
     const text = clean(a.innerText || a.getAttribute('aria-label'));
     const href = a.href;
@@ -188,7 +192,8 @@ export function collectNav({ attrs, readerSrc } = {}) {
     out.push({ kind: 'goto', selector: sel(a), ...readControl(a, ATTRS, { text: text.slice(0, 40) }), href });
   }
 
-  for (const t of document.querySelectorAll('[role="tab"], .tab, [class*="tab-item"]')) {
+  for (const el of document.querySelectorAll('[role="tab"], .tab, [class*="tab-item"]')) {
+    const t = /** @type {HTMLElement} */ (el);
     if (!visible(t)) continue;
     const text = clean(t.innerText || t.getAttribute('aria-label'));
     if (!text || seen.has(`tab:${text}`)) continue;
@@ -256,7 +261,7 @@ export function collectNav({ attrs, readerSrc } = {}) {
   // protocol, same-host and bare-fragment checks the link path already does,
   // and it is not gated behind --follow-buttons, which is about pressing things
   // that are not links.
-  const linkGrids = Array.from(document.querySelectorAll('a[href]'))
+  const linkGrids = /** @type {HTMLAnchorElement[]} */ (Array.from(document.querySelectorAll('a[href]')))
     .filter((a) => !seen.has(a.href));   // already taken by the nav loop
   for (const { cls, chosen } of grids(linkGrids)) {
     if (seen.has(`card:${chosen.text}`) || seen.has(chosen.el.href)) continue;
@@ -288,7 +293,8 @@ export function collectNav({ attrs, readerSrc } = {}) {
   // "Fix ✦" was collected as a forward target, toured as its own screen, and
   // dropped by fit — so the button the video exists to show never ran.
   const ACTS = /^(launch|run|deploy|execute|generate|build|compile|train|simulate|analyse|analyze|evaluate|process|submit|publish|render|send|start|go|play|invoke|trigger|apply|fix|convert|view|add|create|new|edit|save|update|import|export|upload|download|copy|duplicate|clone|share|invite|refresh|reload|retry|cancel|back|previous|close|choose|pick|select|restore|reset|auto-tune|shutdown|stop)\b/i;
-  for (const b of document.querySelectorAll('button, [role="button"]')) {
+  for (const el of document.querySelectorAll('button, [role="button"]')) {
+    const b = /** @type {HTMLElement} */ (el);
     if (!visible(b)) continue;
     const text = clean(b.innerText);
     if (!text || text.length < 3 || text.length > 40) continue;
@@ -325,7 +331,7 @@ export function collectNav({ attrs, readerSrc } = {}) {
  * @param {import('./descriptor.mjs').Descriptor & { kind: string }} target
  *   A nav target carries the whole descriptor. It used to carry four keys,
  *   which is why every navigation target was judged as a bare label.
- * @returns { ok, rank, reason, unknown } — rank orders the survivors, lower first
+ * @returns `{ ok, rank, reason, unknown }` — rank orders the survivors, lower first
  */
 export function judgeTarget(target, startUrl, opts = {}) {
   const text = target?.text || '';
