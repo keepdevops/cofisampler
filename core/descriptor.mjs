@@ -1,4 +1,6 @@
 // @ts-check
+import { pageHelpers } from './page-helpers.mjs';
+
 /**
  * What a control descriptor IS. One schema, owned beside core/refusals.mjs.
  *
@@ -167,7 +169,7 @@ export const READ_CONTROL_SRC = readControl.toString();
  * @param {object} extra  anything else that call site needs (e.g. maxPerKind)
  */
 export function collectorArgs(extra = {}) {
-  return { ...extra, attrs: DESCRIPTOR_ATTRS, readerSrc: READ_CONTROL_SRC };
+  return pageHelpers({ ...extra, attrs: DESCRIPTOR_ATTRS, readerSrc: READ_CONTROL_SRC });
 }
 
 /**

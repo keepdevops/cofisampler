@@ -200,8 +200,19 @@ card branch bypassed `sel()` entirely. Both went on doing so long after
 
 **There are three copies and that is deliberate** — each is serialised into the
 page, where module scope does not exist, so none of them can import the others.
-`visible()` has five copies for the same reason. Change one, change the rest,
-and run `nav`: it is the only thing standing between them and a silent drift.
+`visible()` used to have eight copies for the same reason, and they had already
+drifted into three variants — one with a 3px floor instead of 4, and **two with
+no `aria-hidden`/`inert` guard at all**, which is the guard that stops a click
+burning the full 8s actionability budget on a decoy. It now has one body, in
+`core/page-helpers.mjs`, shipped to the page as source the way `readControl` is.
+`core/collectors.test.mjs` asserts no in-page file writes its own.
+
+`sel()` is still three ladders, and that part is deliberate — `probe-controls`
+adds the `data-handleid` and name+value strategies that are the only unique
+handles a React Flow port and a native radio have, and `explore-nav` returns the
+first match rather than candidates for `selector-rank.mjs` to rank. The header
+of `core/page-helpers.mjs` says which differs how and why. Add a rung to any of
+them and prove it unique the same way.
 
 **Read the state line in the final frame — it is the assertion.** The fixture
 prints its own state as JSON, so `{"cache":true,…,"roles":2,"wires":1}` says
@@ -540,7 +551,7 @@ so the driver reads it off `beats.json` rather than the log.
 ## Test
 
 ```bash
-npm test                                # 1489 tests, ~8s, no browser or API key
+npm test                                # 1491 tests, ~8s, no browser or API key
 npm run typecheck                       # tsc --checkJs over the policy path, ~3s
 node --test core/fit.test.mjs           # one file
 node --test core/collectors.test.mjs    # one descriptor schema, nobody inventing keys

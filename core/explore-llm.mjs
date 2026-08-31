@@ -24,7 +24,7 @@ import { collectorArgs, assertComplete } from './descriptor.mjs';
 
 /** Labels a model may choose from. Everything visible and clickable, named. */
 /* c8 ignore start — executes in the page, not under the test runner */
-export function collectControls({ attrs, readerSrc } = {}) {
+export function collectControls({ attrs, readerSrc, visibleSrc } = {}) {
   // The FOURTH collector, and the one whose output the model gets to choose
   // from. It emitted `{ label, kind, tag }` — three keys — so on a site we do
   // not own every control the navigator proposed reached mayOperate as a bare
@@ -32,17 +32,10 @@ export function collectControls({ attrs, readerSrc } = {}) {
   // the one path where a model is doing the proposing. `unknown` found it.
   const ATTRS = attrs;
   const clean = (s) => (s || '').split('\n')[0].replace(/\s+/g, ' ').trim();
-  const visible = (el) => {
-    const r = el.getBoundingClientRect();
-    if (r.width < 4 || r.height < 4) return false;
-    const s = getComputedStyle(el);
-    if (s.visibility === 'hidden' || s.display === 'none' || Number(s.opacity) <= 0.05) return false;
-    // aria-hidden/inert is the author saying this subtree is not for users. A
-    // "visually hidden" wrapper clips its children while they keep a full-size
-    // box, so they read as visible here and then burn the full 8s actionability
-    // budget when something tries to click them. See core/explore-nav.mjs.
-    return !el.closest('[aria-hidden="true"], [inert]');
-  };
+  // Rebuilt from the source that arrived with the arguments — the definition
+  // lives in core/page-helpers.mjs. Eight copies of this had drifted into three
+  // variants, two of them missing the aria-hidden guard entirely.
+  const visible = new Function(`return (${visibleSrc})`)();
 
   // Same reader as every other collector: a loop over the list it was handed,
   // naming no field. See core/descriptor.mjs.

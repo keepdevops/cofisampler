@@ -27,6 +27,7 @@ import {
   DESCRIPTOR_ATTRS, DESCRIPTOR_KEYS, assertComplete, isComplete, describeControl,
   readControl, READ_CONTROL_SRC, collectorArgs,
 } from './descriptor.mjs';
+import { VISIBLE_SRC } from './page-helpers.mjs';
 import { mayOperate } from './refusals.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -43,6 +44,14 @@ const read = (f) => readFileSync(join(HERE, f), 'utf8');
  * If you add a fifth, add it here.
  */
 const COLLECTORS = ['probe.mjs', 'probe-controls.mjs', 'explore-nav.mjs', 'explore-llm.mjs'];
+
+/**
+ * Every file with a body that is serialised into the page.
+ *
+ * Wider than COLLECTORS: consent walls, dialog buttons and the page's own
+ * copy are collected too, and they were carrying their own visible() as well.
+ */
+const IN_PAGE = [...COLLECTORS, 'consent.mjs', 'dialog.mjs', 'evidence.mjs', 'explore-walk.mjs'];
 
 /** A descriptor with every key present, for the assertions below. */
 const whole = () => Object.fromEntries(DESCRIPTOR_KEYS.map((k) => [k, null]));
@@ -116,13 +125,47 @@ test('the reader survives the round trip through source', () => {
   assert.equal(rebuilt.length, readControl.length, 'same arity after the trip');
 });
 
-test('collectorArgs hands over both halves at once', () => {
+test('collectorArgs hands over every half at once', () => {
   // A call site that passed attrs without the reader would produce descriptors
-  // with no structure at all — which is the original defect, restored.
+  // with no structure at all — which is the original defect, restored. The same
+  // goes for `visible`: a collector without it reports nothing at all.
   const args = collectorArgs({ maxPerKind: 24 });
-  assert.deepEqual(Object.keys(args).sort(), ['attrs', 'maxPerKind', 'readerSrc']);
+  assert.deepEqual(Object.keys(args).sort(),
+    ['attrs', 'maxPerKind', 'readerSrc', 'visibleSrc']);
   assert.ok(args.attrs.length > 0);
   assert.ok(args.readerSrc.includes('getAttribute'));
+  assert.ok(args.visibleSrc.includes('aria-hidden'));
+});
+
+test('every in-page file rebuilds visible() rather than writing one', () => {
+  // The inverted guard again, for the helper that gates what is collected AT
+  // ALL. Eight copies had drifted into three variants — and the two that had
+  // quietly lost the aria-hidden check are the ones that click things, so a
+  // decoy the page marked hidden could still eat the full 8s actionability
+  // budget. There is one body now, and it lives in core/page-helpers.mjs.
+  for (const file of IN_PAGE) {
+    const src = read(file);
+    assert.doesNotMatch(
+      src, /const visible = \(el\) => \{/,
+      `${file} has grown its own visible(). That definition belongs in `
+      + 'core/page-helpers.mjs and is shipped here as source — the copies drifted '
+      + 'last time, and the two that lost the aria-hidden guard lost it silently.',
+    );
+    assert.match(
+      src, /new Function\(`return \(\$\{visibleSrc\}\)`\)\(\)/,
+      `${file} does not rebuild the shared visible().`,
+    );
+  }
+});
+
+test('visible() closes over nothing, and keeps the guard that was lost twice', () => {
+  const body = VISIBLE_SRC;
+  assert.match(body, /aria-hidden/, 'the guard the two weak copies had dropped');
+  assert.match(body, /inert/);
+  assert.match(body, /getBoundingClientRect/);
+  for (const name of ['DESCRIPTOR_ATTRS', 'pageHelpers', 'readControl']) {
+    assert.ok(!body.includes(name), `visible() closes over ${name}`);
+  }
 });
 
 // ── refusals.mjs does not invent keys ──────────────────────────────────────

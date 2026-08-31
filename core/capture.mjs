@@ -16,6 +16,7 @@
  * how to run beats and account for the time they took.
  */
 
+import { pageHelpers } from './page-helpers.mjs';
 import { writeFileSync, mkdirSync, renameSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { launchRecorder } from './browser.mjs';
@@ -156,7 +157,7 @@ export async function runCapture(profile, opts = {}) {
       // wrong application through the first time this shipped.
       let seen = null;
       for (let i = 0; i < 10; i += 1) {
-        seen = fingerprint({ copy: await page.evaluate(collectCopy), ready: profile.ready });
+        seen = fingerprint({ copy: await page.evaluate(collectCopy, pageHelpers()), ready: profile.ready });
         if (hasEvidence(seen)) break;
         await page.waitForTimeout(300);
       }

@@ -11,6 +11,7 @@
  * deciding what is worth visiting, and these stay about the walking itself.
  */
 
+import { pageHelpers } from './page-helpers.mjs';
 import { probePage } from './probe.mjs';
 import { digestEvidence } from './evidence.mjs';
 import { signature } from './explore.mjs';
@@ -26,13 +27,11 @@ import { mayOperate } from './refusals.mjs';
  * @returns the step taken ({ selector, text }) or null
  */
 export async function pressAdvance(page, settleMs, refuse = [], tried = [], policy = null) {
-  const candidates = await page.evaluate(() => {
-    const visible = (el) => {
-      const r = el.getBoundingClientRect();
-      if (r.width < 4 || r.height < 4) return false;
-      const s = getComputedStyle(el);
-      return s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) > 0.05;
-    };
+  const candidates = await page.evaluate(({ visibleSrc }) => {
+    // Rebuilt from the source that arrived with the arguments — the definition
+    // lives in core/page-helpers.mjs. Eight copies of this had drifted into three
+    // variants, two of them missing the aria-hidden guard entirely.
+    const visible = new Function(`return (${visibleSrc})`)();
     return Array.from(document.querySelectorAll('button, [role="button"], a'))
       .map((el) => /** @type {HTMLElement & { disabled?: boolean }} */ (el))
       .filter((el) => visible(el) && !el.disabled)
@@ -41,7 +40,7 @@ export async function pressAdvance(page, settleMs, refuse = [], tried = [], poli
         tag: el.tagName.toLowerCase(),
       }))
       .filter((c) => c.text);
-  });
+  }, pageHelpers());
 
   const hit = pickAdvance(candidates, tried, policy);
   if (!hit) return null;

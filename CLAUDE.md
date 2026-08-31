@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Commands
 
 ```bash
-npm test                              # the whole suite (~1490 tests, node:test)
+npm test                              # the whole suite (~1491 tests, node:test)
 npm run typecheck                     # tsc --checkJs over the policy path
 node --test core/fit.test.mjs         # one file
 node --test --test-name-pattern "shortening" core/fit.test.mjs   # one test
@@ -204,7 +204,8 @@ selector.
   time, not a build error. Declare constants *inside* the function.
 - **`/api/run` streams SSE, not JSON.** Use `runStage` in `web/runner.js`; a bare
   `fetch(...).json()` fails.
-- **`web/*.js` and in-page collectors never execute under `npm test`.** Real
+- **In-page collectors never execute under `npm test`.** (`web/*.js` now has ten
+  `web/*.test.mjs` files, which do run; the browser half is still uncovered.) Real
   confidence there means driving a browser — `playwright-core` is already a
   dependency and works for this.
 - **Never duplicate a list that already exists.** `doctor.mjs` once carried a

@@ -23,7 +23,7 @@
  */
 
 /* c8 ignore start — executes in the page, not under the test runner */
-export function collectControls({ maxPerKind, attrs, readerSrc } = {}) {
+export function collectControls({ maxPerKind, attrs, readerSrc, visibleSrc } = {}) {
   // Everything this needs is declared INSIDE the function: the body is
   // serialised into the browser, where module scope does not exist. WHICH
   // fields the descriptor carries is the exception — that arrives as `attrs`,
@@ -39,17 +39,10 @@ export function collectControls({ maxPerKind, attrs, readerSrc } = {}) {
   const clean = (s) => (s || '').split('\n').map((l) => l.trim()).find(Boolean)
     ?.replace(/\s+/g, ' ').slice(0, 60) || '';
 
-  const visible = (el) => {
-    const r = el.getBoundingClientRect();
-    if (r.width < 3 || r.height < 3) return false;
-    const s = getComputedStyle(el);
-    if (s.visibility === 'hidden' || s.display === 'none' || Number(s.opacity) <= 0.05) return false;
-    // aria-hidden/inert is the author saying this subtree is not for users. A
-    // "visually hidden" wrapper clips its children while they keep a full-size
-    // box, so they read as visible here and then burn the full 8s actionability
-    // budget when something tries to click them. See core/explore-nav.mjs.
-    return !el.closest('[aria-hidden="true"], [inert]');
-  };
+  // Rebuilt from the source that arrived with the arguments — the definition
+  // lives in core/page-helpers.mjs. Eight copies of this had drifted into three
+  // variants, two of them missing the aria-hidden guard entirely.
+  const visible = new Function(`return (${visibleSrc})`)();
 
   /**
    * A structural path to `el`, from the nearest ancestor carrying an id.

@@ -16,6 +16,7 @@
  * unreadable and are reported as such rather than silently skipped.
  */
 
+import { pageHelpers } from './page-helpers.mjs';
 import { chromium } from 'playwright-core';
 import { resolveExecutable } from './browser.mjs';
 import { collectCopy } from './evidence.mjs';
@@ -48,7 +49,7 @@ export const DEFAULT_SETTLE_MS = 1500;
  * loop stays here; the list arrives.
  */
 /* c8 ignore start — executes in the page, not under the test runner */
-function collect({ maxPerKind, attrs, readerSrc }) {
+function collect({ maxPerKind, attrs, readerSrc, visibleSrc }) {
   const path = (el) => {
     const parts = [];
     let node = el;
@@ -160,17 +161,10 @@ function collect({ maxPerKind, attrs, readerSrc }) {
     return out;
   };
 
-  const visible = (el) => {
-    const r = el.getBoundingClientRect();
-    if (r.width < 4 || r.height < 4) return false;
-    const s = getComputedStyle(el);
-    if (s.visibility === 'hidden' || s.display === 'none' || Number(s.opacity) <= 0.05) return false;
-    // aria-hidden/inert is the author saying this subtree is not for users. A
-    // "visually hidden" wrapper clips its children while they keep a full-size
-    // box, so they read as visible here and then burn the full 8s actionability
-    // budget when something tries to click them. See core/explore-nav.mjs.
-    return !el.closest('[aria-hidden="true"], [inert]');
-  };
+  // Rebuilt from the source that arrived with the arguments — the definition
+  // lives in core/page-helpers.mjs. Eight copies of this had drifted into three
+  // variants, two of them missing the aria-hidden guard entirely.
+  const visible = new Function(`return (${visibleSrc})`)();
 
   const text = (el) => {
     const raw = (el.innerText || el.value || '').trim();
@@ -361,7 +355,7 @@ export async function probePage(page, opts = {}) {
     // it: this is what `cofisample script` writes dialogue from. Main frame only —
     // a cross-origin frame's copy is unreadable, and a same-origin one's is
     // rarely what the page is about.
-    const copy = await page.evaluate(collectCopy);
+    const copy = await page.evaluate(collectCopy, pageHelpers());
 
     // The controls that are not buttons: checkboxes, radios, selects, and the
     // ports of a node graph. An application is operated with these, so a

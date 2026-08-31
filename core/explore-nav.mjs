@@ -47,7 +47,8 @@ const ADVANCE = /^(continue|next|proceed|configure|review|get started)\b|→\s*$
  */
 /* c8 ignore start — executes in the page, not under the test runner */
 export function collectNav(
-  /** @type {{ attrs?: Array<[string, string]>, readerSrc?: string }} */ { attrs, readerSrc } = {},
+  /** @type {{ attrs?: Array<[string, string]>, readerSrc?: string, visibleSrc?: string }} */
+  { attrs, readerSrc, visibleSrc } = {},
 ) {
   const ATTRS = attrs;
   // A card is a heading plus a paragraph of explanation. Its NAME is the first
@@ -55,23 +56,10 @@ export function collectNav(
   // requests…", which is not what anyone calls that screen. Same rule the
   // handle collector in probe.mjs uses.
   const clean = (s) => (s || '').split('\n')[0].replace(/\s+/g, ' ').trim();
-  const visible = (el) => {
-    const r = el.getBoundingClientRect();
-    if (r.width < 4 || r.height < 4) return false;
-    const s = getComputedStyle(el);
-    if (s.visibility === 'hidden' || s.display === 'none' || Number(s.opacity) <= 0.05) return false;
-    // An element's OWN box is not the whole story. A "visually hidden" wrapper
-    // clips its children to nothing while they keep a full-size box of their
-    // own, so a decoy button measures 33px tall and is still unreachable —
-    // Playwright calls it visible (it has a client rect) and then spends the
-    // full 8s actionability budget failing to click it.
-    //
-    // aria-hidden and inert are the author SAYING this subtree is not for
-    // users. That is exactly the question being asked here, so trust it: no
-    // tour should ever press something the page has excluded from the
-    // accessibility tree. This is what a duplicated tab strip is marked with.
-    return !el.closest('[aria-hidden="true"], [inert]');
-  };
+  // Rebuilt from the source that arrived with the arguments — the definition
+  // lives in core/page-helpers.mjs. Eight copies of this had drifted into three
+  // variants, two of them missing the aria-hidden guard entirely.
+  const visible = new Function(`return (${visibleSrc})`)();
   /**
    * A selector that resolves to THIS element and no other.
    *
@@ -137,6 +125,25 @@ export function collectNav(
     if (testid) {
       const s = uniq(`[data-testid="${testid}"]`);
       if (s) return s;
+    }
+    // The stable name is often one node UP — a framework that generates the
+    // element's own id frequently still lets an author label the wrapper. Three
+    // levels, past which the testid names a section rather than this control.
+    //
+    // The other two ladders (core/probe.mjs, core/probe-controls.mjs) have had
+    // this rung for a while and this one did not, for no reason anybody wrote
+    // down. It only ever fires when nothing above it matched, so adding it can
+    // promote a nav target from a positional path to a stable handle and can
+    // never take one away.
+    let up = el.parentElement;
+    for (let i = 0; i < 3 && up && up !== document.body; i += 1) {
+      const t = up.getAttribute('data-testid') || up.getAttribute('data-test-id');
+      if (t) {
+        const s = uniq(`[data-testid="${t}"] ${el.tagName.toLowerCase()}`);
+        if (s) return s;
+        break;
+      }
+      up = up.parentElement;
     }
     const aria = el.getAttribute('aria-label');
     if (aria && aria.length < 40) {

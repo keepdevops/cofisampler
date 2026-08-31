@@ -17,6 +17,8 @@
  * needs, and one of them declines tracking on the operator's behalf.
  */
 
+import { pageHelpers } from './page-helpers.mjs';
+
 /** CMP handles, exact. A known id beats any amount of text matching. */
 export const CMP_SELECTORS = [
   '#onetrust-reject-all-handler',
@@ -77,21 +79,16 @@ export function pickConsent(controls = []) {
  * probe with a DOM it never touched.
  */
 /* c8 ignore start — executes in the page, not under the test runner */
-function collectConsentControls() {
+function collectConsentControls({ visibleSrc } = {}) {
   const MARK = 'data-cofisample-consent';
   const DIALOG = '[role="dialog"], dialog, [aria-modal="true"]';
   const CLICKABLE = 'button, a[href], [role="button"], input[type="button"], input[type="submit"]';
   const MAX = 40;
 
-  const visible = (el) => {
-    const r = el.getBoundingClientRect();
-    if (r.width < 4 || r.height < 4) return false;
-    const s = getComputedStyle(el);
-    if (s.visibility === 'hidden' || s.display === 'none' || Number(s.opacity) <= 0.05) {
-      return false;
-    }
-    return !el.closest('[aria-hidden="true"], [inert]');
-  };
+  // Rebuilt from the source that arrived with the arguments — the definition
+  // lives in core/page-helpers.mjs. Eight copies of this had drifted into three
+  // variants, two of them missing the aria-hidden guard entirely.
+  const visible = new Function(`return (${visibleSrc})`)();
 
   // "Inside a wall" is two shapes. The declared one — a dialog role — is what
   // well-built CMPs use. The undeclared one is far more common: a fixed bar or
@@ -168,7 +165,7 @@ export async function dismissConsent(page, log) {
       return true;
     }
 
-    const controls = await page.evaluate(collectConsentControls);
+    const controls = await page.evaluate(collectConsentControls, pageHelpers());
     const pick = pickConsent(controls);
     if (!pick) return false;
 
