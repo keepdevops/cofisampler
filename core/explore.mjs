@@ -177,6 +177,11 @@ export async function exploreApp(url, opts = {}) {
   // rules. Never inferred: only the owner of an application knows that pressing
   // "Launch Agent Swarm" is acceptable today.
   const refuse = (opts.refuse || []).map((a) => String(a).trim()).filter(Boolean);
+  // Which press policy this walk runs under. Threaded rather than read from a
+  // profile here: exploreApp is handed a URL, not a profile, and a walk that
+  // silently assumed own-app on someone else's site would press the controls
+  // the whole mode exists to leave alone.
+  const kind = opts.kind || 'own-app';
 
   const exe = resolveExecutable();
   const browser = await chromium.launch({ executablePath: exe.path, headless: true });
@@ -229,7 +234,7 @@ export async function exploreApp(url, opts = {}) {
     // A named route runs first and unconditionally: it is the one thing the
     // person running this has actually told us about their application.
     if (opts.route?.length) {
-      const routed = await walkRoute(page, opts.route, { settleMs, refuse, seen, log });
+      const routed = await walkRoute(page, opts.route, { settleMs, refuse, kind, seen, log });
       screens.push(...routed.found);
       tail = routed.tail;
       if (opts.routeOnly) return { screens, skipped, tail, help };
@@ -247,7 +252,7 @@ export async function exploreApp(url, opts = {}) {
       for (const t of raw) {
         const key = targetKey(t);
         if (targetKeys.has(key)) continue;
-        const j = judgeTarget(t, url, { followButtons: opts.followButtons, refuse });
+        const j = judgeTarget(t, url, { followButtons: opts.followButtons, refuse, kind });
         if (!j.ok) {
           skipped.push(`${t.text || '(unlabelled)'} — ${j.reason}`);
           continue;
@@ -402,6 +407,7 @@ export async function exploreApp(url, opts = {}) {
         screens.push(...await followForward(page, arrived, {
           settleMs,
           refuse,
+          kind,
           seen,
           log,
           budget: maxScreens - screens.length,
@@ -426,6 +432,7 @@ export async function exploreApp(url, opts = {}) {
         // and every one comes back "led somewhere already toured".
         tried: queue.map(({ t: x }) => x.text).filter(Boolean),
         refuse,
+        kind,
         settleMs,
         seen,
         llm: opts.llm,

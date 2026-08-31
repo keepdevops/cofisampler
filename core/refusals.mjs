@@ -173,7 +173,7 @@ function viewOnlyByStructure(control) {
 // knows, and a split that forced twenty import rewrites would be a worse file
 // for a better line count.
 export {
-  DOES_THE_WORK, AGENT_WORK, workBoost, isWorkSurface, UTILITY, isFormOpener,
+  DOES_THE_WORK, AGENT_WORK, workBoost, viewBoost, isWorkSurface, UTILITY, isFormOpener,
 } from './refusals-score.mjs';
 
 

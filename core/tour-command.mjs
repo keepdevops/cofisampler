@@ -99,7 +99,7 @@ export function walkFlagsFromProfile(flags = {}, spec = {}) {
  * Both return the same { screens, skipped, tail }, which is the contract
  * planTour reads — so everything downstream of here is driver-blind.
  */
-async function walkApp(flags, { name, refuse, log, learnedOpts }) {
+async function walkApp(flags, { name, refuse, kind, log, learnedOpts }) {
   // Asked of the driver, never decided by naming one here: a third driver
   // would otherwise mean finding and correctly editing this branch, and missing
   // it is silent. The thunk keeps the shim out of `fit`, which must work with
@@ -125,6 +125,7 @@ async function walkApp(flags, { name, refuse, log, learnedOpts }) {
     ? await walkNative(chosen, flags, { name, refuse: refuseAll, log })
     : await walkBrowser(flags, {
       refuse: refuseAll,
+      kind,
       log,
       // Which anchoring strategies have broken in THIS app, so the probe
       // prefers one that has not — evidence over the shape-based prior.
@@ -165,7 +166,7 @@ async function walkNative(chosen, flags, { name, refuse, log }) {
 }
 
 /** The Chromium explorer. */
-function walkBrowser(flags, { refuse, log, rotted, knowledge }) {
+function walkBrowser(flags, { refuse, kind, log, rotted, knowledge }) {
   const budget = walkBudget(flags);
   return exploreApp(flags.url, {
     rotted,
@@ -187,6 +188,7 @@ function walkBrowser(flags, { refuse, log, rotted, knowledge }) {
     // Costs one page load before anything is filmed, so it is asked for.
     readHelp: !!flags['read-help'],
     refuse,
+    kind,
     route: flags.path ? String(flags.path).split(',').map((x) => x.trim()).filter(Boolean) : [],
     routeOnly: !!flags['path-only'],
     llm: llmEngineFrom(flags),
@@ -216,6 +218,13 @@ export async function tourCommand(opts = {}) {
 
   const refuse = flags.refuse
     ? String(flags.refuse).split(',').map((x) => x.trim()).filter(Boolean) : [];
+  // ONE policy, built once and threaded. --refuse used to be parsed twice here —
+  // once for the walk and again inside the planTour call below — so a change to
+  // one parse silently did not reach the other half of the tour.
+  const kind = flags['third-party'] ? 'third-party' : 'own-app';
+  if (kind === 'third-party') {
+    log('  · third-party: pressing only what provably changes the view');
+  }
 
   log(`▸ touring "${name}" at ${flags.url}`);
   const budget = walkBudget(flags);
@@ -224,7 +233,7 @@ export async function tourCommand(opts = {}) {
       + (budget.deep ? ', following the flow' : ''));
   }
   const { screens, skipped, tail, lessons, help } = await walkApp(flags, {
-    name, refuse, log,
+    name, refuse, kind, log,
     // Injected so a test can point the store at a temp dir. Absent in normal
     // use, which means ~/.cofisample/learned — the store follows the user.
     learnedOpts: opts.learnedOpts,
@@ -242,7 +251,8 @@ export async function tourCommand(opts = {}) {
     knowledge: indexKnowledge(recordsFrom(recall(name, opts.learnedOpts || {}, () => {}).store)),
     // Pressing is the demonstration; --no-press opts out.
     press: !flags['no-press'],
-    refuse: flags.refuse ? String(flags.refuse).split(',').map((x) => x.trim()).filter(Boolean) : [],
+    refuse,
+    kind,
     // What the walk found out about individual controls. The tour has always
     // recorded this and the planner has never seen it, so a control the tour
     // pressed and watched do nothing was still chosen as the screen's press —

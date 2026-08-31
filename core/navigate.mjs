@@ -110,7 +110,7 @@ export function normalizeAction(raw) {
  * @param tried     labels already used
  * @returns { ok, action, control, reason }
  */
-export function vetChoice(choice, controls = [], tried = [], refuse = []) {
+export function vetChoice(choice, controls = [], tried = [], policy = []) {
   const label = String(choice?.label ?? '').replace(/\s+/g, ' ').trim();
 
   // A small model that names a control but omits or garbles the action has
@@ -136,7 +136,11 @@ export function vetChoice(choice, controls = [], tried = [], refuse = []) {
   if (tried.some((t) => t.toLowerCase() === control.label.toLowerCase())) {
     return { ok: false, reason: `"${control.label}" has already been tried` };
   }
-  const verdict = mayOperate(control.label, refuse);
+  // A navigator control names itself `label`; mayOperate reads `text`. Mapped
+  // here rather than renamed at the source, so the structural fields the probe
+  // collected travel with it — dropping to a bare string would disable every
+  // structural rule on a third-party site.
+  const verdict = mayOperate({ ...control, text: control.label }, policy);
   if (!verdict.ok) return { ok: false, reason: verdict.reason };
 
   // The kind we observed wins over the verb. Small models say "click" for a
@@ -275,7 +279,7 @@ export async function chooseNext(opts = {}) {
     return { ok: false, reason: 'the model could not be reached' };
   }
 
-  const vetted = vetChoice(reply, controls, tried, opts.refuse || []);
+  const vetted = vetChoice(reply, controls, tried, { refuse: opts.refuse || [], kind: opts.kind || 'own-app' });
   if (!vetted.ok) {
     log(`  · ${engine.name}/${modelOf(engine, opts.config || {})} suggested `
       + `"${reply?.label ?? reply?.action}" — ${vetted.reason}`);

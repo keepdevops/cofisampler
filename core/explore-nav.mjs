@@ -274,7 +274,9 @@ export function judgeTarget(target, startUrl, opts = {}) {
   // documented, accepted, threaded three layers down, and silently ignored on
   // the main path — and a control an earlier tour learned to leave alone was
   // announced as left alone and then pressed anyway.
-  const allowed = mayOperate(text, opts.refuse || []);
+  // The whole target, not its text: href and role are what let the structural
+  // rules recognise a link or a tab on a site we do not own.
+  const allowed = mayOperate(target, { refuse: opts.refuse || [], kind: opts.kind || 'own-app' });
   if (!allowed.ok) return { ok: false, rank: 99, reason: allowed.reason };
 
   // Cards and lone forward buttons are both BUTTONS, and following them is what
@@ -356,7 +358,7 @@ export function isPlaceName(label) {
   return true;
 }
 
-export function isAdvance(label, allow = []) {
+export function isAdvance(label, allow = [], policy = null) {
   const raw = String(label || '').replace(/\s+/g, ' ').trim();
   // Decoration off before matching: a leading glyph must not be able to sneak a
   // label past a refusal. See bareLabel in core/navigate.mjs for the bug this is.
@@ -373,6 +375,14 @@ export function isAdvance(label, allow = []) {
   })) return true;
 
   if (FORBIDDEN.test(text)) return false;
+
+  // The advance vocabulary is written for an app you own, where "Continue" and
+  // "Get started" walk a wizard you built. On a site we do not own they are the
+  // front door of a signup funnel, and this path presses them WITHOUT asking
+  // mayOperate — so third-party mode has to ask here or the whole allowlist is
+  // walked around by the forward pass.
+  if (policy && policy.kind === 'third-party' && !mayOperate(label, policy).ok) return false;
+
   return ADVANCE.test(text);
 }
 
@@ -383,12 +393,12 @@ export function isAdvance(label, allow = []) {
  * "Configure Agents", that matches ^configure, and the walk clicked the
  * current step, saw the same screen, and stopped — never Workspace Prompt →.
  */
-export function pickAdvance(candidates = [], tried = []) {
+export function pickAdvance(candidates = [], tried = [], policy = null) {
   const done = new Set((tried || []).map((t) => String(t).toLowerCase().trim()).filter(Boolean));
   return (candidates || []).find((c) => {
     const text = String(c?.text || '').trim();
     if (!text || done.has(text.toLowerCase())) return false;
-    return isAdvance(text);
+    return isAdvance(text, [], policy);
   }) || null;
 }
 

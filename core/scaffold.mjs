@@ -105,7 +105,7 @@ function elementBeat(el, beat, opts = {}) {
  * icon or a theme switch. Returns null when nothing looks meaningful, so the
  * beat is skipped and reported instead of being scaffolded broken.
  */
-function pickButton(buttons = [], refuse = []) {
+function pickButton(buttons = [], refuse = [], kind = 'own-app') {
   // A disabled button is not a candidate at any score: clicking it does not fail
   // fast, it burns the whole click timeout and leaves the beat's footage wrong.
   //
@@ -116,7 +116,7 @@ function pickButton(buttons = [], refuse = []) {
   // refused the same label. Filtered rather than penalised, for the reason in
   // plan.mjs: a refusal expressed as a score is one tweak from being outvoted.
   const scored = buttons
-    .filter((b) => !b.disabled && mayOperate(b.text || '', refuse).ok)
+    .filter((b) => !b.disabled && mayOperate(b, { refuse, kind }).ok)
     .map((b, i) => {
     const t = (b.text || '').trim();
     let score = -i * 0.1;                                  // gently prefer DOM order

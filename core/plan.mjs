@@ -22,7 +22,7 @@ import { awaitBeat, AGENT_RESULT_TIMEOUT, pickerCardLabels } from './plan-contro
 import { screenBeats } from './plan-screen.mjs';
 import { orderScreensByFlow } from './knowledge/flows.mjs';
 
-import { mayOperate, bareLabel, UTILITY, AGENT_WORK, workBoost, isWorkSurface,
+import { mayOperate, bareLabel, UTILITY, AGENT_WORK, workBoost, viewBoost, isWorkSurface,
   isFormOpener, isCommit, isStarter, isTeardown, pickDialogLeave } from './refusals.mjs';
 import { isSpecific } from './selector-rank.mjs';
 import { isPlaceName } from './explore-nav.mjs';
@@ -67,10 +67,13 @@ function pressCap(probe) {
   return PRESS_PER_SCREEN;
 }
 
-function pickButtons(buttons = [], refuse = [], inert = new Set(), cap = PRESS_PER_SCREEN) {
+function pickButtons(buttons = [], refuse = [], inert = new Set(), cap = PRESS_PER_SCREEN, kind = 'own-app') {
   const refused = [];
   const candidates = buttons.filter((b) => !b.disabled).filter((b) => {
-    const verdict = mayOperate(b.text || '', refuse);
+    // The whole CONTROL, not its label. On a site we do not own, the structural
+    // rules in refusals.mjs are what catch a lead-capture form wearing a
+    // view-only button — pass a bare string and every one of them is dead code.
+    const verdict = mayOperate(b, { refuse, kind });
     if (!verdict.ok) refused.push(verdict.reason);
     return verdict.ok;
   });
@@ -81,12 +84,17 @@ function pickButtons(buttons = [], refuse = [], inert = new Set(), cap = PRESS_P
     if (/\s/.test(t)) score += 2;
     if (!t) score -= 5;
     if (t.length > 0 && t.length <= 2) score -= 4;
-    if (UTILITY.test(t) || UTILITY.test(b.selector || '')) score -= 6;
+    // UTILITY is own-app editorial: it calls search, help and settings chrome.
+    // On a site we do not own, the controls it penalises are the only ones we
+    // are allowed to press, so applying it there filters the tour down to
+    // nothing. See viewBoost in core/refusals-score.mjs.
+    const thirdParty = kind === 'third-party';
+    if (!thirdParty && (UTILITY.test(t) || UTILITY.test(b.selector || ''))) score -= 6;
     // The button that runs the product outranks everything else on the screen.
     // Big enough to beat DOM order and the multi-word bonus together: given
     // "Configure Agents" and "🚀 Launch Agent Swarm", the swarm is the shot.
     // Shared with scaffold.mjs's pickButton — one scoring rule, two callers.
-    score += workBoost(t);
+    score += thirdParty ? viewBoost(t) : workBoost(t);
     // What the tour already found out. A control it pressed and watched change
     // nothing is a poor shot: the beat can only ever fail verification and film
     // as a broken take. Calculator's "All Clear" and "Change Sign" were both
@@ -129,7 +137,7 @@ function anchored(el, beat, { matchByText = true } = {}) {
 /**
  * Plan a video.
  *
- * @param opts { screens, name, tail, title, press, refuse }
+ * @param opts { screens, name, tail, title, press, refuse, kind }
  * @returns { beats, notes }
  */
 export function planTour(opts = {}) {
@@ -194,6 +202,7 @@ export function planTour(opts = {}) {
     // Labels the user asked to leave alone. Reaches the control planner too,
     // so --refuse covers a checkbox as well as a button.
     refuse: opts.refuse || [],
+    kind: opts.kind || 'own-app',
     knowledge: opts.knowledge || null,
   };
   // A press must happen while ITS screen is on screen. Emitting every press at
@@ -249,7 +258,7 @@ export function planTour(opts = {}) {
         alreadyPlaced.push(b.text || place);
         return false;
       });
-    const { buttons, refused } = pickButtons(fresh, opts.refuse, inertLabels, pressCap(probe));
+    const { buttons, refused } = pickButtons(fresh, opts.refuse, inertLabels, pressCap(probe), opts.kind);
     for (const label of alreadyPlaced) {
       notes.push(`not pressed again: "${label}" is the same control as one already filmed, `
         + 'in a different state');

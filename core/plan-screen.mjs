@@ -225,6 +225,7 @@ export function screenBeats(screen, index, weight, opts) {
     // Controls the route already presses are not filmed twice.
     filmed: opts.filmedLabels || [],
     refuse: opts.refuse || [],
+    kind: opts.kind || 'own-app',
   }));
 
   // Typing is only worth a beat on the screen built for it.

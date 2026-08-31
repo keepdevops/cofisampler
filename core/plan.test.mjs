@@ -834,3 +834,60 @@ test('a later connect drops an earlier type into the code editor', () => {
   assert.equal(beats.some((b) => b.action === 'type'), false,
     'type into the editor would destroy the ports connect needs');
 });
+
+// ── the press policy reaches the planner ───────────────────────────────────
+//
+// Threading, not rules: core/refusals.mjs owns what may be pressed, and these
+// assert only that its answer actually arrives here. The mode was declared on
+// the profile and parsed from the flag long before it changed a single beat.
+
+const listings = (over = {}) => ({
+  ...screen('Results'),
+  probe: {
+    ready: '#root',
+    landmarks: [{ selector: 'main', tag: 'main', text: 'Results' }],
+    buttons: [
+      { text: 'Search', selector: '#s', tag: 'button', disabled: false, inForm: true, formInputTypes: ['search'] },
+      { text: 'Contact agent', selector: '#c', tag: 'button', disabled: false, inForm: true, formInputTypes: ['email'] },
+    ],
+    inputs: [],
+    scrollables: [],
+    ...over,
+  },
+});
+
+test('a third-party plan presses search and never the control that emails someone', () => {
+  const { beats } = planTour({
+    screens: [listings()], name: 'x', kind: 'third-party',
+  });
+  const labels = beats.map((b) => b.text || b.label || '').join('|');
+  assert.match(labels, /Search/);
+  assert.doesNotMatch(labels, /Contact agent/);
+});
+
+test('the same screen in own-app mode presses it — the mode is the whole difference', () => {
+  const { beats } = planTour({ screens: [listings()], name: 'x' });
+  assert.match(beats.map((b) => b.text || b.label || '').join('|'), /Contact agent/);
+});
+
+test('the planner rules on the CONTROL, not just its label', () => {
+  // "Search homes near me" is view-only WORDING on a transmitting FORM. If the
+  // planner passes mayOperate a bare string, every structural rule is dead code
+  // and this button is pressed — which mails a stranger.
+  const { beats } = planTour({
+    screens: [listings({
+      buttons: [{
+        text: 'Search homes near me', selector: '#lead', tag: 'button', disabled: false,
+        inForm: true, formInputTypes: ['text', 'email', 'tel'],
+      }],
+    })],
+    name: 'x',
+    kind: 'third-party',
+  });
+  assert.doesNotMatch(beats.map((b) => b.text || b.label || '').join('|'), /Search homes near me/);
+});
+
+test('a refused control is reported, never silently missing', () => {
+  const { notes } = planTour({ screens: [listings()], name: 'x', kind: 'third-party' });
+  assert.match(notes.join('\n'), /Contact agent/);
+});

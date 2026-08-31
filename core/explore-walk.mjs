@@ -14,13 +14,16 @@ import { probePage } from './probe.mjs';
 import { digestEvidence } from './evidence.mjs';
 import { signature } from './explore.mjs';
 import { isAdvance, isPlaceName, pickAdvance, FORBIDDEN, collectNav } from './explore-nav.mjs';
+// The forward pass operates controls, so it imports the refusal list like every
+// other path that can — see the note at the top of core/refusals.mjs.
+import { mayOperate } from './refusals.mjs';
 
 /**
  * Press the advance control, if the screen has one.
  *
  * @returns the step taken ({ selector, text }) or null
  */
-export async function pressAdvance(page, settleMs, refuse = [], tried = []) {
+export async function pressAdvance(page, settleMs, refuse = [], tried = [], policy = null) {
   const candidates = await page.evaluate(() => {
     const visible = (el) => {
       const r = el.getBoundingClientRect();
@@ -37,7 +40,7 @@ export async function pressAdvance(page, settleMs, refuse = [], tried = []) {
       .filter((c) => c.text);
   });
 
-  const hit = pickAdvance(candidates, tried);
+  const hit = pickAdvance(candidates, tried, policy);
   if (!hit) return null;
 
   // Scoped to things that are actually clickable. A bare getByText matches ANY
@@ -64,7 +67,7 @@ export async function pressAdvance(page, settleMs, refuse = [], tried = []) {
  *
  * @returns the step taken ({ selector, text }) or null
  */
-export async function pressForward(page, settleMs, refuse = [], tried = []) {
+export async function pressForward(page, settleMs, refuse = [], tried = [], policy = null) {
   let targets = [];
   try {
     targets = await page.evaluate(collectNav);
@@ -76,7 +79,11 @@ export async function pressForward(page, settleMs, refuse = [], tried = []) {
     && isPlaceName(t.text)
     && !done.has(String(t.text).toLowerCase())
     && !FORBIDDEN.test(t.text)
-    && !refuse.some((r) => String(t.text).toLowerCase().includes(String(r).toLowerCase())));
+    && !refuse.some((r) => String(t.text).toLowerCase().includes(String(r).toLowerCase()))
+    // The forward pass presses without consulting refusals.mjs anywhere else in
+    // this function; on a site we do not own that is how "Get started" gets
+    // pressed and a signup funnel gets filmed.
+    && mayOperate(t, policy || { refuse, kind: 'own-app' }).ok);
   if (!hit) return null;
 
   try {
@@ -110,6 +117,7 @@ export async function pressForward(page, settleMs, refuse = [], tried = []) {
  */
 export async function followForward(page, base, opts) {
   const { settleMs, refuse, seen, log, budget } = opts;
+  const policy = { refuse: refuse || [], kind: opts.kind || 'own-app' };
   const found = [];
   const steps = [...base.steps];
   let room = budget;
@@ -117,8 +125,8 @@ export async function followForward(page, base, opts) {
   while (room > 0) {
     // Destinations first (Workspace Prompt →), then corridor verbs (Continue).
     // Advance-first clicked Save / Launch on the current screen and never left.
-    let step = await pressForward(page, settleMs, refuse, steps.map((x) => x.text));
-    if (!step) step = await pressAdvance(page, settleMs, refuse, steps.map((x) => x.text));
+    let step = await pressForward(page, settleMs, refuse, steps.map((x) => x.text), policy);
+    if (!step) step = await pressAdvance(page, settleMs, refuse, steps.map((x) => x.text), policy);
 
     if (!step && opts.useLLM) {
       const here = await probePage(page, { url: page.url(), settleMs: 0, log: () => {} });
@@ -129,6 +137,7 @@ export async function followForward(page, base, opts) {
         controls: await page.evaluate(collectControls),
         tried: steps.map((s) => s.text),
         refuse,
+        kind: opts.kind,
         llm: opts.llm,
         config: opts.llmConfig,
         engines: opts.engines,
@@ -187,6 +196,7 @@ export async function followForward(page, base, opts) {
  */
 export async function walkRoute(page, route, opts) {
   const { settleMs, refuse, seen, log } = opts;
+  const policy = { refuse: refuse || [], kind: opts.kind || 'own-app' };
   const CLICKABLE = 'button, [role="button"], a, [role="tab"]';
   const found = [];
   const steps = [];
@@ -199,7 +209,7 @@ export async function walkRoute(page, route, opts) {
     const label = String(wanted).trim();
     if (!label) continue;
 
-    if (!isAdvance(label, refuse) && FORBIDDEN.test(label)) {
+    if (!isAdvance(label, refuse, policy) && FORBIDDEN.test(label)) {
       log(`  ⚠ route step "${label}" is destructive — refused, and the route stops here`);
       break;
     }

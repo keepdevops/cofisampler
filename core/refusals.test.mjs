@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 // import that does not exist is a link-time error, so naming it here is the
 // cheapest possible test that the allowlist is exported under the name the rest
 // of the plan (and core/analysis.mjs, later) will import it by.
-import { mayOperate, normalisePolicy, VIEW_ONLY } from './refusals.mjs';
+import { mayOperate, normalisePolicy, VIEW_ONLY, isWorkSurface } from './refusals.mjs';
 
 const THIRD = { kind: 'third-party' };
 
@@ -155,4 +155,32 @@ test('pagination is view-only even when it has no text at all', () => {
 
 test('an aria-label that is not pagination grants nothing', () => {
   assert.equal(mayOperate(ctl({ text: '', ariaLabel: 'Contact this agent' }), THIRD).ok, false);
+});
+
+// ── what counts as the screen where the product RUNS ───────────────────────
+
+test('a start button beside a lead-capture field is not a work surface', () => {
+  // "Start your search" next to an email box is a lead form wearing a work
+  // surface's clothes. Filming it as the moment the product runs is the wrong
+  // closing shot — and on a site we do not own, it is somebody's inbox.
+  assert.equal(isWorkSurface({
+    buttons: [{ text: 'Start your search' }],
+    inputs: [{ text: 'Your email', type: 'email' }],
+  }), false);
+});
+
+test('a start button beside a real query field still is one', () => {
+  assert.equal(isWorkSurface({
+    buttons: [{ text: 'Run' }],
+    inputs: [{ text: 'Prompt', type: 'text' }],
+  }), true);
+});
+
+test('an input with no type recorded is still a query field, as it always was', () => {
+  // Every caller predates the `type` field. Absent must keep meaning "an
+  // ordinary text box", or this quietly stops finding the work surface on
+  // every app cofisample already tours.
+  assert.equal(isWorkSurface({
+    buttons: [{ text: 'Run' }], inputs: [{ text: 'Prompt' }],
+  }), true);
 });

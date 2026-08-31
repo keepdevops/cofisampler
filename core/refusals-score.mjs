@@ -15,7 +15,7 @@
 // a start button next to an input, which is a scoring question answered with a
 // safety-side helper. Imported rather than copied — a second spelling of
 // "what starts the product" is the drift this module was created to end.
-import { bareLabel, isStarter } from './refusals.mjs';
+import { bareLabel, isStarter, VIEW_ONLY } from './refusals.mjs';
 
 /**
  * The button that makes the product DO ITS THING.
@@ -88,7 +88,13 @@ export function workBoost(label) {
 export function isWorkSurface(probe) {
   if ((probe?.ports || []).length >= 2) return true;
   const buttons = probe?.buttons || [];
-  if (buttons.some((b) => isStarter(b.text || '')) && (probe?.inputs || []).length) return true;
+  // The input has to be one you would SEARCH with. "Start your search" beside
+  // an email field is a lead-capture form wearing a work surface's clothes, and
+  // filming it as the moment the product runs is the wrong closing shot.
+  // Absent `type` keeps its historic meaning — an ordinary text box — or every
+  // tour that predates the field would quietly stop finding its work surface.
+  const queryable = (i) => !i.type || /^(text|search|number|range|date)$/i.test(i.type);
+  if (buttons.some((b) => isStarter(b.text || '')) && (probe?.inputs || []).some(queryable)) return true;
   return buttons.filter((b) => workBoost(b.text || '') > 0).length >= 2;
 }
 
@@ -116,4 +122,25 @@ export function isFormOpener(label) {
   // graph; leaving it open was the last cut. Not "Edit settings".
   if (/^edit\b/i.test(bare) && !UTILITY.test(bare)) return true;
   return false;
+}
+
+/**
+ * How far above ordinary controls a label ranks on a site cofisample does NOT own.
+ *
+ * The scoring has to invert along with the refusals, and this is the half that
+ * is easy to forget. On your own app "Search" is furniture — UTILITY penalises
+ * it by more than an ordinary label earns — and "Deploy" is the shot. On
+ * someone else's site you cannot deploy anything: search, filter and paging are
+ * the ONLY things the tour is permitted to do, so they are the demonstration.
+ *
+ * Ranking them as chrome is not a cosmetic mistake. `pickButtons` drops
+ * anything scoring zero or less, so "Search" at 3 - 6 = -3 was filtered out
+ * after mayOperate had just approved it — the tour navigated, pressed nothing,
+ * and reported success. A video of a homepage.
+ *
+ * Deliberately the same magnitude as UTILITY's penalty, so it exactly answers
+ * it rather than merely outweighing it.
+ */
+export function viewBoost(label) {
+  return VIEW_ONLY.test(bareLabel(label)) ? 6 : 0;
 }
