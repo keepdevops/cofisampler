@@ -69,7 +69,24 @@ export const NOISE = /(cookie|analytics|newsletter|remember me)/i;
  * not a broken take: it is a real message to a real estate agent, and a row in a
  * stranger's CRM that no re-run removes.
  *
- * So third-party mode refuses by default and permits by proof. The verbs below
+ * So third-party mode refuses by default and permits by proof.
+ *
+ * ── Generic English only ───────────────────────────────────────────────────
+ *
+ * Every word here is ordinary UI vocabulary that means the same thing in an
+ * analytics dashboard, a docs site and a bug tracker. No industry's nouns, and
+ * emphatically no application's: this file shipped for a day with `map`,
+ * `photos`, `gallery` and `street view` in it, which is a property-listings
+ * site wearing a general rule's clothes. That is the same mistake as a branch
+ * in core/ for a named app, and it fails twice over — it grants nothing on the
+ * next site, which sells insurance, and it reads as though cofisample only
+ * understands real estate.
+ *
+ * Domain vocabulary is the STRUCTURAL half's job, and it needs no list. A
+ * "Photos" tab carries role="tab"; a "Map" view is a link; a "Street View"
+ * control is a disclosure. viewOnlyByStructure grants all three without ever
+ * knowing what a house is. When you are tempted to add a noun here, that is
+ * the signal the structural rule is what actually wants extending. The verbs below
  * are the half that is easy to read; `viewOnlyByStructure` below is the half
  * that actually carries it, because every site has its own word for "Search"
  * and no verb list survives contact with the tenth one.
@@ -78,9 +95,10 @@ export const NOISE = /(cookie|analytics|newsletter|remember me)/i;
  * search box and not an unknown control.
  */
 export const VIEW_ONLY = new RegExp(
-  '^(?:search|find|filter|sort|view|show|see|more|less|next|prev|previous|page'
-  + '|expand|collapse|open|close|map|list|grid|photos?|gallery|details?|compare'
-  + '|back|skip|zoom|street ?view|tour photos)\\b',
+  '^(?:search|find|filter|sort|view|show|see|display|browse|preview'
+  + '|more|less|all|next|prev|previous|page|first|last'
+  + '|expand|collapse|open|close|back|skip|zoom|refresh|reload'
+  + '|list|grid|details?|compare)\\b',
   'i',
 );
 

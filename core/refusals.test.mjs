@@ -31,8 +31,22 @@ test('third-party refuses anything not provably view-changing', () => {
 
 test('third-party allows the verbs that only change what you see', () => {
   for (const label of ['Search', 'Filter', 'Sort by price', 'Next page',
-    'Show more', 'View photos', 'Compare', 'Map', 'Back']) {
+    'Show more', 'View photos', 'Compare', 'Browse all', 'Back']) {
     assert.equal(mayOperate(label, THIRD).ok, true, label);
+  }
+});
+
+test('the allowlist carries no industry vocabulary — structure does that job', () => {
+  // This file shipped for a day with map/photos/gallery/street view in it: a
+  // listings site's nouns masquerading as a general rule. They granted nothing
+  // on the next site and made cofisample look like it only knew real estate.
+  // "View photos" still passes — on the verb `view`, which is generic.
+  assert.equal(mayOperate('View photos', THIRD).ok, true);
+  // The bare nouns do not, and must not. A Photos TAB is granted by
+  // viewOnlyByStructure instead, which needs no vocabulary at all.
+  for (const noun of ['Map', 'Photos', 'Gallery', 'Street View']) {
+    assert.equal(mayOperate(noun, THIRD).ok, false, noun);
+    assert.equal(mayOperate({ text: noun, role: 'tab' }, THIRD).ok, true, `${noun} as a tab`);
   }
 });
 
