@@ -13,6 +13,7 @@
  *   node .claude/skills/run-cofisample/driver.mjs player     # preview + screenshot
  *   node .claude/skills/run-cofisample/driver.mjs ui         # web UI + screenshot
  *   node .claude/skills/run-cofisample/driver.mjs thirdparty # the press policy for a site you do not own
+ *   node .claude/skills/run-cofisample/driver.mjs csp        # the shared reader survives a strict CSP
  *   node .claude/skills/run-cofisample/driver.mjs shoot URL OUT.png
  *
  * Everything lands in .claude/skills/run-cofisample/out/.
@@ -51,6 +52,7 @@ const TABS_PORT = 5172;      // fixtures/tabs.html — see nav() below
 // then reads THEIR app and every assertion here fails for the wrong reason.
 const HELP_PORT = 5177;      // fixtures/help.html — see help() below
 const THIRDPARTY_PORT = 5178; // fixtures/thirdparty.html — see thirdparty() below
+const CSP_PORT = 5179;       // a header-sending server — see csp() below
 const PLAYER_PORT = 4173;
 const UI_PORT = 4180;
 
@@ -685,6 +687,74 @@ async function thirdparty() {
   return failed === 0;
 }
 
+/**
+ * The one assumption the shared reader rests on: a strict CSP does not stop it.
+ *
+ * core/descriptor.mjs ships `readControl` to the page as SOURCE and each
+ * collector rebuilds it with `new Function`. That is only safe because
+ * Playwright evaluates through the DevTools protocol, which is exempt from the
+ * page's Content-Security-Policy — and "exempt" is a property of Chromium and
+ * Playwright, not of anything in this repo. If it ever stops being true, every
+ * collector throws on every site that sends a CSP header, which is most of the
+ * sites `--third-party` exists for.
+ *
+ * So it is measured, against a header rather than a meta tag: a meta CSP on a
+ * `setContent` page is applied late enough to give a false pass. The control in
+ * this test is `inlineScript` — if that is not BLOCKED, the CSP is not being
+ * enforced and the rest of the run proves nothing.
+ */
+async function csp() {
+  const { createServer } = await import('node:http');
+  const { collectorArgs, assertComplete } = await import(join(UNIT, 'core', 'descriptor.mjs'));
+  const { collectNav } = await import(join(UNIT, 'core', 'explore-nav.mjs'));
+
+  const srv = createServer((req, res) => {
+    res.writeHead(200, {
+      'Content-Type': 'text/html',
+      // The strictest thing a real site sends. No eval, no inline.
+      'Content-Security-Policy': "default-src 'self'; script-src 'self'; object-src 'none'",
+    });
+    res.end('<!doctype html><nav><a href="/p/2" rel="next" aria-label="Next page">&#8250;</a></nav>');
+  });
+  await new Promise((r) => srv.listen(CSP_PORT, r));
+  ok(`csp fixture on :${CSP_PORT} — script-src 'self'`);
+
+  const b = await browser();
+  try {
+    const page = await (await b.newContext()).newPage();
+    await page.goto(`http://localhost:${CSP_PORT}/`, { waitUntil: 'domcontentloaded' });
+
+    // The control. Without this the rest is a test of nothing.
+    const inline = await page.evaluate(() => {
+      const s = document.createElement('script');
+      s.textContent = 'window.__ran = 1';
+      document.head.appendChild(s);
+      return window.__ran === 1 ? 'RAN' : 'BLOCKED';
+    });
+    inline === 'BLOCKED'
+      ? ok('csp is live — an injected inline script was blocked')
+      : bad('the CSP is not being enforced, so this check proves nothing');
+
+    const targets = await page.evaluate(collectNav, collectorArgs());
+    assertComplete(targets, 'explore-nav.mjs collectNav()');
+    const next = targets.find((t) => t.rel === 'next');
+    next
+      ? ok('collector rebuilt its reader and returned a full descriptor under CSP')
+      : bad('the collector returned nothing usable under CSP — `new Function` may no longer be exempt');
+    if (next) {
+      next.ariaLabel === 'Next page'
+        ? ok(`csp: structure survived (rel=${next.rel}, ariaLabel=${JSON.stringify(next.ariaLabel)})`)
+        : bad('the descriptor came back without its attributes under CSP');
+    }
+  } catch (err) {
+    bad(`csp: ${err.message.split('\n')[0]}`);
+  } finally {
+    await b.close();
+    srv.close();
+  }
+  return failed === 0;
+}
+
 async function player() {
   bg(process.execPath, [join(UNIT, 'cli.mjs'), 'serve', '--dist', join(PROFILE, 'dist')], 'player');
   const url = `http://localhost:${PLAYER_PORT}/player/index.html`;
@@ -758,11 +828,13 @@ try {
       await nav();
       await help();
       await thirdparty();
+      await csp();
       break;
     case 'controls': await controls(); break;
     case 'nav': await nav(); break;
     case 'help': await help(); break;
     case 'thirdparty': await thirdparty(); break;
+    case 'csp': await csp(); break;
     case 'serve-demo':
       await serveDemo();
       log('  (leave this running; ctrl-c to stop)');
@@ -784,7 +856,7 @@ try {
       break;
     }
     default:
-      log(`unknown: ${cmd}\n  one of: smoke, serve-demo, pipeline, player, ui, controls, nav, help, thirdparty, shoot`);
+      log(`unknown: ${cmd}\n  one of: smoke, serve-demo, pipeline, player, ui, controls, nav, help, thirdparty, csp, shoot`);
       process.exit(2);
   }
 } finally {

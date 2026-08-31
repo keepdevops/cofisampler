@@ -29,7 +29,7 @@ import { digestEvidence } from './evidence.mjs';
 import { dismissConsent } from './consent.mjs';
 import { assertOpenDoor } from './access.mjs';
 import { collectNav, judgeTarget, isAdvance } from './explore-nav.mjs';
-import { DESCRIPTOR_ATTRS, assertComplete, describeControl } from './descriptor.mjs';
+import { collectorArgs, assertComplete, describeControl } from './descriptor.mjs';
 import { optionTargets, pickOption } from './explore-options.mjs';
 import { findHelpLink, readHelp } from './help-page.mjs';
 import { flowRankBoost } from './knowledge/flows.mjs';
@@ -57,7 +57,7 @@ export const DEFAULT_MAX_SCREENS = 12;
  */
 async function readNav(page) {
   return assertComplete(
-    await page.evaluate(collectNav, { attrs: DESCRIPTOR_ATTRS }),
+    await page.evaluate(collectNav, collectorArgs()),
     'explore-nav.mjs collectNav()',
   );
 }

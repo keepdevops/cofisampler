@@ -23,14 +23,14 @@
  */
 
 /* c8 ignore start — executes in the page, not under the test runner */
-export function collectControls({ maxPerKind, attrs } = {}) {
+export function collectControls({ maxPerKind, attrs, readerSrc } = {}) {
   // Everything this needs is declared INSIDE the function: the body is
   // serialised into the browser, where module scope does not exist. WHICH
   // fields the descriptor carries is the exception — that arrives as `attrs`,
   // because it is knowledge shared with core/refusals.mjs and three collectors
   // retyping it from memory is what let the third-party policy invert.
   const CAP = maxPerKind || 24;
-  const ATTRS = attrs || [];
+  const ATTRS = attrs;
 
   // The first NON-EMPTY line, not simply the first. A flex-layout
   // `<label><input/> Clear KV after each run</label>` renders the input as its
@@ -212,30 +212,19 @@ export function collectControls({ maxPerKind, attrs } = {}) {
     return '';
   };
 
-  /**
-   * The schema reader, called with the list that arrived as an argument.
-   *
-   * Body is a loop and names no field. The same shape lives in the other two
-   * collectors, because each is serialised into a realm with no modules and
-   * cannot import core/descriptor.mjs — but the knowledge is the argument, and
-   * that is the half that drifted.
-   */
-  const readControl = (el, list, extra) => {
-    const out = { tag: el.tagName.toLowerCase(), text: extra?.text ?? null };
-    // No `|| null`, ever: getAttribute already returns the tri-state the rules
-    // need ('true' / 'false' / null). Coalescing turns "this disclosure is
-    // closed" into "this is not a disclosure".
-    for (const [attr, key] of list) out[key] = el.getAttribute(attr);
-    const form = el.closest('form');
-    if (!form) return { ...out, inForm: false, formInputTypes: [] };
-    const types = new Set();
-    for (const i of form.querySelectorAll('input, textarea, select')) {
-      types.add(i.tagName.toLowerCase() === 'input'
-        ? (i.getAttribute('type') || 'text').toLowerCase()
-        : i.tagName.toLowerCase());
-    }
-    return { ...out, inForm: true, formInputTypes: Array.from(types) };
-  };
+  // Both halves or neither. `attrs || []` used to be the fallback here, which is
+  // the silent failure this module exists to end: an empty list reads every
+  // element as having no structure at all, and no structure reads as "no".
+  if (!attrs?.length || !readerSrc) {
+    throw new Error('collectControls: build the arguments with collectorArgs() — '
+      + 'attrs and readerSrc travel together or the descriptors come back empty');
+  }
+  // The shared reader, rebuilt from the source that arrived with the arguments.
+  // It cannot be imported — this whole body is serialised into a realm with no
+  // modules — so it is handed over as text and rebuilt here in one line.
+  // `new Function` survives the target site's CSP: Playwright evaluates through
+  // the DevTools protocol, which is exempt. `driver.mjs csp` pins that.
+  const readControl = new Function(`return (${readerSrc})`)();
 
   const base = (el, extra) => ({
     selectors: sel(el),

@@ -118,6 +118,10 @@ cofisample smoke
   ✓ tour opened a listing — a card grid made of links is reachable
   ✓ tour stayed on real pages (Homes for sale in Austin, TX, 1234 Elm St, Austin, TX)
   ✓ out/thirdparty-final.png — read it: listings, not a wall of cookie copy
+  ✓ csp fixture on :5179 — script-src 'self'
+  ✓ csp is live — an injected inline script was blocked
+  ✓ collector rebuilt its reader and returned a full descriptor under CSP
+  ✓ csp: structure survived (rel=next, ariaLabel="Next page")
 
 OK
 ```
@@ -137,6 +141,7 @@ node .claude/skills/run-cofisample/driver.mjs controls    # checkbox/radio/selec
 node .claude/skills/run-cofisample/driver.mjs nav         # can it reach a 2nd screen? (tabs/cards/links)
 node .claude/skills/run-cofisample/driver.mjs help        # what the app says about its own controls
 node .claude/skills/run-cofisample/driver.mjs thirdparty  # the press policy for a site you do not own
+node .claude/skills/run-cofisample/driver.mjs csp         # the shared reader survives a strict CSP
 node .claude/skills/run-cofisample/driver.mjs serve-demo  # just the app to film (blocks)
 node .claude/skills/run-cofisample/driver.mjs shoot http://localhost:4180/ ui.png
 ```
@@ -570,18 +575,28 @@ and reports nothing.
   video to the audio's length. cofisample catches this and refuses with the drift
   in seconds — re-run `narrate`, or render `--no-audio`.
 - **`timeout(1)` does not exist on macOS.** Do not use it in scripts here.
-- **`core/descriptor.mjs` owns the field list; nothing else states it.** The
-  **four** in-page collectors (`probe.mjs`, `probe-controls.mjs`,
-  `explore-nav.mjs`, `explore-llm.mjs`) are serialised into the browser and
-  cannot import it, so
-  the list is **passed into `page.evaluate` as an argument** and each collector
-  loops over it. Their bodies name no field. They used to write the list from
+- **`core/descriptor.mjs` owns the field list AND the reader; nothing else
+  states either.** The four in-page collectors (`probe.mjs`,
+  `probe-controls.mjs`, `explore-nav.mjs`, `explore-llm.mjs`) are serialised
+  into the browser and cannot import anything, so `collectorArgs()` hands them
+  both halves at once — the attribute list as data, `readControl` as source —
+  and each rebuilds the reader in one line with `new Function`. Their bodies
+  name no field and contain no loop; `collectors.test.mjs` asserts they contain
+  none, which is the inverted guard that stops the copies coming back. They used to write the list from
   memory, three of the four wrote a short one, and every rule in
   `core/refusals.mjs` inverted for buttons and tabs while the suite stayed green.
   `explore-llm.mjs` is the one to remember: it feeds the model's menu, so a
   short list there flips the policy on the path where a model is proposing.
   `core/collectors.test.mjs` names all four — add a fifth there if you write
   one.
+- **A strict CSP does not stop the shared reader, and that is measured.**
+  Shipping `readControl` as source only works because Playwright evaluates
+  through the DevTools protocol, which is exempt from the page's
+  Content-Security-Policy — a property of Chromium and Playwright, not of
+  anything here. `driver.mjs csp` serves a real `script-src 'self'` **header**
+  and proves it, with an injected inline script as the control: if that is not
+  blocked, the CSP is not being enforced and the check proves nothing. A meta
+  tag on a `setContent` page gives a false pass.
 - **Every key is written even when the element does not have it.** `getAttribute`
   already returns the tri-state the rules need — `'true'` / `'false'` / `null` —
   so nothing is omitted and nothing is `|| null`-coalesced. After the hop,

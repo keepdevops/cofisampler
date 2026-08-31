@@ -23,7 +23,7 @@ import { collectControls } from './probe-controls.mjs';
 import { harvestSelectOptions } from './explore-options.mjs';
 import { resolveSelectors } from './selector-rank.mjs';
 import { dismissConsent } from './consent.mjs';
-import { DESCRIPTOR_ATTRS, assertComplete } from './descriptor.mjs';
+import { collectorArgs, assertComplete } from './descriptor.mjs';
 
 // Candidates for "the app has booted", in descending order of specificity.
 const READY_CANDIDATES = ['#root', '#app', '[role="main"]', 'main', 'body'];
@@ -48,7 +48,7 @@ export const DEFAULT_SETTLE_MS = 1500;
  * loop stays here; the list arrives.
  */
 /* c8 ignore start — executes in the page, not under the test runner */
-function collect({ maxPerKind, attrs }) {
+function collect({ maxPerKind, attrs, readerSrc }) {
   const path = (el) => {
     const parts = [];
     let node = el;
@@ -191,32 +191,19 @@ function collect({ maxPerKind, attrs }) {
     || el.hasAttribute('disabled')
     || (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') && el.readOnly === true;
 
-  /**
-   * The schema reader, called with the list that arrived as an argument.
-   *
-   * Its body is a loop and names no field. Same shape in every collector,
-   * because each is serialised into a realm with no modules and cannot import
-   * core/descriptor.mjs — but the KNOWLEDGE is the argument, and that is the
-   * half that used to drift.
-   */
-  const readControl = (el, list, extra) => {
-    const out = { tag: el.tagName.toLowerCase(), text: extra?.text ?? null };
-    // No `|| null`, ever: getAttribute already returns the tri-state the rules
-    // need ('true' / 'false' / null), and coalescing turns "this disclosure is
-    // closed" into "this is not a disclosure".
-    for (const [attr, key] of list) out[key] = el.getAttribute(attr);
-    const form = el.closest('form');
-    // Written even when absent. After the hop, `inForm === undefined` must mean
-    // the collector is broken, not "not in a form".
-    if (!form) return { ...out, inForm: false, formInputTypes: [] };
-    const types = new Set();
-    for (const i of form.querySelectorAll('input, textarea, select')) {
-      types.add(i.tagName.toLowerCase() === 'input'
-        ? (i.getAttribute('type') || 'text').toLowerCase()
-        : i.tagName.toLowerCase());
-    }
-    return { ...out, inForm: true, formInputTypes: Array.from(types) };
-  };
+  // Both halves or neither. `attrs || []` used to be the fallback here, which is
+  // the silent failure this module exists to end: an empty list reads every
+  // element as having no structure at all, and no structure reads as "no".
+  if (!attrs?.length || !readerSrc) {
+    throw new Error('collect: build the arguments with collectorArgs() — '
+      + 'attrs and readerSrc travel together or the descriptors come back empty');
+  }
+  // The shared reader, rebuilt from the source that arrived with the arguments.
+  // It cannot be imported — this whole body is serialised into a realm with no
+  // modules — so it is handed over as text and rebuilt here in one line.
+  // `new Function` survives the target site's CSP: Playwright evaluates through
+  // the DevTools protocol, which is exempt. `driver.mjs csp` pins that.
+  const readControl = new Function(`return (${readerSrc})`)();
 
   const take = (nodes) => {
     const out = [];
@@ -361,7 +348,7 @@ export async function probePage(page, opts = {}) {
       if (await page.locator(cand).first().count() > 0) { ready = cand; break; }
     }
 
-    const found = await page.evaluate(collect, { maxPerKind: MAX_PER_KIND, attrs: DESCRIPTOR_ATTRS });
+    const found = await page.evaluate(collect, collectorArgs({ maxPerKind: MAX_PER_KIND }));
     // Prove the schema survived the boundary, BEFORE anything judges it.
     // `page.evaluate` structured-clones its result and will not check this for
     // you: a descriptor missing half its keys is a valid object, and the wall
@@ -379,7 +366,7 @@ export async function probePage(page, opts = {}) {
     // The controls that are not buttons: checkboxes, radios, selects, and the
     // ports of a node graph. An application is operated with these, so a
     // walkthrough that cannot see them can only ever film navigation.
-    const controls = await page.evaluate(collectControls, { maxPerKind: MAX_PER_KIND, attrs: DESCRIPTOR_ATTRS });
+    const controls = await page.evaluate(collectControls, collectorArgs({ maxPerKind: MAX_PER_KIND }));
     for (const kind of ['checkboxes', 'radios', 'selects', 'ports']) {
       assertComplete(controls[kind], `probe-controls.mjs collectControls() ${kind}`);
     }
@@ -404,7 +391,7 @@ export async function probePage(page, opts = {}) {
       }
       let inner;
       try {
-        inner = await frame.evaluate(collect, { maxPerKind: MAX_PER_KIND, attrs: DESCRIPTOR_ATTRS });
+        inner = await frame.evaluate(collect, collectorArgs({ maxPerKind: MAX_PER_KIND }));
       } catch {
         // Cross-origin frames cannot be read. Say so rather than pretend the
         // page has nothing in it.

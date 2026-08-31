@@ -20,17 +20,17 @@ import { signature } from './explore.mjs';
 import { digestEvidence } from './evidence.mjs';
 import { chooseNext } from './navigate.mjs';
 import { optionControls, pickOption } from './explore-options.mjs';
-import { DESCRIPTOR_ATTRS, assertComplete } from './descriptor.mjs';
+import { collectorArgs, assertComplete } from './descriptor.mjs';
 
 /** Labels a model may choose from. Everything visible and clickable, named. */
 /* c8 ignore start — executes in the page, not under the test runner */
-export function collectControls({ attrs } = {}) {
+export function collectControls({ attrs, readerSrc } = {}) {
   // The FOURTH collector, and the one whose output the model gets to choose
   // from. It emitted `{ label, kind, tag }` — three keys — so on a site we do
   // not own every control the navigator proposed reached mayOperate as a bare
   // label and was judged by the verb list, which is the polarity flip again on
   // the one path where a model is doing the proposing. `unknown` found it.
-  const ATTRS = attrs || [];
+  const ATTRS = attrs;
   const clean = (s) => (s || '').split('\n')[0].replace(/\s+/g, ' ').trim();
   const visible = (el) => {
     const r = el.getBoundingClientRect();
@@ -46,19 +46,19 @@ export function collectControls({ attrs } = {}) {
 
   // Same reader as every other collector: a loop over the list it was handed,
   // naming no field. See core/descriptor.mjs.
-  const readControl = (el, list, extra) => {
-    const o = { tag: el.tagName.toLowerCase(), text: extra?.text ?? null };
-    for (const [attr, key] of list) o[key] = el.getAttribute(attr);
-    const form = el.closest('form');
-    if (!form) return { ...o, inForm: false, formInputTypes: [] };
-    const types = new Set();
-    for (const i of form.querySelectorAll('input, textarea, select')) {
-      types.add(i.tagName.toLowerCase() === 'input'
-        ? (i.getAttribute('type') || 'text').toLowerCase()
-        : i.tagName.toLowerCase());
-    }
-    return { ...o, inForm: true, formInputTypes: Array.from(types) };
-  };
+  // Both halves or neither. `attrs || []` used to be the fallback here, which is
+  // the silent failure this module exists to end: an empty list reads every
+  // element as having no structure at all, and no structure reads as "no".
+  if (!attrs?.length || !readerSrc) {
+    throw new Error('collectControls: build the arguments with collectorArgs() — '
+      + 'attrs and readerSrc travel together or the descriptors come back empty');
+  }
+  // The shared reader, rebuilt from the source that arrived with the arguments.
+  // It cannot be imported — this whole body is serialised into a realm with no
+  // modules — so it is handed over as text and rebuilt here in one line.
+  // `new Function` survives the target site's CSP: Playwright evaluates through
+  // the DevTools protocol, which is exempt. `driver.mjs csp` pins that.
+  const readControl = new Function(`return (${readerSrc})`)();
 
   const out = [];
   const seen = new Set();
@@ -157,7 +157,7 @@ export async function walkWithLLM(page, opts = {}) {
 
     const here = await probePage(page, { url: page.url(), settleMs: 0, log: () => {} });
     const controls = assertComplete([
-      ...await page.evaluate(collectControls, { attrs: DESCRIPTOR_ATTRS }),
+      ...await page.evaluate(collectControls, collectorArgs()),
       ...optionControls(here),
     ], 'explore-llm.mjs collectControls()');
 

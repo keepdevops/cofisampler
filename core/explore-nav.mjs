@@ -45,8 +45,8 @@ const ADVANCE = /^(continue|next|proceed|configure|review|get started)\b|→\s*$
  * read, so every navigation target was judged as a bare label.
  */
 /* c8 ignore start — executes in the page, not under the test runner */
-export function collectNav({ attrs } = {}) {
-  const ATTRS = attrs || [];
+export function collectNav({ attrs, readerSrc } = {}) {
+  const ATTRS = attrs;
   // A card is a heading plus a paragraph of explanation. Its NAME is the first
   // line; taking the whole innerText gives "Router Intelligently classifies
   // requests…", which is not what anyone calls that screen. Same rule the
@@ -156,34 +156,19 @@ export function collectNav({ attrs } = {}) {
     return uniq(path(el));
   };
 
-  /**
-   * The schema reader, called with the list that arrived as an argument.
-   *
-   * A nav target used to be `{ kind, text, href?, selector }`, and judgeTarget
-   * hands the whole target to mayOperate — so a target with no `tag` and no
-   * `role` could not satisfy viewOnlyByStructure, and on a site we do not own
-   * EVERY navigation target fell through to the verb list. A tab called "Rent",
-   * a disclosure called "Neighborhood" and a next-page chevron were all refused
-   * as "not a view-only control" while being exactly that.
-   */
-  const readControl = (el, list, extra) => {
-    const out = { tag: el.tagName.toLowerCase(), text: extra?.text ?? null };
-    for (const [attr, key] of list) out[key] = el.getAttribute(attr);
-    const form = el.closest('form');
-    // The form around it, not just the element. Without this the worst case on
-    // a public site goes through: "Search homes near me" is a lone button
-    // naming a place, so it is collected as a forward target, and its label
-    // matches VIEW_ONLY's ^search — it was pressed, and the POST it submitted
-    // was a stranger's lead form.
-    if (!form) return { ...out, inForm: false, formInputTypes: [] };
-    const types = new Set();
-    for (const i of form.querySelectorAll('input, textarea, select')) {
-      types.add(i.tagName.toLowerCase() === 'input'
-        ? (i.getAttribute('type') || 'text').toLowerCase()
-        : i.tagName.toLowerCase());
-    }
-    return { ...out, inForm: true, formInputTypes: Array.from(types) };
-  };
+  // Both halves or neither. `attrs || []` used to be the fallback here, which is
+  // the silent failure this module exists to end: an empty list reads every
+  // element as having no structure at all, and no structure reads as "no".
+  if (!attrs?.length || !readerSrc) {
+    throw new Error('collectNav: build the arguments with collectorArgs() — '
+      + 'attrs and readerSrc travel together or the descriptors come back empty');
+  }
+  // The shared reader, rebuilt from the source that arrived with the arguments.
+  // It cannot be imported — this whole body is serialised into a realm with no
+  // modules — so it is handed over as text and rebuilt here in one line.
+  // `new Function` survives the target site's CSP: Playwright evaluates through
+  // the DevTools protocol, which is exempt. `driver.mjs csp` pins that.
+  const readControl = new Function(`return (${readerSrc})`)();
 
   const out = [];
   const seen = new Set();

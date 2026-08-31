@@ -98,10 +98,15 @@ export const DESCRIPTOR_KEYS = [
 /**
  * Read one element into the schema. Runs INSIDE the page.
  *
- * Passed to `page.evaluate` as source-free data cannot be — so this function is
- * duplicated into each collector by being *called* there with the attrs list as
- * an argument, never by restating which attributes exist. The body is a loop;
- * the knowledge is the argument. That is the part that used to drift.
+ * Defined here once and shipped to the browser as SOURCE — see
+ * `READ_CONTROL_SRC` below. It was copied into each collector until the copies
+ * could be measured away, which is the same shape of problem the field list
+ * had: four hand-maintained versions of one idea.
+ *
+ * Must stay self-contained. It is stringified, so it may close over nothing —
+ * every value it needs arrives as a parameter. A reference to anything outside
+ * this function is a ReferenceError inside the page, at probe time, forty
+ * seconds into a recording.
  *
  * @param {Element} el
  * @param {Array<[string, string]>} attrs  DESCRIPTOR_ATTRS, serialised in
@@ -132,6 +137,36 @@ export function readControl(el, attrs, extra = {}) {
   out.inForm = true;
   out.formInputTypes = Array.from(types);
   return out;
+}
+
+/**
+ * The reader, as source, for collectors that cannot import it.
+ *
+ * Everything handed to `page.evaluate` is serialised into a realm with no
+ * modules, so a collector cannot `import` this — which is why four copies of
+ * the same fourteen lines used to live in four files. It can, however, be
+ * handed the source and rebuild it in one line.
+ *
+ * `new Function` here is not blocked by the target site's CSP. Playwright
+ * evaluates through the DevTools protocol, which is exempt — measured against a
+ * real `script-src 'self'` header, on a page where an injected inline script
+ * WAS blocked. `driver.mjs csp` pins that, because the whole arrangement rests
+ * on it and a behaviour nobody re-checks is a behaviour that changes.
+ */
+export const READ_CONTROL_SRC = readControl.toString();
+
+/**
+ * The argument bundle every collector needs, in one piece.
+ *
+ * A collector needs two things from Node — which attributes exist, and how to
+ * read one — and a call site that passes the first without the second produces
+ * descriptors with no structure at all. That is precisely the failure this
+ * module was created to end, so the two are not separately passable.
+ *
+ * @param {object} extra  anything else that call site needs (e.g. maxPerKind)
+ */
+export function collectorArgs(extra = {}) {
+  return { ...extra, attrs: DESCRIPTOR_ATTRS, readerSrc: READ_CONTROL_SRC };
 }
 
 /**
