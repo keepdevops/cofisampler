@@ -36,6 +36,7 @@ import { existsSync, mkdirSync, rmSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mayOperate } from '../../../core/refusals.mjs';
+import { DESCRIPTOR_KEYS, isComplete, describeControl } from '../../../core/descriptor.mjs';
 
 const SKILL_DIR = dirname(fileURLToPath(import.meta.url));
 const UNIT = resolve(SKILL_DIR, '../../..');          // the repo root
@@ -525,7 +526,23 @@ async function thirdparty() {
     if (c.text && !seen.has(c.text)) seen.set(c.text, c);
   }
 
-  // LAYER 1 — is the structure still on the descriptor?
+  // LAYER 0 — did the whole schema survive the trip out of the page?
+  //
+  // core/descriptor.mjs owns the field list and core/probe.mjs asserts it at the
+  // seam, so a real drop now throws inside `probe` rather than reaching here.
+  // Checked again anyway, over EVERY control the page reported rather than the
+  // five named below: this is the only place the assertion itself is exercised
+  // against a real browser, and a boundary check that is never run against a
+  // real boundary is a comment.
+  const everything = ['buttons', 'tabs', 'inputs', 'checkboxes', 'radios', 'selects', 'ports']
+    .flatMap((kind) => found[kind] || []);
+  const short = everything.find((c) => !isComplete(c));
+  short
+    ? bad(`a probed control is missing schema keys — ${describeControl(short)}; `
+        + `expected all of: ${DESCRIPTOR_KEYS.join(', ')}`)
+    : ok(`probe: ${everything.length} controls, every one carries the whole schema`);
+
+  // LAYER 1 — do the fields that decide a verdict hold the right VALUES?
   //
   // Named field by field rather than "has some keys", because each one is the
   // only thing that carries a particular control: without formInputTypes the
@@ -610,6 +627,15 @@ async function thirdparty() {
   // nothing was skipped.
   const beats = JSON.parse(readFileSync(join(dir, 'beats.json'), 'utf8'));
   const list = Array.isArray(beats) ? beats : beats.beats;
+  // A direct line to a person, in the fixture precisely so this path has one.
+  // It is unit-covered in core/refusals.test.mjs, but a rule that holds on a
+  // constructed object and never on a real page is the exact gap that let the
+  // policy invert — so the beats are checked for it too.
+  const mailto = list.find((b) => /mailto:/i.test(JSON.stringify(b)));
+  mailto
+    ? bad(`a beat operates a mailto: link (${mailto.id}) — that sends a stranger a message`)
+    : ok('no beat operates a mailto: link');
+
   const TRANSMITTING_FIELD = /Your email|Your phone|Your name|type="email"|type="tel"/i;
   const typed = list.filter((b) => b.action === 'type'
     && TRANSMITTING_FIELD.test(String(b.selector || '')));

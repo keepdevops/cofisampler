@@ -61,10 +61,10 @@ cofisample smoke
   ✓ dist/hero.mp4
   ✓ dist/poster.jpg
   ✓ dist/manifest.json
-  ✓ player: hero.av1.webm, 36.5s
+  ✓ player: hero.av1.webm, 36.4s
   ✓ played to 1.9s
   ✓ out/player.png
-  ✓ picker: pick an application | cofisample | demo-app | hc-thirdparty | localhost | …
+  ✓ picker: pick an application | cofisample | demo-app | localhost | …
   ✓ out/web-ui.png
   ✓ controls fixture on :5171
   ✓ probe: 8 checkboxes
@@ -93,6 +93,7 @@ cofisample smoke
   ✓ help: a heading takes the paragraph under it
   ✓ help: a heading with no paragraph borrows nobody else's
   ✓ thirdparty fixture on :5178
+  ✓ probe: 17 controls, every one carries the whole schema
   ✓ probe: "Neighborhood" carries ariaExpanded
   ✓ probe: "Rent" carries role
   ✓ probe: "›" carries rel
@@ -112,6 +113,7 @@ cofisample smoke
   ✓ tour left "Contact agent" alone
   ✓ tour left "Sign up" alone
   ✓ tour left "Buy" alone
+  ✓ no beat operates a mailto: link
   ✓ no beat types into a field that collects a way to reach someone
   ✓ tour opened a listing — a card grid made of links is reachable
   ✓ tour stayed on real pages (Homes for sale in Austin, TX, 1234 Elm St, Austin, TX)
@@ -456,11 +458,16 @@ successfully toured. It looked like this:
 Nothing said "refused"; nothing said "submitted". The only reason a stranger did
 not get an email on that run is that the fixture's lead endpoint does not exist.
 
-The fix was to give all three collectors the same field list —
-`href role ariaExpanded ariaControls type rel ariaLabel inForm formInputTypes` —
-duplicated in each, because each is serialised into the browser where module
-scope does not exist. **Keep the three lists identical.** A field that only two
-of them carry is a class of site the policy silently reads the wrong way round.
+The first fix duplicated the field list into the collectors (three of them, as
+ it turned out — the fourth was not found until `unknown` refused something on
+ the LLM path). That was the
+same shape of mistake one layer down, so the list now lives once in
+**`core/descriptor.mjs`** and is **passed into `page.evaluate` as an argument**:
+each collector loops over what it was handed and names no field at all. Three
+things hold it together — every key is written even when the element lacks it
+(`getAttribute`'s `null` is the "does not have one" value), `assertComplete`
+throws at the seam if one did not survive the hop, and `mayOperate` answers
+`unknown` rather than guessing when a descriptor reaches it incomplete.
 
 That is why `thirdparty()` asserts in two layers, and the order is the
 diagnosis:
@@ -530,16 +537,19 @@ so the driver reads it off `beats.json` rather than the log.
 ```bash
 npm test                                # 1481 tests, ~8s, no browser or API key
 node --test core/fit.test.mjs           # one file
-node --test core/collectors.test.mjs    # the three in-page collectors agree
+node --test core/collectors.test.mjs    # one descriptor schema, nobody inventing keys
 ```
 
 The suite covers the pure logic. It does **not** execute `web/*.js` or anything
 inside `page.evaluate` — that is what the driver is for.
 
-`core/collectors.test.mjs` is the one exception in spirit: it cannot *run* the
-collectors either, so it reads their source as text and fails if one grows a
-field the other two lack. Crude on purpose — that is the only way this has ever
-broken, and the runtime check costs a browser and a minute.
+`core/collectors.test.mjs` is the one exception in spirit. It cannot *run* the
+collectors either, so it pins the contract around them: that each takes the
+field list rather than restating it, that `assertComplete` catches a dropped
+key and names it, and — the one worth the file on its own — that **every
+`control.x` in `core/refusals.mjs` is a key some collector writes**. A rule
+reaching for a field nothing writes compiles, runs, reads `undefined` forever
+and reports nothing.
 
 ## Gotchas
 
@@ -560,16 +570,35 @@ broken, and the runtime check costs a browser and a minute.
   video to the audio's length. cofisample catches this and refuses with the drift
   in seconds — re-run `narrate`, or render `--no-audio`.
 - **`timeout(1)` does not exist on macOS.** Do not use it in scripts here.
-- **Three in-page collectors carry the same field list and none can import it.**
-  `core/probe.mjs`, `core/probe-controls.mjs` and `core/explore-nav.mjs` are all
-  serialised into the browser, so the structural fields the third-party rules
-  read (`role`, `rel`, `ariaExpanded`, `ariaControls`, `href`, `type`,
-  `ariaLabel`, `inForm`, `formInputTypes`) are written out three times. When two
-  of them had it and one did not, every rule in `core/refusals.mjs` was
-  *inverted* for buttons and tabs and the suite stayed green. `core/collectors.test.mjs`
-  is the cheap tripwire (it reads the three files as text and fails if one grows
-  a field the others lack); `driver.mjs thirdparty` is the one that proves it
-  against a real page.
+- **`core/descriptor.mjs` owns the field list; nothing else states it.** The
+  **four** in-page collectors (`probe.mjs`, `probe-controls.mjs`,
+  `explore-nav.mjs`, `explore-llm.mjs`) are serialised into the browser and
+  cannot import it, so
+  the list is **passed into `page.evaluate` as an argument** and each collector
+  loops over it. Their bodies name no field. They used to write the list from
+  memory, three of the four wrote a short one, and every rule in
+  `core/refusals.mjs` inverted for buttons and tabs while the suite stayed green.
+  `explore-llm.mjs` is the one to remember: it feeds the model's menu, so a
+  short list there flips the policy on the path where a model is proposing.
+  `core/collectors.test.mjs` names all four — add a fifth there if you write
+  one.
+- **Every key is written even when the element does not have it.** `getAttribute`
+  already returns the tri-state the rules need — `'true'` / `'false'` / `null` —
+  so nothing is omitted and nothing is `|| null`-coalesced. After the hop,
+  `rel === undefined` means *the collector is broken*, not *this is not
+  rel=next*.
+- **`assertComplete` runs at the seam, before anything judges anything.**
+  `page.evaluate` structured-clones its result and checks nothing: a descriptor
+  missing half its keys is a valid object and the wall only copies. This is the
+  type system the isolate does not have. It throws, naming the collector, the
+  field and the control.
+- **`unknown` is a verdict, and it is not "no".** A control that reaches
+  `mayOperate` without the whole schema is answered `{ ok: false, unknown: true }`
+  and **stops the tour** rather than being pressed or skipped. The lead-form
+  incident was a wrong branch, not a missing one. It sits *below* the safety
+  refusals — a "Delete" button whose structure never arrived is still
+  destructive — and applies only in third-party mode, since own-app consults no
+  structure and the native drivers have no DOM to read attributes from.
 - **`core/explore-nav.mjs`'s `FORBIDDEN` regex is gone** — it was a fourth copy
   of the refusal list, answered *before* `mayOperate` on every navigation
   target, and had drifted five entries behind (`restore defaults`, `revert to
