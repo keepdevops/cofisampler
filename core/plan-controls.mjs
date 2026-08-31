@@ -264,8 +264,25 @@ export function controlBeats(probe = {}, opts = {}) {
   // A graph connection is the single most demonstrative thing a node editor can
   // show, so it is weighted ABOVE the screen's other controls and survives a cut
   // that drops them.
+  //
+  // Deduped against `seen` like every other control kind here — this was the one
+  // that was not, and the node editor is where the repeat is invisible. A second
+  // screen re-picked loader-out → transform-in, so the video dragged the same
+  // wire twice under the identical caption "Loader → Transform" and the fixture
+  // drew two <line>s on the same coordinates. Its own state line read
+  // `"wires":2` over a picture with one wire in it: the frame that exists to
+  // prove what was driven was disagreeing with itself, which is worse than not
+  // having it.
+  //
+  // Keyed on the PAIR, not on "a connection was filmed": a different pair on a
+  // later screen is a different thing to show and should still be planned. The
+  // two ends are sorted so the same wire cannot come back the other way round.
   const pair = pickConnection(probe.ports);
-  if (pair) {
+  const wireKey = pair
+    ? `connect:${[pair.from.selector, pair.to.selector].sort().join('|')}`
+    : null;
+  if (pair && !seen.has(wireKey)) {
+    seen.add(wireKey);
     out.push({
       id: `${n}-connect`,
       chapter,

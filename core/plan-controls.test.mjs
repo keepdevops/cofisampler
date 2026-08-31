@@ -159,6 +159,61 @@ test('a connection beat names both ends', () => {
   assert.match(c.caption, /Loader → Model/);
 });
 
+test('the same wire is not dragged twice across two screens', () => {
+  // The node editor is reachable from more than one screen, so controlBeats
+  // runs over the same ports again with the same `seen`. Every other control
+  // kind here consulted it; connections did not, and the repeat is invisible in
+  // the recording — the second drag lands on the coordinates of the first, so
+  // the picture shows one wire while the fixture's own state line says two.
+  const ports = [
+    { selector: '#o', side: 'source', node: 'Loader', disabled: false },
+    { selector: '#i', side: 'target', node: 'Model', disabled: false },
+  ];
+  const seen = new Set();
+  const first = controlBeats({ ports }, { seen, id: '10' });
+  const second = controlBeats({ ports }, { seen, id: '20' });
+  assert.equal(first.filter((b) => b.action === 'connect').length, 1);
+  assert.equal(second.filter((b) => b.action === 'connect').length, 0,
+    'the same pair on a second screen is the same demonstration');
+});
+
+test('a different pair on a later screen is still worth filming', () => {
+  // Keyed on the pair, not on "a connection was filmed once". A second editor
+  // with different ports is a different thing to show.
+  const seen = new Set();
+  const first = controlBeats({
+    ports: [
+      { selector: '#o', side: 'source', node: 'Loader', disabled: false },
+      { selector: '#i', side: 'target', node: 'Model', disabled: false },
+    ],
+  }, { seen, id: '10' });
+  const second = controlBeats({
+    ports: [
+      { selector: '#o2', side: 'source', node: 'Model', disabled: false },
+      { selector: '#i2', side: 'target', node: 'Sink', disabled: false },
+    ],
+  }, { seen, id: '20' });
+  assert.equal(first.filter((b) => b.action === 'connect').length, 1);
+  assert.equal(second.filter((b) => b.action === 'connect').length, 1);
+});
+
+test('the same wire the other way round is still the same wire', () => {
+  const seen = new Set();
+  controlBeats({
+    ports: [
+      { selector: '#o', side: 'source', node: 'Loader', disabled: false },
+      { selector: '#i', side: 'target', node: 'Model', disabled: false },
+    ],
+  }, { seen, id: '10' });
+  const again = controlBeats({
+    ports: [
+      { selector: '#i', side: 'source', node: 'Model', disabled: false },
+      { selector: '#o', side: 'target', node: 'Loader', disabled: false },
+    ],
+  }, { seen, id: '20' });
+  assert.equal(again.filter((b) => b.action === 'connect').length, 0);
+});
+
 // ── waiting for results ────────────────────────────────────────────────────
 
 test('the result beat waits before it holds', () => {
