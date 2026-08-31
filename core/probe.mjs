@@ -22,6 +22,7 @@ import { collectCopy } from './evidence.mjs';
 import { collectControls } from './probe-controls.mjs';
 import { harvestSelectOptions } from './explore-options.mjs';
 import { resolveSelectors } from './selector-rank.mjs';
+import { dismissConsent } from './consent.mjs';
 
 // Candidates for "the app has booted", in descending order of specificity.
 const READY_CANDIDATES = ['#root', '#app', '[role="main"]', 'main', 'body'];
@@ -307,6 +308,14 @@ export async function probePage(page, opts = {}) {
     // fetches a config can take noticeably longer than a first paint. Tunable
     // because 1.5s is right for some apps and far too short for others.
     await page.waitForTimeout(opts.settleMs ?? DEFAULT_SETTLE_MS);
+
+    // Before the ready check, and before anything is collected: a consent wall
+    // is fixed and opaque, so every control it covers reads as invisible to the
+    // collector below. Probe with the wall up and the report says the site has
+    // almost nothing on it — which looks exactly like a slow app, and sends you
+    // to --settle instead of to the banner. See core/consent.mjs for why this is
+    // not a beat.
+    if (opts.kind === 'third-party') await dismissConsent(page, log);
 
     let ready = null;
     for (const cand of READY_CANDIDATES) {

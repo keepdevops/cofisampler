@@ -28,6 +28,7 @@ import { timelineFields } from './beats-schema.mjs';
 import { fingerprint, compareFingerprint, hasEvidence } from './fingerprint.mjs';
 import { leaveOpenDialog } from './dialog.mjs';
 import { isCancel, isCommit } from './refusals.mjs';
+import { dismissConsent } from './consent.mjs';
 
 /**
  * One recorded beat, as timeline.json holds it: the authored half plus what the
@@ -122,6 +123,12 @@ export async function runCapture(profile, opts = {}) {
   try {
     log(`▸ loading ${url}`);
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 });
+    // Before the ready check: a consent wall can cover the very element the
+    // ready selector is waiting on, and a 30s timeout there reads like a broken
+    // selector rather than a cookie banner. Outside the beat system on purpose —
+    // see core/consent.mjs; the allowlist would refuse "Accept all cookies" and
+    // then every frame would film through the wall.
+    if (profile.kind === 'third-party') await dismissConsent(page, log);
     if (profile.ready) {
       await page.locator(profile.ready).first()
         .waitFor({ state: 'visible', timeout: 30000 });
