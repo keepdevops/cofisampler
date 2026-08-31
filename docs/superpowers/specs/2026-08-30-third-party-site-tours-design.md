@@ -91,9 +91,19 @@ Under `kind: 'third-party'`:
 
 `VIEW_ONLY` has two halves, and the second is what makes the allowlist tolerable:
 
-**Verbs** — `search, find, filter, sort, view, show, see, more, next, prev,
-previous, page, expand, collapse, open, close, map, list, grid, photos, gallery,
-details, compare, back, skip`.
+**Verbs** — `search, find, filter, sort, view, show, see, display, browse,
+preview, more, less, all, next, prev, previous, page, first, last, expand,
+collapse, open, close, back, skip, zoom, refresh, reload, list, grid, details,
+compare`.
+
+**Generic English only.** Every word is ordinary UI vocabulary that means the
+same thing in an analytics dashboard, a docs site and a bug tracker — no
+industry's nouns and no application's. A verb list carrying `map`, `photos` and
+`street view` is a property-listings site wearing a general rule's clothes: the
+same mistake as a branch in `core/` for a named app, and it grants nothing on
+the next site, which sells insurance. Domain vocabulary is the structural half's
+job and needs no list — a "Photos" tab carries `role="tab"`, a "Map" view is a
+link. When a noun is tempting here, the structural rule is what wants extending.
 
 **Structure**, ruled on fields the probe collects, regardless of label:
 

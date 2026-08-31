@@ -22,6 +22,7 @@
 - Error messages name the fix, not just the fault. Comments explain *why*, especially where code refuses something.
 - Default branch is `main-1`. Commit after each task; do not push.
 - Third-party mode is **logged out, public pages only**. No fingerprint spoofing, proxies, or captcha solving is to be built.
+- **Nothing in `core/` may name an application, an industry or its vocabulary.** This is the codebase's first rule and it binds this feature too: `VIEW_ONLY` carries only generic UI English, the fixture site is an example rather than a supported domain, and `analysis.md` sections are shaped by what a probe finds, never by what kind of business it is. Domain-specific view switchers are granted by the structural rule, which needs no vocabulary.
 
 ---
 
