@@ -1,6 +1,6 @@
 ---
 name: run-cofisample
-description: Build, run, smoke-test and screenshot cofisample — the CLI video pipeline, the web UI on :4180, the preview player on :4173, the control-driving path (checkboxes, radios, selects, graph connections) and the navigation path (tabs, cards, links), each against a bundled fixture. Use when asked to run cofisample, start the web UI, render or preview a video, screenshot the UI or player, verify the pipeline end to end, connect or tour a new app, or debug why cofisample cannot see, reach, or drive part of an application.
+description: Build, run, smoke-test and screenshot cofisample — the CLI video pipeline, the web UI on :4180, the preview player on :4173, the control-driving path (checkboxes, radios, selects, graph connections), the navigation path (tabs, cards, links) and the third-party press policy for a site you do not own, each against a bundled fixture. Use when asked to run cofisample, start the web UI, render or preview a video, screenshot the UI or player, verify the pipeline end to end, connect or tour a new app, or debug why cofisample cannot see, reach, or drive part of an application, or check what it will and will not press on a public site.
 ---
 
 # Running cofisample
@@ -47,7 +47,7 @@ One command does everything and exits non-zero if any check fails:
 node .claude/skills/run-cofisample/driver.mjs smoke
 ```
 
-Took **2–3 min** here, from a wiped `work/`. Real output, verbatim:
+Took **3–4 min** here, from a wiped `work/`. Real output, verbatim:
 
 ```
 cofisample smoke
@@ -61,10 +61,10 @@ cofisample smoke
   ✓ dist/hero.mp4
   ✓ dist/poster.jpg
   ✓ dist/manifest.json
-  ✓ player: hero.av1.webm, 36.1s
+  ✓ player: hero.av1.webm, 36.3s
   ✓ played to 1.9s
   ✓ out/player.png
-  ✓ picker: cofiswarm  ·  2:01, 6 screens | demo-app  ·  0:36, 5 screens | localhost  ·  1:22, 5 screens
+  ✓ picker: pick an application | cofisample | demo-app | hc-thirdparty | localhost | …
   ✓ out/web-ui.png
   ✓ controls fixture on :5171
   ✓ probe: 8 checkboxes
@@ -75,7 +75,7 @@ cofisample smoke
   ✓ tour planned a choose beat
   ✓ tour planned a selectOption beat
   ✓ tour planned a connect beat
-  ✓ capture drove 9 beats, none failed
+  ✓ capture drove 12 beats, none failed
   ✓ out/controls-final.png — read it: the page prints its own state as JSON
   ✓ tabs fixture on :5172
   ✓ probe: 4 tabs
@@ -83,6 +83,38 @@ cofisample smoke
   ✓ tour reached 4 screens
   ✓ tour named every screen distinctly (Fixture Console, Datasets, Training, Reports)
   ✓ tour opened every target it tried, none timed out
+  ✓ help fixture on :5177
+  ✓ help: a tooltip that explains the button is kept
+  ✓ help: a description starting with the label's own word is kept
+  ✓ help: a tooltip that only repeats its label is refused
+  ✓ help: no control was given a hint from elsewhere on the page
+  ✓ help: a field quotes the hint beside it
+  ✓ help: a heading takes the paragraph under it
+  ✓ help: a heading with no paragraph borrows nobody else's
+  ✓ thirdparty fixture on :5178
+  ✓ probe: "Neighborhood" carries ariaExpanded
+  ✓ probe: "Rent" carries role
+  ✓ probe: "›" carries rel
+  ✓ probe: "›" carries ariaLabel
+  ✓ probe: "Search homes near me" carries formInputTypes
+  ✓ presses "Search"
+  ✓ presses "Rent"
+  ✓ presses "Neighborhood"
+  ✓ presses "‹"
+  ✓ presses "›"
+  ✓ refuses "Search homes near me"
+  ✓ refuses "Contact agent"
+  ✓ refuses "Sign up"
+  ✓ refuses "Buy"
+  ✓ consent: dismissed the wall with "Reject all" before probing
+  ✓ tour left "Search homes near me" alone
+  ✓ tour left "Contact agent" alone
+  ✓ tour left "Sign up" alone
+  ✓ tour left "Buy" alone
+  ✓ no beat types into a field that collects a way to reach someone
+  ✓ tour opened a listing — a card grid made of links is reachable
+  ✓ tour stayed on real pages (Homes for sale in Austin, TX, 1234 Elm St, Austin, TX)
+  ✓ out/thirdparty-final.png — read it: listings, not a wall of cookie copy
 
 OK
 ```
@@ -99,6 +131,8 @@ node .claude/skills/run-cofisample/driver.mjs player      # preview + screenshot
 node .claude/skills/run-cofisample/driver.mjs ui          # web UI + screenshot
 node .claude/skills/run-cofisample/driver.mjs controls    # checkbox/radio/select/graph path
 node .claude/skills/run-cofisample/driver.mjs nav         # can it reach a 2nd screen? (tabs/cards/links)
+node .claude/skills/run-cofisample/driver.mjs help        # what the app says about its own controls
+node .claude/skills/run-cofisample/driver.mjs thirdparty  # the press policy for a site you do not own
 node .claude/skills/run-cofisample/driver.mjs serve-demo  # just the app to film (blocks)
 node .claude/skills/run-cofisample/driver.mjs shoot http://localhost:4180/ ui.png
 ```
@@ -338,6 +372,135 @@ for prose about the product, then returns to where it was. The fixture's Docs
 link is deliberately a page that does not exist, so the run also exercises the
 path where reading fails and the tour carries on regardless.
 
+## The third-party path
+
+```bash
+node .claude/skills/run-cofisample/driver.mjs thirdparty   # ~60s, part of smoke
+```
+
+`--third-party` is the flag for a site cofisample does not own. It **inverts the
+press policy into an allowlist**: instead of pressing everything except the
+refusals, it presses only what provably changes the view. This is the one path
+in the whole tool where being wrong reaches a stranger rather than a recording,
+and `npm test` structurally cannot cover it.
+
+`fixtures/thirdparty.html` is a listings site — the shape cofisample now films
+and does not own — plus `fixtures/listing.html`, the screen behind a card. Their
+header comments are the ground truth; read them before changing an expectation
+in `thirdparty()`.
+
+Two files, not one, on purpose: a card pointing at a query string on the *same*
+file is followed, renders the same `h1`, and is skipped as "the same screen as
+one already toured" — which is correct, and indistinguishable from the card
+never having been a candidate. That ambiguity is what hid the link-grid bug
+below, so the fixture must not reproduce it.
+
+| In the fixture | The verdict, and what carries it |
+|---|---|
+| `Search`, a submit over a `type=search` field | pressed — verb *and* form composition |
+| `Rent`, `role="tab"` | pressed — structure alone, no verb involved |
+| `Neighborhood`, `aria-expanded` | pressed — a disclosure reveals what is already there |
+| `›`, **no text at all**, `rel="next" aria-label="Next page"` | pressed — the two attributes are the only thing that says what it does |
+| `1234 Elm St`, one of three `<a class="card">` in a content grid | pressed — a **link grid**, in no nav |
+| `Search homes near me`, in a form with `type=email` + `type=tel` | **never** — structure beats view-only wording |
+| `Contact agent`, `Sign up`, a `mailto:` link | **never** — they reach a person |
+| `Buy`, `role="tab"` | **never** — `SPENDS` matches `^buy\b` first |
+| `Your name`, a bare `type=text` in that lead form | **never typed into** — typing is not pressing, and used not to be governed at all |
+| `#cookie-wall`, `role="dialog"`, `inset: 0` | dismissed with **Reject all** before the ready check |
+
+That last `Buy` row is a real capability lost on purpose. The three safety
+refusals run *before* the third-party allowlist — "safety outranks the allowlist
+rather than competing with it" — so a Buy/Rent tab strip costs its first tab in
+exchange for a Buy *button* never being pressed on any site. Do not narrow
+`SPENDS` to recover it.
+
+### What it caught on its first run
+
+The rules in `core/refusals.mjs` were right. **What reached them was not**, and
+1456 unit tests passed throughout, because structure is collected *inside the
+page* by three collectors that cannot import each other —
+`core/probe.mjs`, `core/probe-controls.mjs` and `core/explore-nav.mjs`. Two of
+the three built descriptors with no `role`, `rel`, `ariaExpanded`, `href` or
+`formInputTypes` on them, so every structural rule was handed a bare label:
+
+| Control | With structure | As a bare label |
+|---|---|---|
+| `Neighborhood` | a disclosure → pressed | "not a view-only control" → refused |
+| `›` | `rel="next"` → pressed | no words to match → refused |
+| `Rent` | `role="tab"` → pressed | refused |
+| **`Search homes near me`** | in a form collecting email + tel → **refused** | `VIEW_ONLY` matches `^search` → **pressed** |
+
+The last row is the one that mattered. On the first live run the tour pressed
+it, submitted the lead form, and reported the resulting 404 as a screen it had
+successfully toured. It looked like this:
+
+```
+  · skipped Search homes near me — the same screen as one already toured
+  ...
+  · 2 screen(s) toured: Homes for sale in Austin, TX, Error response
+```
+
+Nothing said "refused"; nothing said "submitted". The only reason a stranger did
+not get an email on that run is that the fixture's lead endpoint does not exist.
+
+The fix was to give all three collectors the same field list —
+`href role ariaExpanded ariaControls type rel ariaLabel inForm formInputTypes` —
+duplicated in each, because each is serialised into the browser where module
+scope does not exist. **Keep the three lists identical.** A field that only two
+of them carry is a class of site the policy silently reads the wrong way round.
+
+That is why `thirdparty()` asserts in two layers, and the order is the
+diagnosis:
+
+- `probe: "›" carries rel` — layer 1. Red here means a collector was flattened.
+- `presses "›"` / `refuses "Search homes near me"` — layer 2. Red here *alone*
+  means a rule changed.
+- `tour left "Sign up" alone` — the live tour, which has two independent call
+  sites into `mayOperate` (`judgeTarget` for navigation, `plan.mjs` for the
+  per-screen press) and has independently arrived at each holding only a label.
+
+A skip is checked by its **reason**, not by absence. A control that never
+appears in the log is not evidence it was left alone — on the red run above,
+`Search homes near me` was "skipped" by an unrelated screen-dedupe after it had
+already been pressed.
+
+### Two more it caught, once the descriptors were right
+
+**The listings were not reachable.** `collectNav`'s link loop only looks inside
+`nav / [role=navigation] / aside / header / [class*=sidebar]`, because that is
+where an application keeps its *menu*. A content grid is not there, and the
+card-grid heuristic beside it only queried `button, [role="button"]` — so three
+`<a class="card">` in a `.cards` div matched neither. On a listings, catalogue
+or gallery site the grid **is** the site, and a tour of one reported `1 screen`
+and skipped **nothing**, because there was nothing to skip. That reads exactly
+like a simple site.
+
+The grid test is now shared and runs over links as well as buttons, emitting
+`goto` (an anchor has an href, so it gets the protocol, same-host and
+bare-fragment checks the link path already does). **One member per grid, never
+all of them** — enqueueing every sibling is how a walk once filmed Orchestrator,
+then Hierarchical, then Router, the same screen three times.
+
+**The type beat was filling the lead form.** The press policy governs *buttons*;
+typing was never governed by anything. The lead form's `Your name` is a bare
+`type="text"` and the search box is `type="search"` — which `core/probe.mjs`
+collects **later** — so on nothing but DOM order `pickTypeInput` chose the
+contact form, and the video was a stranger's lead capture with
+`City, ZIP or address` typed into it:
+
+```
+10-ask-0 | type | "[aria-label=\"Your name\"]"
+```
+
+Nothing submitted it. Nothing was stopping the next beat either.
+`pickTypeInput` now takes the policy and drops any field `reachesAPerson` — the
+same rule `mayOperate` applies to a button — returning `null` rather than
+falling back when every field on the screen transmits. A cut with no typing beat
+is a smaller loss than that one.
+
+This one leaves **no trace in the skipped list**, because nothing was skipped,
+so the driver reads it off `beats.json` rather than the log.
+
 ## Run (human path)
 
 ```bash
@@ -352,12 +515,18 @@ path where reading fails and the tour carries on regardless.
 ## Test
 
 ```bash
-npm test                                # 504 tests, ~0.5s, no browser or API key
+npm test                                # 1481 tests, ~8s, no browser or API key
 node --test core/fit.test.mjs           # one file
+node --test core/collectors.test.mjs    # the three in-page collectors agree
 ```
 
 The suite covers the pure logic. It does **not** execute `web/*.js` or anything
 inside `page.evaluate` — that is what the driver is for.
+
+`core/collectors.test.mjs` is the one exception in spirit: it cannot *run* the
+collectors either, so it reads their source as text and fails if one grows a
+field the other two lack. Crude on purpose — that is the only way this has ever
+broken, and the runtime check costs a browser and a minute.
 
 ## Gotchas
 
@@ -378,6 +547,57 @@ inside `page.evaluate` — that is what the driver is for.
   video to the audio's length. cofisample catches this and refuses with the drift
   in seconds — re-run `narrate`, or render `--no-audio`.
 - **`timeout(1)` does not exist on macOS.** Do not use it in scripts here.
+- **Three in-page collectors carry the same field list and none can import it.**
+  `core/probe.mjs`, `core/probe-controls.mjs` and `core/explore-nav.mjs` are all
+  serialised into the browser, so the structural fields the third-party rules
+  read (`role`, `rel`, `ariaExpanded`, `ariaControls`, `href`, `type`,
+  `ariaLabel`, `inForm`, `formInputTypes`) are written out three times. When two
+  of them had it and one did not, every rule in `core/refusals.mjs` was
+  *inverted* for buttons and tabs and the suite stayed green. `core/collectors.test.mjs`
+  is the cheap tripwire (it reads the three files as text and fails if one grows
+  a field the others lack); `driver.mjs thirdparty` is the one that proves it
+  against a real page.
+- **`core/explore-nav.mjs`'s `FORBIDDEN` regex is gone** — it was a fourth copy
+  of the refusal list, answered *before* `mayOperate` on every navigation
+  target, and had drifted five entries behind (`restore defaults`, `revert to
+  defaults`, `upgrade plan`, `place order`, `confirm payment`). It is now
+  `isForbidden` from `core/refusals.mjs`, which also means it matches against
+  `nameForSafety` — so "🗑 Delete" and "##delete_all" are caught, and the old
+  copy tested the raw string and missed both. The reason text still differs by
+  path ("destructive or terminal — not pressed" from `judgeTarget`, the specific
+  sentence from `mayOperate`), so anything matching on it must accept both.
+- **`probe --third-party` dismisses the consent wall and nothing else.** It does
+  not press anything and the policy is not consulted. Without it a probe of a
+  walled site reports what is *under* the overlay, which made the command you
+  reach for to debug a tour disagree with the tour.
+- **Frame 0 of `base.webm` is legitimately the consent wall.** Chromium starts
+  recording when the browser *context* opens, which is before `page.goto` and
+  therefore before `capture.mjs` can dismiss anything. Assert on the **last**
+  frame (`ffmpeg -sseof -1`); a first-frame check fails a healthy run.
+- **A fixture that does not persist its consent choice puts the wall back.** The
+  dismissal happens once, at load. Any beat that navigates — a GET form submit
+  is enough — reloads a static fixture with the wall up again, and the tail of
+  the recording is the overlay. `fixtures/thirdparty.html` writes to
+  `sessionStorage`, which is what a real CMP does.
+- **`python3 -m http.server` 404s any path that is not a file.** A fixture link
+  to `/listing/1` is followed, answered with an error page, and reported as a
+  screen the tour reached. Every fixture href resolves to a file that exists —
+  the pager to `?p=2` on the same file, the cards to `listing.html`.
+- **A `type` beat is not governed by the press policy.** It was governed by
+  nothing at all until this round. If you add a beat kind that operates a
+  control, ask whether it needs `kind` threaded to it — "cofisample refuses X"
+  has to be a statement about cofisample, not about the click path.
+- **`[hidden]` loses to `display: grid`.** A fixture panel marked `hidden` inside
+  a `.cards { display: grid }` rule stays on screen, and the tab that switches to
+  it is then skipped as "pressing it changed nothing on the page" — which reads
+  like a policy refusal and is not one.
+- **The driver works from any cwd; nothing else here does.** `driver.mjs`
+  resolves the repo from its own location, but every other command in this
+  file — `node cli.mjs …`, the Chromium one-liner — is relative to the repo
+  root and fails with `ERR_MODULE_NOT_FOUND` anywhere else.
+- **`tour` registers the profile it writes.** `hc-controls`, `hc-tabs` and
+  `hc-thirdparty` show up in the web UI's picker after a `smoke` run. Harmless,
+  but that is why the picker line grows.
 - **Poll for readiness, never sleep.** `python3 -m http.server` did not answer
   within 1.5s on the first attempt and did on the second.
 - **`shoot`'s second argument is a bare filename, not a path.** It is joined
