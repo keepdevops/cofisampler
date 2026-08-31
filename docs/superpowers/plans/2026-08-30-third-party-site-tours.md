@@ -14,7 +14,8 @@
 
 - Node >= 18. ESM only (`.mjs`, `import`). No new npm dependencies.
 - `npm test` must continue to pass with **no browser, no network and no API key**. No test may contact a live third-party site.
-- Files stay near 250–300 LOC. `core/refusals.mjs` is at 293 lines today and must not grow past ~300; Task 1 makes the room.
+- Files stay near 250–300 LOC. Task 1 makes room in `core/refusals.mjs` by moving the scoring half out.
+- **`core/refusals.mjs` is the documented exception to that ceiling.** After Task 3 it stands at 323 lines and that is accepted: the global rule's efficiency exception covers exactly this case, because the only remaining split would put the third-party answer in two files, and singular ownership of "will cofisample press this" is the property the module exists to hold. Do not split it further, and do not delete reasoning to hit a line count. Every other file keeps to 250–300.
 - `core/refusals.mjs` remains the **single** owner of what cofisample will and will not operate. Do not add a rule to any other file.
 - `core/flags.mjs` is the single source of truth for CLI flags. Never declare a flag in `cli.mjs`.
 - Anything passed to `page.evaluate` is serialised into the browser: every constant it references must be declared **inside** the function. A module-level `const` used there is a `ReferenceError` at probe time, not a build error.
@@ -437,7 +438,9 @@ its label. Transmitting overrides view-only."
 
 **Interfaces:**
 - Consumes: nothing.
-- Produces: every probed control gains `href: string|null`, `role: string|null`, `ariaExpanded: string|null`, `ariaControls: string|null`, `type: string|null`, `inForm: boolean`, `formInputTypes: string[]`.
+- Produces: every probed control gains `href: string|null`, `role: string|null`, `ariaExpanded: string|null`, `ariaControls: string|null`, `type: string|null`, `rel: string|null`, `ariaLabel: string|null`, `inForm: boolean`, `formInputTypes: string[]`.
+
+**This task also closes a spec/plan gap.** The spec lists five structural signals; Tasks 3 implemented four. The fifth — **pagination** — was unreachable because no task collected the fields it needs. This task adds both halves: the `rel` and `ariaLabel` probe fields, and the `viewOnlyByStructure` clause that reads them. Pagination matters more on a listings site than anywhere else: "next page" is frequently an icon with no text at all, so the verb list can never see it.
 
 - [ ] **Step 1: Extend `base()` in the in-page collector**
 
@@ -484,20 +487,53 @@ Everything referenced here must be declared **inside** the evaluated function �
   });
 ```
 
-- [ ] **Step 2: Verify nothing downstream chokes on the wider descriptor**
+- [ ] **Step 2: Extend `viewOnlyByStructure` in `core/refusals.mjs` for pagination**
+
+Write the test first, in `core/refusals.test.mjs`:
+
+```js
+test('pagination is view-only even when it has no text at all', () => {
+  // The case the verb list can never catch: a listings site's next-page control
+  // is routinely a bare chevron with an aria-label and nothing else.
+  assert.equal(mayOperate(ctl({ text: '', rel: 'next', tag: 'a', href: '/p/2' }), THIRD).ok, true);
+  assert.equal(mayOperate(ctl({ text: '›', ariaLabel: 'Next page' }), THIRD).ok, true);
+  assert.equal(mayOperate(ctl({ text: '‹', ariaLabel: 'Previous page' }), THIRD).ok, true);
+  assert.equal(mayOperate(ctl({ text: '2', ariaLabel: 'Go to page 2' }), THIRD).ok, true);
+});
+
+test('an aria-label that is not pagination grants nothing', () => {
+  assert.equal(mayOperate(ctl({ text: '', ariaLabel: 'Contact this agent' }), THIRD).ok, false);
+});
+```
+
+Run `node --test core/refusals.test.mjs`, confirm those fail, then add to `viewOnlyByStructure`:
+
+```js
+  // Pagination. Named separately from the link rule because the control is very
+  // often a bare chevron — no text for VIEW_ONLY to match and frequently not an
+  // <a> either — which is exactly the case a verb list cannot reach.
+  const PAGING = /\b(next|previous|prev|page \d+|go to page)\b/i;
+  const rel = String(control.rel || '').toLowerCase();
+  if (rel === 'next' || rel === 'prev' || rel === 'previous') return true;
+  if (PAGING.test(String(control.ariaLabel || ''))) return true;
+```
+
+Note this runs *after* `transmitsToAPerson`, so the override still holds: a paginated control inside a lead form stays refused.
+
+- [ ] **Step 3: Verify nothing downstream chokes on the wider descriptor**
 
 Run: `npm test`
 Expected: PASS. Watch for a snapshot-style assertion using `deepEqual` on a whole control — if one fails, it is asserting on shape rather than the fields it cares about; narrow the assertion to those fields rather than dropping the new ones.
 
-- [ ] **Step 3: Prove it against a real browser**
+- [ ] **Step 4: Prove it against a real browser**
 
 Run: `node .claude/skills/run-cofisample/driver.mjs smoke`
 Expected: exit 0. This exercises the real in-page collector, which `npm test` never does — a `ReferenceError` from a mis-scoped constant only appears here.
 
-- [ ] **Step 4: Commit**
+- [ ] **Step 5: Commit**
 
 ```bash
-git add core/probe-controls.mjs
+git add core/probe-controls.mjs core/refusals.mjs core/refusals.test.mjs
 git commit -m "feat: probe href, role, aria and form composition per control
 
 The structural half of the third-party allowlist needs these. Collected
@@ -715,24 +751,81 @@ Pass `policy` to `walkApp` and `planTour` in place of `refuse`. Inside `walkApp`
 
 Six files call `mayOperate(x, refuse)`. Each already receives its refuse value as an option; rename it to `policy` and pass it straight through. `core/explore-nav.mjs:349` calls `mayOperate(label)` with no policy at all — that one must now receive the policy, or a third-party tour will still navigate by own-app rules. Trace the value into that function rather than defaulting it.
 
-- [ ] **Step 5: Persist the kind into the scaffolded profile**
+- [ ] **Step 5: Stop `isWorkSurface` calling a third-party screen a work surface**
+
+`isWorkSurface` in `core/refusals-score.mjs` decides whether a screen is where the
+product gets RUN, and `plan-screen.mjs` uses that to type a prompt and press more
+than one control there. Two of its three branches are neutralised in third-party
+mode because `workBoost` returns 0 — but the middle one is not:
+
+```js
+if (buttons.some((b) => isStarter(b.text || '')) && (probe?.inputs || []).length) return true;
+```
+
+A listings site with "Start your search" beside any text field therefore still
+reads as the hero moment. Nothing unsafe follows — every press is still gated by
+`mayOperate` — but the SHOT SELECTION is wrong, and it would film a lead-capture
+screen as the climax of the video.
+
+Write the test first, in `core/plan-screen.test.mjs`:
+
+```js
+test('a start button beside a lead-capture field is not a work surface', () => {
+  assert.equal(isWorkSurface({
+    buttons: [{ text: 'Start your search' }],
+    inputs: [{ text: 'Your email', type: 'email' }],
+  }), false);
+});
+
+test('a start button beside a real query field still is one', () => {
+  assert.equal(isWorkSurface({
+    buttons: [{ text: 'Run' }],
+    inputs: [{ text: 'Prompt', type: 'text' }],
+  }), true);
+});
+
+test('an input with no type recorded is still a query field, as it always was', () => {
+  // Every existing caller predates the `type` field. Absent must keep meaning
+  // "an ordinary text input", or this quietly breaks own-app tours.
+  assert.equal(isWorkSurface({
+    buttons: [{ text: 'Run' }], inputs: [{ text: 'Prompt' }],
+  }), true);
+});
+```
+
+Then require the input to be something you can query by:
+
+```js
+  // The input has to be one you'd SEARCH with. "Start your search" next to an
+  // email field is a lead-capture form wearing a work surface's clothes, and
+  // filming it as the moment the product runs is the wrong closing shot.
+  // Absent `type` keeps its historic meaning — a plain text box.
+  const queryable = (i) => !i.type || /^(text|search|number|range|date)$/i.test(i.type);
+  if (buttons.some((b) => isStarter(b.text || '')) && (probe?.inputs || []).some(queryable)) return true;
+```
+
+This is a refinement of what the branch always meant, so it applies in **both**
+modes rather than being gated on `kind` — an own-app tour has no more business
+calling a newsletter signup its work surface.
+
+- [ ] **Step 6: Persist the kind into the scaffolded profile**
 
 `tourCommand` passes `kind: policy.kind` to `scaffoldProfile`, so the tour that ran under third-party rules writes a profile that will too.
 
-- [ ] **Step 6: Run the tests**
+- [ ] **Step 7: Run the tests**
 
-Run: `node --test core/tour-command.test.mjs core/plan.test.mjs`
+Run: `node --test core/plan.test.mjs core/plan-screen.test.mjs core/refusals.test.mjs`
 Expected: PASS.
 
-- [ ] **Step 7: Full suite**
+- [ ] **Step 8: Full suite**
 
 Run: `npm test`
 Expected: PASS.
 
-- [ ] **Step 8: Commit**
+- [ ] **Step 9: Commit**
 
 ```bash
-git add core/tour-command.mjs core/plan.mjs core/plan-controls.mjs core/explore-nav.mjs core/navigate.mjs core/scaffold.mjs core/driver/native-explore.mjs core/*.test.mjs
+git add core/refusals-score.mjs core/plan-screen.test.mjs core/tour-command.mjs core/plan.mjs core/plan-controls.mjs core/explore-nav.mjs core/navigate.mjs core/scaffold.mjs core/driver/native-explore.mjs core/*.test.mjs
 git commit -m "feat: thread the press policy from tour to every call site
 
 One policy object, built once. --refuse was parsed twice in tourCommand,
