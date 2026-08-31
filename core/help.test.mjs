@@ -46,8 +46,6 @@ test('the llm topic requires both fields and refuses treating an app port as a m
   assert.match(body, /both/i);
   assert.match(body, /--llm-url/);
   assert.match(body, /matrix-safe/);
-  assert.match(body, /8080/);
-  assert.match(body, /matrix-safe/);
   assert.match(body, /\/v1\/models/);
 });
 

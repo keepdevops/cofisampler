@@ -24,19 +24,25 @@
  *
  * Three ways, in ascending order of effort:
  *
- *   1. It speaks the OpenAI chat API (Ollama, vLLM, LM Studio, LiteLLM, Groq,
+ *   1. It speaks the OpenAI chat API (vLLM, LM Studio, LiteLLM, Groq,
  *      Together, Azure, OpenRouter…) — nothing to write:
  *          export COFISAMPLE_LLM_URL=http://localhost:11434/v1
  *          export COFISAMPLE_LLM_MODEL=llama3.1
  *   2. It speaks something else — a profile supplies its own engine object,
  *      the same way it supplies custom actions:
  *          llm: { name: 'mine', available: () => true, complete: async (o) => ({…}) }
- *   3. It deserves to ship with cofisample — add a module here and list it below.
+ *   3. It deserves to ship with cofisample — add a module and list it below,
+ *      in ENGINES if a bare COFISAMPLE_LLM_URL/KEY should reach it, or in
+ *      NAMED_ENGINES (see that constant's own comment) if it has a
+ *      well-known default door instead.
  */
 
 import * as anthropic from './anthropic.mjs';
 import * as openai from './openai.mjs';
 import * as compatible from './compatible.mjs';
+import * as ollama from './ollama.mjs';
+import * as llamaServer from './llama-server.mjs';
+import * as matrixSafe from './matrix-safe.mjs';
 
 /**
  * Order matters: 'auto' takes the first available.
@@ -49,7 +55,21 @@ import * as compatible from './compatible.mjs';
  */
 export const ENGINES = [compatible, anthropic, openai];
 
+/**
+ * Engines with a well-known default door (Ollama's :11434, a llama-server
+ * `cofisample up llama` just started, matrix-safe's :8765) — reachable only
+ * by naming them explicitly (--llm ollama), never by 'auto'.
+ *
+ * A baked-in default URL is not evidence a server is actually listening the
+ * way ENGINES' explicit config is: putting these in the pool 'auto' walks
+ * would mean a fresh clone with nothing configured gets a doomed connection
+ * attempt to localhost:11434 instead of today's "no engine is configured,
+ * here is every fix" message. So the two pools stay separate.
+ */
+export const NAMED_ENGINES = [ollama, llamaServer, matrixSafe];
+
 export const ENGINE_NAMES = ENGINES.map((e) => e.name);
+export const NAMED_ENGINE_NAMES = NAMED_ENGINES.map((e) => e.name);
 
 /** A custom engine is only usable if it actually implements the contract. */
 function assertEngine(engine) {
@@ -81,7 +101,8 @@ function assertEngine(engine) {
  */
 export function resolveLLM(requested, config = {}, extra = []) {
   const custom = extra.map(assertEngine);
-  const all = [...custom, ...ENGINES];
+  const autoPool = [...custom, ...ENGINES];
+  const all = [...autoPool, ...NAMED_ENGINES];
 
   // A profile may hand over an engine object rather than name one.
   if (requested && typeof requested === 'object') return assertEngine(requested);
@@ -100,12 +121,14 @@ export function resolveLLM(requested, config = {}, extra = []) {
     return chosen;
   }
 
-  const found = all.find((e) => e.available(config));
+  // 'auto' only ever walks ENGINES — a NAMED_ENGINES default door is not
+  // evidence it is running, so it must never be reached implicitly.
+  const found = autoPool.find((e) => e.available(config));
   if (found) return found;
 
   throw new Error(
     'llm: no engine is configured. Any ONE of these is enough:\n'
-    + all.map((e) => `  ${e.name}: ${e.unavailableReason(config)}`).join('\n'));
+    + autoPool.map((e) => `  ${e.name}: ${e.unavailableReason(config)}`).join('\n'));
 }
 
 /** Is any engine usable at all? Callers use this to offer an offline path. */

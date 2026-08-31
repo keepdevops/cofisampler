@@ -274,6 +274,21 @@
     </div>
   </dialog>
 
+  <!-- Insert-a-beat: replay the tour up to a point, then pick a real control
+       off the resulting screen. Same screenshot+hotspot picker as Connect,
+       just interactive and fed by /api/beat-candidates instead of /api/probe. -->
+  <dialog id="insertdlg">
+    <h2>Add a beat</h2>
+    <p id="insertsum" class="muted small">reaching that point in the app…</p>
+    <div id="insertshotwrap" class="shotwrap"></div>
+    <p class="muted small">Click a highlighted control to add a beat for it.
+      For a graph connection, click one port then a second, different port —
+      the two picks become a single connect beat.</p>
+    <div class="row">
+      <button id="insertclose" class="ghost">Close</button>
+    </div>
+  </dialog>
+
   <dialog id="helpdlg">
     <form method="dialog">
       <h2>How to</h2>

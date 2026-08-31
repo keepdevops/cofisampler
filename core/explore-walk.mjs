@@ -14,6 +14,7 @@ import { probePage } from './probe.mjs';
 import { digestEvidence } from './evidence.mjs';
 import { signature } from './explore.mjs';
 import { isAdvance, isPlaceName, pickAdvance, FORBIDDEN, collectNav } from './explore-nav.mjs';
+import { optionTargets } from './explore-options.mjs';
 
 /**
  * Press the advance control, if the screen has one.
@@ -37,7 +38,7 @@ export async function pressAdvance(page, settleMs, refuse = [], tried = []) {
       .filter((c) => c.text);
   });
 
-  const hit = pickAdvance(candidates, tried);
+  const hit = pickAdvance(candidates, tried, refuse);
   if (!hit) return null;
 
   // Scoped to things that are actually clickable. A bare getByText matches ANY
@@ -64,16 +65,19 @@ export async function pressAdvance(page, settleMs, refuse = [], tried = []) {
  *
  * @returns the step taken ({ selector, text }) or null
  */
-export async function pressForward(page, settleMs, refuse = [], tried = []) {
+export async function pressForward(page, settleMs, refuse = [], tried = [], opts = {}) {
   let targets = [];
   try {
-    targets = await page.evaluate(collectNav);
+    targets = await page.evaluate(collectNav, { allCards: !!opts.wide });
   } catch {
     return null;   // a page mid-navigation; the caller simply stops here
   }
   const done = new Set(tried.map((t) => String(t).toLowerCase()));
   const hit = targets.find((t) => t.kind === 'forward'
-    && isPlaceName(t.text)
+    // --explore-all-cards: isPlaceName additionally lets a payoff verb (Edit,
+    // Launch, ...) through as a destination, so a screen behind it gets toured.
+    // Off by default: collectNav already excludes those from `forward` there.
+    && (!opts.wide || isPlaceName(t.text, { wide: true }))
     && !done.has(String(t.text).toLowerCase())
     && !FORBIDDEN.test(t.text)
     && !refuse.some((r) => String(t.text).toLowerCase().includes(String(r).toLowerCase())));
@@ -115,10 +119,15 @@ export async function followForward(page, base, opts) {
   let room = budget;
 
   while (room > 0) {
-    // Destinations first (Workspace Prompt →), then corridor verbs (Continue).
-    // Advance-first clicked Save / Launch on the current screen and never left.
-    let step = await pressForward(page, settleMs, refuse, steps.map((x) => x.text));
-    if (!step) step = await pressAdvance(page, settleMs, refuse, steps.map((x) => x.text));
+    // Then a lone button naming a destination. This used to be the LLM's job
+    // alone, which meant deep exploration did nothing at all on a machine with
+    // no model configured — and the application this was written for is exactly
+    // that shape: Configure Agents → Workspace Prompt, one button, no verb.
+    let step = await pressAdvance(page, settleMs, refuse, steps.map((x) => x.text));
+    if (!step) {
+      step = await pressForward(
+        page, settleMs, refuse, steps.map((x) => x.text), { wide: !!opts.exploreAllCards });
+    }
 
     if (!step && opts.useLLM) {
       const here = await probePage(page, { url: page.url(), settleMs: 0, log: () => {} });
@@ -152,6 +161,20 @@ export async function followForward(page, base, opts) {
       continue;
     }
     seen.add(sig);
+
+    // Feed this screen's own breadth back to the outer queue. A screen reached
+    // by depth-first still has a tab strip or a picker of its own — without
+    // this, whatever's only visible from HERE (a "History" link behind a tab
+    // that itself only got reached this way) is never queued at all, because
+    // this screen's signature is now `seen` and the outer loop's own copy of
+    // it — the one whose arrival would normally trigger this exact offer — is
+    // skipped as already toured.
+    if (opts.offerTargets) {
+      const viaSteps = [...steps, step];
+      const rawNav = await page.evaluate(collectNav, opts.navOpts || {});
+      opts.offerTargets(rawNav, { fromHere: true, viaSteps });
+      opts.offerTargets(optionTargets(probe), { fromHere: true, viaSteps });
+    }
 
     steps.push(step);
     found.push({

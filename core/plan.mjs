@@ -203,7 +203,7 @@ export function planTour(opts = {}) {
   // beat left it. Only a global nav button survived. So the press goes inside the
   // screen's own block, last — observation before mutation, exactly the ordering
   // rule scaffold.mjs follows — and the next screen re-navigates from home.
-  const pressLabels = new Set(state.filmedLabels.map((l) => String(l).toLowerCase().trim()));
+  const pressLabels = new Set(state.filmedLabels.map((l) => bareLabel(l).toLowerCase()));
   // And the same control by POSITION, which a label cannot always catch. One
   // physical control can present two identities: macOS Calculator's clear key
   // reports itself as "Clear" while there is input and "All Clear" once there
@@ -241,7 +241,7 @@ export function planTour(opts = {}) {
     const probe = screen.probe;
     const skipCards = isWorkSurface(probe) ? new Set() : pickerCardLabels(probe);
     const fresh = (probe?.buttons || [])
-      .filter((b) => !pressLabels.has(String(b.text || '').toLowerCase().trim()))
+      .filter((b) => !pressLabels.has(bareLabel(b.text || '').toLowerCase()))
       .filter((b) => !skipCards.has(bareLabel(b.text || '').toLowerCase()))
       .filter((b) => {
         const place = placeOf(b);
@@ -316,7 +316,7 @@ export function planTour(opts = {}) {
         if (!click) continue;
         click.label = button.text || click.selector;
         if (arrival) click.needs = arrival.id;
-        pressLabels.add(String(button.text || '').toLowerCase().trim());
+        pressLabels.add(bareLabel(button.text || '').toLowerCase());
         const place = placeOf(button);
         if (place) pressedAt.add(place);
         pressed += 1;

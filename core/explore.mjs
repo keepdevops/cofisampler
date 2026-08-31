@@ -91,31 +91,6 @@ export function needsHome(target, state = {}) {
 }
 
 /**
- * Directed exits first, then rank.
- *
- * After a wizard step, collectNav offers the next corridor button with
- * `fromHere`. Sibling picker cards are still in the queue at a better rank.
- * Sorting by rank alone goes home and clicks another card, which undoes the
- * walk this screen just opened.
- */
-export function preferDirected(a, b) {
-  const af = a?.t?.fromHere ? 0 : 1;
-  const bf = b?.t?.fromHere ? 0 : 1;
-  if (af !== bf) return af - bf;
-  return (a?.rank ?? 0) - (b?.rank ?? 0);
-}
-
-/**
- * One exclusive picker card is enough. Visiting every sibling then
- * `page.goto` home between them is the dead space between chapters; the
- * product is the corridor after the choice, not a catalogue of the grid.
- */
-export function skipSiblingPicker(t, screens = []) {
-  if (t?.kind !== 'card' && t?.kind !== 'option') return false;
-  return screens.some((s) => s.kind === 'card' || s.kind === 'option');
-}
-
-/**
  * What to call a screen. Its name becomes a CHAPTER in the finished video, and
  * the app picker counts screens by distinct name.
  *
@@ -242,7 +217,7 @@ export async function exploreApp(url, opts = {}) {
     const targetKeys = new Set();
     const queue = [];
 
-    const offerTargets = (raw, { fromHere = false } = {}) => {
+    const offerTargets = (raw, { fromHere = false, viaSteps } = {}) => {
       const visited = screens.map((s) => s.name);
       for (const t of raw) {
         const key = targetKey(t);
@@ -255,14 +230,30 @@ export async function exploreApp(url, opts = {}) {
         targetKeys.add(key);
         const boost = flowRankBoost(opts.knowledge, visited, t.text);
         queue.push({
-          t: fromHere ? { ...t, fromHere: true } : t,
+          // `viaSteps` is the path from the front door to the screen this was
+          // offered from — see the queue-processing loop below for why a
+          // `fromHere` target cannot just be clicked from wherever the walk
+          // happens to be standing once its turn comes up.
+          t: fromHere ? { ...t, fromHere: true, viaSteps } : t,
           rank: j.rank - boost,
         });
       }
-      queue.sort(preferDirected);
+      // Rank alone, stable — a `fromHere` tier that jumps directed exits ahead
+      // of already-queued siblings sounds right, but the queue is walked by a
+      // simple `queue[qi++]` cursor: re-sorting the WHOLE array (not just the
+      // unprocessed tail) on every arrival moves a newly-appended item into a
+      // slot at or before `qi` that the cursor has already passed and will
+      // never read again. On a real app that stranded "Workspace Prompt" —
+      // offered, accepted, ranked, and never once dequeued — while a sibling
+      // card two tiers "worse" got reprocessed a second time because the
+      // reshuffle moved it back into the unread tail. Equal-rank items keep
+      // insertion order under a stable sort, so anything appended mid-walk
+      // simply joins the end of the line, exactly where `qi` will reach it.
+      queue.sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0));
     };
 
-    offerTargets(await page.evaluate(collectNav));
+    const navOpts = { allCards: !!opts.exploreAllCards };
+    offerTargets(await page.evaluate(collectNav, navOpts));
     offerTargets(optionTargets(home));
     log(`  ${queue.length} place(s) to look, ${skipped.length} skipped`);
 
@@ -283,18 +274,34 @@ export async function exploreApp(url, opts = {}) {
         skipped.push(`${t.text} — stopped at --max-screens ${maxScreens}`);
         continue;
       }
-      if (skipSiblingPicker(t, screens)) {
-        skipped.push(`${t.text} — one picker card is enough; going deeper instead`);
-        continue;
-      }
-
       let beforeSig;
       let beforeUrl;
       try {
         // Go back BEFORE measuring. Measuring first would compare this target's
         // result against a screen the walk was about to leave anyway, and every
         // card would then look like it had changed something.
-        if (needsHome(t, { atHome })) {
+        if (t.viaSteps?.length) {
+          // A `fromHere` target offered from a screen reached by several
+          // clicks — a tab, a card, a followForward excursion — is not
+          // reachable from wherever the walk happens to stand once its turn
+          // in the queue comes up; plenty of other targets are tried in
+          // between. Replay the path that reached it, from the front door,
+          // rather than assume the walk is still standing where it was
+          // offered. Without this every such target reliably failed as
+          // "could not open" the moment the walk moved past the screen it
+          // lived on — discovered and queued correctly, never actually tried.
+          await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20000 });
+          await page.waitForTimeout(settleMs);
+          for (const via of t.viaSteps) {
+            if (via.action === 'selectOption') await pickOption(page, via);
+            else {
+              await page.locator(via.selector).filter({ hasText: via.text }).first()
+                .click({ timeout: 8000 });
+            }
+            await page.waitForTimeout(settleMs);
+          }
+          atHome = false;
+        } else if (needsHome(t, { atHome })) {
           await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20000 });
           await page.waitForTimeout(settleMs);
           atHome = true;
@@ -333,12 +340,22 @@ export async function exploreApp(url, opts = {}) {
       // after it films the wrong screen: on a real React app that was 5 of 19
       // beats, all downstream of three such gotos. `tab` is excluded because
       // plan-screen has a tabTo branch that already returns to one properly.
-      const steps = t.kind === 'card' || t.kind === 'forward' || t.kind === 'option'
-        ? [{
-          selector: t.selector,
-          text: t.text,
-          ...(t.kind === 'option' ? { action: 'selectOption', option: t.option || t.text } : {}),
-        }] : [];
+      // `t.viaSteps`, when present, is how this particular click was reached —
+      // it was just replayed above. Without prepending it here, `steps` (and
+      // therefore this screen's OWN `arrived.steps`, and everything offered
+      // `fromHere` below) would carry only the last hop: a target discovered
+      // from THIS screen and later replayed the same way would jump straight
+      // from the front door to its own final click, skipping every screen in
+      // between — exactly the bug this replay exists to fix, one level deeper.
+      const steps = [
+        ...(t.viaSteps || []),
+        ...(t.kind === 'card' || t.kind === 'forward' || t.kind === 'option'
+          ? [{
+            selector: t.selector,
+            text: t.text,
+            ...(t.kind === 'option' ? { action: 'selectOption', option: t.option || t.text } : {}),
+          }] : []),
+      ];
 
       // Select-then-advance: the card changed nothing, so look for the control
       // that moves the wizard on before concluding this is a dead end.
@@ -386,8 +403,8 @@ export async function exploreApp(url, opts = {}) {
       log(`  + ${t.kind === 'tab' ? 'tab' : 'screen'}: ${t.text}`);
 
       const before = queue.length;
-      offerTargets(await page.evaluate(collectNav), { fromHere: true });
-      offerTargets(optionTargets(probe), { fromHere: true });
+      offerTargets(await page.evaluate(collectNav, navOpts), { fromHere: true, viaSteps: arrived.steps });
+      offerTargets(optionTargets(probe), { fromHere: true, viaSteps: arrived.steps });
       if (queue.length > before) {
         log(`  · ${queue.length - before} more place(s) from ${arrived.name}`);
       }
@@ -409,6 +426,18 @@ export async function exploreApp(url, opts = {}) {
           llm: opts.llm,
           llmConfig: opts.llmConfig,
           engines: opts.engines,
+          // A screen followForward reaches by depth-first still deserves the
+          // BREADTH pass this one screen offer already gets: whatever it can
+          // see from there (a tab strip, another picker) gets queued for the
+          // outer loop rather than only ever chained one step further. Without
+          // this a screen "claimed" by the depth walk marks its signature
+          // `seen` and the outer queue's own copy of it is skipped as already
+          // toured — so its own offerTargets call never runs, and anything only
+          // visible from THAT screen (a "History" link behind a tab, say) is
+          // never queued at all.
+          offerTargets: (raw, o) => offerTargets(raw, o),
+          navOpts,
+          exploreAllCards: opts.exploreAllCards,
         }));
       }
     }
