@@ -142,3 +142,18 @@ test('a usable voice reports what it will actually say it with', () => {
   assert.equal(out.problem, undefined);
   assert.match(out.line, /say\//, `expected an engine/voice line, got "${out.line}"`);
 });
+
+/* ── kind ─────────────────────────────────────────────────────────────────── */
+
+test('doctor names the kind, and a third-party profile gets no startup nag', async () => {
+  // "bring this application up first" is nonsense advice for a site someone
+  // else runs, and the kind is the line that answers "what will this press?"
+  // before a walk that cannot be taken back.
+  const own = await loggedLines({ startup: ['npm run dev'] });
+  assert.match(own, /^kind\s+own-app$/m);
+  assert.match(own, /to bring this application up first/);
+
+  const third = await loggedLines({ kind: 'third-party', startup: ['npm run dev'] });
+  assert.match(third, /^kind\s+third-party\s+·\s+a site we do not own/m);
+  assert.doesNotMatch(third, /to bring this application up first/);
+});

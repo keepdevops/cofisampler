@@ -87,6 +87,12 @@ export async function doctor(profile, flags = {}, log = (m) => process.stdout.wr
       `assertSelectors=${profile.assertSelectors ? 'yes' : 'no'} ` +
       `preflight=${profile.preflight ? 'yes' : 'no'}`);
   log(`actions      ${Object.keys(profile.actions).length} custom`);
+  // Defaulted rather than trusted: doctor is also handed profile-shaped objects
+  // that never went through loadProfile (the web UI, the tests), and printing
+  // "kind undefined" reads like a broken profile when it is an ordinary one.
+  const kind = profile.kind || 'own-app';
+  log(`kind         ${kind}${kind === 'third-party'
+    ? '  · a site we do not own — allowlist press policy' : ''}`);
   // Reported, never verified here: confirming it needs a rendered page, and
   // doctor is browser-free on purpose — that is why it costs a second. capture
   // does the comparing, before it films anything. Showing the expectation is
@@ -103,7 +109,9 @@ export async function doctor(profile, flags = {}, log = (m) => process.stdout.wr
     const ok = existsSync(profile.storageState);
     log(`session      ${profile.storageState} ${ok ? '(present)' : '(MISSING — run: cofisample login)'}`);
   }
-  if (profile.startup.length > 0) {
+  // Nothing to boot on a site someone else runs, so the "bring this app up
+  // first" block would be nonsense advice for a third-party profile.
+  if (kind !== 'third-party' && profile.startup.length > 0) {
     log('');
     log('to bring this application up first:');
     for (const step of profile.startup) log(`  · ${step}`);

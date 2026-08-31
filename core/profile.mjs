@@ -11,6 +11,11 @@
  *   export default {
  *     name: 'my-app',                     // used in logs and by the player
  *     beats: './capture/beats.json',      // relative to the profile file
+ *     kind: 'own-app',                    // or 'third-party': a public site we
+ *                                         //   do not own. Recorded HERE rather
+ *                                         //   than on the tour flag so it
+ *                                         //   sticks to the site for every
+ *                                         //   later build.
  *     actions: { ...customActions },      // merged OVER the built-ins
  *     themeTokens: '../src/styles/tokens.css',          // optional
  *     work: './work',                     // optional, defaults to <profile>/work
@@ -107,6 +112,14 @@ export async function loadProfile(profilePath) {
     throw new Error(
       `cofisample: profile ${p.name}: "startup" must be a string or an array of steps`);
   }
+  // Whose application this is. It decides what cofisample will press, so a typo
+  // must not read as "not third-party" — 'thirdparty' would then quietly tour
+  // someone else's site under own-app rules and press its Contact button.
+  if (p.kind !== undefined && p.kind !== 'own-app' && p.kind !== 'third-party') {
+    throw new Error(
+      `cofisample: profile ${p.name}: "kind" must be 'own-app' or 'third-party' `
+      + `(got ${JSON.stringify(p.kind)}) — delete the field for an app you own`);
+  }
   if (p.narration !== undefined
       && (typeof p.narration !== 'object' || p.narration === null || Array.isArray(p.narration))) {
     throw new Error(
@@ -167,6 +180,9 @@ export async function loadProfile(profilePath) {
     beatsPath,
     spec,
     actions: p.actions || {},
+    // Defaulted, not required: every profile written before third-party mode
+    // existed omits it, and an app you own is the overwhelming case.
+    kind: p.kind || 'own-app',
     themeTokens: p.themeTokens ? fromProfile(dir, p.themeTokens) : null,
     work: fromProfile(dir, p.work || 'work'),
     dist: fromProfile(dir, p.dist || 'dist'),

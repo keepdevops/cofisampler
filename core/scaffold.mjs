@@ -277,8 +277,45 @@ function fingerprintSource(print) {
   return JSON.stringify(print, null, 2).split('\n').join('\n  ');
 }
 
-function profileSource(name, url, ready, themeTokens, print, driver = {}) {
-  const startup = startupSteps(driver, name, url).map((step) => `    '${step.replace(/'/g, "\\'")}',`).join('\n');
+function profileSource(name, url, ready, themeTokens, print, driver = {}, kind = 'own-app') {
+  const third = kind === 'third-party';
+  // Nothing to boot: it is someone else's site and it is already running.
+  // Emitted as an empty literal rather than omitted, so the file still shows
+  // the field and doctor's "bring this app up first" block stays silent.
+  const startup = third ? '' : startupSteps(driver, name, url).map((step) => `    '${step.replace(/'/g, "\\'")}',`).join('\n');
+  const startupBlock = third
+    ? '  // Someone else runs this one, so there is nothing for you to start.\n  startup: [],'
+    : `  // How a person brings this app up before a capture. cofisample films a LIVE UI,
+  // so fill this in — doctor, the wizard and the web UI all show it.
+  startup: [
+${startup}
+  ],`;
+  const kindBlock = third
+    ? `
+  // This is a site we do NOT own. cofisample presses only what provably changes
+  // what you see — never a control that emails an agent, books a viewing or
+  // creates an account. See VIEW_ONLY in core/refusals.mjs.
+  //
+  // On the profile rather than only on the --third-party flag, so it sticks:
+  // a later \`cofisample build --profile .\` cannot quietly run under own-app
+  // rules because someone forgot a flag.
+  kind: 'third-party',
+`
+    : '';
+  // A site you do not control is redesigned without telling you, so a renamed
+  // nav item must not stop a re-film. Advisory here, fatal for an app you own.
+  const printNote = third
+    ? `  // What this site looked like when the profile was scaffolded. For a site we
+  // do not own this is a WARNING, not a refusal — someone else redesigns it on
+  // their schedule, and a renamed tab is not a reason to refuse to film.
+  fingerprint: ${fingerprintSource(print)},`
+    : `  // What this application looked like when the profile was scaffolded. capture
+  // compares it against whatever is answering the URL and refuses a DIFFERENT
+  // app before it films one — two apps in one repository can easily share a
+  // port, and every beat of the wrong one runs perfectly. Only wholesale
+  // disagreement refuses: a renamed title or an added tab is fine. Delete this
+  // to turn the check off.
+  fingerprint: ${fingerprintSource(print)},`;
   const theme = themeTokens
     ? `\n  // Captions are coloured from your app's own design tokens.\n  themeTokens: '${themeTokens}',`
     : `\n  // No design tokens given, so captions use cofisample's neutral palette.\n  // Point this at your app's CSS custom properties to match your brand:\n  // themeTokens: '../path/to/tokens.css',`;
@@ -306,24 +343,14 @@ function profileSource(name, url, ready, themeTokens, print, driver = {}) {
 export default {
   name: '${name}',
   beats: './beats.json',
-
-  // How a person brings this app up before a capture. cofisample films a LIVE UI,
-  // so fill this in — doctor, the wizard and the web UI all show it.
-  startup: [
-${startup}
-  ],
+${kindBlock}
+${startupBlock}
 ${theme}
 
   // Must be visible once the app has booted, or the run fails fast.
   ready: '${ready}',
 
-  // What this application looked like when the profile was scaffolded. capture
-  // compares it against whatever is answering the URL and refuses a DIFFERENT
-  // app before it films one — two apps in one repository can easily share a
-  // port, and every beat of the wrong one runs perfectly. Only wholesale
-  // disagreement refuses: a renamed title or an added tab is fine. Delete this
-  // to turn the check off.
-  fingerprint: ${fingerprintSource(print)},
+${printNote}
 
   // \`cofisample build\` speaks the captions and writes dist/hero.srt (LinkedIn
   // takes it on upload) and dist/hero.vtt (Cloudflare Stream, and the player's
@@ -380,7 +407,11 @@ ${theme}
 /**
  * Write a profile directory.
  *
- * @param opts { dir, name, probe, themeTokens, force, log, proposal, title }
+ * @param opts { dir, name, probe, themeTokens, force, log, proposal, title, kind }
+ *   kind      'own-app' (default) or 'third-party'. Written INTO the profile,
+ *             not just used here: a --third-party tour that only set the press
+ *             policy for its own run would leave a profile that the next
+ *             `cofisample build --profile .` runs under own-app rules.
  *   proposal  an already-built { beats, notes }, so a caller that has run the
  *             dialogue writer over the proposed beats can scaffold the written
  *             version instead of the plain one. Omitted, the beats are proposed
@@ -413,7 +444,8 @@ export function scaffoldProfile(opts) {
 
   mkdirSync(dir, { recursive: true });
   writeFileSync(profilePath,
-    profileSource(name, probe.url, ready, themeTokens, fingerprint(probe), opts.driver || {}));
+    profileSource(name, probe.url, ready, themeTokens, fingerprint(probe), opts.driver || {},
+      opts.kind || 'own-app'));
   writeFileSync(beatsPath, `${JSON.stringify({
     $comment: `Scaffolded by cofisample init from ${probe.url}. Edit captions and timings here.`,
     // title/tagline are what the preview player calls this app. Seeded from the
