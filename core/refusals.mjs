@@ -70,11 +70,9 @@ export const NOISE = /(cookie|analytics|newsletter|remember me)/i;
  * stranger's CRM that no re-run removes.
  *
  * So third-party mode refuses by default and permits by proof. The verbs below
- * are the half that is easy to read; the structural half is the half that
- * actually carries it, because every site has its own word for "Search" and no
- * verb list survives contact with the tenth one. Structure is not read here yet
- * — `mayOperate` accepts a control object already so that the call sites can be
- * fixed once, but it still rules only on the label.
+ * are the half that is easy to read; `viewOnlyByStructure` below is the half
+ * that actually carries it, because every site has its own word for "Search"
+ * and no verb list survives contact with the tenth one.
  *
  * Matched against `bareLabel` like every other rule here, so "🔍 Search" is a
  * search box and not an unknown control.
@@ -85,6 +83,55 @@ export const VIEW_ONLY = new RegExp(
   + '|back|skip|zoom|street ?view|tour photos)\\b',
   'i',
 );
+
+/** Input types that mean a form collects a way to reach a person. */
+const CONTACT_INPUT = /^(email|tel|password)$/i;
+/** Input types that mean a form asks a question about the site's own data. */
+const QUERY_INPUT = /^(text|search|number|range|date)$/i;
+
+/**
+ * Why this control would send something to a person, or null if it would not.
+ *
+ * Checked first, because the label is the part the site's copywriter controls
+ * and the form around it is not: "Search homes near me" over an email field is
+ * a lead capture wearing a search button's clothes. A reason rather than a
+ * boolean, for the same purpose `mayOperate` returns one.
+ */
+function transmitsToAPerson(control) {
+  if (!control) return null;
+  const href = String(control.href || '');
+  if (/^(mailto|tel|sms):/i.test(href)) return 'is a direct line to a person';
+  const types = [].concat(control.formInputTypes || []);
+  if (control.inForm && types.some((t) => CONTACT_INPUT.test(t))) {
+    return 'sits in a form that collects an email, phone number or password';
+  }
+  // A submit with nothing to query is submitting something else — a signup, a
+  // callback request, a saved alert. Refuse it rather than guess which.
+  if (control.inForm && String(control.type || '') === 'submit'
+      && !types.some((t) => QUERY_INPUT.test(t))) {
+    return 'submits a form with nothing in it to search by';
+  }
+  return null;
+}
+
+/**
+ * Structure that can only change what is displayed.
+ *
+ * This is what stops the allowlist being a losing game of guessing each site's
+ * word for "Search". A link is a destination, a tab is a destination, a
+ * disclosure reveals what the page already held; none of them reach anyone,
+ * whatever they were called. A control carrying none of these fields falls
+ * through to the verb list, so a driver that never collects them loses nothing.
+ */
+function viewOnlyByStructure(control) {
+  if (!control) return false;
+  const href = String(control.href || '');
+  if (control.tag === 'a' && href && !/^(mailto|tel|sms|javascript):/i.test(href)) return true;
+  if (String(control.role || '') === 'tab') return true;
+  if (control.ariaExpanded !== undefined && control.ariaExpanded !== null) return true;
+  if (control.ariaControls) return true;
+  return false;
+}
 
 // The scoring half lives in its own file for size — see core/refusals-score.mjs.
 // Re-exported here because refusals.mjs is the address every caller already
@@ -254,13 +301,23 @@ export function mayOperate(labelOrControl, policy = []) {
   // three checks above are about what breaks a recording and apply everywhere;
   // this one is about whose site it is. Inside the branch, and nowhere else — a
   // gate one line further out would make own-app mode press nothing at all.
-  if (kind === 'third-party' && !VIEW_ONLY.test(bare)) {
-    return {
-      ok: false,
-      reason: `"${label}" is not a view-only control on a site we do not own `
-        + '— third-party mode presses only what changes what you see. '
-        + "Set kind: 'own-app' on the profile if this really is your site.",
-    };
+  if (kind === 'third-party') {
+    // Order is the whole design. Transmitting structure is asked first so it
+    // OVERRIDES view-only wording; only then may structure grant a pass; the
+    // verb list is the last resort, for controls the probe described thinly.
+    const transmit = transmitsToAPerson(control);
+    if (transmit) {
+      return { ok: false, reason: `"${label}" ${transmit} — refused: it transmits rather than changes the view` };
+    }
+    if (viewOnlyByStructure(control)) return { ok: true };
+    if (!VIEW_ONLY.test(bare)) {
+      return {
+        ok: false,
+        reason: `"${label}" is not a view-only control on a site we do not own `
+          + '— third-party mode presses only what changes what you see. '
+          + "Set kind: 'own-app' on the profile if this really is your site.",
+      };
+    }
   }
   return { ok: true };
 }

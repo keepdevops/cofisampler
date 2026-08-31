@@ -74,3 +74,54 @@ test('a control object is ruled on by its text, in either mode', () => {
   assert.equal(mayOperate({ selector: '#x' }, THIRD).ok, false);
   assert.ok(VIEW_ONLY instanceof RegExp);
 });
+
+// Structure, from Task 3 on. `ctl()` builds the probe's descriptor shape with a
+// deliberately unremarkable label, so every assertion below is about the fields
+// rather than about the word.
+const ctl = (over = {}) => ({ text: 'Go', tag: 'button', selector: '#g', ...over });
+
+test('a same-origin link is view-only whatever it is called', () => {
+  assert.equal(mayOperate(ctl({ text: 'Homes in Austin', tag: 'a', href: '/austin' }), THIRD).ok, true);
+});
+
+test('a mailto or tel link reaches a human, so it is refused', () => {
+  assert.equal(mayOperate(ctl({ text: 'Homes', tag: 'a', href: 'mailto:x@y.com' }), THIRD).ok, false);
+  assert.equal(mayOperate(ctl({ text: 'Homes', tag: 'a', href: 'tel:+15551234' }), THIRD).ok, false);
+});
+
+test('tabs and disclosures are view-only whatever they are called', () => {
+  assert.equal(mayOperate(ctl({ text: 'Overview', role: 'tab' }), THIRD).ok, true);
+  assert.equal(mayOperate(ctl({ text: 'Neighborhood', ariaExpanded: 'false' }), THIRD).ok, true);
+  assert.equal(mayOperate(ctl({ text: 'Amenities', ariaControls: 'panel-3' }), THIRD).ok, true);
+});
+
+test('transmitting structure beats view-only wording — the override', () => {
+  // A "Search" button inside a lead-capture form. The verb says press it; the
+  // form says it will email someone. The form wins.
+  const v = mayOperate(
+    ctl({ text: 'Search', inForm: true, formInputTypes: ['text', 'email'] }), THIRD);
+  assert.equal(v.ok, false);
+  assert.match(v.reason, /transmit/i);
+});
+
+test('a search form of plain text inputs is fine', () => {
+  assert.equal(mayOperate(
+    ctl({ text: 'Search', inForm: true, formInputTypes: ['text', 'search'] }), THIRD).ok, true);
+});
+
+test('a submit button in a form with nothing to search is refused', () => {
+  assert.equal(mayOperate(
+    ctl({ text: 'Go', type: 'submit', inForm: true, formInputTypes: ['checkbox'] }), THIRD).ok, false);
+});
+
+test('structure is ignored entirely in own-app mode', () => {
+  assert.equal(mayOperate(
+    ctl({ text: 'Send', inForm: true, formInputTypes: ['email'] }), []).ok, true);
+});
+
+test('a control carrying none of the new fields still falls back to the verbs', () => {
+  // Task 4 makes the probe supply them; until then — and for any driver that
+  // never will — a bare descriptor must rule exactly as its label did before.
+  assert.equal(mayOperate({ text: 'Search', selector: '#s' }, THIRD).ok, true);
+  assert.equal(mayOperate({ text: 'Contact agent', selector: '#c' }, THIRD).ok, false);
+});
