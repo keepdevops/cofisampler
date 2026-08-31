@@ -59,6 +59,33 @@ export const SPENDS = /^(pay|purchase|buy|checkout|subscribe|upgrade plan|place 
  */
 export const NOISE = /(cookie|analytics|newsletter|remember me)/i;
 
+/**
+ * What cofisample may press on a site it does NOT own.
+ *
+ * The inverse of everything else in this file, and deliberately so. On your own
+ * app the question is "would this break the recording?", and the answer is
+ * almost always no — pressing things is the product. On someone else's site the
+ * question is "does this reach a person?", and the cost of getting it wrong is
+ * not a broken take: it is a real message to a real estate agent, and a row in a
+ * stranger's CRM that no re-run removes.
+ *
+ * So third-party mode refuses by default and permits by proof. The verbs below
+ * are the half that is easy to read; the structural half is the half that
+ * actually carries it, because every site has its own word for "Search" and no
+ * verb list survives contact with the tenth one. Structure is not read here yet
+ * — `mayOperate` accepts a control object already so that the call sites can be
+ * fixed once, but it still rules only on the label.
+ *
+ * Matched against `bareLabel` like every other rule here, so "🔍 Search" is a
+ * search box and not an unknown control.
+ */
+export const VIEW_ONLY = new RegExp(
+  '^(?:search|find|filter|sort|view|show|see|more|less|next|prev|previous|page'
+  + '|expand|collapse|open|close|map|list|grid|photos?|gallery|details?|compare'
+  + '|back|skip|zoom|street ?view|tour photos)\\b',
+  'i',
+);
+
 // The scoring half lives in its own file for size — see core/refusals-score.mjs.
 // Re-exported here because refusals.mjs is the address every caller already
 // knows, and a split that forced twenty import rewrites would be a worse file
@@ -164,6 +191,25 @@ export function refusedByUser(refuse, label) {
 }
 
 /**
+ * The second parameter of `mayOperate`, in either shape it may arrive in.
+ *
+ * An array is the historic `--refuse` list and stays supported because every
+ * existing call site passes one. Widening the parameter rather than adding a
+ * second function is the point: two entry points would be two answers to "will
+ * cofisample press this", which is the exact drift this module was created to
+ * end.
+ *
+ * @returns { refuse: string[], kind: 'own-app' | 'third-party' }
+ */
+export function normalisePolicy(policy) {
+  if (Array.isArray(policy)) return { refuse: policy, kind: 'own-app' };
+  if (policy && typeof policy === 'object') {
+    return { refuse: [].concat(policy.refuse || []), kind: policy.kind || 'own-app' };
+  }
+  return { refuse: [], kind: 'own-app' };
+}
+
+/**
  * May cofisample operate this control?
  *
  * The single question every path asks. Returns a reason rather than a boolean,
@@ -171,11 +217,18 @@ export function refusedByUser(refuse, label) {
  * indistinguishable from one the probe never saw — and that ambiguity has cost
  * real debugging time here.
  *
- * @param label   the control's visible text
- * @param refuse  extra labels the user asked to leave alone (`--refuse`)
+ * @param labelOrControl  the control's visible text, or the probe's whole
+ *   descriptor — taking both means a caller cannot forget to unwrap `.text`,
+ *   which is how a control object once evaluated as an unrecognised label and
+ *   sailed past all three refusals
+ * @param policy  `--refuse` labels as an array, or `{ refuse, kind }`
  * @returns { ok: true } | { ok: false, reason: string }
  */
-export function mayOperate(label, refuse = []) {
+export function mayOperate(labelOrControl, policy = []) {
+  const { refuse, kind } = normalisePolicy(policy);
+  const control = (labelOrControl && typeof labelOrControl === 'object')
+    ? labelOrControl : null;
+  const label = control ? (control.text ?? '') : labelOrControl;
   // The three refusal patterns are matched against what NAMES the control,
   // which is what it displays — except when it displays nothing at all.
   const bare = nameForSafety(label);
@@ -196,6 +249,18 @@ export function mayOperate(label, refuse = []) {
   }
   if (SPENDS.test(bare)) {
     return { ok: false, reason: `"${label}" moves real money — refused` };
+  }
+  // Last, so safety outranks the allowlist rather than competing with it. The
+  // three checks above are about what breaks a recording and apply everywhere;
+  // this one is about whose site it is. Inside the branch, and nowhere else — a
+  // gate one line further out would make own-app mode press nothing at all.
+  if (kind === 'third-party' && !VIEW_ONLY.test(bare)) {
+    return {
+      ok: false,
+      reason: `"${label}" is not a view-only control on a site we do not own `
+        + '— third-party mode presses only what changes what you see. '
+        + "Set kind: 'own-app' on the profile if this really is your site.",
+    };
   }
   return { ok: true };
 }
