@@ -19,6 +19,7 @@
 import { pageHelpers } from './page-helpers.mjs';
 import { writeFileSync, mkdirSync, renameSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { markFailedBeat } from './gaps.mjs';
 import { launchRecorder } from './browser.mjs';
 import { startApp } from './serve-app.mjs';
 import { installCursor } from './cursor.mjs';
@@ -234,6 +235,11 @@ export async function runCapture(profile, opts = {}) {
         timeline.failures.push({
           id: beat.id, error, offers, candidates: offers.map((o) => o.selector),
         });
+        // The film it burned. A beat that cannot find its control waits out the
+        // full locator timeout with the picture rolling, and that stretch is the
+        // definition of dead air: nothing on screen changed while it waited.
+        // Marked, not shortened — degap cuts it and re-times every later beat.
+        markFailedBeat(timeline.gaps, { from: start, to: since(), id: beat.id, log });
       }
 
       // OUTSIDE the catch, matching core/driver/native-capture.mjs. A failed beat
