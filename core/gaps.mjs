@@ -68,3 +68,33 @@ export function markFailedBeat(gaps, { from, to, id, log } = {}) {
     log,
   });
 }
+
+/**
+ * Everything before the first beat: launching, loading, settling.
+ *
+ * The recording starts when the browser context does, so the app's whole load
+ * is on film — a still page with no caption over it, which is what the video
+ * opens on. Measured on a real site: 3.8s on a warm run, 18.5s on a cold one,
+ * and neither is anything a viewer needs to sit through.
+ *
+ * This stretch belongs to no beat, which is exactly why it survived until now:
+ * every other gap is marked by the beat that waited, and there is no beat here
+ * to do the marking.
+ *
+ * The LEADER is kept. capture holds a moment of clean UI before anything moves
+ * so the encode never opens on a half-painted frame, and that hold is the tail
+ * of this stretch — cutting it would reintroduce the thing it exists to prevent.
+ *
+ * @param opts { until, leader, log } — `until` is when the first beat begins
+ */
+export function markPreroll(gaps, { until, leader = 1.2, log } = {}) {
+  return markDeadAir(gaps, {
+    from: 0,
+    to: until,
+    reason: 'before the first beat — the app was still loading',
+    keepHead: 0,          // the head is the least watchable part: a blank page
+    keepTail: leader,
+    minGap: 1.0,
+    log,
+  });
+}

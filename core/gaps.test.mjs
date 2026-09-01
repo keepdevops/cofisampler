@@ -11,7 +11,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { markDeadAir, markFailedBeat } from './gaps.mjs';
+import { markDeadAir, markFailedBeat, markPreroll } from './gaps.mjs';
 
 test('a stretch of waiting is marked, with context kept at each end', () => {
   const gaps = [];
@@ -50,4 +50,33 @@ test('a beat that failed at once leaves nothing to cut', () => {
   const gaps = [];
   assert.equal(markFailedBeat(gaps, { from: 12, to: 12.4, id: 'x' }), null);
   assert.equal(gaps.length, 0);
+});
+
+test('the load before the first beat is cut, and the leader is kept', () => {
+  // Measured on www.cofibrain.com: 3.8s of page load before the first beat on a
+  // warm run, 18.5s on a cold one. Either way it is a still page with no caption
+  // on it, and the video opens on it.
+  const gaps = [];
+  const gap = markPreroll(gaps, { until: 3.8, leader: 1.2 });
+  assert.ok(gap, 'a 3.8s head with a 1.2s leader has 2.6s to cut');
+  assert.equal(gap.from, 0, 'the head is trimmed, not spliced in the middle');
+  assert.ok(Math.abs(gap.to - 2.6) < 0.001, `kept ${(3.8 - gap.to).toFixed(1)}s of leader`);
+});
+
+test('a cold start is cut down to the same leader as a warm one', () => {
+  const gaps = [];
+  const gap = markPreroll(gaps, { until: 18.5, leader: 1.2 });
+  assert.equal(gap.from, 0);
+  assert.ok(Math.abs(gap.to - 17.3) < 0.001);
+});
+
+test('a pre-roll no longer than its own leader is left alone', () => {
+  const gaps = [];
+  assert.equal(markPreroll(gaps, { until: 1.6, leader: 1.2 }), null);
+  assert.equal(gaps.length, 0);
+});
+
+test('the pre-roll cut says what it was, so degap log is readable', () => {
+  const gap = markPreroll([], { until: 10, leader: 1.2 });
+  assert.match(gap.reason, /before the first beat|loading/i);
 });

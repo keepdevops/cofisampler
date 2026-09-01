@@ -19,7 +19,7 @@
 import { pageHelpers } from './page-helpers.mjs';
 import { writeFileSync, mkdirSync, renameSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { markFailedBeat } from './gaps.mjs';
+import { markFailedBeat, markPreroll } from './gaps.mjs';
 import { launchRecorder } from './browser.mjs';
 import { startApp } from './serve-app.mjs';
 import { installCursor } from './cursor.mjs';
@@ -46,6 +46,9 @@ import { assertOpenDoor } from './access.mjs';
  * @param beat  the authored beat from beats.json
  * @param at    { start, end, box, fromBox, toBox, error } measured during the run
  */
+/** The clean-UI hold before the first beat — kept in the cut, see markPreroll. */
+const LEADER_MS = 1200;
+
 const roundBox = (box) => box ? {
   x: Math.round(box.x), y: Math.round(box.y),
   width: Math.round(box.width), height: Math.round(box.height),
@@ -202,7 +205,12 @@ export async function runCapture(profile, opts = {}) {
     await installCursor(page);
     // Leader: a beat of clean UI before anything moves, so the encoded video
     // never opens on a half-painted frame.
-    await page.waitForTimeout(1200);
+    await page.waitForTimeout(LEADER_MS);
+
+    // Everything before this point — launch, load, settle — is on film and
+    // belongs to no beat, which is why no beat ever marked it. The leader above
+    // is kept; the load in front of it is not.
+    markPreroll(timeline.gaps, { until: since(), leader: LEADER_MS / 1000, log });
 
     for (let i = 0; i < beats.length; i++) {
       const beat = beats[i];
