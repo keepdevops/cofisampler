@@ -213,6 +213,9 @@ export const COMMANDS = {
       llm: LLM_ENGINE,
       'llm-url': LLM_URL,
       'llm-model': LLM_MODEL,
+      // A site we do not own. Inverts the press policy to an allowlist and
+      // relaxes startup/fingerprint, which assume an app you can boot.
+      'third-party': { type: 'boolean', doc: 'a public site you do not own: press only what changes the view' },
       'theme-tokens': { arg: 'FILE', doc: 'CSS/JSON design tokens to style captions from' },
       'storage-state': { arg: 'FILE', doc: 'a session saved by login, for apps behind auth' },
     },
@@ -257,6 +260,9 @@ export const COMMANDS = {
       'path-only': { type: 'boolean', doc: 'film only the --path route, skipping discovery' },
       force: { type: 'boolean', doc: 'overwrite an existing profile' },
       settle: { type: 'number', arg: 'N', doc: 'seconds to let each screen render (default 1.5)' },
+      // A site we do not own. Inverts the press policy to an allowlist and
+      // relaxes startup/fingerprint, which assume an app you can boot.
+      'third-party': { type: 'boolean', doc: 'a public site you do not own: press only what changes the view' },
       'theme-tokens': { arg: 'FILE', doc: 'CSS/JSON design tokens to style captions from' },
       'storage-state': { arg: 'FILE', doc: 'a session saved by login, for apps behind auth' },
     },
@@ -285,6 +291,10 @@ export const COMMANDS = {
       pid: PID,
       settle: { type: 'number', arg: 'N', doc: 'seconds to let the app render first (default 1.5)' },
       'storage-state': { arg: 'FILE', doc: 'a session saved by login, for apps behind auth' },
+      // Here it dismisses a consent wall and nothing else — probe never
+      // presses. Without it, probing a walled site reads what is UNDER the
+      // overlay, so the command used to debug a tour disagreed with the tour.
+      'third-party': { type: 'boolean', doc: 'a public site you do not own: dismiss its consent wall before reading' },
     },
   },
   apps: {

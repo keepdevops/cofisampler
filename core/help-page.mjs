@@ -26,6 +26,7 @@
  * someone's running application before the tour has filmed anything.
  */
 
+import { pageHelpers } from './page-helpers.mjs';
 import { bareLabel } from './refusals.mjs';
 import { collectCopy } from './evidence.mjs';
 
@@ -116,7 +117,7 @@ export async function readHelp(page, target, o = {}) {
       return null;
     }
     await page.waitForTimeout(settleMs);
-    const copy = await page.evaluate(collectCopy);
+    const copy = await page.evaluate(collectCopy, pageHelpers());
     const text = helpProse(copy);
     if (text) log(`  · read ${target.text} — ${text.length} characters about the product`);
     return text ? { from: target.text, text } : null;

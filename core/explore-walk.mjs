@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * The two ways of walking forward through an application.
  *
@@ -10,35 +11,39 @@
  * deciding what is worth visiting, and these stay about the walking itself.
  */
 
+import { pageHelpers } from './page-helpers.mjs';
 import { probePage } from './probe.mjs';
 import { digestEvidence } from './evidence.mjs';
 import { signature } from './explore.mjs';
-import { isAdvance, isPlaceName, pickAdvance, FORBIDDEN, collectNav } from './explore-nav.mjs';
+import { isAdvance, isPlaceName, pickAdvance, isForbidden, collectNav } from './explore-nav.mjs';
+import { collectorArgs, assertComplete } from './descriptor.mjs';
 import { optionTargets } from './explore-options.mjs';
+// The forward pass operates controls, so it imports the refusal list like every
+// other path that can — see the note at the top of core/refusals.mjs.
+import { mayOperate } from './refusals.mjs';
 
 /**
  * Press the advance control, if the screen has one.
  *
  * @returns the step taken ({ selector, text }) or null
  */
-export async function pressAdvance(page, settleMs, refuse = [], tried = []) {
-  const candidates = await page.evaluate(() => {
-    const visible = (el) => {
-      const r = el.getBoundingClientRect();
-      if (r.width < 4 || r.height < 4) return false;
-      const s = getComputedStyle(el);
-      return s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) > 0.05;
-    };
+export async function pressAdvance(page, settleMs, refuse = [], tried = [], policy = null) {
+  const candidates = await page.evaluate(({ visibleSrc }) => {
+    // Rebuilt from the source that arrived with the arguments — the definition
+    // lives in core/page-helpers.mjs. Eight copies of this had drifted into three
+    // variants, two of them missing the aria-hidden guard entirely.
+    const visible = new Function(`return (${visibleSrc})`)();
     return Array.from(document.querySelectorAll('button, [role="button"], a'))
+      .map((el) => /** @type {HTMLElement & { disabled?: boolean }} */ (el))
       .filter((el) => visible(el) && !el.disabled)
       .map((el) => ({
         text: (el.innerText || '').split('\n')[0].replace(/\s+/g, ' ').trim(),
         tag: el.tagName.toLowerCase(),
       }))
       .filter((c) => c.text);
-  });
+  }, pageHelpers());
 
-  const hit = pickAdvance(candidates, tried, refuse);
+  const hit = pickAdvance(candidates, tried, policy);
   if (!hit) return null;
 
   // Scoped to things that are actually clickable. A bare getByText matches ANY
@@ -65,22 +70,28 @@ export async function pressAdvance(page, settleMs, refuse = [], tried = []) {
  *
  * @returns the step taken ({ selector, text }) or null
  */
-export async function pressForward(page, settleMs, refuse = [], tried = [], opts = {}) {
+export async function pressForward(
+  page, settleMs, refuse = [], tried = [], policy = null, wide = false,
+) {
   let targets = [];
   try {
-    targets = await page.evaluate(collectNav, { allCards: !!opts.wide });
+    targets = assertComplete(
+      await page.evaluate(collectNav, { ...collectorArgs(), allCards: wide }),
+      'explore-nav.mjs collectNav()',
+    );
   } catch {
     return null;   // a page mid-navigation; the caller simply stops here
   }
   const done = new Set(tried.map((t) => String(t).toLowerCase()));
   const hit = targets.find((t) => t.kind === 'forward'
-    // --explore-all-cards: isPlaceName additionally lets a payoff verb (Edit,
-    // Launch, ...) through as a destination, so a screen behind it gets toured.
-    // Off by default: collectNav already excludes those from `forward` there.
-    && (!opts.wide || isPlaceName(t.text, { wide: true }))
+    && isPlaceName(t.text)
     && !done.has(String(t.text).toLowerCase())
-    && !FORBIDDEN.test(t.text)
-    && !refuse.some((r) => String(t.text).toLowerCase().includes(String(r).toLowerCase())));
+    && !isForbidden(t.text)
+    && !refuse.some((r) => String(t.text).toLowerCase().includes(String(r).toLowerCase()))
+    // The forward pass presses without consulting refusals.mjs anywhere else in
+    // this function; on a site we do not own that is how "Get started" gets
+    // pressed and a signup funnel gets filmed.
+    && mayOperate(t, policy || { refuse, kind: 'own-app' }).ok);
   if (!hit) return null;
 
   try {
@@ -114,30 +125,31 @@ export async function pressForward(page, settleMs, refuse = [], tried = [], opts
  */
 export async function followForward(page, base, opts) {
   const { settleMs, refuse, seen, log, budget } = opts;
+  const policy = { refuse: refuse || [], kind: opts.kind || 'own-app' };
   const found = [];
   const steps = [...base.steps];
   let room = budget;
 
   while (room > 0) {
-    // Then a lone button naming a destination. This used to be the LLM's job
-    // alone, which meant deep exploration did nothing at all on a machine with
-    // no model configured — and the application this was written for is exactly
-    // that shape: Configure Agents → Workspace Prompt, one button, no verb.
-    let step = await pressAdvance(page, settleMs, refuse, steps.map((x) => x.text));
-    if (!step) {
-      step = await pressForward(
-        page, settleMs, refuse, steps.map((x) => x.text), { wide: !!opts.exploreAllCards });
-    }
+    // Destinations first (Workspace Prompt →), then corridor verbs (Continue).
+    // Advance-first clicked Save / Launch on the current screen and never left.
+    let step = await pressForward(
+      page, settleMs, refuse, steps.map((x) => x.text), policy, !!opts.exploreAllCards);
+    if (!step) step = await pressAdvance(page, settleMs, refuse, steps.map((x) => x.text), policy);
 
     if (!step && opts.useLLM) {
-      const here = await probePage(page, { url: page.url(), settleMs: 0, log: () => {} });
+      const here = await probePage(page, { url: page.url(), settleMs: 0, kind: opts.kind, log: () => {} });
       const { chooseNext } = await import('./navigate.mjs');
       const { collectControls, performDecision } = await import('./explore-llm.mjs');
       const decision = await chooseNext({
         digest: digestEvidence(here),
-        controls: await page.evaluate(collectControls),
+        controls: assertComplete(
+          await page.evaluate(collectControls, collectorArgs()),
+          'explore-llm.mjs collectControls()',
+        ),
         tried: steps.map((s) => s.text),
         refuse,
+        kind: opts.kind,
         llm: opts.llm,
         config: opts.llmConfig,
         engines: opts.engines,
@@ -152,7 +164,7 @@ export async function followForward(page, base, opts) {
 
     if (!step) break;
 
-    const probe = await probePage(page, { url: page.url(), settleMs: 0, log: () => {} });
+    const probe = await probePage(page, { url: page.url(), settleMs: 0, kind: opts.kind, log: () => {} });
     const sig = signature(probe);
     if (seen.has(sig)) {
       // The current-step button is still an "advance" in the DOM. Clicking it
@@ -210,6 +222,7 @@ export async function followForward(page, base, opts) {
  */
 export async function walkRoute(page, route, opts) {
   const { settleMs, refuse, seen, log } = opts;
+  const policy = { refuse: refuse || [], kind: opts.kind || 'own-app' };
   const CLICKABLE = 'button, [role="button"], a, [role="tab"]';
   const found = [];
   const steps = [];
@@ -222,7 +235,7 @@ export async function walkRoute(page, route, opts) {
     const label = String(wanted).trim();
     if (!label) continue;
 
-    if (!isAdvance(label, refuse) && FORBIDDEN.test(label)) {
+    if (!isAdvance(label, refuse, policy) && isForbidden(label)) {
       log(`  ⚠ route step "${label}" is destructive — refused, and the route stops here`);
       break;
     }
@@ -236,7 +249,7 @@ export async function walkRoute(page, route, opts) {
     }
     await page.waitForTimeout(settleMs);
 
-    const probe = await probePage(page, { url: page.url(), settleMs: 0, log: () => {} });
+    const probe = await probePage(page, { url: page.url(), settleMs: 0, kind: opts.kind, log: () => {} });
     steps.push({ selector: 'button', text: label });
 
     const sig = signature(probe);

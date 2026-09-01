@@ -145,10 +145,20 @@ export function chunkCues(cues, opts = {}) {
     const chars = parts.reduce((n, p) => n + p.length, 0) || total;
 
     let at = cue.start;
+    let piece = 0;
     for (const part of parts) {
       const end = Math.min(cue.end, at + (span * part.length) / chars);
       if (end - at >= CUE_MIN_SECONDS || parts.length === 1) {
-        out.push({ id: `t${String(out.length + 1).padStart(2, '0')}`, start: at, end, text: part });
+        // The source cue's id survives the split. A VTT cue identifier is the
+        // only thread from a caption file back to the beat that produced it, and
+        // renumbering every piece to `t01` cut it — on the synthesised path the
+        // id IS the beat id. Later pieces take ".2", ".3" so ids stay unique;
+        // a cue that arrived without one is still numbered positionally.
+        const id = cue.id
+          ? (piece === 0 ? cue.id : `${cue.id}.${piece + 1}`)
+          : `t${String(out.length + 1).padStart(2, '0')}`;
+        out.push({ id, start: at, end, text: part });
+        piece++;
       }
       at = end;
     }
@@ -232,4 +242,60 @@ export function toVtt(cues) {
     `${c.id ? `${c.id}\n` : ''}${timecode(c.start, '.')} --> ${timecode(c.end, '.')}\n${escape(c.text)}`,
   );
   return `WEBVTT\n\n${body.join('\n\n')}${body.length ? '\n' : ''}`;
+}
+
+/**
+ * Re-time cues onto the speech that was actually synthesised for them.
+ *
+ * A cue's end came from the BEAT — how long the picture holds — which is not how
+ * long the line takes to say. A two-second line under an eight-second hold left
+ * its caption up for six silent seconds, and a line that overran its window had
+ * its caption vanish while it was still being spoken. Neither is visible in the
+ * burned-in captions; both are visible in the sidecar the platform renders.
+ *
+ * The START is never moved: it is where the clip was laid onto the track, so
+ * moving it would desync the caption from the voice it belongs to.
+ *
+ * @param cues     [{ id, start, end, text }] in start order
+ * @param spoken   { [cueId]: seconds } audible length AFTER any tempo fit; an id
+ *                 with no measurement keeps the timing the beat gave it
+ * @param duration the video's length — no cue may run past it
+ */
+export function timeCuesToSpeech(cues, spoken = {}, duration = Infinity) {
+  return cues.map((cue, i) => {
+    const said = Number(spoken?.[cue.id]);
+    if (!Number.isFinite(said) || said <= 0) return cue;
+    // Up to the next line, never into it: an overrunning caption stays up as
+    // long as it can without sitting on top of the one after it.
+    const limit = Math.min(i + 1 < cues.length ? cues[i + 1].start : Infinity, duration);
+    const end = Math.min(cue.start + Math.max(said, CUE_MIN_SECONDS), limit);
+    return end > cue.start ? { ...cue, end } : cue;
+  });
+}
+
+/**
+ * The cues that go into hero.srt and hero.vtt — timed to the voice, not the beat.
+ *
+ * Two things separate a sidecar cue from the burned-in caption above it. It is
+ * the SPOKEN line, so it should be on screen while that line is being spoken and
+ * not for the whole hold; and it is rendered into someone else's caption box,
+ * which shows two or three lines, so a 180-character narration has to be split
+ * the same way a transcript segment is.
+ *
+ * Timed before it is split, so each piece is apportioned out of the real speech
+ * rather than out of the beat it happened to sit in.
+ *
+ * @param cues     the timeline's cues, one per spoken beat
+ * @param report   the fit report — { id, spoken, tempo } per cue; `spoken` is
+ *                 the clip's natural length, so the audible length is spoken/tempo
+ * @param duration the video's length; no cue may run past it
+ */
+export function sidecarCues(cues, report, duration) {
+  const said = {};
+  for (const r of report || []) {
+    const spoken = Number(r?.spoken);
+    const tempo = Number(r?.tempo) || 1;
+    if (Number.isFinite(spoken) && spoken > 0) said[r.id] = spoken / tempo;
+  }
+  return chunkCues(timeCuesToSpeech(cues, said, duration));
 }

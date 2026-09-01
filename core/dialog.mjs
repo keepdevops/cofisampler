@@ -8,17 +8,16 @@
  * live dialog, not from beats.json.
  */
 
+import { pageHelpers } from './page-helpers.mjs';
 import { pickDialogLeave, isFormOpener } from './refusals.mjs';
 import { glideClick } from './cursor.mjs';
 
 /** Visible buttons in an open dialog, or [] if there is none. */
-export function collectDialogButtons() {
-  const visible = (el) => {
-    const r = el.getBoundingClientRect();
-    if (r.width < 4 || r.height < 4) return false;
-    const s = getComputedStyle(el);
-    return s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) > 0.05;
-  };
+export function collectDialogButtons({ visibleSrc } = {}) {
+  // Rebuilt from the source that arrived with the arguments — the definition
+  // lives in core/page-helpers.mjs. Eight copies of this had drifted into three
+  // variants, two of them missing the aria-hidden guard entirely.
+  const visible = new Function(`return (${visibleSrc})`)();
   const roots = Array.from(document.querySelectorAll('[role="dialog"], dialog, [aria-modal="true"]'))
     .filter(visible);
   if (!roots.length) return [];
@@ -46,7 +45,7 @@ export async function leaveOpenDialog(page, { beat, cursor, log } = {}) {
   await page.waitForTimeout(400);
   let buttons = [];
   try {
-    buttons = await page.evaluate(collectDialogButtons);
+    buttons = await page.evaluate(collectDialogButtons, pageHelpers());
   } catch {
     return null;
   }

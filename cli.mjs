@@ -199,7 +199,17 @@ async function main() {
       throw new Error('probe: --url is required for the browser driver');
     }
     const found = await driver.probe(flags.url, {
-      log, settleMs: settleMs(flags), storageState: flags['storage-state'], config,
+      log,
+      settleMs: settleMs(flags),
+      storageState: flags['storage-state'],
+      config,
+      // Governs one thing here: whether a consent wall is dismissed before the
+      // probe reads the page. Without it, probing a site that puts up a cookie
+      // dialog reports whatever is UNDER the overlay while `tour` — which does
+      // dismiss it — sees something else entirely, so the command you reach for
+      // to find out why a tour went wrong disagrees with the tour. It writes
+      // nothing and presses nothing; the press policy is not consulted.
+      kind: flags['third-party'] ? 'third-party' : 'own-app',
     });
     log(JSON.stringify(found, null, 2));
     return;
@@ -243,6 +253,10 @@ async function main() {
     const out = scaffoldProfile({
       dir, name, probe: found, proposal, themeTokens: flags['theme-tokens'] || null,
       force: !!flags.force, log,
+      // Written into the profile so it sticks. --third-party governs one run;
+      // the profile governs every later build, and a mode that had to be
+      // remembered as a flag is a mode that gets forgotten.
+      kind: flags['third-party'] ? 'third-party' : 'own-app',
       // So `capture` picks the same driver that was used to look at the app.
       // `command` makes the startup hint name something that can actually be run.
       driver: driverSpec(driver, flags,
@@ -271,6 +285,7 @@ async function main() {
       themeTokens: flags['theme-tokens'] || null,
       force: !!flags.force,
       log,
+      kind: flags['third-party'] ? 'third-party' : 'own-app',
       // The tour scaffolded nothing about its driver until 2026-08-11, so a
       // native profile came out with no driver block, `capture` fell back to the
       // browser, and every ax:/imgui: beat failed separately with nothing saying
@@ -325,6 +340,7 @@ async function main() {
           probe: toured.screens[0].probe,
           proposal: { beats: toured.beats, notes: toured.notes },
           themeTokens: flags['theme-tokens'] || null,
+          kind: flags['third-party'] ? 'third-party' : 'own-app',
           // Capture already reads spec.driver; a recut that omitted it left
           // the next capture on Chromium. Same driverSpec tour uses.
           driver: driverSpec(

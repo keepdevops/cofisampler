@@ -1,6 +1,6 @@
 ---
 name: run-cofisample
-description: Build, run, smoke-test and screenshot cofisample — the CLI video pipeline, the web UI on :4180, the preview player on :4173, the control-driving path (checkboxes, radios, selects, graph connections) and the navigation path (tabs, cards, links), each against a bundled fixture. Use when asked to run cofisample, start the web UI, render or preview a video, screenshot the UI or player, verify the pipeline end to end, connect or tour a new app, or debug why cofisample cannot see, reach, or drive part of an application.
+description: Build, run, smoke-test and screenshot cofisample — the CLI video pipeline, the web UI on :4180, the preview player on :4173, the control-driving path (checkboxes, radios, selects, graph connections), the navigation path (tabs, cards, links) and the third-party press policy for a site you do not own, each against a bundled fixture. Use when asked to run cofisample, start the web UI, render or preview a video, screenshot the UI or player, verify the pipeline end to end, connect or tour a new app, or debug why cofisample cannot see, reach, or drive part of an application, or check what it will and will not press on a public site.
 ---
 
 # Running cofisample
@@ -25,7 +25,7 @@ headless Chromium), but the `say` voice is darwin-only, so plan on
 node -v            # >= 18
 ffmpeg -version    # needs libx264 + libvpx-vp9
 python3 -V         # serves the bundled demo app
-npm install        # one dependency: playwright-core
+npm install        # playwright-core, plus typescript + @types/node for `npm run typecheck`
 ```
 
 Chromium is found automatically — Playwright's cache or a local Chrome. Check
@@ -47,7 +47,7 @@ One command does everything and exits non-zero if any check fails:
 node .claude/skills/run-cofisample/driver.mjs smoke
 ```
 
-Took **2–3 min** here, from a wiped `work/`. Real output, verbatim:
+Took **3–4 min** here, from a wiped `work/`. Real output, verbatim:
 
 ```
 cofisample smoke
@@ -61,10 +61,10 @@ cofisample smoke
   ✓ dist/hero.mp4
   ✓ dist/poster.jpg
   ✓ dist/manifest.json
-  ✓ player: hero.av1.webm, 36.1s
+  ✓ player: hero.av1.webm, 36.4s
   ✓ played to 1.9s
   ✓ out/player.png
-  ✓ picker: cofiswarm  ·  2:01, 6 screens | demo-app  ·  0:36, 5 screens | localhost  ·  1:22, 5 screens
+  ✓ picker: pick an application | cofisample | demo-app | localhost | …
   ✓ out/web-ui.png
   ✓ controls fixture on :5171
   ✓ probe: 8 checkboxes
@@ -75,7 +75,8 @@ cofisample smoke
   ✓ tour planned a choose beat
   ✓ tour planned a selectOption beat
   ✓ tour planned a connect beat
-  ✓ capture drove 9 beats, none failed
+  ✓ 1 connection(s) planned, no pair filmed twice
+  ✓ capture drove 11 beats, none failed
   ✓ out/controls-final.png — read it: the page prints its own state as JSON
   ✓ tabs fixture on :5172
   ✓ probe: 4 tabs
@@ -83,13 +84,52 @@ cofisample smoke
   ✓ tour reached 4 screens
   ✓ tour named every screen distinctly (Fixture Console, Datasets, Training, Reports)
   ✓ tour opened every target it tried, none timed out
+  ✓ help fixture on :5177
+  ✓ help: a tooltip that explains the button is kept
+  ✓ help: a description starting with the label's own word is kept
+  ✓ help: a tooltip that only repeats its label is refused
+  ✓ help: no control was given a hint from elsewhere on the page
+  ✓ help: a field quotes the hint beside it
+  ✓ help: a heading takes the paragraph under it
+  ✓ help: a heading with no paragraph borrows nobody else's
+  ✓ thirdparty fixture on :5178
+  ✓ probe: 17 controls, every one carries the whole schema
+  ✓ probe: "Neighborhood" carries ariaExpanded
+  ✓ probe: "Rent" carries role
+  ✓ probe: "›" carries rel
+  ✓ probe: "›" carries ariaLabel
+  ✓ probe: "Search homes near me" carries formInputTypes
+  ✓ presses "Search"
+  ✓ presses "Rent"
+  ✓ presses "Neighborhood"
+  ✓ presses "‹"
+  ✓ presses "›"
+  ✓ refuses "Search homes near me"
+  ✓ refuses "Contact agent"
+  ✓ refuses "Sign up"
+  ✓ refuses "Buy"
+  ✓ consent: dismissed the wall with "Reject all" before probing
+  ✓ tour left "Search homes near me" alone
+  ✓ tour left "Contact agent" alone
+  ✓ tour left "Sign up" alone
+  ✓ tour left "Buy" alone
+  ✓ no beat operates a mailto: link
+  ✓ no beat types into a field that collects a way to reach someone
+  ✓ tour opened a listing — a card grid made of links is reachable
+  ✓ tour stayed on real pages (Homes for sale in Austin, TX, 1234 Elm St, Austin, TX)
+  ✓ out/thirdparty-final.png — read it: listings, not a wall of cookie copy
+  ✓ csp fixture on :5179 — script-src 'self'
+  ✓ csp is live — an injected inline script was blocked
+  ✓ collector rebuilt its reader and returned a full descriptor under CSP
+  ✓ csp: structure survived (rel=next, ariaLabel="Next page")
 
 OK
 ```
 
 The `picker:` line lists whatever profiles are registered on the machine, so it
-differs from run to run — `cofiswarm` and `localhost` above are local to this
-checkout.
+differs from run to run and is abbreviated above — `localhost` and the rest are
+local to this checkout, and `hc-thirdparty` is one the smoke run itself left
+behind (see the gotcha on `tour` registering what it scaffolds).
 
 Pieces, when you want one:
 
@@ -99,6 +139,9 @@ node .claude/skills/run-cofisample/driver.mjs player      # preview + screenshot
 node .claude/skills/run-cofisample/driver.mjs ui          # web UI + screenshot
 node .claude/skills/run-cofisample/driver.mjs controls    # checkbox/radio/select/graph path
 node .claude/skills/run-cofisample/driver.mjs nav         # can it reach a 2nd screen? (tabs/cards/links)
+node .claude/skills/run-cofisample/driver.mjs help        # what the app says about its own controls
+node .claude/skills/run-cofisample/driver.mjs thirdparty  # the press policy for a site you do not own
+node .claude/skills/run-cofisample/driver.mjs csp         # the shared reader survives a strict CSP
 node .claude/skills/run-cofisample/driver.mjs serve-demo  # just the app to film (blocks)
 node .claude/skills/run-cofisample/driver.mjs shoot http://localhost:4180/ ui.png
 ```
@@ -157,15 +200,37 @@ card branch bypassed `sel()` entirely. Both went on doing so long after
 
 **There are three copies and that is deliberate** — each is serialised into the
 page, where module scope does not exist, so none of them can import the others.
-`visible()` has five copies for the same reason. Change one, change the rest,
-and run `nav`: it is the only thing standing between them and a silent drift.
+`visible()` used to have eight copies for the same reason, and they had already
+drifted into three variants — one with a 3px floor instead of 4, and **two with
+no `aria-hidden`/`inert` guard at all**, which is the guard that stops a click
+burning the full 8s actionability budget on a decoy. It now has one body, in
+`core/page-helpers.mjs`, shipped to the page as source the way `readControl` is.
+`core/collectors.test.mjs` asserts no in-page file writes its own.
+
+`sel()` is still three ladders, and that part is deliberate — `probe-controls`
+adds the `data-handleid` and name+value strategies that are the only unique
+handles a React Flow port and a native radio have, and `explore-nav` returns the
+first match rather than candidates for `selector-rank.mjs` to rank. The header
+of `core/page-helpers.mjs` says which differs how and why. Add a rung to any of
+them and prove it unique the same way.
 
 **Read the state line in the final frame — it is the assertion.** The fixture
-prints its own state as JSON, so `{"cache":true,…,"roles":4,"wires":1}` says
+prints its own state as JSON, so `{"cache":true,…,"roles":2,"wires":1}` says
 what cofisample actually drove without trusting a log line. Expect the "Delete
 documents" row to stay **unticked in both columns**: that is the refusal in
 `core/refusals.mjs` working, and it is the one thing in the frame that proves
 the refusals are live rather than merely tested.
+
+**A self-verifying frame must not disagree with itself.** It did: the state line
+read `"wires":2` over a picture containing one wire. Not a repaint artifact —
+`controlBeats` deduped every control kind against `seen` *except* connections,
+so a second screen re-picked `loader-out → transform-in` and the video dragged
+the same wire twice under the identical caption. The fixture appended a second
+`<line>` on exactly the coordinates of the first, which is the one kind of
+duplicate a picture cannot show. Connections are now keyed on the sorted pair
+and `controls` asserts no pair is planned twice — read off `beats.json`, because
+a stacked line is precisely what nobody can see. A *different* pair on a later
+screen is still filmed; that is a different thing to demonstrate.
 
 Every usable control gets a beat now — a page with eight checkboxes yields
 eight `check` beats, and `core/fit.mjs` decides which survive `--target`. If
@@ -338,6 +403,140 @@ for prose about the product, then returns to where it was. The fixture's Docs
 link is deliberately a page that does not exist, so the run also exercises the
 path where reading fails and the tour carries on regardless.
 
+## The third-party path
+
+```bash
+node .claude/skills/run-cofisample/driver.mjs thirdparty   # ~60s, part of smoke
+```
+
+`--third-party` is the flag for a site cofisample does not own. It **inverts the
+press policy into an allowlist**: instead of pressing everything except the
+refusals, it presses only what provably changes the view. This is the one path
+in the whole tool where being wrong reaches a stranger rather than a recording,
+and `npm test` structurally cannot cover it.
+
+`fixtures/thirdparty.html` is a listings site — the shape cofisample now films
+and does not own — plus `fixtures/listing.html`, the screen behind a card. Their
+header comments are the ground truth; read them before changing an expectation
+in `thirdparty()`.
+
+Two files, not one, on purpose: a card pointing at a query string on the *same*
+file is followed, renders the same `h1`, and is skipped as "the same screen as
+one already toured" — which is correct, and indistinguishable from the card
+never having been a candidate. That ambiguity is what hid the link-grid bug
+below, so the fixture must not reproduce it.
+
+| In the fixture | The verdict, and what carries it |
+|---|---|
+| `Search`, a submit over a `type=search` field | pressed — verb *and* form composition |
+| `Rent`, `role="tab"` | pressed — structure alone, no verb involved |
+| `Neighborhood`, `aria-expanded` | pressed — a disclosure reveals what is already there |
+| `›`, **no text at all**, `rel="next" aria-label="Next page"` | pressed — the two attributes are the only thing that says what it does |
+| `1234 Elm St`, one of three `<a class="card">` in a content grid | pressed — a **link grid**, in no nav |
+| `Search homes near me`, in a form with `type=email` + `type=tel` | **never** — structure beats view-only wording |
+| `Contact agent`, `Sign up`, a `mailto:` link | **never** — they reach a person |
+| `Buy`, `role="tab"` | **never** — `SPENDS` matches `^buy\b` first |
+| `Your name`, a bare `type=text` in that lead form | **never typed into** — typing is not pressing, and used not to be governed at all |
+| `#cookie-wall`, `role="dialog"`, `inset: 0` | dismissed with **Reject all** before the ready check |
+
+That last `Buy` row is a real capability lost on purpose. The three safety
+refusals run *before* the third-party allowlist — "safety outranks the allowlist
+rather than competing with it" — so a Buy/Rent tab strip costs its first tab in
+exchange for a Buy *button* never being pressed on any site. Do not narrow
+`SPENDS` to recover it.
+
+### What it caught on its first run
+
+The rules in `core/refusals.mjs` were right. **What reached them was not**, and
+1456 unit tests passed throughout, because structure is collected *inside the
+page* by three collectors that cannot import each other —
+`core/probe.mjs`, `core/probe-controls.mjs` and `core/explore-nav.mjs`. Two of
+the three built descriptors with no `role`, `rel`, `ariaExpanded`, `href` or
+`formInputTypes` on them, so every structural rule was handed a bare label:
+
+| Control | With structure | As a bare label |
+|---|---|---|
+| `Neighborhood` | a disclosure → pressed | "not a view-only control" → refused |
+| `›` | `rel="next"` → pressed | no words to match → refused |
+| `Rent` | `role="tab"` → pressed | refused |
+| **`Search homes near me`** | in a form collecting email + tel → **refused** | `VIEW_ONLY` matches `^search` → **pressed** |
+
+The last row is the one that mattered. On the first live run the tour pressed
+it, submitted the lead form, and reported the resulting 404 as a screen it had
+successfully toured. It looked like this:
+
+```
+  · skipped Search homes near me — the same screen as one already toured
+  ...
+  · 2 screen(s) toured: Homes for sale in Austin, TX, Error response
+```
+
+Nothing said "refused"; nothing said "submitted". The only reason a stranger did
+not get an email on that run is that the fixture's lead endpoint does not exist.
+
+The first fix duplicated the field list into the collectors (three of them, as
+ it turned out — the fourth was not found until `unknown` refused something on
+ the LLM path). That was the
+same shape of mistake one layer down, so the list now lives once in
+**`core/descriptor.mjs`** and is **passed into `page.evaluate` as an argument**:
+each collector loops over what it was handed and names no field at all. Three
+things hold it together — every key is written even when the element lacks it
+(`getAttribute`'s `null` is the "does not have one" value), `assertComplete`
+throws at the seam if one did not survive the hop, and `mayOperate` answers
+`unknown` rather than guessing when a descriptor reaches it incomplete.
+
+That is why `thirdparty()` asserts in two layers, and the order is the
+diagnosis:
+
+- `probe: "›" carries rel` — layer 1. Red here means a collector was flattened.
+- `presses "›"` / `refuses "Search homes near me"` — layer 2. Red here *alone*
+  means a rule changed.
+- `tour left "Sign up" alone` — the live tour, which has two independent call
+  sites into `mayOperate` (`judgeTarget` for navigation, `plan.mjs` for the
+  per-screen press) and has independently arrived at each holding only a label.
+
+A skip is checked by its **reason**, not by absence. A control that never
+appears in the log is not evidence it was left alone — on the red run above,
+`Search homes near me` was "skipped" by an unrelated screen-dedupe after it had
+already been pressed.
+
+### Two more it caught, once the descriptors were right
+
+**The listings were not reachable.** `collectNav`'s link loop only looks inside
+`nav / [role=navigation] / aside / header / [class*=sidebar]`, because that is
+where an application keeps its *menu*. A content grid is not there, and the
+card-grid heuristic beside it only queried `button, [role="button"]` — so three
+`<a class="card">` in a `.cards` div matched neither. On a listings, catalogue
+or gallery site the grid **is** the site, and a tour of one reported `1 screen`
+and skipped **nothing**, because there was nothing to skip. That reads exactly
+like a simple site.
+
+The grid test is now shared and runs over links as well as buttons, emitting
+`goto` (an anchor has an href, so it gets the protocol, same-host and
+bare-fragment checks the link path already does). **One member per grid, never
+all of them** — enqueueing every sibling is how a walk once filmed Orchestrator,
+then Hierarchical, then Router, the same screen three times.
+
+**The type beat was filling the lead form.** The press policy governs *buttons*;
+typing was never governed by anything. The lead form's `Your name` is a bare
+`type="text"` and the search box is `type="search"` — which `core/probe.mjs`
+collects **later** — so on nothing but DOM order `pickTypeInput` chose the
+contact form, and the video was a stranger's lead capture with
+`City, ZIP or address` typed into it:
+
+```
+10-ask-0 | type | "[aria-label=\"Your name\"]"
+```
+
+Nothing submitted it. Nothing was stopping the next beat either.
+`pickTypeInput` now takes the policy and drops any field `reachesAPerson` — the
+same rule `mayOperate` applies to a button — returning `null` rather than
+falling back when every field on the screen transmits. A cut with no typing beat
+is a smaller loss than that one.
+
+This one leaves **no trace in the skipped list**, because nothing was skipped,
+so the driver reads it off `beats.json` rather than the log.
+
 ## Run (human path)
 
 ```bash
@@ -352,12 +551,61 @@ path where reading fails and the tour carries on regardless.
 ## Test
 
 ```bash
-npm test                                # 504 tests, ~0.5s, no browser or API key
+npm test                                # 1491 tests, ~8s, no browser or API key
+npm run typecheck                       # tsc --checkJs over the policy path, ~3s
 node --test core/fit.test.mjs           # one file
+node --test core/collectors.test.mjs    # one descriptor schema, nobody inventing keys
 ```
 
 The suite covers the pure logic. It does **not** execute `web/*.js` or anything
 inside `page.evaluate` — that is what the driver is for.
+
+`core/collectors.test.mjs` is the one exception in spirit. It cannot *run* the
+collectors either, so it pins the contract around them: that each takes the
+field list rather than restating it, that `assertComplete` catches a dropped
+key and names it, and — the one worth the file on its own — that **every
+`control.x` in `core/refusals.mjs` is a key some collector writes**. A rule
+reaching for a field nothing writes compiles, runs, reads `undefined` forever
+and reports nothing.
+
+## Types, where they are switched on
+
+```bash
+npm run typecheck        # exits 0; anything else is a real finding
+```
+
+`tsconfig.json` sets **`checkJs: false`**, so a file is checked only while it
+carries `// @ts-check` on line 1. Nine modules are opted in — the ones that read
+a descriptor or ask the policy a question:
+
+`descriptor` · `refusals` · `explore-nav` · `explore-walk` · `plan` ·
+`plan-controls` · `navigate` · `scaffold` · `type-sample`
+
+Opting in per file rather than repo-wide is deliberate. `checkJs: true`
+everywhere produced **268 errors across ~50 files** — unreviewable in one pass,
+and about a hundred of them were noise: missing `@types/node`, and JSDoc like
+`@param opts { id, chapter, weight }`, which is this repo's house style for
+*prose* and which tsc reads as a type expression. Widen the ladder one module at
+a time, when you are already working in it.
+
+**The `// @ts-check` line is load-bearing.** Deleting it silences that whole
+file — a tempting way to make `typecheck` green, and the exact opposite of the
+point. `collectors.test.mjs` asserts all nine still carry it.
+
+Three findings from switching it on, none of which any test could have caught:
+
+- **`mayOperate` returned a discriminated union** — `{ok:true} | {ok:false,
+  reason}` — and every caller read `verdict.reason` without narrowing, so they
+  were reading a field that does not exist on half the union. It now always
+  carries `reason`, `null` when the answer is yes. That is the same rule as the
+  descriptor's, one layer up: **always write the key**, because absent and empty
+  are indistinguishable to whoever reads it.
+- **`assertComplete` read `item.selector`**, which is not in the schema.
+  Collectors do add it, so there is now a `Collected` typedef — the schema plus
+  the handle the collector found — and the schema stays the part every rule
+  reads.
+- **`policy = []`** made TypeScript infer `any[]`, so every `{ refuse, kind }`
+  call site was an error. There is a named `Policy` type now.
 
 ## Gotchas
 
@@ -378,6 +626,99 @@ inside `page.evaluate` — that is what the driver is for.
   video to the audio's length. cofisample catches this and refuses with the drift
   in seconds — re-run `narrate`, or render `--no-audio`.
 - **`timeout(1)` does not exist on macOS.** Do not use it in scripts here.
+- **`core/descriptor.mjs` owns the field list AND the reader; nothing else
+  states either.** The four in-page collectors (`probe.mjs`,
+  `probe-controls.mjs`, `explore-nav.mjs`, `explore-llm.mjs`) are serialised
+  into the browser and cannot import anything, so `collectorArgs()` hands them
+  both halves at once — the attribute list as data, `readControl` as source —
+  and each rebuilds the reader in one line with `new Function`. Their bodies
+  name no field and contain no loop; `collectors.test.mjs` asserts they contain
+  none, which is the inverted guard that stops the copies coming back. They used to write the list from
+  memory, three of the four wrote a short one, and every rule in
+  `core/refusals.mjs` inverted for buttons and tabs while the suite stayed green.
+  `explore-llm.mjs` is the one to remember: it feeds the model's menu, so a
+  short list there flips the policy on the path where a model is proposing.
+  `core/collectors.test.mjs` names all four — add a fifth there if you write
+  one.
+- **A strict CSP does not stop the shared reader, and that is measured.**
+  Shipping `readControl` as source only works because Playwright evaluates
+  through the DevTools protocol, which is exempt from the page's
+  Content-Security-Policy — a property of Chromium and Playwright, not of
+  anything here. `driver.mjs csp` serves a real `script-src 'self'` **header**
+  and proves it, with an injected inline script as the control: if that is not
+  blocked, the CSP is not being enforced and the check proves nothing. A meta
+  tag on a `setContent` page gives a false pass.
+- **Every key is written even when the element does not have it.** `getAttribute`
+  already returns the tri-state the rules need — `'true'` / `'false'` / `null` —
+  so nothing is omitted and nothing is `|| null`-coalesced. After the hop,
+  `rel === undefined` means *the collector is broken*, not *this is not
+  rel=next*.
+- **`assertComplete` runs at the seam, before anything judges anything.**
+  `page.evaluate` structured-clones its result and checks nothing: a descriptor
+  missing half its keys is a valid object and the wall only copies. This is the
+  type system the isolate does not have. It throws, naming the collector, the
+  field and the control.
+- **`unknown` is a verdict, and it is not "no".** A control that reaches
+  `mayOperate` without the whole schema is answered `{ ok: false, unknown: true }`
+  and **stops the tour** rather than being pressed or skipped. The lead-form
+  incident was a wrong branch, not a missing one. It sits *below* the safety
+  refusals — a "Delete" button whose structure never arrived is still
+  destructive — and applies only in third-party mode, since own-app consults no
+  structure and the native drivers have no DOM to read attributes from.
+- **`core/explore-nav.mjs`'s `FORBIDDEN` regex is gone** — it was a fourth copy
+  of the refusal list, answered *before* `mayOperate` on every navigation
+  target, and had drifted five entries behind (`restore defaults`, `revert to
+  defaults`, `upgrade plan`, `place order`, `confirm payment`). It is now
+  `isForbidden` from `core/refusals.mjs`, which also means it matches against
+  `nameForSafety` — so "🗑 Delete" and "##delete_all" are caught, and the old
+  copy tested the raw string and missed both. The reason text still differs by
+  path ("destructive or terminal — not pressed" from `judgeTarget`, the specific
+  sentence from `mayOperate`), so anything matching on it must accept both.
+- **`probe --third-party` dismisses the consent wall and nothing else.** It does
+  not press anything and the policy is not consulted. Without it a probe of a
+  walled site reports what is *under* the overlay, which made the command you
+  reach for to debug a tour disagree with the tour.
+- **Frame 0 of `base.webm` is legitimately the consent wall.** Chromium starts
+  recording when the browser *context* opens, which is before `page.goto` and
+  therefore before `capture.mjs` can dismiss anything. Assert on the **last**
+  frame (`ffmpeg -sseof -1`); a first-frame check fails a healthy run.
+- **A fixture that does not persist its consent choice puts the wall back.** The
+  dismissal happens once, at load. Any beat that navigates — a GET form submit
+  is enough — reloads a static fixture with the wall up again, and the tail of
+  the recording is the overlay. `fixtures/thirdparty.html` writes to
+  `sessionStorage`, which is what a real CMP does.
+- **`python3 -m http.server` 404s any path that is not a file.** A fixture link
+  to `/listing/1` is followed, answered with an error page, and reported as a
+  screen the tour reached. Every fixture href resolves to a file that exists —
+  the pager to `?p=2` on the same file, the cards to `listing.html`.
+- **A `type` beat is not governed by the press policy.** It was governed by
+  nothing at all until this round. If you add a beat kind that operates a
+  control, ask whether it needs `kind` threaded to it — "cofisample refuses X"
+  has to be a statement about cofisample, not about the click path.
+- **A beat kind added to `controlBeats` must consult `seen`.** It is the
+  across-screens dedupe, and connections were added without it for long enough
+  to ship a video that dragged the same wire twice. The repeat is worst on the
+  kinds where it is invisible: a duplicate checkbox tick is obvious in the
+  frame, a duplicate wire lands on the pixels of the first one.
+- **Trust the fixture's state line over the drawing, then reconcile them.** The
+  JSON is the page's own account of what happened and the picture is a render of
+  it; when they disagree, the drawing is usually right about what a viewer will
+  see and the JSON is right about what was driven. Both mattering is the point —
+  `"wires":2` with one visible wire was a real duplicated beat, not a paint bug.
+- **`[hidden]` loses to `display: grid`.** A fixture panel marked `hidden` inside
+  a `.cards { display: grid }` rule stays on screen, and the tab that switches to
+  it is then skipped as "pressing it changed nothing on the page" — which reads
+  like a policy refusal and is not one.
+- **The driver works from any cwd; nothing else here does.** `driver.mjs`
+  resolves the repo from its own location, but every other command in this
+  file — `node cli.mjs …`, the Chromium one-liner — is relative to the repo
+  root and fails with `ERR_MODULE_NOT_FOUND` anywhere else.
+- **`tour` registers the profile it writes**, so the driver un-registers
+  `hc-controls`, `hc-tabs` and `hc-thirdparty` in `stopAll`. That list is
+  hand-maintained: a new command that tours leaks its fixture into the user's
+  own app picker, pointing at a path under `.claude/` that means nothing to
+  them, and it only shows up a run later. Add to the list when you add a
+  command.
 - **Poll for readiness, never sleep.** `python3 -m http.server` did not answer
   within 1.5s on the first attempt and did on the second.
 - **`shoot`'s second argument is a bare filename, not a path.** It is joined

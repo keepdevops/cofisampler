@@ -13,6 +13,7 @@ import { resolveProvider } from './tts/index.mjs';
 import { resolveProvider as resolveAsr } from './asr/index.mjs';
 import { driverNamed, kindFor, DRIVER_NAMES } from './driver/index.mjs';
 import { validateBeats } from './beats-validate.mjs';
+import { fetchRobots, robotsVerdict, beatPaths } from './access.mjs';
 import { resolveLLM } from './llm/index.mjs';
 import { llmConfigFrom, llmEngineFrom } from './llm/config.mjs';
 
@@ -108,6 +109,12 @@ export async function doctor(profile, flags = {}, log = (m) => process.stdout.wr
       `assertSelectors=${profile.assertSelectors ? 'yes' : 'no'} ` +
       `preflight=${profile.preflight ? 'yes' : 'no'}`);
   log(`actions      ${Object.keys(profile.actions).length} custom`);
+  // Defaulted rather than trusted: doctor is also handed profile-shaped objects
+  // that never went through loadProfile (the web UI, the tests), and printing
+  // "kind undefined" reads like a broken profile when it is an ordinary one.
+  const kind = profile.kind || 'own-app';
+  log(`kind         ${kind}${kind === 'third-party'
+    ? '  · a site we do not own — allowlist press policy' : ''}`);
   // Reported, never verified here: confirming it needs a rendered page, and
   // doctor is browser-free on purpose — that is why it costs a second. capture
   // does the comparing, before it films anything. Showing the expectation is
@@ -129,7 +136,9 @@ export async function doctor(profile, flags = {}, log = (m) => process.stdout.wr
     const ok = existsSync(profile.storageState);
     log(`session      ${profile.storageState} ${ok ? '(present)' : '(MISSING — run: cofisample login)'}`);
   }
-  if (profile.startup.length > 0) {
+  // Nothing to boot on a site someone else runs, so the "bring this app up
+  // first" block would be nonsense advice for a third-party profile.
+  if (kind !== 'third-party' && profile.startup.length > 0) {
     log('');
     log('to bring this application up first:');
     for (const step of profile.startup) log(`  · ${step}`);
@@ -201,6 +210,30 @@ export async function doctor(profile, flags = {}, log = (m) => process.stdout.wr
     const r = spawnSync(tool, ['-version'], { encoding: 'utf8' });
     if (r.status !== 0) problems.push(`${tool} not found (brew install ffmpeg)`);
   }
+  // What the site itself publishes about automated visitors. Third-party only:
+  // fetching your own app's robots.txt would be a network round trip to learn
+  // nothing, and doctor's whole promise is that it costs a second.
+  //
+  // One request, and never a browser — doctor is browser-free on purpose, so
+  // this uses global fetch. An unreachable robots.txt reports nothing: it is not
+  // a refusal, and inventing one would be worse than missing one.
+  if (kind === 'third-party') {
+    const url = flags.url || profile.spec.video?.url;
+    try {
+      const robots = await fetchRobots(new URL(url).origin, { log: (m) => log(m) });
+      const { disallowed } = robotsVerdict(robots, beatPaths(profile.spec.beats, url));
+      if (disallowed.length) {
+        problems.push(
+          `robots.txt disallows ${disallowed.join(', ')} — cofisample will not tour a path `
+          + 'the site asks crawlers to stay out of. Remove those beats, or pick another route.');
+      }
+    } catch (err) {
+      // Logged, never thrown and never a problem: doctor collects and keeps
+      // going, and a bad url is already reported by the checks around this one.
+      log(`  ⚠ could not check ${url || 'the site'}'s robots.txt — ${err.message}`);
+    }
+  }
+
   // Every beat, against core/beats-schema.mjs. This subsumes the unknown-action
   // check doctor used to do by hand, and for the same stated reason: it reads
   // the action set itself rather than a list written out again here. The

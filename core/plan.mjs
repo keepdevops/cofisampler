@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Screens → a video with a shape.
  *
@@ -22,7 +23,7 @@ import { awaitBeat, AGENT_RESULT_TIMEOUT, pickerCardLabels } from './plan-contro
 import { screenBeats } from './plan-screen.mjs';
 import { orderScreensByFlow } from './knowledge/flows.mjs';
 
-import { mayOperate, bareLabel, UTILITY, AGENT_WORK, workBoost, isWorkSurface,
+import { mayOperate, bareLabel, UTILITY, AGENT_WORK, workBoost, viewBoost, isWorkSurface,
   isFormOpener, isCommit, isStarter, isTeardown, pickDialogLeave } from './refusals.mjs';
 import { isSpecific } from './selector-rank.mjs';
 import { isPlaceName } from './explore-nav.mjs';
@@ -35,6 +36,7 @@ function isAfterWork(label) {
   return /^(history|statistics|stats|logs|reports)\b/i.test(words[0] || '');
 }
 import { CODE_HOST, pickTypeInput, sampleInput, willRepair, looksLikeCode } from './type-sample.mjs';
+import { describeControl } from './descriptor.mjs';
 
 /** Weight of the first screen's beats; each later screen is worth less. */
 const SCREEN_WEIGHT = 50;
@@ -54,7 +56,7 @@ const SCREEN_STEP = 6;
  * survive on the "> 0" test at the end, which happened to work — but a refusal
  * expressed as a preference is one scoring tweak away from being outvoted.
  *
- * @returns { buttons, refused } — refusals are returned so the caller can say
+ * @returns `{ buttons, refused }` — refusals are returned so the caller can say
  *   why there is no click beat, rather than leaving the user to guess.
  */
 const PRESS_PER_SCREEN = 4;
@@ -67,11 +69,22 @@ function pressCap(probe) {
   return PRESS_PER_SCREEN;
 }
 
-function pickButtons(buttons = [], refuse = [], inert = new Set(), cap = PRESS_PER_SCREEN) {
+function pickButtons(buttons = [], refuse = [], inert = new Set(), cap = PRESS_PER_SCREEN, kind = 'own-app') {
   const refused = [];
   const candidates = buttons.filter((b) => !b.disabled).filter((b) => {
-    const verdict = mayOperate(b.text || '', refuse);
-    if (!verdict.ok) refused.push(verdict.reason);
+    // The whole CONTROL, not its label. On a site we do not own, the structural
+    // rules in refusals.mjs are what catch a lead-capture form wearing a
+    // view-only button — pass a bare string and every one of them is dead code.
+    const verdict = mayOperate(b, { refuse, kind });
+    // UNKNOWN is not a skip. A control cofisample cannot read is a broken
+    // collector, and carrying on would press or skip on a coin toss — which is
+    // what the lead-form incident actually was. Fail the tour and name the fix.
+    if (verdict.unknown) throw new Error(`plan: ${verdict.reason}`);
+    // The DESCRIPTOR, not the label. The run that exposed the polarity flip
+    // logged "skipped Search homes near me", which is the bare-label view — the
+    // very view that was wrong. describeControl omits empty fields, so an
+    // ordinary button still prints as one short pair.
+    if (!verdict.ok) refused.push(`${verdict.reason}  ${describeControl(b)}`);
     return verdict.ok;
   });
   const scored = candidates.map((b, i) => {
@@ -81,12 +94,17 @@ function pickButtons(buttons = [], refuse = [], inert = new Set(), cap = PRESS_P
     if (/\s/.test(t)) score += 2;
     if (!t) score -= 5;
     if (t.length > 0 && t.length <= 2) score -= 4;
-    if (UTILITY.test(t) || UTILITY.test(b.selector || '')) score -= 6;
+    // UTILITY is own-app editorial: it calls search, help and settings chrome.
+    // On a site we do not own, the controls it penalises are the only ones we
+    // are allowed to press, so applying it there filters the tour down to
+    // nothing. See viewBoost in core/refusals-score.mjs.
+    const thirdParty = kind === 'third-party';
+    if (!thirdParty && (UTILITY.test(t) || UTILITY.test(b.selector || ''))) score -= 6;
     // The button that runs the product outranks everything else on the screen.
     // Big enough to beat DOM order and the multi-word bonus together: given
     // "Configure Agents" and "🚀 Launch Agent Swarm", the swarm is the shot.
     // Shared with scaffold.mjs's pickButton — one scoring rule, two callers.
-    score += workBoost(t);
+    score += thirdParty ? viewBoost(t) : workBoost(t);
     // What the tour already found out. A control it pressed and watched change
     // nothing is a poor shot: the beat can only ever fail verification and film
     // as a broken take. Calculator's "All Clear" and "Change Sign" were both
@@ -129,8 +147,8 @@ function anchored(el, beat, { matchByText = true } = {}) {
 /**
  * Plan a video.
  *
- * @param opts { screens, name, tail, title, press, refuse }
- * @returns { beats, notes }
+ * @param {object} opts  `{ screens, name, tail, title, press, refuse, kind }`
+ * @returns `{ beats, notes }`
  */
 export function planTour(opts = {}) {
   const screens = opts.knowledge
@@ -157,6 +175,10 @@ export function planTour(opts = {}) {
     return raw.length > 52 ? `${raw.slice(0, 51).replace(/[,;:.\s]+$/, '')}…` : raw;
   })();
 
+  // Beats are heterogeneous by design — a hold, a click, a scroll and an
+  // awaitResult carry different fields — so the array must not take its type
+  // from whichever kind is seeded first, which is the opening title plate.
+  /** @type {object[]} */
   const beats = [{
     id: '01-open',
     // The title plate renders `chapter` as its headline and `caption` beneath
@@ -194,6 +216,7 @@ export function planTour(opts = {}) {
     // Labels the user asked to leave alone. Reaches the control planner too,
     // so --refuse covers a checkbox as well as a button.
     refuse: opts.refuse || [],
+    kind: opts.kind || 'own-app',
     knowledge: opts.knowledge || null,
   };
   // A press must happen while ITS screen is on screen. Emitting every press at
@@ -249,7 +272,7 @@ export function planTour(opts = {}) {
         alreadyPlaced.push(b.text || place);
         return false;
       });
-    const { buttons, refused } = pickButtons(fresh, opts.refuse, inertLabels, pressCap(probe));
+    const { buttons, refused } = pickButtons(fresh, opts.refuse, inertLabels, pressCap(probe), opts.kind);
     for (const label of alreadyPlaced) {
       notes.push(`not pressed again: "${label}" is the same control as one already filmed, `
         + 'in a different state');
@@ -268,7 +291,9 @@ export function planTour(opts = {}) {
       const form = (probe?.buttons || []).some((b) => isFormOpener(b.text || ''));
       if (!work && !form) return;
       if (opts.typedOn === true && !work) return;
-      const input = pickTypeInput(probe?.inputs);
+      const input = pickTypeInput(probe?.inputs, {
+        refuse: opts.refuse || [], kind: opts.kind || 'own-app',
+      });
       if (!input) return;
       const repair = willRepair(probe?.buttons);
       if (looksLikeCode(input) && !repair) return;

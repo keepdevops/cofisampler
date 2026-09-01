@@ -16,12 +16,15 @@
  * unreadable and are reported as such rather than silently skipped.
  */
 
+import { pageHelpers } from './page-helpers.mjs';
 import { chromium } from 'playwright-core';
 import { resolveExecutable } from './browser.mjs';
 import { collectCopy } from './evidence.mjs';
 import { collectControls } from './probe-controls.mjs';
 import { harvestSelectOptions } from './explore-options.mjs';
 import { resolveSelectors } from './selector-rank.mjs';
+import { dismissConsent } from './consent.mjs';
+import { collectorArgs, assertComplete } from './descriptor.mjs';
 import { resolveActions } from '../actions/builtin.mjs';
 
 // Candidates for "the app has booted", in descending order of specificity.
@@ -39,9 +42,15 @@ export const DEFAULT_SETTLE_MS = 1500;
 /**
  * The in-page collector. Runs in the browser, so it must be self-contained —
  * no imports, no closures over Node values.
+ *
+ * `attrs` is DESCRIPTOR_ATTRS, serialised in as an argument rather than
+ * restated here. WHICH attributes exist is knowledge, and knowledge retyped
+ * inside three separate `page.evaluate` bodies is knowledge that drifts — it
+ * did, and the third-party press policy inverted for every button and tab. The
+ * loop stays here; the list arrives.
  */
 /* c8 ignore start — executes in the page, not under the test runner */
-function collect(maxPerKind) {
+function collect({ maxPerKind, attrs, readerSrc, visibleSrc }) {
   const path = (el) => {
     const parts = [];
     let node = el;
@@ -153,17 +162,10 @@ function collect(maxPerKind) {
     return out;
   };
 
-  const visible = (el) => {
-    const r = el.getBoundingClientRect();
-    if (r.width < 4 || r.height < 4) return false;
-    const s = getComputedStyle(el);
-    if (s.visibility === 'hidden' || s.display === 'none' || Number(s.opacity) <= 0.05) return false;
-    // aria-hidden/inert is the author saying this subtree is not for users. A
-    // "visually hidden" wrapper clips its children while they keep a full-size
-    // box, so they read as visible here and then burn the full 8s actionability
-    // budget when something tries to click them. See core/explore-nav.mjs.
-    return !el.closest('[aria-hidden="true"], [inert]');
-  };
+  // Rebuilt from the source that arrived with the arguments — the definition
+  // lives in core/page-helpers.mjs. Eight copies of this had drifted into three
+  // variants, two of them missing the aria-hidden guard entirely.
+  const visible = new Function(`return (${visibleSrc})`)();
 
   const text = (el) => {
     const raw = (el.innerText || el.value || '').trim();
@@ -183,6 +185,20 @@ function collect(maxPerKind) {
     || el.getAttribute('aria-disabled') === 'true'
     || el.hasAttribute('disabled')
     || (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') && el.readOnly === true;
+
+  // Both halves or neither. `attrs || []` used to be the fallback here, which is
+  // the silent failure this module exists to end: an empty list reads every
+  // element as having no structure at all, and no structure reads as "no".
+  if (!attrs?.length || !readerSrc) {
+    throw new Error('collect: build the arguments with collectorArgs() — '
+      + 'attrs and readerSrc travel together or the descriptors come back empty');
+  }
+  // The shared reader, rebuilt from the source that arrived with the arguments.
+  // It cannot be imported — this whole body is serialised into a realm with no
+  // modules — so it is handed over as text and rebuilt here in one line.
+  // `new Function` survives the target site's CSP: Playwright evaluates through
+  // the DevTools protocol, which is exempt. `driver.mjs csp` pins that.
+  const readControl = new Function(`return (${readerSrc})`)();
 
   const take = (nodes) => {
     const out = [];
@@ -209,13 +225,18 @@ function collect(maxPerKind) {
       (off ? held : out).push({
         selectors: s,
         selector: null,
-        text: t || null,
-        tag: el.tagName.toLowerCase(),
         disabled: off,
         rect: {
           x: Math.round(r.x), y: Math.round(r.y),
           w: Math.round(r.width), h: Math.round(r.height),
         },
+        // Every key in the schema, written by the shared reader — never a
+        // hand-listed subset. This collector once carried a shorter list than
+        // core/refusals.mjs reads, and an absent field reads as "no" there
+        // rather than as "unknown": a disclosure was refused for being
+        // view-only and a lead form was pressed for being called "Search".
+        // `tag` and `text` come from here too, so nothing above sets them.
+        ...readControl(el, attrs, { text: t || null }),
       });
       if (out.length >= maxPerKind) break;
     }
@@ -309,23 +330,41 @@ export async function probePage(page, opts = {}) {
     // because 1.5s is right for some apps and far too short for others.
     await page.waitForTimeout(opts.settleMs ?? DEFAULT_SETTLE_MS);
 
+    // Before the ready check, and before anything is collected: a consent wall
+    // is fixed and opaque, so every control it covers reads as invisible to the
+    // collector below. Probe with the wall up and the report says the site has
+    // almost nothing on it — which looks exactly like a slow app, and sends you
+    // to --settle instead of to the banner. See core/consent.mjs for why this is
+    // not a beat.
+    if (opts.kind === 'third-party') await dismissConsent(page, log);
+
     let ready = null;
     for (const cand of READY_CANDIDATES) {
       if (await page.locator(cand).first().count() > 0) { ready = cand; break; }
     }
 
-    const found = await page.evaluate(collect, MAX_PER_KIND);
+    const found = await page.evaluate(collect, collectorArgs({ maxPerKind: MAX_PER_KIND }));
+    // Prove the schema survived the boundary, BEFORE anything judges it.
+    // `page.evaluate` structured-clones its result and will not check this for
+    // you: a descriptor missing half its keys is a valid object, and the wall
+    // only copies. This is the type system the isolate does not have.
+    for (const kind of ['buttons', 'tabs', 'inputs', 'scrollables', 'landmarks']) {
+      assertComplete(found[kind], `probe.mjs collect() ${kind}`);
+    }
 
     // The words on the page, which is a different question from the handles on
     // it: this is what `cofisample script` writes dialogue from. Main frame only —
     // a cross-origin frame's copy is unreadable, and a same-origin one's is
     // rarely what the page is about.
-    const copy = await page.evaluate(collectCopy);
+    const copy = await page.evaluate(collectCopy, pageHelpers());
 
     // The controls that are not buttons: checkboxes, radios, selects, and the
     // ports of a node graph. An application is operated with these, so a
     // walkthrough that cannot see them can only ever film navigation.
-    const controls = await page.evaluate(collectControls, MAX_PER_KIND);
+    const controls = await page.evaluate(collectControls, collectorArgs({ maxPerKind: MAX_PER_KIND }));
+    for (const kind of ['checkboxes', 'radios', 'selects', 'ports']) {
+      assertComplete(controls[kind], `probe-controls.mjs collectControls() ${kind}`);
+    }
     await harvestSelectOptions(page, controls.selects || []);
 
     // Iframes are separate documents: nothing above sees inside them. Walk the
@@ -347,7 +386,7 @@ export async function probePage(page, opts = {}) {
       }
       let inner;
       try {
-        inner = await frame.evaluate(collect, MAX_PER_KIND);
+        inner = await frame.evaluate(collect, collectorArgs({ maxPerKind: MAX_PER_KIND }));
       } catch {
         // Cross-origin frames cannot be read. Say so rather than pretend the
         // page has nothing in it.

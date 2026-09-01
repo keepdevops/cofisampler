@@ -20,22 +20,38 @@ import { signature } from './explore.mjs';
 import { digestEvidence } from './evidence.mjs';
 import { chooseNext } from './navigate.mjs';
 import { optionControls, pickOption } from './explore-options.mjs';
+import { collectorArgs, assertComplete } from './descriptor.mjs';
 
 /** Labels a model may choose from. Everything visible and clickable, named. */
 /* c8 ignore start — executes in the page, not under the test runner */
-export function collectControls() {
+export function collectControls({ attrs, readerSrc, visibleSrc } = {}) {
+  // The FOURTH collector, and the one whose output the model gets to choose
+  // from. It emitted `{ label, kind, tag }` — three keys — so on a site we do
+  // not own every control the navigator proposed reached mayOperate as a bare
+  // label and was judged by the verb list, which is the polarity flip again on
+  // the one path where a model is doing the proposing. `unknown` found it.
+  const ATTRS = attrs;
   const clean = (s) => (s || '').split('\n')[0].replace(/\s+/g, ' ').trim();
-  const visible = (el) => {
-    const r = el.getBoundingClientRect();
-    if (r.width < 4 || r.height < 4) return false;
-    const s = getComputedStyle(el);
-    if (s.visibility === 'hidden' || s.display === 'none' || Number(s.opacity) <= 0.05) return false;
-    // aria-hidden/inert is the author saying this subtree is not for users. A
-    // "visually hidden" wrapper clips its children while they keep a full-size
-    // box, so they read as visible here and then burn the full 8s actionability
-    // budget when something tries to click them. See core/explore-nav.mjs.
-    return !el.closest('[aria-hidden="true"], [inert]');
-  };
+  // Rebuilt from the source that arrived with the arguments — the definition
+  // lives in core/page-helpers.mjs. Eight copies of this had drifted into three
+  // variants, two of them missing the aria-hidden guard entirely.
+  const visible = new Function(`return (${visibleSrc})`)();
+
+  // Same reader as every other collector: a loop over the list it was handed,
+  // naming no field. See core/descriptor.mjs.
+  // Both halves or neither. `attrs || []` used to be the fallback here, which is
+  // the silent failure this module exists to end: an empty list reads every
+  // element as having no structure at all, and no structure reads as "no".
+  if (!attrs?.length || !readerSrc) {
+    throw new Error('collectControls: build the arguments with collectorArgs() — '
+      + 'attrs and readerSrc travel together or the descriptors come back empty');
+  }
+  // The shared reader, rebuilt from the source that arrived with the arguments.
+  // It cannot be imported — this whole body is serialised into a realm with no
+  // modules — so it is handed over as text and rebuilt here in one line.
+  // `new Function` survives the target site's CSP: Playwright evaluates through
+  // the DevTools protocol, which is exempt. `driver.mjs csp` pins that.
+  const readControl = new Function(`return (${readerSrc})`)();
 
   const out = [];
   const seen = new Set();
@@ -44,7 +60,9 @@ export function collectControls() {
     const label = clean(el.innerText || el.getAttribute('aria-label') || el.placeholder);
     if (!label || label.length > 60 || seen.has(label)) return;
     seen.add(label);
-    out.push({ label, kind, tag: el.tagName.toLowerCase() });
+    // `label` is this path's name for it; `text` is the schema's. Both, because
+    // navigate.mjs maps one to the other and the structural rules read the rest.
+    out.push({ label, kind, ...readControl(el, ATTRS, { text: label }) });
   };
 
   for (const el of document.querySelectorAll('button, [role="button"]')) add(el, 'button');
@@ -131,10 +149,10 @@ export async function walkWithLLM(page, opts = {}) {
     }
 
     const here = await probePage(page, { url: page.url(), settleMs: 0, log: () => {} });
-    const controls = [
-      ...await page.evaluate(collectControls),
+    const controls = assertComplete([
+      ...await page.evaluate(collectControls, collectorArgs()),
       ...optionControls(here),
-    ];
+    ], 'explore-llm.mjs collectControls()');
 
     const decision = await chooseNext({
       // What earlier tours of this app learned. It widens what the model is

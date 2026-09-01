@@ -23,10 +23,14 @@
  */
 
 /* c8 ignore start — executes in the page, not under the test runner */
-export function collectControls(maxPerKind) {
+export function collectControls({ maxPerKind, attrs, readerSrc, visibleSrc } = {}) {
   // Everything this needs is declared INSIDE the function: the body is
-  // serialised into the browser, where module scope does not exist.
+  // serialised into the browser, where module scope does not exist. WHICH
+  // fields the descriptor carries is the exception — that arrives as `attrs`,
+  // because it is knowledge shared with core/refusals.mjs and three collectors
+  // retyping it from memory is what let the third-party policy invert.
   const CAP = maxPerKind || 24;
+  const ATTRS = attrs;
 
   // The first NON-EMPTY line, not simply the first. A flex-layout
   // `<label><input/> Clear KV after each run</label>` renders the input as its
@@ -35,17 +39,10 @@ export function collectControls(maxPerKind) {
   const clean = (s) => (s || '').split('\n').map((l) => l.trim()).find(Boolean)
     ?.replace(/\s+/g, ' ').slice(0, 60) || '';
 
-  const visible = (el) => {
-    const r = el.getBoundingClientRect();
-    if (r.width < 3 || r.height < 3) return false;
-    const s = getComputedStyle(el);
-    if (s.visibility === 'hidden' || s.display === 'none' || Number(s.opacity) <= 0.05) return false;
-    // aria-hidden/inert is the author saying this subtree is not for users. A
-    // "visually hidden" wrapper clips its children while they keep a full-size
-    // box, so they read as visible here and then burn the full 8s actionability
-    // budget when something tries to click them. See core/explore-nav.mjs.
-    return !el.closest('[aria-hidden="true"], [inert]');
-  };
+  // Rebuilt from the source that arrived with the arguments — the definition
+  // lives in core/page-helpers.mjs. Eight copies of this had drifted into three
+  // variants, two of them missing the aria-hidden guard entirely.
+  const visible = new Function(`return (${visibleSrc})`)();
 
   /**
    * A structural path to `el`, from the nearest ancestor carrying an id.
@@ -208,13 +205,30 @@ export function collectControls(maxPerKind) {
     return '';
   };
 
+  // Both halves or neither. `attrs || []` used to be the fallback here, which is
+  // the silent failure this module exists to end: an empty list reads every
+  // element as having no structure at all, and no structure reads as "no".
+  if (!attrs?.length || !readerSrc) {
+    throw new Error('collectControls: build the arguments with collectorArgs() — '
+      + 'attrs and readerSrc travel together or the descriptors come back empty');
+  }
+  // The shared reader, rebuilt from the source that arrived with the arguments.
+  // It cannot be imported — this whole body is serialised into a realm with no
+  // modules — so it is handed over as text and rebuilt here in one line.
+  // `new Function` survives the target site's CSP: Playwright evaluates through
+  // the DevTools protocol, which is exempt. `driver.mjs csp` pins that.
+  const readControl = new Function(`return (${readerSrc})`)();
+
   const base = (el, extra) => ({
     selectors: sel(el),
     selector: null,
-    text: labelFor(el) || null,
-    tag: el.tagName.toLowerCase(),
     disabled: disabled(el),
     rect: rectOf(el),
+    // Every key in the schema, written by the shared reader. Always collected,
+    // in every mode: the probe does not know which mode will read it, and a
+    // field that is only sometimes there is a field every consumer has to
+    // guard — which is the guard nobody wrote, so absent read as "no".
+    ...readControl(el, ATTRS, { text: labelFor(el) || null }),
     ...extra,
   });
 

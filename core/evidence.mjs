@@ -18,7 +18,7 @@
  */
 
 /* c8 ignore start — executes in the page, not under the test runner */
-export function collectCopy() {
+export function collectCopy({ visibleSrc } = {}) {
   // Declared INSIDE the function, not at module scope: this whole body is
   // serialised and evaluated in the browser, where a module-level constant
   // does not exist. A closure over one is a ReferenceError at probe time.
@@ -35,17 +35,10 @@ export function collectCopy() {
     return el ? el.getAttribute('content') : null;
   };
 
-  const visible = (el) => {
-    const r = el.getBoundingClientRect();
-    if (r.width < 4 || r.height < 4) return false;
-    const s = getComputedStyle(el);
-    if (s.visibility === 'hidden' || s.display === 'none' || Number(s.opacity) <= 0.05) return false;
-    // aria-hidden/inert is the author saying this subtree is not for users. A
-    // "visually hidden" wrapper clips its children while they keep a full-size
-    // box, so they read as visible here and then burn the full 8s actionability
-    // budget when something tries to click them. See core/explore-nav.mjs.
-    return !el.closest('[aria-hidden="true"], [inert]');
-  };
+  // Rebuilt from the source that arrived with the arguments — the definition
+  // lives in core/page-helpers.mjs. Eight copies of this had drifted into three
+  // variants, two of them missing the aria-hidden guard entirely.
+  const visible = new Function(`return (${visibleSrc})`)();
 
   // Headings in DOM order, deduped, capped. Order is the page's own sense of
   // importance and is worth keeping — an h1 is the product, an h2 is a section.

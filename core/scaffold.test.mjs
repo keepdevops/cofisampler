@@ -258,3 +258,26 @@ test('overwriting a profile sheds the last video so the preview is not the old c
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+/* ── kind: whose site is this ──────────────────────────────────────────────── */
+
+test('a third-party profile records its kind and leaves startup empty', () => {
+  // The kind has to survive on disk. A --third-party tour that only set the
+  // press policy for the length of that one command would leave a profile that
+  // a later `cofisample build --profile .` runs under own-app rules, pressing
+  // things on a site we do not own.
+  const dir = scaffoldTo({ kind: 'third-party' });
+  const src = readFileSync(join(dir, 'profile.mjs'), 'utf8');
+  rmSync(dir, { recursive: true, force: true });
+  assert.match(src, /kind: 'third-party'/);
+  // Nothing to boot: it is someone else's site, already running.
+  assert.match(src, /startup: \[\]/);
+});
+
+test('an own-app profile says nothing about kind and keeps its startup steps', () => {
+  const dir = scaffoldTo();
+  const src = readFileSync(join(dir, 'profile.mjs'), 'utf8');
+  rmSync(dir, { recursive: true, force: true });
+  assert.doesNotMatch(src, /^\s*kind:/m);
+  assert.doesNotMatch(src, /startup: \[\]/);
+});

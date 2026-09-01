@@ -28,6 +28,16 @@ export function optionTargets(probe = {}) {
     if (!s?.selector || s.disabled) continue;
     for (const option of otherOptions(s)) {
       out.push({
+        // The SELECT's own descriptor, with the option's label over the top.
+        //
+        // These targets are synthesised in Node — there is no `<option>`
+        // element on the far side of a collector to read — so they were the one
+        // producer that never carried the schema, and `mayOperate` judged
+        // "$200,000+" on the verb list alone. Inheriting is not a workaround: an
+        // option is operated BY its select, so a price band inside a
+        // lead-capture form has to be refused for the same reason that form's
+        // button is, and only the select knows that.
+        ...s,
         kind: 'option',
         selector: s.selector,
         text: option,
@@ -40,12 +50,11 @@ export function optionTargets(probe = {}) {
 
 /** Same options, as controls the navigator may name. */
 export function optionControls(probe = {}) {
-  return optionTargets(probe).map((t) => ({
-    label: t.text,
-    kind: 'option',
-    selector: t.selector,
-    tag: 'select',
-  }));
+  // Spread the target, do not rebuild it. Re-listing four keys here threw away
+  // the select's descriptor that optionTargets carries, so every option the LLM
+  // navigator could choose reached mayOperate incomplete — the same flattening,
+  // one function further along.
+  return optionTargets(probe).map((t) => ({ ...t, label: t.text, kind: 'option' }));
 }
 
 const collectOpenOptions = () => Array.from(document.querySelectorAll('[role="option"]'))

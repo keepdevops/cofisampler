@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * "What should we do next?" — asked of a model instead of a regex.
  *
@@ -108,9 +109,9 @@ export function normalizeAction(raw) {
  * @param choice    the model's reply
  * @param controls  [{ label, kind }] actually observed on the page
  * @param tried     labels already used
- * @returns { ok, action, control, reason }
+ * @returns `{ ok, action, control, reason }`
  */
-export function vetChoice(choice, controls = [], tried = [], refuse = []) {
+export function vetChoice(choice, controls = [], tried = [], /** @type {import('./refusals.mjs').Policy} */ policy = []) {
   const label = String(choice?.label ?? '').replace(/\s+/g, ' ').trim();
 
   // A small model that names a control but omits or garbles the action has
@@ -136,8 +137,15 @@ export function vetChoice(choice, controls = [], tried = [], refuse = []) {
   if (tried.some((t) => t.toLowerCase() === control.label.toLowerCase())) {
     return { ok: false, reason: `"${control.label}" has already been tried` };
   }
-  const verdict = mayOperate(control.label, refuse);
-  if (!verdict.ok) return { ok: false, reason: verdict.reason };
+  // A navigator control names itself `label`; mayOperate reads `text`. Mapped
+  // here rather than renamed at the source, so the structural fields the probe
+  // collected travel with it — dropping to a bare string would disable every
+  // structural rule on a third-party site.
+  const verdict = mayOperate({ ...control, text: control.label }, policy);
+  // `unknown` travels. Flattening it into an ordinary refusal here would hide a
+  // broken collector behind "the model picked something we do not press", which
+  // is the sentence that made this whole class of bug invisible.
+  if (!verdict.ok) return { ok: false, reason: verdict.reason, unknown: verdict.unknown };
 
   // The kind we observed wins over the verb. Small models say "click" for a
   // dropdown option; "select" on a button is just click with a synonym.
@@ -247,7 +255,7 @@ export function buildPrompt(opts = {}) {
 /**
  * Ask what to do next on this screen.
  *
- * @param opts { digest, controls, tried, refuse, knowledge, visited, llm, config,
+ * @param {object} opts  `{ digest, controls, tried, refuse, knowledge, visited, llm, config,
  *               engines, log } — `visited` is the screen names toured so far,
  *               which is what a learned flow is keyed on
  * @returns the vetted decision, or { ok:false } — a navigator that cannot
@@ -275,7 +283,7 @@ export async function chooseNext(opts = {}) {
     return { ok: false, reason: 'the model could not be reached' };
   }
 
-  const vetted = vetChoice(reply, controls, tried, opts.refuse || []);
+  const vetted = vetChoice(reply, controls, tried, { refuse: opts.refuse || [], kind: opts.kind || 'own-app' });
   if (!vetted.ok) {
     log(`  · ${engine.name}/${modelOf(engine, opts.config || {})} suggested `
       + `"${reply?.label ?? reply?.action}" — ${vetted.reason}`);

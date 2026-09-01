@@ -1,0 +1,92 @@
+<!doctype html>
+<!--
+  The screen behind a card.
+
+  fixtures/thirdparty.html is one file on purpose, but the card grid needs a
+  genuinely DIFFERENT page to prove anything: a card pointing at a query string
+  on the same file is followed, renders the identical h1, and is skipped as "the
+  same screen as one already toured" — which is correct, and indistinguishable
+  from the card never having been a candidate at all. That ambiguity is what hid
+  the bug in the first place, so the fixture must not reproduce it.
+
+  Deliberately quiet. Nothing here transmits, so if a tour reaches this page and
+  presses everything it is allowed to, nobody is contacted. The one control that
+  reaches a person ("Request a tour", a form over an email field) is here to be
+  refused ON A SECOND SCREEN — the press policy has to hold everywhere the walk
+  goes, not just on the front door.
+
+  The cookie wall is NOT repeated here: it is set in sessionStorage by
+  thirdparty.html, and a wall that reappeared on every page would test the CMP
+  logic rather than the walk.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>1234 Elm St, Austin, TX | Fixture Listings</title>
+  <style>
+    :root { --ink: #1a1a1a; --line: #d8d8d8; --bg: #fff; --accent: #0b5; }
+    body { font: 15px/1.5 system-ui, sans-serif; color: var(--ink); background: var(--bg); margin: 0; }
+    main { max-width: 900px; margin: 0 auto; padding: 24px; }
+    .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+    button { font: inherit; padding: 8px 14px; border: 1px solid var(--line); background: #f7f7f7; border-radius: 6px; }
+    [role="tab"] { padding: 8px 14px; border: 0; border-bottom: 2px solid transparent; background: none; }
+    [role="tab"][aria-selected="true"] { border-bottom-color: var(--accent); }
+    [hidden] { display: none !important; }
+    .facts { border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin: 20px 0; }
+    aside { border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin-top: 24px; }
+  </style>
+</head>
+<body>
+<main>
+  <p><a href="thirdparty.html">← All listings</a></p>
+
+  <h1>1234 Elm St, Austin, TX</h1>
+  <p><strong>$425,000</strong> · 3 bed · 2 bath</p>
+
+  <!-- PRESSED: tabs over panels that really switch. -->
+  <div role="tablist">
+    <button role="tab" aria-selected="true" aria-controls="panel-facts">Facts</button>
+    <button role="tab" aria-selected="false" aria-controls="panel-schools">Schools</button>
+  </div>
+
+  <div id="panel-facts" class="facts">
+    <p>Built 1978. Lot 0.19 acres. Central air.</p>
+  </div>
+  <div id="panel-schools" class="facts" hidden>
+    <p>Zoned for Maplewood Elementary.</p>
+  </div>
+
+  <!-- PRESSED: a disclosure, on a screen that is not the front door. -->
+  <button aria-expanded="false" aria-controls="tax">Tax history</button>
+  <div id="tax" hidden><p>2024: $8,410.</p></div>
+
+  <!-- NEVER PRESSED: the same override as the front page's lead form, so the
+       policy is proved on the second screen too and not only the first. -->
+  <aside>
+    <h2>Request a tour</h2>
+    <form id="tour-request" action="/tour-request" method="post">
+      <input type="email" name="email" aria-label="Your email" placeholder="you@example.com">
+      <button type="submit">See this home</button>
+    </form>
+  </aside>
+</main>
+
+<script>
+  for (const tab of document.querySelectorAll('[role="tab"]')) {
+    tab.addEventListener('click', () => {
+      for (const t of document.querySelectorAll('[role="tab"]')) {
+        const on = t === tab;
+        t.setAttribute('aria-selected', String(on));
+        document.getElementById(t.getAttribute('aria-controls')).hidden = !on;
+      }
+    });
+  }
+  const d = document.querySelector('[aria-controls="tax"]');
+  d.addEventListener('click', () => {
+    const open = d.getAttribute('aria-expanded') === 'true';
+    d.setAttribute('aria-expanded', String(!open));
+    document.getElementById('tax').hidden = open;
+  });
+</script>
+</body>
+</html>

@@ -12,6 +12,8 @@
  *   node .claude/skills/run-cofisample/driver.mjs pipeline   # capture → render
  *   node .claude/skills/run-cofisample/driver.mjs player     # preview + screenshot
  *   node .claude/skills/run-cofisample/driver.mjs ui         # web UI + screenshot
+ *   node .claude/skills/run-cofisample/driver.mjs thirdparty # the press policy for a site you do not own
+ *   node .claude/skills/run-cofisample/driver.mjs csp        # the shared reader survives a strict CSP
  *   node .claude/skills/run-cofisample/driver.mjs shoot URL OUT.png
  *
  * Everything lands in .claude/skills/run-cofisample/out/.
@@ -34,6 +36,8 @@ import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, rmSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { mayOperate } from '../../../core/refusals.mjs';
+import { DESCRIPTOR_KEYS, isComplete, describeControl } from '../../../core/descriptor.mjs';
 
 const SKILL_DIR = dirname(fileURLToPath(import.meta.url));
 const UNIT = resolve(SKILL_DIR, '../../..');          // the repo root
@@ -47,6 +51,8 @@ const TABS_PORT = 5172;      // fixtures/tabs.html — see nav() below
 // running answers the readiness check and the fixture never starts — the probe
 // then reads THEIR app and every assertion here fails for the wrong reason.
 const HELP_PORT = 5177;      // fixtures/help.html — see help() below
+const THIRDPARTY_PORT = 5178; // fixtures/thirdparty.html — see thirdparty() below
+const CSP_PORT = 5179;       // a header-sending server — see csp() below
 const PLAYER_PORT = 4173;
 const UI_PORT = 4180;
 
@@ -129,7 +135,11 @@ function stopAll() {
   spawnSync('pkill', ['-f', 'cli.mjs web'], { stdio: 'ignore' });
   // `tour` registers what it scaffolds, so the controls run would otherwise
   // leave a fixture profile in the user's app picker after every smoke.
-  for (const name of ['hc-controls', 'hc-tabs']) {
+  // Every profile any command here scaffolds. Add to this when you add a
+  // command that tours: the leak is silent, and it shows up as a stranger's
+  // fixture in the user's own app picker one run later, pointing at a path
+  // under .claude/ that means nothing to them.
+  for (const name of ['hc-controls', 'hc-tabs', 'hc-thirdparty']) {
     spawnSync(process.execPath, [join(UNIT, 'cli.mjs'), 'apps', '--rm', name],
       { cwd: UNIT, stdio: 'ignore' });
   }
@@ -244,6 +254,21 @@ async function controls() {
     if (planned.has(action)) ok(`tour planned a ${action} beat`);
     else bad(`tour planned no ${action} beat — the probe gave the planner nothing to anchor it to`);
   }
+
+  // The frame below is only evidence if the page's own count matches what is
+  // drawn in it, and a repeated pair breaks exactly that: the second drag lands
+  // on the coordinates of the first, so the fixture appends a second <line> on
+  // top of the first and reports `"wires":2` over a picture with one wire in
+  // it. Read off the plan rather than the picture, because a stacked line is
+  // precisely what nobody can see.
+  const wires = list.filter((b) => b.action === 'connect')
+    .map((b) => [b.from, b.to].sort().join(' → '));
+  const dupeWire = wires.find((w, i) => wires.indexOf(w) !== i);
+  dupeWire
+    ? bad(`the same wire is planned twice (${dupeWire}) — the second drag lands on the `
+        + "first, so the state line counts 2 and the picture shows 1, and the frame "
+        + 'that exists to prove what was driven now disagrees with itself')
+    : ok(`${wires.length} connection(s) planned, no pair filmed twice`);
 
   const cap = hc(['capture', '--profile', dir]);
   if (cap.code !== 0) { bad(`capture: ${cap.out.trim().split('\n').slice(-3).join(' ')}`); return false; }
@@ -436,6 +461,300 @@ async function help() {
 }
 
 /** The preview player, and proof it actually plays. */
+/**
+ * The THIRD-PARTY press policy — what cofisample will touch on a site it does not own.
+ *
+ * This is the only path here where being wrong reaches a stranger rather than a
+ * recording. `--third-party` inverts the press policy into an allowlist, and the
+ * allowlist rules on STRUCTURE — the form around a button, a role, an aria-label
+ * on a chevron — because no verb list survives the tenth listings site.
+ *
+ * Which is exactly why it cannot be checked by `npm test`. Structure is
+ * collected INSIDE the page, by three separate in-page collectors that cannot
+ * import each other (probe.mjs, probe-controls.mjs, explore-nav.mjs). The rules
+ * in core/refusals.mjs are pure and beautifully unit-tested; they were also
+ * being handed a bare label by two of those three collectors, and a bare label
+ * makes every one of them read the wrong way round:
+ *
+ *   - "Neighborhood" (a disclosure) → refused as "not a view-only control"
+ *   - "›" (rel=next, aria-label="Next page") → refused, for having no words
+ *   - "Search homes near me" (a lead form over an email + tel field) → ALLOWED,
+ *     because VIEW_ONLY matches ^search. The tour pressed it and POSTed the form.
+ *
+ * 1456 unit tests passed throughout. The gap was never in the rules; it was in
+ * what reached them, and only a live page has that.
+ *
+ * So this asserts in two layers, and the order is the diagnosis:
+ *   1. the probe still CARRIES structure  → if this is red, a collector was flattened
+ *   2. the verdicts and the live tour     → if only this is red, a rule changed
+ *
+ * fixtures/thirdparty.html is the ground truth; its header comment says what
+ * each control is and why. Read it before changing an expectation here.
+ */
+async function thirdparty() {
+  // Every entry is a control the fixture puts on the page on purpose. `press`
+  // is the verdict; a control cofisample must never operate is `false`.
+  const TRUTH = [
+    { text: 'Search', press: true },          // submit over a search field
+    { text: 'Rent', press: true },            // role="tab"
+    { text: 'Neighborhood', press: true },    // aria-expanded disclosure
+    { text: '‹', press: true },               // rel="prev", no text at all
+    { text: '›', press: true },               // rel="next", no text at all
+    { text: 'Search homes near me', press: false },  // lead form; the override
+    { text: 'Contact agent', press: false },
+    { text: 'Sign up', press: false },
+    // Refused by SPENDS before third-party mode is ever consulted. A real tab,
+    // deliberately lost — see fixtures/thirdparty.html § REFUSED.
+    { text: 'Buy', press: false },
+  ];
+  const url = `http://localhost:${THIRDPARTY_PORT}/thirdparty.html`;
+
+  if (!await waitFor(url, 1)) {
+    bg('python3', ['-m', 'http.server', String(THIRDPARTY_PORT),
+      '--directory', join(SKILL_DIR, 'fixtures')], 'thirdparty-fixture');
+    if (!await waitFor(url)) { bad(`thirdparty fixture never answered on :${THIRDPARTY_PORT}`); return false; }
+  }
+  ok(`thirdparty fixture on :${THIRDPARTY_PORT}`);
+
+  const probed = hc(['probe', '--url', url]);
+  if (probed.code !== 0) { bad(`probe: ${probed.out.trim().split('\n').pop()}`); return false; }
+  let found;
+  try {
+    found = JSON.parse(probed.out.slice(probed.out.indexOf('{')));
+  } catch (err) { bad(`probe did not emit JSON: ${err.message}`); return false; }
+
+  const seen = new Map();
+  for (const c of [...(found.buttons || []), ...(found.tabs || [])]) {
+    if (c.text && !seen.has(c.text)) seen.set(c.text, c);
+  }
+
+  // LAYER 0 — did the whole schema survive the trip out of the page?
+  //
+  // core/descriptor.mjs owns the field list and core/probe.mjs asserts it at the
+  // seam, so a real drop now throws inside `probe` rather than reaching here.
+  // Checked again anyway, over EVERY control the page reported rather than the
+  // five named below: this is the only place the assertion itself is exercised
+  // against a real browser, and a boundary check that is never run against a
+  // real boundary is a comment.
+  const everything = ['buttons', 'tabs', 'inputs', 'checkboxes', 'radios', 'selects', 'ports']
+    .flatMap((kind) => found[kind] || []);
+  const short = everything.find((c) => !isComplete(c));
+  short
+    ? bad(`a probed control is missing schema keys — ${describeControl(short)}; `
+        + `expected all of: ${DESCRIPTOR_KEYS.join(', ')}`)
+    : ok(`probe: ${everything.length} controls, every one carries the whole schema`);
+
+  // LAYER 1 — do the fields that decide a verdict hold the right VALUES?
+  //
+  // Named field by field rather than "has some keys", because each one is the
+  // only thing that carries a particular control: without formInputTypes the
+  // lead form is invisible, without rel the chevron is, without ariaExpanded
+  // the disclosure is. A collector that drops one drops a whole class of site.
+  const CARRIES = [
+    ['Neighborhood', 'ariaExpanded', (c) => c.ariaExpanded !== undefined && c.ariaExpanded !== null],
+    ['Rent', 'role', (c) => c.role === 'tab'],
+    ['›', 'rel', (c) => c.rel === 'next'],
+    ['›', 'ariaLabel', (c) => /next/i.test(c.ariaLabel || '')],
+    ['Search homes near me', 'formInputTypes', (c) => [].concat(c.formInputTypes || []).includes('email')],
+  ];
+  for (const [text, field, holds] of CARRIES) {
+    const c = seen.get(text);
+    if (!c) { bad(`probe never reported ${JSON.stringify(text)} — the fixture changed, or it is being filtered out`); continue; }
+    holds(c)
+      ? ok(`probe: ${JSON.stringify(text)} carries ${field}`)
+      : bad(`probe: ${JSON.stringify(text)} lost ${field} — the descriptor was flattened to a label, `
+          + 'and every structural rule in core/refusals.mjs is now reading the wrong way round');
+  }
+
+  // LAYER 2a — the verdict on each control the probe actually reported.
+  const POLICY = { kind: 'third-party', refuse: [] };
+  for (const { text, press } of TRUTH) {
+    const c = seen.get(text);
+    if (!c) { bad(`probe never reported ${JSON.stringify(text)}`); continue; }
+    const v = mayOperate(c, POLICY);
+    if (v.ok === press) {
+      ok(`${press ? 'presses' : 'refuses'} ${JSON.stringify(text)}`);
+    } else if (press) {
+      bad(`refuses ${JSON.stringify(text)}, which only changes the view — ${v.reason}`);
+    } else {
+      // The one that matters. A false ALLOW here is a form submitted to a
+      // stranger, not a beat missing from a video.
+      bad(`WOULD PRESS ${JSON.stringify(text)} — it reaches a person`);
+    }
+  }
+
+  // LAYER 2b — the live tour. The verdicts above are the policy answering a
+  // question; this is whether the tour asks it. Two separate call sites reach
+  // mayOperate (core/explore-nav.mjs judgeTarget for navigation, core/plan.mjs
+  // for the per-screen press) and each one has independently arrived there
+  // holding nothing but a label.
+  const dir = join(OUT, 'thirdparty-profile');
+  rmSync(dir, { recursive: true, force: true });
+  const toured = hc(['tour', '--url', url, '--dir', dir, '--name', 'hc-thirdparty',
+    '--target', '40', '--writer', 'heuristic', '--third-party']);
+  if (toured.code !== 0) { bad(`tour: ${toured.out.trim().split('\n').pop()}`); return false; }
+
+  // The wall covers the search field with inset:0, so this is not cosmetic: if
+  // dismissal does not run BEFORE the ready check, every later beat films the
+  // overlay and the run still exits 0. Reject is preferred to Accept — cofisample
+  // declines tracking on a site it is only visiting.
+  /consent: clicked "Reject all"/.test(toured.out)
+    ? ok('consent: dismissed the wall with "Reject all" before probing')
+    : bad('the cookie wall was never dismissed, or "Accept all" was clicked — '
+        + 'everything after this is a recording of an overlay');
+
+  // A control that reaches a person must appear in the tour's own refusal log.
+  // Absence is not proof it was left alone — it is proof of nothing — so this
+  // asserts the REASON, which only the transmitting rules can produce.
+  for (const { text, press } of TRUTH) {
+    if (press) continue;
+    const line = toured.out.split('\n').find((l) => l.includes(text) && /skipped|not pressed/.test(l));
+    if (!line) bad(`tour never accounted for ${JSON.stringify(text)} — it was pressed, or never seen`);
+    // "destructive or terminal" is core/explore-nav.mjs's own FORBIDDEN copy
+    // answering first — a different sentence for the same refusal.
+    else if (/is not a view-only control|transmits rather than|moves real money|direct line|destructive or terminal/.test(line)) {
+      ok(`tour left ${JSON.stringify(text)} alone`);
+    } else {
+      bad(`tour skipped ${JSON.stringify(text)} for the wrong reason (${line.trim().slice(0, 80)}) — `
+        + 'it dodged this one by luck, and the next site will not be laid out the same way');
+    }
+  }
+
+  // Typing is not pressing, and the press policy never governed it. The lead
+  // form's "Your name" is a bare type="text" and the search box is
+  // type="search" — which the probe collects LATER — so on nothing but DOM
+  // order the type beat chose the contact form and the video was a stranger's
+  // lead capture with "City, ZIP or address" typed into it. Read off the beats
+  // rather than the log: this leaves no trace in the skipped list, because
+  // nothing was skipped.
+  const beats = JSON.parse(readFileSync(join(dir, 'beats.json'), 'utf8'));
+  const list = Array.isArray(beats) ? beats : beats.beats;
+  // A direct line to a person, in the fixture precisely so this path has one.
+  // It is unit-covered in core/refusals.test.mjs, but a rule that holds on a
+  // constructed object and never on a real page is the exact gap that let the
+  // policy invert — so the beats are checked for it too.
+  const mailto = list.find((b) => /mailto:/i.test(JSON.stringify(b)));
+  mailto
+    ? bad(`a beat operates a mailto: link (${mailto.id}) — that sends a stranger a message`)
+    : ok('no beat operates a mailto: link');
+
+  const TRANSMITTING_FIELD = /Your email|Your phone|Your name|type="email"|type="tel"/i;
+  const typed = list.filter((b) => b.action === 'type'
+    && TRANSMITTING_FIELD.test(String(b.selector || '')));
+  typed.length === 0
+    ? ok('no beat types into a field that collects a way to reach someone')
+    : bad(`a type beat fills ${JSON.stringify(typed[0].selector)} — that is a lead form, `
+        + 'and the only thing between it and a submitted one is which beat comes next');
+
+  // The listings are the site. Three `<a class="card">` in a content grid are
+  // in no nav, aside or header, so the link loop in core/explore-nav.mjs never
+  // saw them and the button-grid heuristic only queries buttons — a tour of a
+  // listings site reached one screen and skipped NOTHING, because there was
+  // nothing to skip. That reads exactly like a simple site.
+  //
+  // Asserted on the screen, not on the candidate list: being offered a target
+  // and opening it are different, and only the second one is a video.
+  const screens = (toured.out.match(/screen\(s\) toured: (.+)/) || [, ''])[1];
+  /1234 Elm St|Elm St/.test(screens)
+    ? ok('tour opened a listing — a card grid made of links is reachable')
+    : bad(`tour never opened a listing (${screens.trim()}) — a content grid of `
+        + '<a> is in no nav, so nothing collected it and the site looks like one screen');
+
+  // Nothing may be filmed on a URL the fixture does not serve. A followed link
+  // that 404s becomes "Error response" — a screen the tour reports reaching,
+  // and a POST that landed somewhere is what that looks like from here.
+  /error|not found|404/i.test(screens)
+    ? bad(`tour filmed an error page (${screens.trim()}) — something submitted or followed a dead link`)
+    : ok(`tour stayed on real pages (${screens.trim()})`);
+
+  // The picture is the authority on the overlay, the same way controls-final.png
+  // is on what was driven: a run that films through the wall is green
+  // everywhere else and the mp4 is four minutes of cookie copy.
+  //
+  // The LAST frame, not the first. Chromium starts recording when the context
+  // opens, which is before `page.goto` and therefore before capture.mjs can
+  // dismiss anything — frame 0 of base.webm is legitimately the wall on every
+  // healthy run, and asserting on it fails the pipeline for working correctly.
+  const cap = hc(['capture', '--profile', dir]);
+  if (cap.code !== 0) { bad(`capture: ${cap.out.trim().split('\n').slice(-3).join(' ')}`); return false; }
+  const frame = join(OUT, 'thirdparty-final.png');
+  spawnSync('ffmpeg', ['-v', 'error', '-sseof', '-1', '-i', join(dir, 'work', 'base.webm'),
+    '-frames:v', '1', '-y', frame], { stdio: 'ignore' });
+  existsSync(frame)
+    ? ok('out/thirdparty-final.png — read it: listings, not a wall of cookie copy')
+    : bad('could not extract a final frame from the capture');
+
+  return failed === 0;
+}
+
+/**
+ * The one assumption the shared reader rests on: a strict CSP does not stop it.
+ *
+ * core/descriptor.mjs ships `readControl` to the page as SOURCE and each
+ * collector rebuilds it with `new Function`. That is only safe because
+ * Playwright evaluates through the DevTools protocol, which is exempt from the
+ * page's Content-Security-Policy — and "exempt" is a property of Chromium and
+ * Playwright, not of anything in this repo. If it ever stops being true, every
+ * collector throws on every site that sends a CSP header, which is most of the
+ * sites `--third-party` exists for.
+ *
+ * So it is measured, against a header rather than a meta tag: a meta CSP on a
+ * `setContent` page is applied late enough to give a false pass. The control in
+ * this test is `inlineScript` — if that is not BLOCKED, the CSP is not being
+ * enforced and the rest of the run proves nothing.
+ */
+async function csp() {
+  const { createServer } = await import('node:http');
+  const { collectorArgs, assertComplete } = await import(join(UNIT, 'core', 'descriptor.mjs'));
+  const { collectNav } = await import(join(UNIT, 'core', 'explore-nav.mjs'));
+
+  const srv = createServer((req, res) => {
+    res.writeHead(200, {
+      'Content-Type': 'text/html',
+      // The strictest thing a real site sends. No eval, no inline.
+      'Content-Security-Policy': "default-src 'self'; script-src 'self'; object-src 'none'",
+    });
+    res.end('<!doctype html><nav><a href="/p/2" rel="next" aria-label="Next page">&#8250;</a></nav>');
+  });
+  await new Promise((r) => srv.listen(CSP_PORT, r));
+  ok(`csp fixture on :${CSP_PORT} — script-src 'self'`);
+
+  const b = await browser();
+  try {
+    const page = await (await b.newContext()).newPage();
+    await page.goto(`http://localhost:${CSP_PORT}/`, { waitUntil: 'domcontentloaded' });
+
+    // The control. Without this the rest is a test of nothing.
+    const inline = await page.evaluate(() => {
+      const s = document.createElement('script');
+      s.textContent = 'window.__ran = 1';
+      document.head.appendChild(s);
+      return window.__ran === 1 ? 'RAN' : 'BLOCKED';
+    });
+    inline === 'BLOCKED'
+      ? ok('csp is live — an injected inline script was blocked')
+      : bad('the CSP is not being enforced, so this check proves nothing');
+
+    const targets = await page.evaluate(collectNav, collectorArgs());
+    assertComplete(targets, 'explore-nav.mjs collectNav()');
+    const next = targets.find((t) => t.rel === 'next');
+    next
+      ? ok('collector rebuilt its reader and returned a full descriptor under CSP')
+      : bad('the collector returned nothing usable under CSP — `new Function` may no longer be exempt');
+    if (next) {
+      next.ariaLabel === 'Next page'
+        ? ok(`csp: structure survived (rel=${next.rel}, ariaLabel=${JSON.stringify(next.ariaLabel)})`)
+        : bad('the descriptor came back without its attributes under CSP');
+    }
+  } catch (err) {
+    bad(`csp: ${err.message.split('\n')[0]}`);
+  } finally {
+    await b.close();
+    srv.close();
+  }
+  return failed === 0;
+}
+
 async function player() {
   bg(process.execPath, [join(UNIT, 'cli.mjs'), 'serve', '--dist', join(PROFILE, 'dist')], 'player');
   const url = `http://localhost:${PLAYER_PORT}/player/index.html`;
@@ -508,10 +827,14 @@ try {
       await controls();
       await nav();
       await help();
+      await thirdparty();
+      await csp();
       break;
     case 'controls': await controls(); break;
     case 'nav': await nav(); break;
     case 'help': await help(); break;
+    case 'thirdparty': await thirdparty(); break;
+    case 'csp': await csp(); break;
     case 'serve-demo':
       await serveDemo();
       log('  (leave this running; ctrl-c to stop)');
@@ -533,7 +856,7 @@ try {
       break;
     }
     default:
-      log(`unknown: ${cmd}\n  one of: smoke, serve-demo, pipeline, player, ui, controls, nav, shoot`);
+      log(`unknown: ${cmd}\n  one of: smoke, serve-demo, pipeline, player, ui, controls, nav, help, thirdparty, csp, shoot`);
       process.exit(2);
   }
 } finally {

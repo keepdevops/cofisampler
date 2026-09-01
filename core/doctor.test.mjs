@@ -49,14 +49,25 @@ const fullProfile = (overrides = {}) => ({
  *  doctor throws once problems accumulate, but what this suite cares about is
  *  what got REPORTED, and a driver.mjs/ffmpeg/action problem unrelated to the
  *  driver-name check must not make these assertions flaky. */
-async function loggedLines(profileOverrides, flags) {
+async function loggedLines(profileOverrides, flags, robotsTxt = null) {
   const lines = [];
+  // Every doctor call is fenced off from the network. A third-party profile
+  // fetches robots.txt, and a test suite that must pass with no network at all
+  // may not be the thing that discovers the machine is offline. `robotsTxt`
+  // null means "the request fails", which is the default a test should get.
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => {
+    if (robotsTxt === null) throw new Error('stubbed: no network in tests');
+    return { ok: true, status: 200, text: async () => robotsTxt };
+  };
   try {
     await doctor(fullProfile(profileOverrides), flags, (m) => lines.push(m));
   } catch (err) {
     // Expected whenever doctor found ANY problem — including ffmpeg being
     // absent on this machine, which has nothing to do with driver names.
     assert.match(err.message, /problem\(s\) found/);
+  } finally {
+    globalThis.fetch = realFetch;
   }
   return lines.join('\n');
 }
@@ -157,6 +168,56 @@ test('a usable voice reports what it will actually say it with', {
   const out = narrationCheck(profile({ enabled: true, provider: 'say' }));
   assert.equal(out.problem, undefined);
   assert.match(out.line, /say\//, `expected an engine/voice line, got "${out.line}"`);
+});
+
+/* ── kind ─────────────────────────────────────────────────────────────────── */
+
+test('doctor names the kind, and a third-party profile gets no startup nag', async () => {
+  // "bring this application up first" is nonsense advice for a site someone
+  // else runs, and the kind is the line that answers "what will this press?"
+  // before a walk that cannot be taken back.
+  const own = await loggedLines({ startup: ['npm run dev'] });
+  assert.match(own, /^kind\s+own-app$/m);
+  assert.match(own, /to bring this application up first/);
+
+  const third = await loggedLines({ kind: 'third-party', startup: ['npm run dev'] });
+  assert.match(third, /^kind\s+third-party\s+·\s+a site we do not own/m);
+  assert.doesNotMatch(third, /to bring this application up first/);
+});
+
+/* ── robots.txt ───────────────────────────────────────────────────────────── */
+
+const listings = {
+  kind: 'third-party',
+  spec: {
+    video: { url: 'https://x.test/austin' },
+    beats: [{ id: 'g', action: 'goto', url: '/homedetails/9', hold: 1 }],
+  },
+};
+
+test('a beat pointing at a disallowed path is a problem, naming it', async () => {
+  const out = await loggedLines(listings, {}, 'User-agent: *\nDisallow: /homedetails\n');
+  assert.match(out, /robots\.txt disallows \/homedetails\/9/);
+  assert.match(out, /Remove those beats, or pick another route/);
+});
+
+test('a permissive robots.txt refuses nothing', async () => {
+  const out = await loggedLines(listings, {}, 'User-agent: *\nDisallow:\n');
+  assert.doesNotMatch(out, /robots\.txt disallows/);
+});
+
+test('an unreachable robots.txt is reported and refuses nothing', async () => {
+  // "I could not read it" and "I read it and it was fine" must not look the
+  // same, but neither is a reason to refuse a tour.
+  const out = await loggedLines(listings, {});
+  assert.match(out, /could not read https:\/\/x\.test\/robots\.txt/);
+  assert.doesNotMatch(out, /robots\.txt disallows/);
+});
+
+test('an own-app profile never asks a site about robots.txt', async () => {
+  // The stub throws on any fetch; own-app must not make one at all.
+  const out = await loggedLines({ spec: listings.spec });
+  assert.doesNotMatch(out, /robots\.txt/);
 });
 
 // ── llm: opt-in only, since most profiles never touch one ──────────────────

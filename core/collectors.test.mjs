@@ -1,0 +1,372 @@
+/**
+ * One descriptor schema, and nobody inventing keys either side of the wall.
+ *
+ * The collectors run inside `page.evaluate`, so nothing here can execute them —
+ * that is the whole reason this file reaches for source text and for the pure
+ * helpers instead. What it pins is the contract that replaced the drift:
+ *
+ *   core/descriptor.mjs  owns the field list
+ *   the collectors       receive it and write every key
+ *   core/refusals.mjs    reads only keys that are in it
+ *   assertComplete       proves the trip out of the page kept them
+ *
+ * The failure this exists for is not a crash. A descriptor missing half its
+ * keys is a valid object, the structured clone at the boundary copies it
+ * happily, and the rules then read `undefined` — indistinguishable from "this
+ * element does not have that attribute". Missing read as NO, no selected a
+ * branch, and a lead-capture form was pressed for being called "Search homes
+ * near me" while a disclosure was refused for being view-only. 1481 tests
+ * passed throughout, because the rules were never wrong about what they saw.
+ */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  DESCRIPTOR_ATTRS, DESCRIPTOR_KEYS, assertComplete, isComplete, describeControl,
+  readControl, READ_CONTROL_SRC, collectorArgs,
+} from './descriptor.mjs';
+import { VISIBLE_SRC } from './page-helpers.mjs';
+import { mayOperate } from './refusals.mjs';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const read = (f) => readFileSync(join(HERE, f), 'utf8');
+
+/**
+ * Files that build a control descriptor inside the page.
+ *
+ * FOUR, not three. explore-llm.mjs has its own collector — the one whose output
+ * the model chooses from — and it was missed by the first pass at this, so on a
+ * site cofisample does not own every control the navigator proposed reached
+ * mayOperate as `{ label, kind, tag }` and was judged by the verb list. That is
+ * the polarity flip again, on the one path where a model does the proposing.
+ * If you add a fifth, add it here.
+ */
+const COLLECTORS = ['probe.mjs', 'probe-controls.mjs', 'explore-nav.mjs', 'explore-llm.mjs'];
+
+/**
+ * Every file with a body that is serialised into the page.
+ *
+ * Wider than COLLECTORS: consent walls, dialog buttons and the page's own
+ * copy are collected too, and they were carrying their own visible() as well.
+ */
+const IN_PAGE = [...COLLECTORS, 'consent.mjs', 'dialog.mjs', 'evidence.mjs', 'explore-walk.mjs'];
+
+/** A descriptor with every key present, for the assertions below. */
+const whole = () => Object.fromEntries(DESCRIPTOR_KEYS.map((k) => [k, null]));
+
+// ── the schema is single-sourced ────────────────────────────────────────────
+
+test('the attribute list and the key list cannot drift apart', () => {
+  // Pairs, not two parallel arrays: `aria-expanded` → `ariaExpanded` is exactly
+  // the mapping that gets retyped wrong once and silently disables one rule.
+  for (const [attr, key] of DESCRIPTOR_ATTRS) {
+    assert.ok(attr && key, 'every entry is an [attribute, key] pair');
+    assert.ok(DESCRIPTOR_KEYS.includes(key), `${key} is read but never declared`);
+  }
+});
+
+for (const file of COLLECTORS) {
+  test(`${file} is handed the reader rather than carrying one`, () => {
+    const src = read(file);
+    assert.match(
+      src, /readerSrc/,
+      `${file} does not accept readerSrc. The reader arrives as source and is `
+      + 'rebuilt in one line; a collector that defines its own is a second copy, '
+      + 'and there were four.',
+    );
+    assert.match(
+      src, /new Function\(`return \(\$\{readerSrc\}\)`\)\(\)/,
+      `${file} does not rebuild the shared reader.`,
+    );
+    assert.match(
+      src, /\.\.\.readControl\(/,
+      `${file} builds a descriptor without the shared reader, so some of its `
+      + 'controls will be missing keys that core/refusals.mjs rules on.',
+    );
+  });
+
+  test(`${file} does not write its own field loop`, () => {
+    // The inverted guard, and the one that matters. Every previous fix here was
+    // "make the copies agree"; the copies then disagreed again. This asserts
+    // there is nothing to disagree WITH — the loop over DESCRIPTOR_ATTRS exists
+    // in exactly one file, and it is not this one.
+    const src = read(file);
+    assert.doesNotMatch(
+      src, /for \(const \[attr, key\] of/,
+      `${file} has grown its own copy of the schema loop. That loop belongs in `
+      + 'core/descriptor.mjs and is shipped here as source — four hand-kept '
+      + 'copies is exactly how the third-party press policy came to be inverted.',
+    );
+  });
+}
+
+test('the reader is defined once, and only in the schema module', () => {
+  const owner = read('descriptor.mjs');
+  assert.match(owner, /for \(const \[attr, key\] of attrs\)/, 'descriptor.mjs owns the loop');
+  // Stringified and shipped, so it may close over nothing. A reference to
+  // anything outside the function is a ReferenceError inside the page, forty
+  // seconds into a recording, and no test but this one would see it coming.
+  const body = READ_CONTROL_SRC;
+  for (const name of ['DESCRIPTOR_ATTRS', 'DESCRIPTOR_KEYS', 'assertComplete', 'isComplete']) {
+    assert.ok(
+      !body.includes(name),
+      `readControl closes over ${name}. It is serialised into a realm where that `
+      + 'does not exist — pass it as a parameter instead.',
+    );
+  }
+});
+
+test('the reader survives the round trip through source', () => {
+  // What every collector actually does with it.
+  const rebuilt = new Function(`return (${READ_CONTROL_SRC})`)();
+  assert.equal(typeof rebuilt, 'function');
+  assert.equal(rebuilt.length, readControl.length, 'same arity after the trip');
+});
+
+test('collectorArgs hands over every half at once', () => {
+  // A call site that passed attrs without the reader would produce descriptors
+  // with no structure at all — which is the original defect, restored. The same
+  // goes for `visible`: a collector without it reports nothing at all.
+  const args = collectorArgs({ maxPerKind: 24 });
+  assert.deepEqual(Object.keys(args).sort(),
+    ['attrs', 'maxPerKind', 'readerSrc', 'visibleSrc']);
+  assert.ok(args.attrs.length > 0);
+  assert.ok(args.readerSrc.includes('getAttribute'));
+  assert.ok(args.visibleSrc.includes('aria-hidden'));
+});
+
+test('every in-page file rebuilds visible() rather than writing one', () => {
+  // The inverted guard again, for the helper that gates what is collected AT
+  // ALL. Eight copies had drifted into three variants — and the two that had
+  // quietly lost the aria-hidden check are the ones that click things, so a
+  // decoy the page marked hidden could still eat the full 8s actionability
+  // budget. There is one body now, and it lives in core/page-helpers.mjs.
+  for (const file of IN_PAGE) {
+    const src = read(file);
+    assert.doesNotMatch(
+      src, /const visible = \(el\) => \{/,
+      `${file} has grown its own visible(). That definition belongs in `
+      + 'core/page-helpers.mjs and is shipped here as source — the copies drifted '
+      + 'last time, and the two that lost the aria-hidden guard lost it silently.',
+    );
+    assert.match(
+      src, /new Function\(`return \(\$\{visibleSrc\}\)`\)\(\)/,
+      `${file} does not rebuild the shared visible().`,
+    );
+  }
+});
+
+test('visible() closes over nothing, and keeps the guard that was lost twice', () => {
+  const body = VISIBLE_SRC;
+  assert.match(body, /aria-hidden/, 'the guard the two weak copies had dropped');
+  assert.match(body, /inert/);
+  assert.match(body, /getBoundingClientRect/);
+  for (const name of ['DESCRIPTOR_ATTRS', 'pageHelpers', 'readControl']) {
+    assert.ok(!body.includes(name), `visible() closes over ${name}`);
+  }
+});
+
+// ── refusals.mjs does not invent keys ──────────────────────────────────────
+
+test('every field the refusal rules read is in the schema', () => {
+  // The coupling that matters, and the one no type checker is here to enforce.
+  // A rule that reaches for `control.ariaHidden` compiles, runs, reads
+  // undefined on every control forever, and reports nothing.
+  // Comments stripped first. This file's own prose talks *about* `control.x`,
+  // and a test that fails on documentation would teach people to stop writing
+  // it — which is the opposite of what the rules in there need.
+  const src = read('refusals.mjs')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/(^|[^:])\/\/.*$/gm, '$1');
+  const ignore = new Set([
+    // Not descriptor fields: mayOperate's own plumbing and the caller's list.
+    'text', 'kind', 'refuse', 'ok', 'reason', 'length', 'label', 'selector',
+    'disabled', 'checked', 'node', 'side', 'options', 'value',
+  ]);
+  const reached = new Set();
+  for (const m of src.matchAll(/\bcontrol\.([A-Za-z_$][\w$]*)/g)) reached.add(m[1]);
+  for (const field of reached) {
+    if (ignore.has(field)) continue;
+    assert.ok(
+      DESCRIPTOR_KEYS.includes(field),
+      `core/refusals.mjs reads control.${field}, which no collector writes. `
+      + `Add it to DESCRIPTOR_ATTRS in core/descriptor.mjs, or stop reading it — `
+      + 'a field nothing writes is permanently undefined, and undefined reads as "no".',
+    );
+  }
+});
+
+// ── the boundary check is the type system the isolate does not have ────────
+
+test('a descriptor missing one key is caught, and the message names it', () => {
+  const short = whole();
+  delete short.rel;
+  short.text = 'Next page';
+  assert.throws(
+    () => assertComplete([short], 'collectNav()'),
+    (err) => {
+      assert.match(err.message, /collectNav\(\)/, 'names the collector to fix');
+      assert.match(err.message, /"rel"/, 'names the dropped field');
+      assert.match(err.message, /Next page/, 'names the control it came from');
+      return true;
+    },
+  );
+});
+
+test('a complete descriptor passes and is handed straight back', () => {
+  const items = [whole()];
+  assert.equal(assertComplete(items, 'probe()'), items);
+});
+
+test('a null value is complete; an absent key is not', () => {
+  // The distinction the whole schema exists to preserve. `null` is the element
+  // saying "I do not have this"; absent is the collector saying nothing at all,
+  // and only one of those should stop a tour.
+  const present = whole();
+  assert.equal(isComplete(present), true);
+  const absent = whole();
+  delete absent.ariaExpanded;
+  assert.equal(isComplete(absent), false);
+});
+
+test('anything that is not an object is refused before it reaches a rule', () => {
+  assert.throws(() => assertComplete(['Search'], 'collectNav()'), /instead of a control descriptor/);
+  assert.throws(() => assertComplete([null], 'collectNav()'), /instead of a control descriptor/);
+});
+
+// ── the log shows the structure, not the label ─────────────────────────────
+
+test('a refusal logs the fields that decided it', () => {
+  // The run that exposed the polarity flip printed `skipped Search homes near
+  // me` — the bare-label view, which is exactly the view that was wrong.
+  const lead = { ...whole(), text: 'Search homes near me', tag: 'button', type: 'submit', inForm: true, formInputTypes: ['text', 'email', 'tel'] };
+  const line = describeControl(lead);
+  assert.match(line, /Search homes near me/);
+  assert.match(line, /email/, 'the form composition is what refused it');
+  assert.match(line, /inForm/);
+});
+
+test('an incomplete descriptor says so in the log', () => {
+  const bare = { text: 'Neighborhood' };
+  assert.match(describeControl(bare), /INCOMPLETE/);
+});
+
+test('a plain control logs short', () => {
+  // Every field is optional in the OUTPUT even though none is optional in the
+  // descriptor — a button with no structure should not print nine nulls.
+  const plain = { ...whole(), text: 'Save', tag: 'button' };
+  const line = describeControl(plain);
+  assert.match(line, /"Save"/);
+  assert.ok(!line.includes('null,'), `expected no null fields, got ${line}`);
+  assert.ok(!line.includes('INCOMPLETE'), 'a full descriptor is not incomplete');
+});
+
+// ── the reader itself, now that Node can reach it ──────────────────────────
+//
+// It ran only inside the browser until it moved here, so nothing in the suite
+// had ever executed a line of it. These use a hand-rolled stand-in for an
+// Element rather than a DOM library: the reader touches exactly four things —
+// tagName, getAttribute, closest and querySelectorAll — and a fake that
+// provides those is a smaller dependency than jsdom and pins the contract just
+// as well.
+
+/** The narrowest thing that behaves like the element readControl expects. */
+const el = (tag, attrs = {}, form = null) => ({
+  tagName: tag.toUpperCase(),
+  getAttribute: (a) => (Object.hasOwn(attrs, a) ? attrs[a] : null),
+  closest: (sel) => (sel === 'form' ? form : null),
+});
+
+const formOf = (...inputs) => ({
+  querySelectorAll: () => inputs,
+});
+const input = (tag, type) => ({
+  tagName: tag.toUpperCase(),
+  getAttribute: (a) => (a === 'type' ? type : null),
+});
+
+test('an absent attribute is null, and null is not absent', () => {
+  // The distinction the whole schema rests on. Every key present; the ones the
+  // element does not have are null, so `undefined` downstream can only ever
+  // mean the collector is broken.
+  const d = readControl(el('button'), DESCRIPTOR_ATTRS);
+  for (const key of DESCRIPTOR_KEYS) {
+    assert.ok(Object.hasOwn(d, key), `${key} must be written even when absent`);
+  }
+  assert.equal(d.rel, null);
+  assert.equal(isComplete(d), true);
+});
+
+test('aria-expanded stays tri-state', () => {
+  // 'false' is a closed disclosure and must not coalesce to null, which would
+  // read as "this is not a disclosure at all" — and a disclosure is one of the
+  // few things third-party mode is allowed to press.
+  assert.equal(readControl(el('button', { 'aria-expanded': 'false' }), DESCRIPTOR_ATTRS).ariaExpanded, 'false');
+  assert.equal(readControl(el('button', { 'aria-expanded': 'true' }), DESCRIPTOR_ATTRS).ariaExpanded, 'true');
+  assert.equal(readControl(el('button'), DESCRIPTOR_ATTRS).ariaExpanded, null);
+});
+
+test('a control outside a form says so, rather than saying nothing', () => {
+  const d = readControl(el('button'), DESCRIPTOR_ATTRS);
+  assert.equal(d.inForm, false);
+  assert.deepEqual(d.formInputTypes, []);
+});
+
+test('the form around a control is what refuses the lead form', () => {
+  // The case the verb list gets backwards: a button called "Search homes near
+  // me" over an email field.
+  const lead = formOf(input('input', 'text'), input('input', 'email'), input('input', 'tel'));
+  const d = readControl(el('button', { type: 'submit' }, lead), DESCRIPTOR_ATTRS, { text: 'Search homes near me' });
+  assert.equal(d.inForm, true);
+  assert.deepEqual(d.formInputTypes.sort(), ['email', 'tel', 'text']);
+  assert.equal(mayOperate(d, { kind: 'third-party' }).ok, false);
+});
+
+test('a search form of plain inputs is not a lead form', () => {
+  const search = formOf(input('input', 'search'), input('select', null));
+  const d = readControl(el('button', { type: 'submit' }, search), DESCRIPTOR_ATTRS, { text: 'Search' });
+  assert.deepEqual(d.formInputTypes.sort(), ['search', 'select']);
+  assert.equal(mayOperate(d, { kind: 'third-party' }).ok, true);
+});
+
+test('an input with no type attribute counts as text', () => {
+  // A bare <input> is a text field; reading it as null would drop it out of
+  // both the contact and the query classification.
+  const f = formOf(input('input', null));
+  assert.deepEqual(readControl(el('button', {}, f), DESCRIPTOR_ATTRS).formInputTypes, ['text']);
+});
+
+test('tag is lowercased and text comes from the caller', () => {
+  // Each collector labels differently — a checkbox in a table is named by its
+  // row — so `text` is the one field the reader is told rather than reads.
+  const d = readControl(el('A', { href: '/austin' }), DESCRIPTOR_ATTRS, { text: '1234 Elm St' });
+  assert.equal(d.tag, 'a');
+  assert.equal(d.text, '1234 Elm St');
+  assert.equal(readControl(el('A'), DESCRIPTOR_ATTRS).text, null);
+});
+
+// ── the type ladder does not slide back down ───────────────────────────────
+
+test('every module on the policy path is opted in to type checking', () => {
+  // `tsconfig.json` has `checkJs: false`, so a file is checked only while it
+  // carries `// @ts-check`. That makes the comment load-bearing: deleting one
+  // line silences a whole file's worth of errors, which is a tempting way to
+  // make `npm run typecheck` green and the exact opposite of what it is for.
+  //
+  // These are the modules that read a Descriptor or ask the policy a question.
+  // If you widen the ladder, add the file here too.
+  const OPTED_IN = [
+    'descriptor.mjs', 'refusals.mjs',
+    'explore-nav.mjs', 'explore-walk.mjs', 'plan.mjs', 'plan-controls.mjs',
+    'navigate.mjs', 'scaffold.mjs', 'type-sample.mjs',
+  ];
+  for (const file of OPTED_IN) {
+    assert.match(
+      read(file).slice(0, 200), /^\/\/ @ts-check/,
+      `${file} lost its // @ts-check. With checkJs:false that silences the file `
+      + 'entirely — npm run typecheck goes green while nothing is checked.',
+    );
+  }
+});

@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Beats for the controls that are not buttons.
  *
@@ -48,8 +49,11 @@ export function pickerCardLabels(probe) {
  * video; only what ends the session, destroys the subject, or spends money is
  * held back.
  */
-const usable = (c, refuse = []) => Boolean(
-  c && !c.disabled && c.selector && mayOperate(c.text || '', refuse).ok,
+// The control object goes to mayOperate, never just its text: a checkbox inside
+// a form that collects an email is refused on a site we do not own, and that is
+// invisible from the label alone.
+const usable = (c, /** @type {import('./refusals.mjs').Policy} */ policy = []) => Boolean(
+  c && !c.disabled && c.selector && mayOperate(c, policy).ok,
 );
 
 /**
@@ -70,8 +74,8 @@ const alreadyFilmed = (c, labels) => labels.some((l) =>
  * something already ticked is a beat where nothing visibly happens, so those
  * sort last and are the first thing `fit` drops.
  */
-function pickCheckboxes(list = [], refuse = []) {
-  const candidates = list.filter((c) => usable(c, refuse) && !NOISE.test(c.text || ''));
+function pickCheckboxes(list = [], /** @type {import('./refusals.mjs').Policy} */ policy = []) {
+  const candidates = list.filter((c) => usable(c, policy) && !NOISE.test(c.text || ''));
   return [...candidates.filter((c) => !c.checked), ...candidates.filter((c) => c.checked)];
 }
 
@@ -82,10 +86,10 @@ function pickCheckboxes(list = [], refuse = []) {
  * itself — the last one wins and the earlier beats are wasted. Picking an
  * unselected one guarantees the picture changes.
  */
-function pickRadios(list = [], refuse = [], filmed = []) {
+function pickRadios(list = [], /** @type {import('./refusals.mjs').Policy} */ policy = [], filmed = []) {
   const byGroup = new Map();
   for (const r of list) {
-    if (!usable(r, refuse) || NOISE.test(r.text || '')) continue;
+    if (!usable(r, policy) || NOISE.test(r.text || '')) continue;
     const key = r.group || '(ungrouped)';
     if (!byGroup.has(key)) byGroup.set(key, []);
     byGroup.get(key).push(r);
@@ -142,10 +146,10 @@ const OPTIONS_PER_SELECT = 3;
  * behind it filmed as a single "Sequence" beat, which is a click, not a tour
  * of the product. Length is fit.mjs's problem; this produces the pool.
  */
-function pickSelects(list = [], refuse = []) {
+function pickSelects(list = [], /** @type {import('./refusals.mjs').Policy} */ policy = []) {
   const out = [];
   for (const s of list) {
-    if (!usable(s, refuse) || NOISE.test(s.text || '')) continue;
+    if (!usable(s, policy) || NOISE.test(s.text || '')) continue;
     const others = otherOptions(s);
     for (const option of others.slice(0, OPTIONS_PER_SELECT)) {
       out.push({ control: s, option });
@@ -168,8 +172,13 @@ function pickSelects(list = [], refuse = []) {
  * descend within a screen, so when fit does cut it takes the twelfth checkbox
  * before the first.
  *
- * @param probe   a probed screen
- * @param opts { id, chapter, weight, seen, filmed, refuse } — `seen` is a Set of
+ * @param {{checkboxes?: import('./descriptor.mjs').Descriptor[],
+ *          radios?: import('./descriptor.mjs').Descriptor[],
+ *          selects?: import('./descriptor.mjs').Descriptor[],
+ *          ports?: import('./descriptor.mjs').Descriptor[]}} probe
+ *        a probed screen — whole descriptors, because the tick paths ask
+ *        mayOperate the same question the press path does
+ * @param {object} opts  `{ id, chapter, weight, seen, filmed, refuse, kind }` — `seen` is a Set of
  *        labels already filmed anywhere in the video, so a control sitting in a
  *        sidebar on every screen is demonstrated once rather than six times
  * @returns beats, possibly empty
@@ -178,7 +187,7 @@ export function controlBeats(probe = {}, opts = {}) {
   const out = [];
   const seen = opts.seen || new Set();
   const filmed = opts.filmed || [];
-  const refuse = opts.refuse || [];
+  const policy = { refuse: opts.refuse || [], kind: opts.kind || 'own-app' };
   const chapter = opts.chapter || 'Settings';
   const base = Number(opts.weight ?? 40);
   const n = opts.id || '50';
@@ -205,7 +214,7 @@ export function controlBeats(probe = {}, opts = {}) {
   let step = 0;
   const weightNow = () => base - step++;
 
-  for (const box of pickCheckboxes(fresh(probe.checkboxes), refuse)) {
+  for (const box of pickCheckboxes(fresh(probe.checkboxes), policy)) {
     out.push({
       id: `${n}-check-${step}`,
       chapter,
@@ -223,7 +232,7 @@ export function controlBeats(probe = {}, opts = {}) {
     });
   }
 
-  for (const r of pickRadios(probe.radios, refuse, filmed)) {
+  for (const r of pickRadios(probe.radios, policy, filmed)) {
     const k = key(r);
     if (k && seen.has(k)) continue;
     if (k) seen.add(k);
@@ -242,7 +251,7 @@ export function controlBeats(probe = {}, opts = {}) {
     });
   }
 
-  for (const picked of pickSelects(fresh(probe.selects), refuse)) {
+  for (const picked of pickSelects(fresh(probe.selects), policy)) {
     out.push({
       id: `${n}-select-${step}`,
       chapter,
@@ -261,8 +270,25 @@ export function controlBeats(probe = {}, opts = {}) {
   // A graph connection is the single most demonstrative thing a node editor can
   // show, so it is weighted ABOVE the screen's other controls and survives a cut
   // that drops them.
+  //
+  // Deduped against `seen` like every other control kind here — this was the one
+  // that was not, and the node editor is where the repeat is invisible. A second
+  // screen re-picked loader-out → transform-in, so the video dragged the same
+  // wire twice under the identical caption "Loader → Transform" and the fixture
+  // drew two <line>s on the same coordinates. Its own state line read
+  // `"wires":2` over a picture with one wire in it: the frame that exists to
+  // prove what was driven was disagreeing with itself, which is worse than not
+  // having it.
+  //
+  // Keyed on the PAIR, not on "a connection was filmed": a different pair on a
+  // later screen is a different thing to show and should still be planned. The
+  // two ends are sorted so the same wire cannot come back the other way round.
   const pair = pickConnection(probe.ports);
-  if (pair) {
+  const wireKey = pair
+    ? `connect:${[pair.from.selector, pair.to.selector].sort().join('|')}`
+    : null;
+  if (pair && !seen.has(wireKey)) {
+    seen.add(wireKey);
     out.push({
       id: `${n}-connect`,
       chapter,

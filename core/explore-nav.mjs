@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * What counts as navigation, and what cofisample refuses to press.
  *
@@ -6,12 +7,16 @@
  * a rule you can only exercise by launching Chromium is a rule nobody tests.
  * explore.mjs drives the page; this decides where driving it is worthwhile.
  */
-// Shared with every other path — see core/refusals.mjs. Kept exported under the
-// old name because explore-walk.mjs and the tests import it from here.
-import { mayOperate, workBoost, isTeardown } from './refusals.mjs';
+// Shared with every other path — see core/refusals.mjs, which owns the entire
+// refusal list. Re-exported here because explore-walk.mjs and the tests import
+// them from this address; imported, never restated.
+//
+// `isForbidden` replaced a local FORBIDDEN regex that was the fourth copy of
+// that list. It answered ahead of mayOperate on every navigation target and had
+// already drifted five entries behind — see the note on isForbidden itself.
+import { mayOperate, workBoost, isTeardown, isForbidden } from './refusals.mjs';
 
-export { mayOperate };
-export const FORBIDDEN = /^(log ?out|sign ?out|exit|quit|delete|destroy|remove|uninstall|revoke|wipe|purge|reset|deactivate|cancel subscription|close account|pay|purchase|buy|checkout|subscribe)\b/i;
+export { mayOperate, isForbidden };
 
 /** Visited last if at all: real, but nobody's product tour opens on them. */
 const LOW_VALUE = /(settings|preferences|profile|account|billing|admin|help|support|docs|documentation|about|legal|privacy|terms|changelog)/i;
@@ -20,16 +25,13 @@ const LOW_VALUE = /(settings|preferences|profile|account|billing|admin|help|supp
 /**
  * "Now go on" — the second half of a select-then-advance screen.
  *
- * Plenty of applications are wizards: the cards on a "Choose a coordinator"
- * screen SELECT, and a separate control ADVANCES. Pressing a card alone leaves
- * the page exactly as it was, so an explorer that stops there concludes the app
- * has one screen when it has five. Deploy / Run / Launch / Submit are the
- * product's payoff, not just corridor verbs — a wizard whose last step is
- * "Generate" has its whole reason to exist behind that button, and a hero
- * video that never reaches it is a tour of a settings page. What must not be
- * reachable this way is core/refusals.mjs, and it is short.
+ * Cards SELECT; a separate control ADVANCES. Pressing a card alone leaves the
+ * page as it was. The verbs here are corridor verbs (Continue, Next, Configure,
+ * a trailing →). Deploy / Save / Launch are work ON the current screen — the
+ * press planner films those. If they counted as advance, a deep walk clicked
+ * Save and never reached the next directed screen.
  */
-const ADVANCE = /^(continue|next|proceed|configure|review|get started|start|choose|select|deploy|run|launch|execute|submit|generate|build|create|analyse|analyze|apply|save|send|publish|import|upgrade|confirm)\b|→\s*$/i;
+const ADVANCE = /^(continue|next|proceed|configure|review|get started)\b|→\s*$/i;
 
 /**
  * Navigation targets, in the page's own order.
@@ -37,32 +39,32 @@ const ADVANCE = /^(continue|next|proceed|configure|review|get started|start|choo
  * Runs in the browser, so it is self-contained — every constant it needs is
  * declared inside it. (A module-level regex here is a ReferenceError at
  * evaluate time; see core/evidence.mjs for the same rule and the same reason.)
+ *
+ * The one exception is `attrs`: WHICH fields a descriptor carries is knowledge
+ * shared with core/refusals.mjs, and it arrives as an argument rather than
+ * being restated here. This collector restated a shorter list than the rules
+ * read, so every navigation target was judged as a bare label.
  */
 /* c8 ignore start — executes in the page, not under the test runner */
-export function collectNav(opts = {}) {
-  const allCards = !!opts.allCards;
+export function collectNav(
+  /** @type {{ attrs?: Array<[string, string]>, readerSrc?: string, visibleSrc?: string,
+       allCards?: boolean }} */
+  { attrs, readerSrc, visibleSrc, allCards } = {},
+) {
+  const ATTRS = attrs;
+  // --explore-all-cards. One member per grid is the default because enqueueing
+  // every sibling films the same screen once per selection; this is the escape
+  // hatch for a grid where each card really is its own screen.
+  const ALL = !!allCards;
   // A card is a heading plus a paragraph of explanation. Its NAME is the first
   // line; taking the whole innerText gives "Router Intelligently classifies
   // requests…", which is not what anyone calls that screen. Same rule the
   // handle collector in probe.mjs uses.
   const clean = (s) => (s || '').split('\n')[0].replace(/\s+/g, ' ').trim();
-  const visible = (el) => {
-    const r = el.getBoundingClientRect();
-    if (r.width < 4 || r.height < 4) return false;
-    const s = getComputedStyle(el);
-    if (s.visibility === 'hidden' || s.display === 'none' || Number(s.opacity) <= 0.05) return false;
-    // An element's OWN box is not the whole story. A "visually hidden" wrapper
-    // clips its children to nothing while they keep a full-size box of their
-    // own, so a decoy button measures 33px tall and is still unreachable —
-    // Playwright calls it visible (it has a client rect) and then spends the
-    // full 8s actionability budget failing to click it.
-    //
-    // aria-hidden and inert are the author SAYING this subtree is not for
-    // users. That is exactly the question being asked here, so trust it: no
-    // tour should ever press something the page has excluded from the
-    // accessibility tree. This is what a duplicated tab strip is marked with.
-    return !el.closest('[aria-hidden="true"], [inert]');
-  };
+  // Rebuilt from the source that arrived with the arguments — the definition
+  // lives in core/page-helpers.mjs. Eight copies of this had drifted into three
+  // variants, two of them missing the aria-hidden guard entirely.
+  const visible = new Function(`return (${visibleSrc})`)();
   /**
    * A selector that resolves to THIS element and no other.
    *
@@ -129,6 +131,25 @@ export function collectNav(opts = {}) {
       const s = uniq(`[data-testid="${testid}"]`);
       if (s) return s;
     }
+    // The stable name is often one node UP — a framework that generates the
+    // element's own id frequently still lets an author label the wrapper. Three
+    // levels, past which the testid names a section rather than this control.
+    //
+    // The other two ladders (core/probe.mjs, core/probe-controls.mjs) have had
+    // this rung for a while and this one did not, for no reason anybody wrote
+    // down. It only ever fires when nothing above it matched, so adding it can
+    // promote a nav target from a positional path to a stable handle and can
+    // never take one away.
+    let up = el.parentElement;
+    for (let i = 0; i < 3 && up && up !== document.body; i += 1) {
+      const t = up.getAttribute('data-testid') || up.getAttribute('data-test-id');
+      if (t) {
+        const s = uniq(`[data-testid="${t}"] ${el.tagName.toLowerCase()}`);
+        if (s) return s;
+        break;
+      }
+      up = up.parentElement;
+    }
     const aria = el.getAttribute('aria-label');
     if (aria && aria.length < 40) {
       const s = uniq(`[aria-label="${aria}"]`);
@@ -150,28 +171,46 @@ export function collectNav(opts = {}) {
     return uniq(path(el));
   };
 
+  // Both halves or neither. `attrs || []` used to be the fallback here, which is
+  // the silent failure this module exists to end: an empty list reads every
+  // element as having no structure at all, and no structure reads as "no".
+  if (!attrs?.length || !readerSrc) {
+    throw new Error('collectNav: build the arguments with collectorArgs() — '
+      + 'attrs and readerSrc travel together or the descriptors come back empty');
+  }
+  // The shared reader, rebuilt from the source that arrived with the arguments.
+  // It cannot be imported — this whole body is serialised into a realm with no
+  // modules — so it is handed over as text and rebuilt here in one line.
+  // `new Function` survives the target site's CSP: Playwright evaluates through
+  // the DevTools protocol, which is exempt. `driver.mjs csp` pins that.
+  const readControl = new Function(`return (${readerSrc})`)();
+
   const out = [];
   const seen = new Set();
 
   // Links first: a link names a destination, which is the strongest signal an
   // application gives about what its screens are.
-  for (const a of document.querySelectorAll(
+  for (const el of document.querySelectorAll(
     'nav a[href], [role="navigation"] a[href], aside a[href], header a[href], [class*="sidebar"] a[href]')) {
+    const a = /** @type {HTMLAnchorElement} */ (el);
     if (!visible(a)) continue;
     const text = clean(a.innerText || a.getAttribute('aria-label'));
     const href = a.href;
     if (!text || !href) continue;
     if (seen.has(href)) continue;
     seen.add(href);
-    out.push({ kind: 'goto', text: text.slice(0, 40), href, selector: sel(a) });
+    // readControl first: `href` here is the RESOLVED a.href, and judgeTarget
+    // builds a URL from it. The raw attribute must not overwrite it.
+    out.push({ kind: 'goto', selector: sel(a), ...readControl(a, ATTRS, { text: text.slice(0, 40) }), href });
   }
 
-  for (const t of document.querySelectorAll('[role="tab"], .tab, [class*="tab-item"]')) {
+  for (const el of document.querySelectorAll('[role="tab"], .tab, [class*="tab-item"]')) {
+    const t = /** @type {HTMLElement} */ (el);
     if (!visible(t)) continue;
     const text = clean(t.innerText || t.getAttribute('aria-label'));
     if (!text || seen.has(`tab:${text}`)) continue;
     seen.add(`tab:${text}`);
-    out.push({ kind: 'tab', text: text.slice(0, 40), selector: sel(t) || '[role="tab"]' });
+    out.push({ kind: 'tab', selector: sel(t) || '[role="tab"]', ...readControl(t, ATTRS, { text: text.slice(0, 40) }) });
   }
 
   // Card pickers. Plenty of applications navigate with neither links nor tabs:
@@ -180,29 +219,75 @@ export function collectNav(opts = {}) {
   // the same class and different labels is that shape and almost nothing else —
   // a row of verbs does not come in sixes with a shared class and distinct
   // nouns. They are still BUTTONS, so exploring them is opt-in; see the header.
-  const groups = new Map();
-  for (const b of document.querySelectorAll('button, [role="button"]')) {
-    if (!visible(b)) continue;
-    const cls = (b.className || '').toString().trim().split(/\s+/)
-      .filter((c) => c && !/^(is-|has-)/.test(c) && !/\d{3,}/.test(c))[0];
-    const text = clean(b.innerText);
-    if (!cls || !text || text.length < 3) continue;
-    if (!groups.has(cls)) groups.set(cls, []);
-    // `el` is kept only to build the selector below — it is a live node and
-    // must never reach `out`, which is serialised back out of the page.
-    groups.get(cls).push({ text: text.slice(0, 40), cls, tag: b.tagName.toLowerCase(), el: b });
-  }
-  for (const [cls, members] of groups) {
-    const labels = new Set(members.map((m) => m.text));
-    if (members.length < 3 || labels.size !== members.length) continue;
-    for (const m of members) {
+  //
+  // The grid TEST, shared by the two kinds of grid below. It returns one member
+  // per group, never all of them: enqueueing every sibling is how a walk once
+  // filmed Orchestrator, then Hierarchical, then Router — the same screen three
+  // times, one selection apart — and never reached the screen after the picker.
+  // See pickExclusiveMember for that bug in full.
+  const grids = (nodes) => {
+    const groups = new Map();
+    for (const el of nodes) {
+      if (!visible(el)) continue;
+      const cls = (el.className || '').toString().trim().split(/\s+/)
+        .filter((c) => c && !/^(is-|has-)/.test(c) && !/\d{3,}/.test(c))[0];
+      const text = clean(el.innerText);
+      if (!cls || !text || text.length < 3) continue;
+      if (!groups.has(cls)) groups.set(cls, []);
+      // `el` is kept only to build the selector below — it is a live node and
+      // must never reach `out`, which is serialised back out of the page.
+      groups.get(cls).push({ text: text.slice(0, 40), cls, tag: el.tagName.toLowerCase(), el });
+    }
+    const picked = [];
+    for (const [cls, members] of groups) {
+      const labels = new Set(members.map((m) => m.text));
+      if (members.length < 3 || labels.size !== members.length) continue;
+      const chosen = members.find((x) => {
+        const on = x.el.getAttribute('aria-checked') === 'true'
+          || x.el.getAttribute('aria-pressed') === 'true'
+          || x.el.getAttribute('aria-selected') === 'true';
+        return !on;
+      }) || members[0];
+      picked.push({ cls, chosen, members });
+    }
+    return picked;
+  };
+
+  for (const { cls, chosen, members } of grids(document.querySelectorAll('button, [role="button"]'))) {
+    for (const m of (ALL ? members : [chosen])) {
       if (seen.has(`card:${m.text}`)) continue;
       seen.add(`card:${m.text}`);
-      // The shared class is what MAKES this a card grid, so it is never unique
-      // on its own. Falling back to it is still right for an ordinary grid —
-      // explore.mjs disambiguates with the label — but a hidden twin carrying
-      // the same class AND the same label defeats that, so prefer a proven one.
-      out.push({ kind: 'card', text: m.text, selector: sel(m.el) || `${m.tag}.${cls}` });
+      out.push({ kind: 'card', selector: sel(m.el) || `${m.tag}.${cls}`, ...readControl(m.el, ATTRS, { text: m.text }) });
+    }
+  }
+
+  // The same grid, made of LINKS.
+  //
+  // The link loop at the top only looks inside nav / aside / header / sidebar,
+  // because that is where an application keeps its menu. A content grid is not
+  // there — and on a listings, catalogue or gallery site the grid IS the site.
+  // Three `<a class="card">`s in a `.cards` div matched neither that loop nor
+  // the button grid above, so the listings on a listings page were not merely
+  // ranked low, they were never candidates: a tour of one reported "1 screen"
+  // and skipped nothing, because there was nothing to skip.
+  //
+  // Emitted as `goto` rather than `card`: an anchor has an href, so it gets the
+  // protocol, same-host and bare-fragment checks the link path already does,
+  // and it is not gated behind --follow-buttons, which is about pressing things
+  // that are not links.
+  const linkGrids = /** @type {HTMLAnchorElement[]} */ (Array.from(document.querySelectorAll('a[href]')))
+    .filter((a) => !seen.has(a.href));   // already taken by the nav loop
+  for (const { cls, chosen, members } of grids(linkGrids)) {
+    for (const m of (ALL ? members : [chosen])) {
+      if (seen.has(`card:${m.text}`) || seen.has(m.el.href)) continue;
+      seen.add(`card:${m.text}`);
+      seen.add(m.el.href);
+      out.push({
+        kind: 'goto',
+        selector: sel(m.el) || `${m.tag}.${cls}`,
+        ...readControl(m.el, ATTRS, { text: m.text }),
+        href: m.el.href,   // resolved, like the nav loop — see the note there
+      });
     }
   }
 
@@ -224,7 +309,8 @@ export function collectNav(opts = {}) {
   // "Fix ✦" was collected as a forward target, toured as its own screen, and
   // dropped by fit — so the button the video exists to show never ran.
   const ACTS = /^(launch|run|deploy|execute|generate|build|compile|train|simulate|analyse|analyze|evaluate|process|submit|publish|render|send|start|go|play|invoke|trigger|apply|fix|convert|view|add|create|new|edit|save|update|import|export|upload|download|copy|duplicate|clone|share|invite|refresh|reload|retry|cancel|back|previous|close|choose|pick|select|restore|reset|auto-tune|shutdown|stop)\b/i;
-  for (const b of document.querySelectorAll('button, [role="button"]')) {
+  for (const el of document.querySelectorAll('button, [role="button"]')) {
+    const b = /** @type {HTMLElement} */ (el);
     if (!visible(b)) continue;
     const text = clean(b.innerText);
     if (!text || text.length < 3 || text.length > 40) continue;
@@ -236,10 +322,7 @@ export function collectNav(opts = {}) {
     // A slash or pipe is a tab strip ("Fix / Convert"), not a verb. Those are
     // places to visit. Without this, adding `fix` to ACTS made the convert
     // panel unreachable because the tab that opens it was classified as work.
-    // --explore-all-cards keeps these in too: a payoff verb is exactly what an
-    // inventory of the app's scenarios should press and follow, not skip.
-    const isAct = ACTS.test(bare) && !/\s[/|]\s/.test(bare);
-    if (isAct && !allCards) continue;
+    if (ACTS.test(bare) && !/\s[/|]\s/.test(bare)) continue;
     // Two words or more, or a single capitalised noun. A one-word lowercase
     // label is far more often a verb this list has not met than a place.
     const words = bare.split(/\s+/);
@@ -249,7 +332,7 @@ export function collectNav(opts = {}) {
     const selector = sel(b)
       || (cls ? `${b.tagName.toLowerCase()}.${cls}` : b.tagName.toLowerCase());
     seen.add(`fwd:${text}`);
-    out.push({ kind: 'forward', text, selector, act: isAct });
+    out.push({ kind: 'forward', selector, ...readControl(b, ATTRS, { text }) });
   }
 
   return out;
@@ -261,12 +344,15 @@ export function collectNav(opts = {}) {
  * Exported because the rules are the interesting part of this module and
  * deserve to be testable without a browser.
  *
- * @returns { ok, rank, reason } — rank orders the survivors, lower first
+ * @param {import('./descriptor.mjs').Descriptor & { kind: string }} target
+ *   A nav target carries the whole descriptor. It used to carry four keys,
+ *   which is why every navigation target was judged as a bare label.
+ * @returns `{ ok, rank, reason, unknown }` — rank orders the survivors, lower first
  */
 export function judgeTarget(target, startUrl, opts = {}) {
   const text = target?.text || '';
   if (!text) return { ok: false, rank: 99, reason: 'no label' };
-  if (FORBIDDEN.test(text)) {
+  if (isForbidden(text)) {
     return { ok: false, rank: 99, reason: 'destructive or terminal — not pressed' };
   }
   // The caller's list — what the operator typed with --refuse, and what an
@@ -279,8 +365,15 @@ export function judgeTarget(target, startUrl, opts = {}) {
   // documented, accepted, threaded three layers down, and silently ignored on
   // the main path — and a control an earlier tour learned to leave alone was
   // announced as left alone and then pressed anyway.
-  const allowed = mayOperate(text, opts.refuse || []);
-  if (!allowed.ok) return { ok: false, rank: 99, reason: allowed.reason };
+  // The whole target, not its text: href and role are what let the structural
+  // rules recognise a link or a tab on a site we do not own.
+  const allowed = mayOperate(target, { refuse: opts.refuse || [], kind: opts.kind || 'own-app' });
+  // `unknown` travels with the verdict. Collapsing it into an ordinary refusal
+  // here would put a broken collector back into the skipped list, which is
+  // where it hid the first time.
+  if (!allowed.ok) {
+    return { ok: false, rank: 99, reason: allowed.reason, unknown: allowed.unknown };
+  }
 
   // Cards and lone forward buttons are both BUTTONS, and following them is what
   // --no-follow-buttons turns off. On by default: plenty of applications have no
@@ -323,6 +416,18 @@ export function judgeTarget(target, startUrl, opts = {}) {
 }
 
 /**
+ * One member of an exclusive grid (radio cards, coordinator picker).
+ *
+ * The walk used to enqueue every sibling, so Choose Coordinator filmed
+ * Orchestrator then Hierarchical then Router — the same screen, one selection
+ * at a time, never Configure Agents. Prefer a member that is not already on.
+ */
+export function pickExclusiveMember(members) {
+  if (!Array.isArray(members) || members.length === 0) return null;
+  return members.find((m) => m && m.checked === false) || members[0];
+}
+
+/**
  * Is this the "go on" control of a select-then-advance screen?
  *
  * Exported for the same reason judgeTarget is: deciding what cofisample is willing
@@ -335,25 +440,21 @@ export function judgeTarget(target, startUrl, opts = {}) {
  * import this (it runs in the page). "Choose Coordinator" is a verb; treating
  * it as a place made the deep walk click it and undo the picker.
  */
-export function isPlaceName(label, opts = {}) {
+export function isPlaceName(label) {
   const text = String(label || '').replace(/\s+/g, ' ').trim();
   const bare = text.replace(/^[^\p{L}\p{N}]+/u, '').trim();
   if (!bare || text.length < 3 || text.length > 40) return false;
   if (!mayOperate(label).ok) return false;
+  if (workBoost(label) > 0) return false;
   if (isTeardown(label)) return false;
-  // --explore-all-cards: workBoost verbs (Launch, Deploy, Submit, ...) are the
-  // payoff of a screen, not somewhere else to be — but this mode is asking to
-  // press and follow exactly those, so let them through instead of stopping
-  // the walk one screen short of what they reveal.
-  if (!opts.wide && workBoost(label) > 0) return false;
   const ACTS = /^(launch|run|deploy|execute|generate|build|compile|train|simulate|analyse|analyze|evaluate|process|submit|publish|render|send|start|go|play|invoke|trigger|apply|fix|convert|view|add|create|new|edit|save|update|import|export|upload|download|copy|duplicate|clone|share|invite|refresh|reload|retry|cancel|back|previous|close|choose|pick|select|restore|reset|auto-tune|shutdown|stop)\b/i;
-  if (ACTS.test(bare) && !/\s[/|]\s/.test(bare) && !opts.wide) return false;
+  if (ACTS.test(bare) && !/\s[/|]\s/.test(bare)) return false;
   const words = bare.split(/\s+/);
   if (words.length < 2 && !/^[A-Z]/.test(bare)) return false;
   return true;
 }
 
-export function isAdvance(label, allow = []) {
+export function isAdvance(label, allow = [], policy = null) {
   const raw = String(label || '').replace(/\s+/g, ' ').trim();
   // Decoration off before matching: a leading glyph must not be able to sneak a
   // label past a refusal. See bareLabel in core/navigate.mjs for the bug this is.
@@ -369,7 +470,15 @@ export function isAdvance(label, allow = []) {
     return want === raw.toLowerCase() || want === text.toLowerCase();
   })) return true;
 
-  if (FORBIDDEN.test(text)) return false;
+  if (isForbidden(text)) return false;
+
+  // The advance vocabulary is written for an app you own, where "Continue" and
+  // "Get started" walk a wizard you built. On a site we do not own they are the
+  // front door of a signup funnel, and this path presses them WITHOUT asking
+  // mayOperate — so third-party mode has to ask here or the whole allowlist is
+  // walked around by the forward pass.
+  if (policy && policy.kind === 'third-party' && !mayOperate(label, policy).ok) return false;
+
   return ADVANCE.test(text);
 }
 
@@ -380,12 +489,12 @@ export function isAdvance(label, allow = []) {
  * "Configure Agents", that matches ^configure, and the walk clicked the
  * current step, saw the same screen, and stopped — never Workspace Prompt →.
  */
-export function pickAdvance(candidates = [], tried = [], refuse = []) {
+export function pickAdvance(candidates = [], tried = [], policy = null) {
   const done = new Set((tried || []).map((t) => String(t).toLowerCase().trim()).filter(Boolean));
   return (candidates || []).find((c) => {
     const text = String(c?.text || '').trim();
     if (!text || done.has(text.toLowerCase())) return false;
-    return isAdvance(text, refuse);
+    return isAdvance(text, [], policy);
   }) || null;
 }
 

@@ -26,7 +26,10 @@ import { chromium } from 'playwright-core';
 import { resolveExecutable } from './browser.mjs';
 import { probePage, DEFAULT_SETTLE_MS } from './probe.mjs';
 import { digestEvidence } from './evidence.mjs';
-import { collectNav, judgeTarget, isAdvance, FORBIDDEN } from './explore-nav.mjs';
+import { dismissConsent } from './consent.mjs';
+import { assertOpenDoor } from './access.mjs';
+import { collectNav, judgeTarget, isAdvance } from './explore-nav.mjs';
+import { collectorArgs, assertComplete, describeControl } from './descriptor.mjs';
 import { optionTargets, pickOption } from './explore-options.mjs';
 import { findHelpLink, readHelp } from './help-page.mjs';
 import { flowRankBoost } from './knowledge/flows.mjs';
@@ -38,6 +41,26 @@ import { followForward, walkRoute, pressAdvance } from './explore-walk.mjs';
 export { judgeTarget, isAdvance };
 
 export const DEFAULT_MAX_SCREENS = 12;
+
+/**
+ * Read the page's navigation targets, and prove the schema came back whole.
+ *
+ * The assertion is the point of the wrapper. `page.evaluate` structured-clones
+ * its result and checks nothing: a target missing `rel` or `formInputTypes` is
+ * a perfectly valid object, and `mayOperate` then reads `undefined` — which is
+ * indistinguishable from "this element does not have that attribute". Missing
+ * read as NO, no selected a branch, and a lead-capture form was pressed for
+ * being called "Search homes near me".
+ *
+ * So it throws here, at the seam, before anything judges anything. This is the
+ * type system the isolate does not have.
+ */
+async function readNav(page, navOpts = {}) {
+  return assertComplete(
+    await page.evaluate(collectNav, { ...collectorArgs(), ...navOpts }),
+    'explore-nav.mjs collectNav()',
+  );
+}
 
 /** One navigation target, deduped across home and per-screen rescans. */
 function targetKey(t) {
@@ -88,6 +111,31 @@ export function needsHome(target, state = {}) {
   if (target?.fromHere) return false;
   if (state.atHome) return false;
   return target?.kind === 'card' || target?.kind === 'forward' || target?.kind === 'option';
+}
+
+/**
+ * Directed exits first, then rank.
+ *
+ * After a wizard step, collectNav offers the next corridor button with
+ * `fromHere`. Sibling picker cards are still in the queue at a better rank.
+ * Sorting by rank alone goes home and clicks another card, which undoes the
+ * walk this screen just opened.
+ */
+export function preferDirected(a, b) {
+  const af = a?.t?.fromHere ? 0 : 1;
+  const bf = b?.t?.fromHere ? 0 : 1;
+  if (af !== bf) return af - bf;
+  return (a?.rank ?? 0) - (b?.rank ?? 0);
+}
+
+/**
+ * One exclusive picker card is enough. Visiting every sibling then
+ * `page.goto` home between them is the dead space between chapters; the
+ * product is the corridor after the choice, not a catalogue of the grid.
+ */
+export function skipSiblingPicker(t, screens = []) {
+  if (t?.kind !== 'card' && t?.kind !== 'option') return false;
+  return screens.some((s) => s.kind === 'card' || s.kind === 'option');
 }
 
 /**
@@ -152,6 +200,11 @@ export async function exploreApp(url, opts = {}) {
   // rules. Never inferred: only the owner of an application knows that pressing
   // "Launch Agent Swarm" is acceptable today.
   const refuse = (opts.refuse || []).map((a) => String(a).trim()).filter(Boolean);
+  // Which press policy this walk runs under. Threaded rather than read from a
+  // profile here: exploreApp is handed a URL, not a profile, and a walk that
+  // silently assumed own-app on someone else's site would press the controls
+  // the whole mode exists to leave alone.
+  const kind = opts.kind || 'own-app';
 
   const exe = resolveExecutable();
   const browser = await chromium.launch({ executablePath: exe.path, headless: true });
@@ -167,12 +220,28 @@ export async function exploreApp(url, opts = {}) {
     if (opts.storageState) ctxOpts.storageState = opts.storageState;
     const page = await (await browser.newContext(ctxOpts)).newPage();
 
+    let response = null;
     try {
-      await page.goto(url, { waitUntil: 'domcontentloaded', timeout: opts.timeoutMs || 30000 });
+      response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: opts.timeoutMs || 30000 });
     } catch (err) {
       throw new Error(
         `explore: cannot reach ${url} — ${err.message}\n`
         + '  Is the app running? cofisample films a live UI; there is nothing to tour otherwise.');
+    }
+
+    // A tour is where third-party mode is actually entered — `capture` runs much
+    // later, at build time — so the door has to be checked HERE too, or a
+    // blocked site is toured, scaffolded and reported as a success, and the
+    // captcha is only discovered by watching the finished video.
+    //
+    // Consent first, then the door, in that order and for the same reason
+    // capture uses it: a consent wall reads like an interstitial, so judging
+    // before dismissal would refuse an ordinary GDPR banner as bot detection.
+    // probePage dismisses again a moment later and finds nothing — cheap, and
+    // far better than making the door check depend on probePage's internals.
+    if (kind === 'third-party') {
+      await dismissConsent(page, log);
+      await assertOpenDoor(page, { response, url });
     }
 
     const home = await probePage(page, { ...opts, url, log });
@@ -196,7 +265,7 @@ export async function exploreApp(url, opts = {}) {
     //
     // The help page never becomes a screen. See core/help-page.mjs.
     if (opts.readHelp) {
-      const link = findHelpLink({ nav: await page.evaluate(collectNav) });
+      const link = findHelpLink({ nav: await readNav(page) });
       if (link) help = await readHelp(page, link, { url, settleMs, log });
       else log('  · --read-help: this app exposes no Help, Docs or About link');
     }
@@ -204,7 +273,7 @@ export async function exploreApp(url, opts = {}) {
     // A named route runs first and unconditionally: it is the one thing the
     // person running this has actually told us about their application.
     if (opts.route?.length) {
-      const routed = await walkRoute(page, opts.route, { settleMs, refuse, seen, log });
+      const routed = await walkRoute(page, opts.route, { settleMs, refuse, kind, seen, log });
       screens.push(...routed.found);
       tail = routed.tail;
       if (opts.routeOnly) return { screens, skipped, tail, help };
@@ -217,43 +286,33 @@ export async function exploreApp(url, opts = {}) {
     const targetKeys = new Set();
     const queue = [];
 
-    const offerTargets = (raw, { fromHere = false, viaSteps } = {}) => {
+    const offerTargets = (raw, { fromHere = false } = {}) => {
       const visited = screens.map((s) => s.name);
       for (const t of raw) {
         const key = targetKey(t);
         if (targetKeys.has(key)) continue;
-        const j = judgeTarget(t, url, { followButtons: opts.followButtons, refuse });
+        const j = judgeTarget(t, url, { followButtons: opts.followButtons, refuse, kind });
+        if (j.unknown) {
+          // Not a skip. See pickButtons in core/plan.mjs for why silence has to
+          // be a stop rather than a guess on a site we do not own.
+          throw new Error(`explore: ${j.reason}`);
+        }
         if (!j.ok) {
-          skipped.push(`${t.text || '(unlabelled)'} — ${j.reason}`);
+          skipped.push(`${t.text || '(unlabelled)'} — ${j.reason}  ${describeControl(t)}`);
           continue;
         }
         targetKeys.add(key);
         const boost = flowRankBoost(opts.knowledge, visited, t.text);
         queue.push({
-          // `viaSteps` is the path from the front door to the screen this was
-          // offered from — see the queue-processing loop below for why a
-          // `fromHere` target cannot just be clicked from wherever the walk
-          // happens to be standing once its turn comes up.
-          t: fromHere ? { ...t, fromHere: true, viaSteps } : t,
+          t: fromHere ? { ...t, fromHere: true } : t,
           rank: j.rank - boost,
         });
       }
-      // Rank alone, stable — a `fromHere` tier that jumps directed exits ahead
-      // of already-queued siblings sounds right, but the queue is walked by a
-      // simple `queue[qi++]` cursor: re-sorting the WHOLE array (not just the
-      // unprocessed tail) on every arrival moves a newly-appended item into a
-      // slot at or before `qi` that the cursor has already passed and will
-      // never read again. On a real app that stranded "Workspace Prompt" —
-      // offered, accepted, ranked, and never once dequeued — while a sibling
-      // card two tiers "worse" got reprocessed a second time because the
-      // reshuffle moved it back into the unread tail. Equal-rank items keep
-      // insertion order under a stable sort, so anything appended mid-walk
-      // simply joins the end of the line, exactly where `qi` will reach it.
-      queue.sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0));
+      queue.sort(preferDirected);
     };
 
     const navOpts = { allCards: !!opts.exploreAllCards };
-    offerTargets(await page.evaluate(collectNav, navOpts));
+    offerTargets(await readNav(page, navOpts));
     offerTargets(optionTargets(home));
     log(`  ${queue.length} place(s) to look, ${skipped.length} skipped`);
 
@@ -274,34 +333,18 @@ export async function exploreApp(url, opts = {}) {
         skipped.push(`${t.text} — stopped at --max-screens ${maxScreens}`);
         continue;
       }
+      if (skipSiblingPicker(t, screens)) {
+        skipped.push(`${t.text} — one picker card is enough; going deeper instead`);
+        continue;
+      }
+
       let beforeSig;
       let beforeUrl;
       try {
         // Go back BEFORE measuring. Measuring first would compare this target's
         // result against a screen the walk was about to leave anyway, and every
         // card would then look like it had changed something.
-        if (t.viaSteps?.length) {
-          // A `fromHere` target offered from a screen reached by several
-          // clicks — a tab, a card, a followForward excursion — is not
-          // reachable from wherever the walk happens to stand once its turn
-          // in the queue comes up; plenty of other targets are tried in
-          // between. Replay the path that reached it, from the front door,
-          // rather than assume the walk is still standing where it was
-          // offered. Without this every such target reliably failed as
-          // "could not open" the moment the walk moved past the screen it
-          // lived on — discovered and queued correctly, never actually tried.
-          await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20000 });
-          await page.waitForTimeout(settleMs);
-          for (const via of t.viaSteps) {
-            if (via.action === 'selectOption') await pickOption(page, via);
-            else {
-              await page.locator(via.selector).filter({ hasText: via.text }).first()
-                .click({ timeout: 8000 });
-            }
-            await page.waitForTimeout(settleMs);
-          }
-          atHome = false;
-        } else if (needsHome(t, { atHome })) {
+        if (needsHome(t, { atHome })) {
           await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20000 });
           await page.waitForTimeout(settleMs);
           atHome = true;
@@ -340,22 +383,12 @@ export async function exploreApp(url, opts = {}) {
       // after it films the wrong screen: on a real React app that was 5 of 19
       // beats, all downstream of three such gotos. `tab` is excluded because
       // plan-screen has a tabTo branch that already returns to one properly.
-      // `t.viaSteps`, when present, is how this particular click was reached —
-      // it was just replayed above. Without prepending it here, `steps` (and
-      // therefore this screen's OWN `arrived.steps`, and everything offered
-      // `fromHere` below) would carry only the last hop: a target discovered
-      // from THIS screen and later replayed the same way would jump straight
-      // from the front door to its own final click, skipping every screen in
-      // between — exactly the bug this replay exists to fix, one level deeper.
-      const steps = [
-        ...(t.viaSteps || []),
-        ...(t.kind === 'card' || t.kind === 'forward' || t.kind === 'option'
-          ? [{
-            selector: t.selector,
-            text: t.text,
-            ...(t.kind === 'option' ? { action: 'selectOption', option: t.option || t.text } : {}),
-          }] : []),
-      ];
+      const steps = t.kind === 'card' || t.kind === 'forward' || t.kind === 'option'
+        ? [{
+          selector: t.selector,
+          text: t.text,
+          ...(t.kind === 'option' ? { action: 'selectOption', option: t.option || t.text } : {}),
+        }] : [];
 
       // Select-then-advance: the card changed nothing, so look for the control
       // that moves the wizard on before concluding this is a dead end.
@@ -403,7 +436,7 @@ export async function exploreApp(url, opts = {}) {
       log(`  + ${t.kind === 'tab' ? 'tab' : 'screen'}: ${t.text}`);
 
       const before = queue.length;
-      offerTargets(await page.evaluate(collectNav, navOpts), { fromHere: true, viaSteps: arrived.steps });
+      offerTargets(await readNav(page, navOpts), { fromHere: true, viaSteps: arrived.steps });
       offerTargets(optionTargets(probe), { fromHere: true, viaSteps: arrived.steps });
       if (queue.length > before) {
         log(`  · ${queue.length - before} more place(s) from ${arrived.name}`);
@@ -419,6 +452,7 @@ export async function exploreApp(url, opts = {}) {
         screens.push(...await followForward(page, arrived, {
           settleMs,
           refuse,
+          kind,
           seen,
           log,
           budget: maxScreens - screens.length,
@@ -426,18 +460,6 @@ export async function exploreApp(url, opts = {}) {
           llm: opts.llm,
           llmConfig: opts.llmConfig,
           engines: opts.engines,
-          // A screen followForward reaches by depth-first still deserves the
-          // BREADTH pass this one screen offer already gets: whatever it can
-          // see from there (a tab strip, another picker) gets queued for the
-          // outer loop rather than only ever chained one step further. Without
-          // this a screen "claimed" by the depth walk marks its signature
-          // `seen` and the outer queue's own copy of it is skipped as already
-          // toured — so its own offerTargets call never runs, and anything only
-          // visible from THAT screen (a "History" link behind a tab, say) is
-          // never queued at all.
-          offerTargets: (raw, o) => offerTargets(raw, o),
-          navOpts,
-          exploreAllCards: opts.exploreAllCards,
         }));
       }
     }
@@ -455,6 +477,7 @@ export async function exploreApp(url, opts = {}) {
         // and every one comes back "led somewhere already toured".
         tried: queue.map(({ t: x }) => x.text).filter(Boolean),
         refuse,
+        kind,
         settleMs,
         seen,
         llm: opts.llm,
