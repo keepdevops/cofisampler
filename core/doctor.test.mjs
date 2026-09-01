@@ -248,3 +248,23 @@ test('a working --llm compatible + url + model is clean, no problem', () => {
     assert.match(out.line, /compatible\/m/);
   });
 });
+
+/* ── serve ────────────────────────────────────────────────────────────────── */
+
+test('doctor reports an app that is already answering, and starts nothing', async () => {
+  // robotsTxt non-null makes the stubbed fetch succeed, which is what
+  // serve-app's reuse probe asks. The command below would fail loudly if it
+  // were ever spawned, which is the assertion.
+  const out = await loggedLines({
+    serve: { argv: ['definitely-not-a-real-binary'], url: 'http://127.0.0.1:5050/', timeoutMs: 500, reuse: true, cwd: null },
+  }, {}, 'User-agent: *\n');
+  assert.match(out, /^serve\s+definitely-not-a-real-binary → http:\/\/127\.0\.0\.1:5050\//m);
+  assert.match(out, /already answering/);
+});
+
+test('--no-serve leaves the app alone entirely', async () => {
+  const out = await loggedLines({
+    serve: { argv: ['definitely-not-a-real-binary'], url: 'http://127.0.0.1:5050/', timeoutMs: 500, reuse: true, cwd: null },
+  }, { 'no-serve': true }, 'User-agent: *\n');
+  assert.doesNotMatch(out, /^serve\s/m);
+});

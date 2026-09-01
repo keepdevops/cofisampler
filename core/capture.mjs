@@ -20,6 +20,7 @@ import { pageHelpers } from './page-helpers.mjs';
 import { writeFileSync, mkdirSync, renameSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { launchRecorder } from './browser.mjs';
+import { startApp } from './serve-app.mjs';
 import { installCursor } from './cursor.mjs';
 import { resolveActions } from '../actions/builtin.mjs';
 import { collectCopy } from './evidence.mjs';
@@ -93,6 +94,11 @@ export async function runCapture(profile, opts = {}) {
 
   mkdirSync(out, { recursive: true });
 
+  // Bring the app up, if this profile knows how — before preflight, which is
+  // allowed to talk to it. `--no-serve` attaches to whatever is already running,
+  // which is the loop while writing beats: leave the dev server up, re-capture.
+  const app = await startApp(opts.serve === false ? null : profile.serve, { log });
+
   // The profile decides what "the app is ready to film" means. Throwing here
   // aborts before any recording — a blank video is worse than an error.
   if (profile.preflight) await profile.preflight({ url, log });
@@ -100,9 +106,19 @@ export async function runCapture(profile, opts = {}) {
   // The url goes in because launchRecorder navigates before the first beat, and
   // its fallback is the web UI's own port — a profile filmed without it records
   // cofisample's dashboard instead of the application under test.
-  const { browser, context, page, startedAt } = await launchRecorder(
+  // Launched inside a guard because the try/finally that owns the rest of this
+  // function starts below it: a browser that fails to start would otherwise
+  // leave the app we just spawned holding its port, for the next run to "reuse".
+  let recorder;
+  try {
+    recorder = await launchRecorder(
     video, out, log, { storageState: profile.storageState, url },
-  );
+    );
+  } catch (err) {
+    await app.stop();
+    throw err;
+  }
+  const { browser, context, page, startedAt } = recorder;
 
   // `gaps` collects unwatchable stretches (a beat that had to wait on the app,
   // not on anything worth watching) as { from, to, reason } in recording
@@ -283,6 +299,9 @@ export async function runCapture(profile, opts = {}) {
     const vid = page.video();
     await context.close();
     await browser.close();
+    // Stopped here, not after the file shuffling below: a failed capture must
+    // not leave a server holding the port that the next run would then "reuse".
+    await app.stop();
 
     if (vid) {
       const raw = await vid.path();

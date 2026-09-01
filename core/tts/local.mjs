@@ -13,6 +13,12 @@
  *
  *   narration: { provider: 'local' }                         → Kokoro (default)
  *   narration: { provider: 'local', command: 'piper -m {model} -f {out}' }
+ *
+ *   edge-tts (free, cross-platform, network) — no module needed, it is a command:
+ *     narration: { provider: 'local',
+ *                  command: 'edge-tts --voice {voice} --text {text} --write-media {out}',
+ *                  voice: 'en-US-AriaNeural' }
+ *     Its mp3 is fine: every engine's output is normalised through ffmpeg below.
  *   narration: { provider: 'local',
  *                command: 'llama-tts -m {model} -mv {vocoder} -p {text} -o {out}' }
  *
@@ -24,6 +30,7 @@
  */
 
 import { spawnSync } from 'node:child_process';
+import { tokenize as tokenizeArgv, onPath, untilde } from '../argv.mjs';
 import { existsSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -45,10 +52,7 @@ const MODEL_DIR = join(homedir(), '.cofisample', 'models');
  * beside the profile, so `~/.cofisample/models/…` is the natural way to write them
  * — and it is not the shell doing the expanding when cofisample spawns argv.
  */
-export function untilde(p) {
-  if (typeof p !== 'string' || !p.startsWith('~/')) return p;
-  return join(homedir(), p.slice(2));
-}
+export { untilde };
 
 const python = (config = {}) => {
   if (config.python) return untilde(config.python);
@@ -69,48 +73,16 @@ export function speedFor(rate) {
 }
 
 /**
- * Split a command template into argv tokens, honouring quotes.
- *
- * Tokenised BEFORE placeholders are substituted, so a {text} holding spaces
- * stays a single argument instead of splitting into several.
+ * Split a command template into argv tokens — see core/argv.mjs, which the ASR
+ * engine and a profile's `serve` block tokenise with too. Re-exported here so
+ * this module's own error messages keep naming the narration setting.
  */
-export function tokenize(template) {
-  const tokens = [];
-  let cur = '';
-  let quote = null;
-  let started = false;
-  for (const ch of String(template)) {
-    if (quote) {
-      if (ch === quote) quote = null;
-      else cur += ch;
-      continue;
-    }
-    if (ch === '"' || ch === "'") { quote = ch; started = true; continue; }
-    if (/\s/.test(ch)) {
-      if (started || cur) tokens.push(cur);
-      cur = '';
-      started = false;
-      continue;
-    }
-    cur += ch;
-    started = true;
-  }
-  if (quote) throw new Error(`tts(local): unbalanced ${quote} in command template`);
-  if (started || cur) tokens.push(cur);
-  if (tokens.length === 0) throw new Error('tts(local): the command template is empty');
-  return tokens;
-}
+export const tokenize = (template) => tokenizeArgv(template, 'tts(local)');
 
 /** Substitute {placeholders} within already-split tokens. */
 export function expand(tokens, vars) {
   return tokens.map((t) =>
     t.replace(/\{(\w+)\}/g, (m, key) => (key in vars ? String(vars[key]) : m)));
-}
-
-function onPath(bin) {
-  if (!bin) return false;
-  if (bin.startsWith('/') || bin.startsWith('.')) return existsSync(bin);
-  return spawnSync('which', [bin], { stdio: 'ignore' }).status === 0;
 }
 
 /** find_spec rather than import: onnxruntime takes seconds to actually load. */

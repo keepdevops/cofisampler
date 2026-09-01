@@ -14,6 +14,7 @@ import { resolveProvider as resolveAsr } from './asr/index.mjs';
 import { driverNamed, kindFor, DRIVER_NAMES } from './driver/index.mjs';
 import { validateBeats } from './beats-validate.mjs';
 import { fetchRobots, robotsVerdict, beatPaths } from './access.mjs';
+import { startApp } from './serve-app.mjs';
 import { resolveLLM } from './llm/index.mjs';
 import { llmConfigFrom, llmEngineFrom } from './llm/config.mjs';
 
@@ -145,6 +146,26 @@ export async function doctor(profile, flags = {}, log = (m) => process.stdout.wr
   }
 
   const problems = [];
+
+  // `serve` is the executable half of `startup`, and checking it is what doctor
+  // is for: a wrong port or a missing module should cost a second here, not
+  // forty seconds of recording a connection-refused page. Nothing is spawned
+  // when the app already answers, and whatever doctor starts, doctor stops.
+  if (profile.serve && !flags['no-serve']) {
+    const shown = profile.serve.argv.join(' ');
+    const began = Date.now();
+    try {
+      const app = await startApp(profile.serve, { log: () => {} });
+      const how = app.reused
+        ? 'already answering'
+        : `started in ${((Date.now() - began) / 1000).toFixed(1)}s`;
+      log(`serve        ${shown} → ${profile.serve.url} (${how})`);
+      await app.stop();
+    } catch (err) {
+      log(`serve        FAILED — ${shown}`);
+      problems.push(err.message);
+    }
+  }
 
   // The native path needs more checking than the browser path, not less. Its
   // failures are SILENT: without the Accessibility grant every click is dropped

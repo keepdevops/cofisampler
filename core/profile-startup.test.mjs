@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { alignStartup, loadProfile } from './profile.mjs';
 import { scaffoldFor } from './driver/index.mjs';
+import { normalizeServe } from './serve-app.mjs';
 
 test('a stale :7788 wait-line is rewritten to the beats.json widgets URL', () => {
   const steps = alignStartup(
@@ -84,4 +85,46 @@ test('kind: third-party survives the load', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// ── serve: the executable half of startup ───────────────────────────────────
+//
+// `startup` is prose a human follows; `serve` is a command cofisample runs. A
+// typo in it must fail at load, naming the field, not 40s into a recording.
+
+test('a profile serve block is validated at load and resolved against the profile', () => {
+  const spec = { video: { url: 'http://127.0.0.1:5050/' } };
+  const ok = normalizeServe({ command: 'python app.py', cwd: '.' }, spec);
+  assert.deepEqual(ok.argv, ['python', 'app.py']);
+  assert.equal(ok.url, 'http://127.0.0.1:5050/');
+  assert.equal(ok.reuse, true);
+
+  assert.throws(() => normalizeServe({ command: [] }, spec), /serve\.command/);
+  assert.throws(() => normalizeServe('python app.py', spec), /"serve" must be an object/);
+});
+
+test('loadProfile refuses a malformed serve block, naming the field', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'cofisample-profile-'));
+  writeFileSync(join(dir, 'beats.json'), JSON.stringify({
+    video: { width: 1600, height: 900, fps: 30, url: 'http://127.0.0.1:5050/' },
+    beats: [{ id: 'a', action: 'hold', hold: 1 }],
+  }));
+  const profile = (serve) => `export default {
+    name: 'temp', beats: './beats.json', serve: ${serve},
+  };\n`;
+
+  writeFileSync(join(dir, 'profile.mjs'), profile('{ command: 7 }'));
+  await assert.rejects(() => loadProfile(join(dir, 'profile.mjs')), /serve\.command/);
+
+  // A good one loads, tokenised, with cwd resolved against the profile — a
+  // relative cwd means "beside the profile", never "wherever cofisample was run".
+  writeFileSync(join(dir, 'profile.mjs'), profile("{ command: 'python app.py', cwd: '.' }"));
+  const p = await loadProfile(join(dir, 'profile.mjs'));
+  assert.deepEqual(p.serve.argv, ['python', 'app.py']);
+  assert.equal(p.serve.url, 'http://127.0.0.1:5050/');
+  assert.equal(p.serve.cwd, dir);
+
+  // No serve block is the common case and must stay null, not a stub object.
+  writeFileSync(join(dir, 'profile.mjs'), "export default { name: 'temp', beats: './beats.json' };\n");
+  assert.equal((await loadProfile(join(dir, 'profile.mjs'))).serve, null);
 });

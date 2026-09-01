@@ -24,6 +24,12 @@
  *       'cd ~/app && npm run dev',        //   app up. cofisample cannot know this,
  *       'press Launch in the UI',         //   and it differs per app, so the UX
  *     ],                                  //   shows it instead of guessing.
+ *     serve: {                            // optional: how COFISAMPLE brings it up
+ *       command: 'python app.py',         //   argv, never a shell
+ *       url: 'http://127.0.0.1:5050',     //   defaults to video.url
+ *       cwd: '.', timeoutMs: 40000,       //   cwd is profile-relative
+ *       reuse: true,                      //   already answering → attach
+ *     },
  *     storageState: './auth.json',        // optional: session from `cofisample login`
  *     narration: {                        // optional; off unless enabled
  *       enabled: true,                    //   include narrate in `cofisample build`
@@ -51,6 +57,7 @@
  */
 
 import { readFileSync, statSync } from 'node:fs';
+import { normalizeServe } from './serve-app.mjs';
 import { pathToFileURL } from 'node:url';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import { normalizePresenter } from './presenter.mjs';
@@ -188,6 +195,14 @@ export async function loadProfile(profilePath) {
     dist: fromProfile(dir, p.dist || 'dist'),
     // Normalised to an array so every consumer renders it the same way.
     startup: alignStartup(p.startup ? [].concat(p.startup) : [], spec),
+    // The executable half of `startup`: a command cofisample runs itself, so a
+    // Flask or NiceGUI profile is one command instead of two terminals. cwd is
+    // resolved here for the same reason storageState is — a relative path in a
+    // profile means "beside the profile", never "beside wherever cofisample ran".
+    serve: (() => {
+      const cfg = normalizeServe(p.serve, spec);
+      return cfg ? { ...cfg, cwd: cfg.cwd ? fromProfile(dir, cfg.cwd) : null } : null;
+    })(),
     storageState: p.storageState ? fromProfile(dir, p.storageState) : null,
     // Off unless the profile opts in, so every existing profile keeps rendering
     // the silent cut it rendered before narration existed.
