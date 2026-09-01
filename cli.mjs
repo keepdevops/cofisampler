@@ -36,6 +36,7 @@ import { runOverlay } from './core/overlay.mjs';
 import { runNarrate } from './core/narrate.mjs';
 import { presentCommand } from './core/present-command.mjs';
 import { writeManifest } from './core/manifest.mjs';
+import { stampRun } from './core/stamp.mjs';
 import { reportUncleanBuild } from './core/capture.mjs';
 import { probeUrl } from './core/probe.mjs';
 import { scaffoldProfile, proposeBeats } from './core/scaffold.mjs';
@@ -602,6 +603,10 @@ async function main() {
     // succeeded and dist holds real files to describe. The manifest is written
     // here rather than in render.sh because bash has no business emitting JSON.
     writeManifest({ work, dist, log });
+    // Stamped after the manifest, because stamping rewrites it to name this
+    // run's files. Re-rendering to fix one caption used to overwrite the video
+    // that was already published, and nothing kept a copy.
+    stampRun({ dist, log });
     // Capture already set exitCode 1 on a missed beat, then overlay/narrate/render
     // still ran. Name those beats here so the last line is not render.sh's
     // "preview: cofisample serve" followed by a bare "exited 1".
