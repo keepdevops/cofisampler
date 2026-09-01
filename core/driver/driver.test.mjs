@@ -12,7 +12,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { resolveDriver, DRIVERS, DRIVER_NAMES, scaffoldFor, kindFor } from './index.mjs';
+
+// The ax driver's bundleId lookup goes through a Swift shim (native-session.mjs)
+// that only compiles where swiftc exists — macOS with Xcode command line tools.
+// Same check native-preflight.mjs's observeMachine makes, kept local here since
+// it is a one-line capability probe, not a list to keep in sync.
+const HAS_SWIFTC = process.platform === 'darwin'
+  && spawnSync('swiftc', ['--version'], { stdio: 'ignore' }).status === 0;
 
 /** A driver that is present but unusable, and says why. */
 const broken = {
@@ -191,7 +199,12 @@ test('auto never wanders onto a native driver', () => {
   assert.equal(chosen.kind, 'browser');
 });
 
-test('a pid beats a bundleId, and says which it used', () => {
+test('a pid beats a bundleId, and says which it used', {
+  // The pid path above needs nothing macOS-specific, but the bundleId branch
+  // this test also exercises resolves through pidsFor() → the Swift shim, so
+  // it can only run where that shim can be built.
+  skip: HAS_SWIFTC ? false : 'the bundleId lookup needs swiftc (macOS + Xcode command line tools)',
+}, () => {
   const ax = DRIVERS.find((d) => d.name === 'ax');
   // A pid that is actually running is required now that resolveTarget checks
   // liveness — this process's own pid always is.

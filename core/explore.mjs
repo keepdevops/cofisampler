@@ -55,9 +55,9 @@ export const DEFAULT_MAX_SCREENS = 12;
  * So it throws here, at the seam, before anything judges anything. This is the
  * type system the isolate does not have.
  */
-async function readNav(page) {
+async function readNav(page, navOpts = {}) {
   return assertComplete(
-    await page.evaluate(collectNav, collectorArgs()),
+    await page.evaluate(collectNav, { ...collectorArgs(), ...navOpts }),
     'explore-nav.mjs collectNav()',
   );
 }
@@ -311,7 +311,8 @@ export async function exploreApp(url, opts = {}) {
       queue.sort(preferDirected);
     };
 
-    offerTargets(await readNav(page));
+    const navOpts = { allCards: !!opts.exploreAllCards };
+    offerTargets(await readNav(page, navOpts));
     offerTargets(optionTargets(home));
     log(`  ${queue.length} place(s) to look, ${skipped.length} skipped`);
 
@@ -435,8 +436,8 @@ export async function exploreApp(url, opts = {}) {
       log(`  + ${t.kind === 'tab' ? 'tab' : 'screen'}: ${t.text}`);
 
       const before = queue.length;
-      offerTargets(await readNav(page), { fromHere: true });
-      offerTargets(optionTargets(probe), { fromHere: true });
+      offerTargets(await readNav(page, navOpts), { fromHere: true, viaSteps: arrived.steps });
+      offerTargets(optionTargets(probe), { fromHere: true, viaSteps: arrived.steps });
       if (queue.length > before) {
         log(`  · ${queue.length - before} more place(s) from ${arrived.name}`);
       }

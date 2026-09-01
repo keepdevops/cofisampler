@@ -17,6 +17,7 @@ import { digestEvidence } from './evidence.mjs';
 import { signature } from './explore.mjs';
 import { isAdvance, isPlaceName, pickAdvance, isForbidden, collectNav } from './explore-nav.mjs';
 import { collectorArgs, assertComplete } from './descriptor.mjs';
+import { optionTargets } from './explore-options.mjs';
 // The forward pass operates controls, so it imports the refusal list like every
 // other path that can — see the note at the top of core/refusals.mjs.
 import { mayOperate } from './refusals.mjs';
@@ -69,11 +70,13 @@ export async function pressAdvance(page, settleMs, refuse = [], tried = [], poli
  *
  * @returns the step taken ({ selector, text }) or null
  */
-export async function pressForward(page, settleMs, refuse = [], tried = [], policy = null) {
+export async function pressForward(
+  page, settleMs, refuse = [], tried = [], policy = null, wide = false,
+) {
   let targets = [];
   try {
     targets = assertComplete(
-      await page.evaluate(collectNav, collectorArgs()),
+      await page.evaluate(collectNav, { ...collectorArgs(), allCards: wide }),
       'explore-nav.mjs collectNav()',
     );
   } catch {
@@ -130,7 +133,8 @@ export async function followForward(page, base, opts) {
   while (room > 0) {
     // Destinations first (Workspace Prompt →), then corridor verbs (Continue).
     // Advance-first clicked Save / Launch on the current screen and never left.
-    let step = await pressForward(page, settleMs, refuse, steps.map((x) => x.text), policy);
+    let step = await pressForward(
+      page, settleMs, refuse, steps.map((x) => x.text), policy, !!opts.exploreAllCards);
     if (!step) step = await pressAdvance(page, settleMs, refuse, steps.map((x) => x.text), policy);
 
     if (!step && opts.useLLM) {
@@ -169,6 +173,20 @@ export async function followForward(page, base, opts) {
       continue;
     }
     seen.add(sig);
+
+    // Feed this screen's own breadth back to the outer queue. A screen reached
+    // by depth-first still has a tab strip or a picker of its own — without
+    // this, whatever's only visible from HERE (a "History" link behind a tab
+    // that itself only got reached this way) is never queued at all, because
+    // this screen's signature is now `seen` and the outer loop's own copy of
+    // it — the one whose arrival would normally trigger this exact offer — is
+    // skipped as already toured.
+    if (opts.offerTargets) {
+      const viaSteps = [...steps, step];
+      const rawNav = await page.evaluate(collectNav, opts.navOpts || {});
+      opts.offerTargets(rawNav, { fromHere: true, viaSteps });
+      opts.offerTargets(optionTargets(probe), { fromHere: true, viaSteps });
+    }
 
     steps.push(step);
     found.push({

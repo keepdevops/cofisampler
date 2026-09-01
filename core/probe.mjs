@@ -25,6 +25,7 @@ import { harvestSelectOptions } from './explore-options.mjs';
 import { resolveSelectors } from './selector-rank.mjs';
 import { dismissConsent } from './consent.mjs';
 import { collectorArgs, assertComplete } from './descriptor.mjs';
+import { resolveActions } from '../actions/builtin.mjs';
 
 // Candidates for "the app has booted", in descending order of specificity.
 const READY_CANDIDATES = ['#root', '#app', '[role="main"]', 'main', 'body'];
@@ -442,5 +443,66 @@ export async function probePage(page, opts = {}) {
       ...found,
       ...controls,
     };
+  }
+}
+
+/**
+ * Reach the state after `beats[0..uptoIndex)` have run, then probe it — what
+ * inserting a beat mid-tour needs: not the home screen, but the screen that
+ * beat would actually land on.
+ *
+ * Runs the same per-beat dispatch capture.mjs uses (`actions[beat.action]`),
+ * with none of its recording/timeline machinery — nothing here writes a video,
+ * it only needs the DOM in its final state before handing off to probePage,
+ * which is the same probe every other "look at a live page" caller gets.
+ *
+ * @param profile   loaded profile (see profile.mjs)
+ * @param beats     the full beat list to replay a prefix of
+ * @param uptoIndex replay beats[0..uptoIndex) — 0 probes the home screen
+ * @param opts      as probePage: { withShot, settleMs, rotted, log }
+ * @throws naming the beat that broke replay — a probe of a half-reached page
+ *         would otherwise look like a probe of the intended one
+ */
+export async function replayAndProbe(profile, beats, uptoIndex, opts = {}) {
+  const exe = resolveExecutable();
+  const browser = await chromium.launch({ executablePath: exe.path, headless: true });
+  try {
+    const { video, pacing } = profile.spec;
+    const ctxOpts = { viewport: { width: video.width || 1600, height: video.height || 900 } };
+    if (profile.storageState) ctxOpts.storageState = profile.storageState;
+    const context = await browser.newContext(ctxOpts);
+    const page = await context.newPage();
+
+    await page.goto(video.url, { waitUntil: 'domcontentloaded', timeout: 45000 });
+    if (profile.ready) {
+      await page.locator(profile.ready).first().waitFor({ state: 'visible', timeout: 30000 });
+    }
+
+    const actions = resolveActions(profile.actions);
+    const cursor = { x: (video.width || 1600) / 2, y: (video.height || 900) / 2 };
+    const startedAt = Date.now();
+    const since = () => (Date.now() - startedAt) / 1000;
+    const runState = {};
+    const log = opts.log || (() => {});
+
+    for (const beat of beats.slice(0, uptoIndex)) {
+      const run = actions[beat.action];
+      if (!run) {
+        throw new Error(
+          `replayAndProbe: beat "${beat.id}" uses unknown action "${beat.action}" `
+          + '— cannot reach the insertion point');
+      }
+      try {
+        await run(page, { beat, cursor, log, pacing, since, gaps: [], state: runState });
+      } catch (err) {
+        throw new Error(
+          `replayAndProbe: beat "${beat.id}" failed while reaching the insertion point: ${err.message}`);
+      }
+      await page.waitForTimeout(Math.round((beat.hold || 3) * 1000));
+    }
+
+    return await probePage(page, { ...opts, url: video.url });
+  } finally {
+    await browser.close();
   }
 }

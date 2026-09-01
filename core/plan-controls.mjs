@@ -64,7 +64,7 @@ const usable = (c, /** @type {import('./refusals.mjs').Policy} */ policy = []) =
  * action. The route wins because it carries the flow.
  */
 const alreadyFilmed = (c, labels) => labels.some((l) =>
-  l && c.text && l.toLowerCase().trim() === c.text.toLowerCase().trim());
+  l && c.text && bareLabel(l).toLowerCase() === bareLabel(c.text).toLowerCase());
 
 /**
  * Every checkbox worth filming, the ones currently OFF first.
@@ -198,7 +198,7 @@ export function controlBeats(probe = {}, opts = {}) {
   // capture already is: a `needs` pointing at no beat drops this one every time.
   const needsArrival = opts.needs ? { needs: opts.needs } : {};
 
-  const key = (c) => String(c?.text || c?.selector || '').toLowerCase().trim();
+  const key = (c) => (c?.text ? bareLabel(c.text) : String(c?.selector || '')).toLowerCase().trim();
   // `seen` is consulted per ITEM, not once per list. Two cells in a role-matrix
   // row share their row's label, so filtering the list up front let both through
   // and the video ticked "Read documents" twice with the same caption. Adding to

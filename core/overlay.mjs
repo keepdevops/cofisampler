@@ -34,6 +34,12 @@ export function fadeSeconds(value, fallback = 0.35) {
   return Number.isFinite(n) && n >= 0 ? n : fallback;
 }
 
+/** `#rrggbb` → ffmpeg's `0xrrggbb` color spec; anything else falls back to black. */
+function ffmpegColor(hex, fallback = '#000000') {
+  const v = /^#[0-9a-f]{6}$/i.test(hex) ? hex : fallback;
+  return `0x${v.slice(1)}`;
+}
+
 /**
  * Build the ffmpeg plumbing that fades each still layer in and out at the right
  * moment on the base timeline.
@@ -46,15 +52,24 @@ export function fadeSeconds(value, fallback = 0.35) {
  * The presenter clip, when there is one, is appended after every PNG — last
  * input and last node. See core/presenter.mjs for why both matter.
  *
- * @param opts { beats, fade, outDir, presenter, video, duration, log }
+ * @param opts { beats, fade, outDir, presenter, video, duration, theme, log }
  */
 function buildFfmpeg(opts) {
-  const { beats, fade, outDir, video, duration } = opts;
+  const { beats, fade, outDir, video, duration, theme } = opts;
   const log = opts.log;
   const presenter = opts.presenter;
   const inputs = [];
   const filters = [];
-  let prev = '[0:v]';
+
+  // Letterbox the base video: every caption PNG is now `video.height +
+  // captionBand` tall (see template.mjs), so the base needs the same extra
+  // room at the bottom before any caption is overlaid onto it, or the band
+  // would just be transparent — showing whatever the player paints behind
+  // the video instead of a deliberate strip.
+  const band = theme.captionBand;
+  filters.push(
+    `[0:v]pad=${video.width}:${video.height + band}:0:0:color=${ffmpegColor(theme['color-bg-base'])}[padded]`);
+  let prev = '[padded]';
 
   // The last caption layer only claims [vout] when nothing composites after it.
   const captionsEndAt = presenter ? null : '[vout]';
@@ -92,7 +107,7 @@ function buildFfmpeg(opts) {
     const index = inputs.filter((a) => a === '-i').length + 1;
     const graph = presenterGraph({
       index,
-      prev: prev === '[0:v]' ? '[0:v]' : prev,
+      prev,
       next: '[vout]',
       cfg: presenter.cfg,
       source: presenter.source,
@@ -107,9 +122,10 @@ function buildFfmpeg(opts) {
     return { inputs, filterScript: filters.join(';\n') };
   }
 
-  // If every layer was skipped, still hand render.sh a valid [vout].
-  if (prev === '[0:v]') filters.push('[0:v]null[vout]');
-  else if (prev !== '[vout]') filters.push(`${prev}null[vout]`);
+  // If every layer was skipped, still hand render.sh a valid [vout] — the
+  // padded base is always at least one node deep now, so this only ever
+  // needs the single branch.
+  if (prev !== '[vout]') filters.push(`${prev}null[vout]`);
 
   return { inputs, filterScript: filters.join(';\n') };
 }
@@ -153,8 +169,10 @@ export async function runOverlay(opts = {}) {
   const exe = resolveExecutable();
   const browser = await chromium.launch({ executablePath: exe.path, headless: true });
   try {
+    // +captionBand: overlayHtml draws the caption strip below timeline.video's
+    // own height, so the PNG (and the page painting it) must be that tall too.
     const page = await browser.newPage({
-      viewport: { width: timeline.video.width, height: timeline.video.height },
+      viewport: { width: timeline.video.width, height: timeline.video.height + theme.captionBand },
       deviceScaleFactor: 1,
     });
     for (const beat of timeline.beats) {
@@ -193,6 +211,7 @@ export async function runOverlay(opts = {}) {
     presenter,
     video: timeline.video,
     duration: timeline.duration,
+    theme,
   });
   writeFileSync(join(args.work, 'inputs.txt'), `${inputs.join('\n')}\n`);
   writeFileSync(join(args.work, 'filters.txt'), `${filterScript}\n`);

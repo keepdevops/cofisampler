@@ -42,17 +42,21 @@ import { assertOpenDoor } from './access.mjs';
  * worked in a browser recording and did nothing in a native one.
  *
  * @param beat  the authored beat from beats.json
- * @param at    { start, end, box, error } measured during the run
+ * @param at    { start, end, box, fromBox, toBox, error } measured during the run
  */
+const roundBox = (box) => box ? {
+  x: Math.round(box.x), y: Math.round(box.y),
+  width: Math.round(box.width), height: Math.round(box.height),
+} : null;
+
 export function timelineBeat(beat, at) {
   return {
     ...timelineFields(beat),
     start: Number(at.start.toFixed(3)),
     end: Number(at.end.toFixed(3)),
-    box: at.box && {
-      x: Math.round(at.box.x), y: Math.round(at.box.y),
-      width: Math.round(at.box.width), height: Math.round(at.box.height),
-    },
+    box: roundBox(at.box),
+    fromBox: roundBox(at.fromBox),
+    toBox: roundBox(at.toBox),
     error: at.error,
   };
 }
@@ -93,8 +97,11 @@ export async function runCapture(profile, opts = {}) {
   // aborts before any recording — a blank video is worse than an error.
   if (profile.preflight) await profile.preflight({ url, log });
 
+  // The url goes in because launchRecorder navigates before the first beat, and
+  // its fallback is the web UI's own port — a profile filmed without it records
+  // cofisample's dashboard instead of the application under test.
   const { browser, context, page, startedAt } = await launchRecorder(
-    video, out, log, { storageState: profile.storageState },
+    video, out, log, { storageState: profile.storageState, url },
   );
 
   // `gaps` collects unwatchable stretches (a beat that had to wait on the app,
@@ -240,7 +247,24 @@ export async function runCapture(profile, opts = {}) {
         }
       }
 
-      timeline.beats.push(timelineBeat(beat, { start, end: since(), box, error }));
+      // Same idea for a graph connection: measure both ports so overlay.mjs can
+      // draw the edge between them, on top of whatever wire the app itself drew
+      // while the drag ran.
+      let fromBox = null;
+      let toBox = null;
+      if (beat.from && beat.to) {
+        try {
+          const fLoc = page.locator(beat.from).first();
+          const tLoc = page.locator(beat.to).first();
+          if (await fLoc.count() > 0) fromBox = await fLoc.boundingBox();
+          if (await tLoc.count() > 0) toBox = await tLoc.boundingBox();
+          if (!fromBox || !toBox) log(`  ⚠ connect ${beat.from} → ${beat.to} not fully measurable — edge skipped`);
+        } catch (err) {
+          log(`  ⚠ connect endpoints failed to measure: ${err.message}`);
+        }
+      }
+
+      timeline.beats.push(timelineBeat(beat, { start, end: since(), box, fromBox, toBox, error }));
       flush();
     }
 

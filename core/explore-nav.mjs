@@ -47,10 +47,15 @@ const ADVANCE = /^(continue|next|proceed|configure|review|get started)\b|→\s*$
  */
 /* c8 ignore start — executes in the page, not under the test runner */
 export function collectNav(
-  /** @type {{ attrs?: Array<[string, string]>, readerSrc?: string, visibleSrc?: string }} */
-  { attrs, readerSrc, visibleSrc } = {},
+  /** @type {{ attrs?: Array<[string, string]>, readerSrc?: string, visibleSrc?: string,
+       allCards?: boolean }} */
+  { attrs, readerSrc, visibleSrc, allCards } = {},
 ) {
   const ATTRS = attrs;
+  // --explore-all-cards. One member per grid is the default because enqueueing
+  // every sibling films the same screen once per selection; this is the escape
+  // hatch for a grid where each card really is its own screen.
+  const ALL = !!allCards;
   // A card is a heading plus a paragraph of explanation. Its NAME is the first
   // line; taking the whole innerText gives "Router Intelligently classifies
   // requests…", which is not what anyone calls that screen. Same rule the
@@ -243,15 +248,17 @@ export function collectNav(
           || x.el.getAttribute('aria-selected') === 'true';
         return !on;
       }) || members[0];
-      picked.push({ cls, chosen });
+      picked.push({ cls, chosen, members });
     }
     return picked;
   };
 
-  for (const { cls, chosen } of grids(document.querySelectorAll('button, [role="button"]'))) {
-    if (seen.has(`card:${chosen.text}`)) continue;
-    seen.add(`card:${chosen.text}`);
-    out.push({ kind: 'card', selector: sel(chosen.el) || `${chosen.tag}.${cls}`, ...readControl(chosen.el, ATTRS, { text: chosen.text }) });
+  for (const { cls, chosen, members } of grids(document.querySelectorAll('button, [role="button"]'))) {
+    for (const m of (ALL ? members : [chosen])) {
+      if (seen.has(`card:${m.text}`)) continue;
+      seen.add(`card:${m.text}`);
+      out.push({ kind: 'card', selector: sel(m.el) || `${m.tag}.${cls}`, ...readControl(m.el, ATTRS, { text: m.text }) });
+    }
   }
 
   // The same grid, made of LINKS.
@@ -270,16 +277,18 @@ export function collectNav(
   // that are not links.
   const linkGrids = /** @type {HTMLAnchorElement[]} */ (Array.from(document.querySelectorAll('a[href]')))
     .filter((a) => !seen.has(a.href));   // already taken by the nav loop
-  for (const { cls, chosen } of grids(linkGrids)) {
-    if (seen.has(`card:${chosen.text}`) || seen.has(chosen.el.href)) continue;
-    seen.add(`card:${chosen.text}`);
-    seen.add(chosen.el.href);
-    out.push({
-      kind: 'goto',
-      selector: sel(chosen.el) || `${chosen.tag}.${cls}`,
-      ...readControl(chosen.el, ATTRS, { text: chosen.text }),
-      href: chosen.el.href,   // resolved, like the nav loop — see the note there
-    });
+  for (const { cls, chosen, members } of grids(linkGrids)) {
+    for (const m of (ALL ? members : [chosen])) {
+      if (seen.has(`card:${m.text}`) || seen.has(m.el.href)) continue;
+      seen.add(`card:${m.text}`);
+      seen.add(m.el.href);
+      out.push({
+        kind: 'goto',
+        selector: sel(m.el) || `${m.tag}.${cls}`,
+        ...readControl(m.el, ATTRS, { text: m.text }),
+        href: m.el.href,   // resolved, like the nav loop — see the note there
+      });
+    }
   }
 
   // A LONE button that names a place.
