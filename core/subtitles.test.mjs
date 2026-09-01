@@ -12,6 +12,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   timecode, spokenText, cuesFromTimeline, cuesFromTranscript, chunkCues, toSrt, toVtt,
+  timeCuesToSpeech, sidecarCues, CUE_MIN_SECONDS,
 } from './subtitles.mjs';
 
 test('timecode formats both dialects and pads every field', () => {
@@ -173,4 +174,89 @@ test('balanced pieces stay near each other in length', () => {
   // Greedy would give [40+1+... ] and a 10-char tail; balanced must not.
   assert.ok(Math.max(...lens) - Math.min(...lens) < 60 * 0.6,
     `pieces are lopsided: ${lens.join(', ')}`);
+});
+
+// ── Cue identity across a split, and cues timed to the speech ────────────────
+
+test('a split cue keeps the id of the beat it came from', () => {
+  // The VTT cue identifier is the only thread back from a caption file to the
+  // beat in beats.json that produced it. Renumbering every piece to t01 cut it.
+  const long = 'Deploy pushes this workspace live, and everything under it, to '
+    + 'the production cluster your team already runs.';
+  const out = chunkCues([{ id: 'b03-press', start: 0, end: 8, text: long }], { maxChars: 60 });
+  assert.ok(out.length > 1);
+  assert.deepEqual(out.map((c) => c.id), ['b03-press', 'b03-press.2']);
+});
+
+test('a cue with no id of its own is still numbered positionally', () => {
+  const out = chunkCues([{ start: 0, end: 4, text: 'First.' }, { start: 4, end: 8, text: 'Next.' }]);
+  assert.deepEqual(out.map((c) => c.id), ['t01', 't02']);
+});
+
+test('a cue ends when its line stops being spoken, not when the beat does', () => {
+  // A two-second line under an eight-second hold left the caption on screen for
+  // six silent seconds, which reads as a stuck player.
+  const out = timeCuesToSpeech(
+    [{ id: 'b01', start: 1, end: 9, text: 'Meet Ledgerly.' }],
+    { b01: 2 }, 20);
+  assert.equal(out[0].end, 3);
+});
+
+test('a line that overruns its beat keeps its caption up, but never past the next', () => {
+  const out = timeCuesToSpeech([
+    { id: 'b01', start: 0, end: 4, text: 'A line too long for its window.' },
+    { id: 'b02', start: 5, end: 9, text: 'The next one.' },
+  ], { b01: 6, b02: 1 }, 20);
+  assert.equal(out[0].end, 5);       // 6s of speech, clamped to b02's start
+  assert.equal(out[1].end, 6);
+});
+
+test('the last cue never runs past the end of the video', () => {
+  const out = timeCuesToSpeech([{ id: 'b09', start: 18, end: 20, text: 'Bye.' }], { b09: 9 }, 20);
+  assert.equal(out[0].end, 20);
+});
+
+test('a cue with no measured speech keeps the timing the beat gave it', () => {
+  const out = timeCuesToSpeech([{ id: 'b01', start: 0, end: 4, text: 'Unmeasured.' }], {}, 20);
+  assert.equal(out[0].end, 4);
+});
+
+test('a line too short to read still gets the minimum on-screen time', () => {
+  const out = timeCuesToSpeech([{ id: 'b01', start: 0, end: 4, text: 'Go.' }], { b01: 0.05 }, 20);
+  assert.equal(out[0].end, 0 + CUE_MIN_SECONDS);
+});
+
+// ── The sidecars follow the voice, not the beat ─────────────────────────────
+
+test('a sidecar cue is as long as the line was actually spoken', () => {
+  const cues = [
+    { id: 'b01', start: 0, end: 10, text: 'Meet Ledgerly.' },
+    { id: 'b02', start: 10, end: 14, text: 'Close your books.' },
+  ];
+  const report = [
+    { id: 'b01', spoken: 1.5, tempo: 1 },
+    { id: 'b02', spoken: 2.7, tempo: 1.35 },   // 2s audible after the speed-up
+  ];
+  const out = sidecarCues(cues, report, 20);
+  assert.equal(out[0].end, 1.5);               // not 10, which is the beat
+  assert.equal(out[1].end, 12);                // 10 + 2.7/1.35
+});
+
+test('a line that overran its window keeps its caption up past the beat', () => {
+  // fitTempo clamps at 1.35×, so this line runs 1.9s past a 4s beat. The caption
+  // disappearing mid-sentence is the visible half of that defect.
+  const cues = [{ id: 'b01', start: 0, end: 4, text: 'A line with far too much in it.' }];
+  const out = sidecarCues(cues, [{ id: 'b01', spoken: 8, tempo: 1.35 }], 20);
+  assert.ok(out.at(-1).end > 4, `caption ended at ${out.at(-1).end}, with speech still running`);
+});
+
+test('a long line is split into cues a caption box can hold', () => {
+  const long = 'Deploy pushes this workspace live, and everything configured under '
+    + 'it, to the production cluster your team already runs, in one step.';
+  const out = sidecarCues([{ id: 'b03', start: 0, end: 12, text: long }],
+    [{ id: 'b03', spoken: 9, tempo: 1 }], 20);
+  assert.ok(out.length > 1, 'a 130-character cue does not fit a caption box');
+  for (const c of out) assert.ok(c.text.length <= 84, `"${c.text}" is over the limit`);
+  assert.equal(out[0].id, 'b03');               // still points back at the beat
+  assert.equal(out.at(-1).end, 9);              // and the split tiles the speech
 });
