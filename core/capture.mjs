@@ -19,7 +19,9 @@
 import { pageHelpers } from './page-helpers.mjs';
 import { writeFileSync, mkdirSync, renameSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { markFailedBeat, markPreroll } from './gaps.mjs';
 import { launchRecorder } from './browser.mjs';
+import { startApp } from './serve-app.mjs';
 import { installCursor } from './cursor.mjs';
 import { resolveActions } from '../actions/builtin.mjs';
 import { collectCopy } from './evidence.mjs';
@@ -44,6 +46,9 @@ import { assertOpenDoor } from './access.mjs';
  * @param beat  the authored beat from beats.json
  * @param at    { start, end, box, fromBox, toBox, error } measured during the run
  */
+/** The clean-UI hold before the first beat — kept in the cut, see markPreroll. */
+const LEADER_MS = 1200;
+
 const roundBox = (box) => box ? {
   x: Math.round(box.x), y: Math.round(box.y),
   width: Math.round(box.width), height: Math.round(box.height),
@@ -93,6 +98,11 @@ export async function runCapture(profile, opts = {}) {
 
   mkdirSync(out, { recursive: true });
 
+  // Bring the app up, if this profile knows how — before preflight, which is
+  // allowed to talk to it. `--no-serve` attaches to whatever is already running,
+  // which is the loop while writing beats: leave the dev server up, re-capture.
+  const app = await startApp(opts.serve === false ? null : profile.serve, { log });
+
   // The profile decides what "the app is ready to film" means. Throwing here
   // aborts before any recording — a blank video is worse than an error.
   if (profile.preflight) await profile.preflight({ url, log });
@@ -100,9 +110,19 @@ export async function runCapture(profile, opts = {}) {
   // The url goes in because launchRecorder navigates before the first beat, and
   // its fallback is the web UI's own port — a profile filmed without it records
   // cofisample's dashboard instead of the application under test.
-  const { browser, context, page, startedAt } = await launchRecorder(
+  // Launched inside a guard because the try/finally that owns the rest of this
+  // function starts below it: a browser that fails to start would otherwise
+  // leave the app we just spawned holding its port, for the next run to "reuse".
+  let recorder;
+  try {
+    recorder = await launchRecorder(
     video, out, log, { storageState: profile.storageState, url },
-  );
+    );
+  } catch (err) {
+    await app.stop();
+    throw err;
+  }
+  const { browser, context, page, startedAt } = recorder;
 
   // `gaps` collects unwatchable stretches (a beat that had to wait on the app,
   // not on anything worth watching) as { from, to, reason } in recording
@@ -185,7 +205,12 @@ export async function runCapture(profile, opts = {}) {
     await installCursor(page);
     // Leader: a beat of clean UI before anything moves, so the encoded video
     // never opens on a half-painted frame.
-    await page.waitForTimeout(1200);
+    await page.waitForTimeout(LEADER_MS);
+
+    // Everything before this point — launch, load, settle — is on film and
+    // belongs to no beat, which is why no beat ever marked it. The leader above
+    // is kept; the load in front of it is not.
+    markPreroll(timeline.gaps, { until: since(), leader: LEADER_MS / 1000, log });
 
     for (let i = 0; i < beats.length; i++) {
       const beat = beats[i];
@@ -218,6 +243,11 @@ export async function runCapture(profile, opts = {}) {
         timeline.failures.push({
           id: beat.id, error, offers, candidates: offers.map((o) => o.selector),
         });
+        // The film it burned. A beat that cannot find its control waits out the
+        // full locator timeout with the picture rolling, and that stretch is the
+        // definition of dead air: nothing on screen changed while it waited.
+        // Marked, not shortened — degap cuts it and re-times every later beat.
+        markFailedBeat(timeline.gaps, { from: start, to: since(), id: beat.id, log });
       }
 
       // OUTSIDE the catch, matching core/driver/native-capture.mjs. A failed beat
@@ -283,6 +313,9 @@ export async function runCapture(profile, opts = {}) {
     const vid = page.video();
     await context.close();
     await browser.close();
+    // Stopped here, not after the file shuffling below: a failed capture must
+    // not leave a server holding the port that the next run would then "reuse".
+    await app.stop();
 
     if (vid) {
       const raw = await vid.path();

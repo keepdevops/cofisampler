@@ -277,3 +277,17 @@ test('a dropped tab is named, a finished stage is not killed again', () => {
   assert.equal(dropReason({ finished: true, killed: false }), null);
   assert.equal(dropReason({ finished: false, killed: true }), null);
 });
+
+test('a profile serve command can never be driven from the browser', () => {
+  // serve.command becomes spawn argv. It comes from a profile on disk, which is
+  // already trusted code — importing profile.mjs runs it. What must never exist
+  // is a path from a web-UI value to that argv, so the option simply does not
+  // exist here: no entry, and no stage declaring one.
+  assert.equal(OPTIONS.serve, undefined);
+  assert.equal(OPTIONS['serve-command'], undefined);
+  for (const [stage, spec] of Object.entries(STAGES)) {
+    for (const opt of spec.options || []) {
+      assert.ok(!/^serve/.test(opt), `${stage} must not expose "${opt}" to the browser`);
+    }
+  }
+});

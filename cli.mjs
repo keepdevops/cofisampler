@@ -518,6 +518,9 @@ async function main() {
       out: work,
       only: flags.only ? String(flags.only).split(',') : null,
       keepOpen: !!flags['keep-open'],
+      // --no-serve attaches to whatever is already running instead of starting
+      // the app: the loop while writing beats is to leave the dev server up.
+      serve: !flags['no-serve'],
       log,
     });
     // Fail the pipeline rather than publish a video with missing scenes.

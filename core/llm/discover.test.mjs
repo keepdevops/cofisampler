@@ -33,7 +33,14 @@ test('a live /v1/models is a server; a closed port is named, not omitted', async
   });
   await new Promise((r) => s.listen(0, '127.0.0.1', r));
   const port = s.address().port;
-  const closed = port + 1;
+  // A port we HELD and then released, never `port + 1`. The next ephemeral port
+  // is exactly what the OS hands the next listener, so probing it reaches into
+  // whatever test file is running beside this one — which is how a stray GET
+  // for /v1/models ended up at another suite's stub and failed it.
+  const spare = createServer();
+  await new Promise((r) => spare.listen(0, '127.0.0.1', r));
+  const closed = spare.address().port;
+  await new Promise((r) => spare.close(r));
   try {
     const out = await discoverLlms({ ports: [port, closed], timeoutMs: 200 });
     assert.deepEqual(out.servers, [{

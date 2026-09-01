@@ -21,6 +21,7 @@
  */
 
 import { spawnSync } from 'node:child_process';
+import { onPath } from '../argv.mjs';
 import { existsSync, readFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
@@ -36,10 +37,6 @@ const BINARIES = ['whisper-cli', 'main', 'whisper'];
 
 const modelPath = (c = {}) => untilde(
   c.model || process.env.COFISAMPLE_WHISPER_MODEL || join(MODEL_DIR, 'ggml-base.en.bin'));
-
-function onPath(bin) {
-  return spawnSync('which', [bin], { stdio: 'ignore' }).status === 0;
-}
 
 /** The first whisper.cpp binary on PATH, or null. */
 export function whisperBinary(config = {}) {

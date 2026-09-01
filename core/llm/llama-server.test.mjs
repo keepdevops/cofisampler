@@ -27,7 +27,14 @@ test('always available — a baked-in default, checked with nothing configured',
 });
 
 async function withStub(handler, fn) {
-  const s = createServer(handler);
+  // Only this suite's own POST reaches the handler. Anything else — a port scan
+  // from a test file running in parallel, a stray probe — gets a 404 instead of
+  // being parsed as a chat request, which used to throw on an empty body and
+  // fail this test for something happening in another file.
+  const s = createServer((req, res) => {
+    if (req.method !== 'POST') { res.writeHead(404).end(); return; }
+    handler(req, res);
+  });
   await new Promise((r) => s.listen(0, '127.0.0.1', r));
   const port = s.address().port;
   try {
