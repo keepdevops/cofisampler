@@ -29,6 +29,7 @@ import { dirname, join, resolve } from 'node:path';
 import { OVERRIDE_FILE, parseVoiceOverride, resolveVoice } from './core/voice.mjs';
 import { fileURLToPath } from 'node:url';
 import { loadProfile } from './core/profile.mjs';
+import { setNarrationVoice } from './core/profile-edit.mjs';
 import { lookupTopic, formatTopic, topicsUsage } from './core/help.mjs';
 import { resolveDriver } from './core/driver/index.mjs';
 import { repairCommand } from './core/repair-command.mjs';
@@ -638,6 +639,67 @@ async function main() {
       log,
     });
     if (command === 'narrate') return;
+  }
+
+  if (command === 'revoice') {
+    // Nothing to re-voice means this is a build, not a re-voice. Said before
+    // anything runs, because half-running narrate against an empty work
+    // directory produces a confusing failure two stages later.
+    const cut = join(work, 'base.degapped.mp4');
+    if (!existsSync(cut) || !existsSync(join(work, 'timeline.json'))) {
+      throw new Error(
+        `revoice: ${work} holds no cut to re-voice.\n`
+        + `    Shoot one first:  cofisample build --profile ${flags.profile || '.'}`);
+    }
+    const n = profile.narration;
+    // Same one reader as narrate — see the comment above resolveVoice there.
+    // A second derivation would let the wizard's pick silently not apply here.
+    const chosen = resolveVoice({
+      narration: n, override: voiceOverrideFor(profile, log), flags,
+    });
+    await runNarrate({
+      work,
+      dist: flags.dist ? resolve(flags.dist) : profile.dist,
+      // resolveVoice, never a second derivation — see core/voice.mjs.
+      provider: chosen.provider,
+      voice: chosen.voiceFromProfile ? undefined : chosen.voice,
+      rate: chosen.rate,
+      maxTempo: n.maxTempo,
+      config: n,
+      presenter: {
+        ...presenterConfig(profile, flags),
+        asr: { ...(n.asr || {}) },
+      },
+      log,
+    });
+    const dist = flags.dist ? resolve(flags.dist) : profile.dist;
+    // The drift guard in render.sh is satisfied by construction here: the base
+    // video was not touched, so the new narration is measured against the same
+    // cut the old one was. No exemption is added for a stage that "knows" the
+    // video did not change — that is how such guards stop working.
+    render(profile, { ...flags, work, dist, 'mp4-only': !flags.all });
+    writeManifest({ work, dist, log });
+
+    // Only after the render succeeded. render() throws on a non-zero exit, so
+    // reaching here means the video really has this voice — writing the profile
+    // first would, on every failure, manufacture exactly the disagreement
+    // between profile and artifact that --save exists to prevent.
+    if (flags.save) {
+      const path = join(profile.dir, 'profile.mjs');
+      const src = readFileSync(path, 'utf8');
+      const out = setNarrationVoice(src, {
+        provider: flags.provider ?? undefined,
+        voice: flags.voice ?? undefined,
+      });
+      if (out.refuse) {
+        log(`  ⚠ ${out.refuse}`);
+      } else {
+        writeFileSync(`${path}.bak`, src);
+        writeFileSync(path, out.source);
+        log(`✓ saved to ${path} (previous kept as profile.mjs.bak)`);
+      }
+    }
+    return;
   }
 
   if (command === 'render' || command === 'build') {

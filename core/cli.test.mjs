@@ -9,6 +9,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { COMMANDS } from './flags.mjs';
 
 const src = readFileSync(new URL('../cli.mjs', import.meta.url), 'utf8');
 
@@ -35,4 +36,17 @@ test('unlearn sheds the last video so Forget does not leave the old cut on scree
   const unlearn = src.slice(src.indexOf("command === 'unlearn'"), src.indexOf("command === 'script'"));
   assert.match(unlearn, /shedCut/);
   assert.match(unlearn, /forget\(/);
+});
+
+test('revoice is a pipeline command and takes the voice flags', () => {
+  const c = COMMANDS.revoice;
+  assert.equal(c.group, 'pipeline');
+  for (const f of ['profile', 'provider', 'voice', 'rate', 'save', 'all']) {
+    assert.ok(c.flags[f], `revoice should take --${f}`);
+  }
+});
+
+test('revoice does not offer capture flags — it never re-shoots', () => {
+  assert.equal(COMMANDS.revoice.flags.only, undefined);
+  assert.equal(COMMANDS.revoice.flags['keep-open'], undefined);
 });

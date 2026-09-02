@@ -173,6 +173,22 @@ export const COMMANDS = {
       'av1-preset': { type: 'number', arg: 'N', doc: 'AV1 speed/size tradeoff', forward: true },
     },
   },
+  revoice: {
+    group: 'pipeline',
+    summary: 'swap the narration voice and re-render — no re-capture',
+    flags: {
+      profile: PROFILE,
+      work: WORK,
+      dist: { arg: 'DIR', doc: 'override the dist directory' },
+      provider: { arg: 'P', doc: 'voice engine: say, local, cloud, or auto' },
+      voice: { arg: 'V', doc: 'provider-specific voice name or id' },
+      rate: { type: 'number', arg: 'N', doc: 'words per minute (default 170)' },
+      // Off by default: trying a voice should cost nothing you have to undo.
+      save: { type: 'boolean', doc: "write this voice into the profile's narration block" },
+      // mp4 only by default — see core/render.sh's --mp4-only.
+      all: { type: 'boolean', doc: 'render every cut (WebM and AV1 too), not just the mp4' },
+    },
+  },
   build: {
     group: 'pipeline',
     summary: 'capture → degap → overlay → narrate → render',
