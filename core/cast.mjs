@@ -60,6 +60,17 @@ export function speakerFor(cue, cast) {
     + `\n      cast: { ${role}: { voice: 'af_heart' } }`);
 }
 
+/**
+ * Who speaks each cue, resolved in one pass before anything is written.
+ *
+ * One pass and not lazily per clip, so a typo in the last beat's role fails
+ * the run having synthesised nothing — the same reason the providers are
+ * resolved up front.
+ */
+export function planSpeakers(cues, cast) {
+  return cues.map((cue) => ({ cue, speaker: speakerFor(cue, cast) }));
+}
+
 /** Every role mapped to one speaker — what an explicit --voice/--provider means. */
 export function collapseCast(cast, speaker) {
   const roles = new Map();
