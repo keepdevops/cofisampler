@@ -17,6 +17,8 @@ node cli.mjs <command> [flags]        # same CLI without the shell wrapper
 
 ./scripts/cofisample up web              # browser UI, detached (stop web | servers)
 ./scripts/cofisample up serve            # preview player for the current profile
+
+./scripts/cofisample tour --url U --third-party   # tour a site you do not own
 ```
 
 Requires Node >= 18, a Chromium (Playwright cache or local Chrome, found
@@ -143,6 +145,49 @@ narrow — "Restore from backup" and "Restore session" still get pressed.
 Resist widening this further. Every entry costs a capability the video was
 supposed to show, and the pressure is always toward caution. Reach for `--refuse`
 at the call site before adding a fourth pattern here.
+
+### On a site cofisample does not own, all of that inverts
+
+A profile with `kind: 'third-party'` (from `--third-party` on `tour` or `init`)
+replaces the denylist with an **allowlist**: nothing is pressed unless it
+provably only changes what you see, and `workBoost` gives way to `viewBoost` so
+"Submit" and "Send" stop being hunted as the hero shot. The reason is not
+squeamishness — on your own app "Deploy" is the shot, and on a listings site the
+same instinct presses "Contact agent" and mails a stranger.
+
+`VIEW_ONLY` carries the verbs and **must stay generic UI English**. It shipped
+for a day with `map`, `photos`, `gallery` and `street view` in it — one
+industry's nouns wearing a general rule's clothes, which is the same mistake as
+a branch in `core/` for a named app: it grants nothing on the next site, which
+sells insurance. Domain vocabulary is the STRUCTURAL half's job and needs no
+list. A "Photos" tab carries `role="tab"`; a "Map" view is a link. When a noun
+is tempting in the verb list, the structural rule is what wants extending.
+
+Transmitting structure **overrides** view-only wording: a control in a form
+carrying an email, tel or password field is refused whatever its label, which is
+what catches a lead-capture form whose button says "Search homes near me".
+
+**A missing field reads as "no", not "unknown"** — which is how this inverted
+once already. Structure is collected by three separate in-page collectors that
+cannot import each other, and when only `probe-controls.mjs` carried the fields,
+every button, tab and nav target arrived at `mayOperate` as a bare label: the
+disclosure was refused, the chevron was refused, and the lead form was pressed.
+`mayOperate` now refuses an incomplete descriptor outright and says which
+collector is short, and `collectors.test.mjs` reads all three as text so one
+cannot grow a field the others lack. Do not answer that error by widening a
+rule; answer it by writing the whole descriptor.
+
+Third-party mode is logged out, public pages, human pace. cofisample does not
+defeat bot detection: `challengeVerdict` in `core/access.mjs` refuses a captcha
+page rather than filming forty seconds of one — that failure is silent
+otherwise, because a challenge page captures perfectly. `core/consent.mjs`
+dismisses a cookie wall BEFORE the ready check and outside the beat system, for
+a reason worth keeping: the allowlist would correctly refuse "Accept all
+cookies", and every frame would then film through the wall.
+
+A tour also writes `dist/analysis.md` — screens, navigation, search vocabulary
+and the conversion surface. That last section is the refusals, listed: naming
+every control that would reach a person is a side effect of not pressing them.
 
 Nothing invents a selector. A beat that cannot be anchored to something a probe
 actually saw is skipped and reported.

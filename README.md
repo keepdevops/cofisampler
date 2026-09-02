@@ -453,6 +453,39 @@ and presses. Read the scaffolded `beats.json` before you capture — it is the
 source of truth, and deleting a beat means it is never filmed. `doctor` will not
 save you here; it validates that a beat *can* run, not that it *should*.
 
+### Touring a site you do not own
+
+For competitive and market work, `--third-party` tours a public site under an
+inverted policy:
+
+```bash
+cofisample tour --url https://example.com --third-party --target 1:30
+# → profiles/example-com/  (kind: 'third-party')
+# → dist/analysis.md, and beats for the video
+```
+
+On your own app cofisample presses things, because a demonstration that never
+runs anything is a tour of a settings page. On someone else's site that same
+instinct presses "Contact agent" and mails a stranger, so third-party mode
+**refuses by default and permits by proof**: a control is operated only if it
+provably changes what you see. Links, tabs, disclosures and pagination qualify
+by their structure whatever they are called; a button inside a form that
+collects an email or a phone number is refused whatever *it* is called.
+
+The mode is written into the profile, not just the flag, so a later `build`
+cannot quietly revert to own-app rules.
+
+It also writes `dist/analysis.md`: the screens, the site's own navigation
+vocabulary, what it lets you search by, and every control that was refused with
+the reason. For a competitor teardown that last section is usually the point —
+identifying everything that would reach a person is a side effect of not
+pressing it.
+
+Logged out, public pages, human pace. cofisample does not work around bot
+detection; when a site refuses automated access it says so in a second rather
+than filming a captcha, and `doctor` refuses a path the site's own `robots.txt`
+disallows.
+
 ## The LLM is a plug, not a wire
 
 Everything that talks to a model goes through one seam, `core/llm/`. No part of
