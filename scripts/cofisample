@@ -78,6 +78,7 @@ case "$cmd" in
   overlay|captions)  hc_overlay "$@" ;;
   narrate|speak)     hc_narrate "$@" ;;
   render|encode)     hc_render  "$@" ;;
+  revoice)           hc_revoice "$@" ;;
   build|all)         hc_build   "$@" ;;
   loop)              hc_loop    "$@" ;;
   serve|preview)     hc_serve   "$@" ;;

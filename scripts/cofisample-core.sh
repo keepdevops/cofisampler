@@ -132,6 +132,7 @@ hc_degap()   { hc_require_ffmpeg; hc_cli degap   "$@"; }
 hc_overlay() { hc_cli overlay "$@"; }
 hc_narrate() { hc_require_ffmpeg; hc_cli narrate "$@"; }
 hc_render()  { hc_require_ffmpeg; hc_cli render  "$@"; }
+hc_revoice() { hc_require_ffmpeg; hc_cli revoice "$@"; }
 
 hc_build() {
   hc_require_ffmpeg
@@ -273,6 +274,7 @@ Pipeline:
   overlay             render caption/ring layers
   narrate             speak the captions   → work/narration.m4a, hero.srt/.vtt
   render              composite + encode   → dist/hero.mp4, hero.webm, poster.jpg
+  revoice             swap the narration voice and re-render — no re-capture
   build | all         all of them, in order
 
 Change the cut without re-recording:
