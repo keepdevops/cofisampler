@@ -23,14 +23,13 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { cuesFromTimeline, sidecarCues, toSrt, toVtt } from './subtitles.mjs';
-import {
-  probeDuration, fitTempo, applyTempo, assembleTrack, TAIL_GAP, measureLoudness, levelFor,
-} from './audio.mjs';
+import { probeDuration, fitTempo, applyTempo, assembleTrack, TAIL_GAP } from './audio.mjs';
 import { resolveProvider } from './tts/index.mjs';
 import { runPresenterNarration } from './presenter-audio.mjs';
-import { resolveCast, planSpeakers, collapseCast, castSummary, isMixed } from './cast.mjs';
+import { resolveCast, planSpeakers, collapseCast, castSummary } from './cast.mjs';
 import { collapsesCast } from './voice.mjs';
 import { synthesizeAll } from './narrate-synth.mjs';
+import { isLevellingRun, levelClip, reportUnderLevel } from './narrate-level.mjs';
 
 export const NARRATION_AUDIO = 'narration.m4a';
 export const NARRATION_REPORT = 'narration.json';
@@ -245,12 +244,11 @@ export async function runNarrate(opts = {}) {
     log(`  all ${planned.length} line(s) unchanged — reusing cached audio`);
   }
 
-  // Levelled only when the run actually mixes voices. Engines disagree about
-  // level by a lot — the comment on LOUDNORM records Kokoro at 5.7 dB under
-  // `say` — and loudnorm on the MIXED track cannot correct that, because it
-  // moves the whole programme together. A single-voice run skips this
-  // entirely and keeps exactly today's audio (see applyTempo's gainDb=0).
-  const mixed = isMixed(planned.map((p) => p.speaker));
+  // Levelled only when the run actually mixes voices — see narrate-level.mjs
+  // for why loudnorm on the finished mix cannot do this job. A single-voice
+  // run skips it entirely and keeps exactly today's audio (applyTempo's
+  // gainDb=0 leaves its ffmpeg argv unchanged).
+  const mixed = isLevellingRun(planned.map((p) => p.speaker));
   if (mixed) log('  ▸ levelling each line to -16 LUFS — this cut mixes voices');
 
   const underLevel = [];
@@ -259,11 +257,7 @@ export async function runNarrate(opts = {}) {
     const spoken = probeDuration(rawPath);
     const fit = fitTempo(spoken, room[i], maxTempo);
 
-    // measureLoudness only runs when mixed — a single-voice run never spawns
-    // the extra ffmpeg pass, never sees a non-null measurement, and so gets
-    // gain=0/clamped=false from levelFor without a branch of its own here.
-    const measured = mixed ? measureLoudness(rawPath) : null;
-    const { gain, clamped } = levelFor(measured);
+    const { gain, clamped, measured } = levelClip(rawPath, mixed);
 
     // The fitted clip is keyed on the tempo (and, once mixed, the gain) too,
     // so changing --max-tempo — or levelling for the first time — does not
@@ -319,14 +313,7 @@ export async function runNarrate(opts = {}) {
         'in beats.json');
   }
 
-  // A clip more than 12 dB under target still ships under-corrected — the
-  // clamp in levelFor protects against amplifying room noise, but that means
-  // the fix stopped short, and nothing else would say so short of listening
-  // to the finished mix. Reported per beat, the same as an overrunning line.
-  for (const u of underLevel) {
-    log(`  ⚠ ${String(u.id).padEnd(12)} measured ${u.measured.toFixed(1)} LUFS — still under ` +
-        `-16 LUFS after the +12 dB clamp; re-record the line or use a different voice`);
-  }
+  reportUnderLevel(underLevel, log);
 
   const audioPath = join(work, NARRATION_AUDIO);
   assembleTrack({ clips, duration, outPath: audioPath });
