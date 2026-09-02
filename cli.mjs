@@ -26,6 +26,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { OVERRIDE_FILE, parseVoiceOverride, resolveVoice } from './core/voice.mjs';
 import { fileURLToPath } from 'node:url';
 import { loadProfile } from './core/profile.mjs';
 import { lookupTopic, formatTopic, topicsUsage } from './core/help.mjs';
@@ -161,6 +162,30 @@ function buildForAgent(dir) {
   const failures = statusFor(dir).timeline?.failures || [];
   const ok = !r.error && r.status === 0;
   return { ok, failures: failures.length > 0 ? failures : (ok ? [] : ['build']) };
+}
+
+/**
+ * The wizard's per-machine voice pick, or null.
+ *
+ * Reported when it is ignored rather than silently dropped: a file that holds
+ * nothing usable and a file that was never written must not look the same, or
+ * the answer to "why is this the wrong voice" is invisible.
+ */
+function voiceOverrideFor(profile, log = () => {}) {
+  const path = join(profile.dir, OVERRIDE_FILE);
+  if (!existsSync(path)) return null;
+  let parsed = null;
+  try {
+    parsed = parseVoiceOverride(readFileSync(path, 'utf8'));
+  } catch (err) {
+    log(`  ⚠ could not read ${path}: ${err.message}`);
+    return null;
+  }
+  if (!parsed) {
+    log(`  ⚠ ignoring ${path} — it holds nothing usable (delete it to stop this)`);
+    return null;
+  }
+  return parsed;
 }
 
 async function main() {
@@ -578,15 +603,22 @@ async function main() {
     || (profile.presenter.enabled && profile.presenter.audio === 'narration');
   if (command === 'narrate' || (command === 'build' && speaks)) {
     const n = profile.narration;
+    // One reader for all three places a voice can be chosen — the flag, the
+    // wizard's .cofisample-voice, and the profile. The wizard used to honour
+    // its override while this path ignored it, so the same profile spoke
+    // differently depending on which door you came through. See core/voice.mjs.
+    const chosen = resolveVoice({
+      narration: n, override: voiceOverrideFor(profile, log), flags,
+    });
     await runNarrate({
       work,
       dist: flags.dist ? resolve(flags.dist) : profile.dist,
-      provider: flags.provider ?? n.provider,
-      // Only the flag. The profile's voice is read from `config` inside
-      // narrate, where the resolved provider is known — a voice name means
-      // nothing outside the engine it belongs to.
-      voice: flags.voice,
-      rate: flags.rate ?? n.rate,
+      provider: chosen.provider,
+      // Still only a voice CHOSEN for this run. The profile's own voice is
+      // resolved inside narrate from `config`, where the provider is known —
+      // a voice name means nothing outside the engine it belongs to.
+      voice: chosen.voiceFromProfile ? undefined : chosen.voice,
+      rate: chosen.rate,
       maxTempo: flags['max-tempo'] ?? n.maxTempo,
       // The whole block, because the local provider's command and model paths
       // live in it and there is no flag worth inventing for each one.

@@ -7,13 +7,15 @@
  */
 
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { resolveActions } from '../actions/builtin.mjs';
 import { resolveProvider } from './tts/index.mjs';
 import { resolveProvider as resolveAsr } from './asr/index.mjs';
 import { driverNamed, kindFor, DRIVER_NAMES } from './driver/index.mjs';
 import { validateBeats } from './beats-validate.mjs';
 import { fetchRobots, robotsVerdict, beatPaths } from './access.mjs';
+import { OVERRIDE_FILE, parseVoiceOverride, resolveVoice } from './voice.mjs';
 
 /**
  * Which voice `narrate` would actually use, or why it could not.
@@ -78,6 +80,19 @@ function presenter(profile) {
 }
 
 /** Validate the profile and the toolchain without touching a browser. */
+/** The wizard's pick, if there is a readable one. doctor never throws. */
+function voiceOverride(profile) {
+  try {
+    const path = join(profile.dir, OVERRIDE_FILE);
+    return existsSync(path) ? parseVoiceOverride(readFileSync(path, 'utf8')) : null;
+  } catch {
+    // Reported by the narrate path, which is where it costs something. doctor
+    // simply reports the profile's own answer rather than failing a check on a
+    // file that is not part of the profile.
+    return null;
+  }
+}
+
 export async function doctor(profile, flags = {}, log = (m) => process.stdout.write(`${m}\n`)) {
   log(`profile      ${profile.name}  (${profile.dir})`);
   log(`beats        ${profile.beatsPath} — ${profile.spec.beats.length} beats`);
@@ -104,6 +119,18 @@ export async function doctor(profile, flags = {}, log = (m) => process.stdout.wr
     + (print?.nav?.length ? `  · ${print.nav.length} screen(s) recorded` : ''));
   const voice = narrationCheck(profile);
   log(`narration    ${voice.line}`);
+  // WHICH voice, and why that one. A profile can be overridden by the wizard's
+  // .cofisample-voice and by a flag, and the answer used to differ by entry
+  // point with nothing saying so — the shell was the only thing that knew the
+  // override existed. Printed even when the profile wins, because "no override
+  // in play" is the fact you want when the voice is wrong. See core/voice.mjs.
+  const speaking = resolveVoice({
+    narration: profile.narration,
+    override: voiceOverride(profile),
+    flags,
+  });
+  log(`voice        ${speaking.provider || '(provider default)'}`
+    + `/${speaking.voice || '(engine default)'}  · from ${speaking.source}`);
   const pip = presenter(profile);
   log(`presenter    ${pip.line}`);
   if (profile.storageState) {

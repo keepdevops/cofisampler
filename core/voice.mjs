@@ -1,0 +1,113 @@
+/**
+ * Which voice a profile actually speaks in — one answer, for every door.
+ *
+ * A voice can be chosen in three places, and all three are legitimate:
+ *
+ *   --provider/--voice        this run, typed just now
+ *   .cofisample-voice         this machine, picked in the wizard, not committed
+ *   profile.mjs narration     this app, committed, what a clone of the repo gets
+ *
+ * What is not legitimate is two ANSWERS. The wizard honoured its override file
+ * and `cofisample build --profile P` never read it, so the same profile spoke
+ * differently depending on which door you came through, and nothing said so —
+ * the shell was the only thing that knew the override existed. That is the
+ * shape of every silent mismatch this pipeline already guards against, and the
+ * fix is the same one: one reader, and it reports what it used.
+ *
+ * The precedence is deliberately the loudness of the act. Typing a flag is the
+ * loudest thing you can do and wins outright; picking in the wizard is a
+ * decision about this machine and beats the file; the profile is the standing
+ * answer that survives a clone.
+ *
+ * Pure — no filesystem — so `source` can be asserted from plain values. The
+ * caller reads the file; see `overrideFrom` in cli.mjs.
+ */
+
+/** Where the wizard keeps its pick, relative to the profile directory. */
+export const OVERRIDE_FILE = '.cofisample-voice';
+
+/** What stays intelligible, matching core/tts's own bounds. */
+const RATE_MIN = 60;
+const RATE_MAX = 400;
+
+/**
+ * A name that can safely become argv.
+ *
+ * Permissive about content and absolute about the first character: `say` ships
+ * "Grandma (English (UK))", so brackets and spaces are ordinary, while a
+ * leading `-` would arrive at the CLI as a flag. Same rule the browser
+ * allowlist enforces in core/server-run.mjs, for the same reason.
+ */
+const okName = (v) => typeof v === 'string'
+  && v.length > 0 && v.length <= 64
+  && !v.startsWith('-')
+  && /^[\p{L}\p{N}][\p{L}\p{N} ()._+-]*$/u.test(v);
+
+/**
+ * Read the wizard's file, or null.
+ *
+ * Refused WHOLE rather than field by field: half-applying an override ships a
+ * video in a voice nobody chose, which is worse than ignoring the file and
+ * saying so. Written in the shape scripts/cofisample-voice.sh writes.
+ */
+export function parseVoiceOverride(text) {
+  const out = {};
+  for (const line of String(text || '').split('\n')) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const eq = trimmed.indexOf('=');
+    if (eq < 1) continue;
+    const key = trimmed.slice(0, eq).trim();
+    const value = trimmed.slice(eq + 1).trim();
+    if (key === 'provider' || key === 'voice') {
+      if (!okName(value)) return null;
+      out[key] = value;
+    } else if (key === 'rate') {
+      const n = Number(value);
+      if (!Number.isInteger(n) || n < RATE_MIN || n > RATE_MAX) return null;
+      out.rate = n;
+    }
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+/**
+ * The voice this run will use, and where each part of it came from.
+ *
+ * `source` exists so `doctor` can print it. "Which voice is this profile going
+ * to speak in, and why" was unanswerable without reading a shell script, and
+ * the answer differed by entry point.
+ *
+ * @param opts { narration, override, flags }
+ * @returns { provider, voice, rate, source }
+ */
+export function resolveVoice({ narration = {}, override = null, flags = {} } = {}) {
+  const from = [];
+  const pick = (key, flagValue) => {
+    if (flagValue !== undefined && flagValue !== null && flagValue !== '') {
+      if (!from.includes('the --provider/--voice flag')) from.push('the --provider/--voice flag');
+      return flagValue;
+    }
+    if (override && override[key] !== undefined) {
+      if (!from.includes(OVERRIDE_FILE)) from.push(OVERRIDE_FILE);
+      return override[key];
+    }
+    if (!from.includes("the profile's narration block")) from.push("the profile's narration block");
+    return narration[key];
+  };
+
+  const provider = pick('provider', flags.provider);
+  const voice = pick('voice', flags.voice);
+  const rate = pick('rate', flags.rate);
+  // Whether the voice is merely the profile's standing answer, rather than
+  // something chosen for this run. It matters because a voice name means
+  // nothing outside the engine it belongs to: when the PROVIDER has been
+  // overridden and the voice has not, passing the profile's voice on would
+  // hand the new engine a name from the old one. narrate resolves that case
+  // from `config` itself, where the chosen provider is known — so the caller
+  // must be able to tell the two apart.
+  const voiceFromProfile = flags.voice === undefined || flags.voice === null || flags.voice === ''
+    ? !(override && override.voice !== undefined)
+    : false;
+  return { provider, voice, rate, voiceFromProfile, source: from.join(' + ') };
+}

@@ -43,3 +43,7 @@ profiles/*/.cofisample-voice
 # visit looks like a second visit. Cookies and history are not source, and the
 # consent decision in there is the operators own.
 profiles/*/browser-profile/
+
+# The wizard-picked voice override. Machine state, not part of the profile:
+# profile.mjs is the committed answer, this is "try it on this machine".
+profiles/*/.cofisample-voice
