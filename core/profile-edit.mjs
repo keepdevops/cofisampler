@@ -229,10 +229,26 @@ function pasteLines(wants) {
  * Set `narration.provider` and/or `narration.voice` in a profile.mjs source.
  *
  * @param {string} source
- * @param {{ provider?: string, voice?: string }} wanted  Either may be
- *   omitted; omitted keys are left untouched.
+ * @param {{ provider?: string|null, voice?: string|null }} wanted  Three
+ *   instructions per key, and the third is why this is not a boolean: a string
+ *   writes that value, `undefined` leaves the key alone, and `null` REMOVES it.
+ *   "This run says nothing about that key" and "this run says it should not be
+ *   set" are different facts — collapsing them left a Kokoro voice name pinned
+ *   beside a cloud provider. See voiceToSave in core/voice.mjs.
  * @returns {{ source: string }|{ refuse: string }}  Mutually exclusive.
  */
+/**
+ * What to tell someone whose profile this module declined to edit.
+ *
+ * A refusal is only useful if it says what to do instead, and "paste this line"
+ * is the wrong advice when the instruction was to REMOVE a line.
+ */
+function adviceFor(key, value) {
+  return value === null
+    ? `Delete the ${key} line from the narration block yourself.`
+    : `Paste this into the narration block yourself:\n    ${key}: '${value}',`;
+}
+
 export function setNarrationVoice(source, { provider, voice } = {}) {
   const wants = [];
   if (provider !== undefined) wants.push(['provider', provider]);
@@ -263,7 +279,7 @@ export function setNarrationVoice(source, { provider, voice } = {}) {
         refuse: `profile.mjs: narration.${key} was not found at the top level of the `
           + `narration block — only a nested "${key}:" exists further in (e.g. inside `
           + 'asr), and inserting a new one next to it would be a guess, not a fix. '
-          + `Paste this into the narration block yourself:\n    ${key}: '${value}',`,
+          + `${adviceFor(key, value)}`,
       };
     }
   }
@@ -278,7 +294,7 @@ export function setNarrationVoice(source, { provider, voice } = {}) {
     if (!m) {
       return {
         refuse: `profile.mjs: narration.${key} is not a plain string, so it was left alone. `
-          + `Paste this into the narration block yourself:\n    ${key}: '${value}',`,
+          + `${adviceFor(key, value)}`,
       };
     }
     hit.valueEnd = hit.valueStart + m[0].length;
@@ -287,10 +303,24 @@ export function setNarrationVoice(source, { provider, voice } = {}) {
   const edits = [];
   for (const [key, value] of wants) {
     const hit = found[key];
-    if (hit) edits.push({ start: hit.valueStart, end: hit.valueEnd, text: `'${value}'` });
+    if (!hit) continue;
+    if (value === null) {
+      // The WHOLE line, so no dangling comma can survive the removal — the
+      // alternative, blanking just the value, leaves `voice: ,` which is not
+      // valid JS and would break the profile this module exists to protect.
+      const lineStart = source.lastIndexOf('\n', hit.keyStart) + 1;
+      const nl = source.indexOf('\n', hit.valueEnd);
+      const lineEnd = nl === -1 ? hit.valueEnd : nl + 1;
+      edits.push({ start: lineStart, end: lineEnd, text: '' });
+      continue;
+    }
+    edits.push({ start: hit.valueStart, end: hit.valueEnd, text: `'${value}'` });
   }
 
-  const missing = wants.filter(([key]) => !found[key]);
+  // A removal of a key that is not there has already happened. Inserting one
+  // in order to delete it would be absurd, so removals never reach the
+  // insertion path below.
+  const missing = wants.filter(([key, value]) => !found[key] && value !== null);
   if (missing.length) {
     // Insertion copies the indentation of the `provider:` line it follows —
     // the common case is a profile that pins provider but not voice, exactly

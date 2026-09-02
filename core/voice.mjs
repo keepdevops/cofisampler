@@ -109,7 +109,14 @@ export function resolveVoice({ narration = {}, override = null, flags = {} } = {
   const voiceFromProfile = flags.voice === undefined || flags.voice === null || flags.voice === ''
     ? !(override && override.voice !== undefined)
     : false;
-  return { provider, voice, rate, voiceFromProfile, source: from.join(' + ') };
+  // The mirror, and it exists for one case voiceFromProfile cannot express on
+  // its own: "the provider changed but the voice did not". Without it, that is
+  // indistinguishable from "nothing changed at all", and the two want opposite
+  // things written to the profile — see voiceToSave.
+  const providerFromProfile = flags.provider === undefined || flags.provider === null || flags.provider === ''
+    ? !(override && override.provider !== undefined)
+    : false;
+  return { provider, voice, rate, voiceFromProfile, providerFromProfile, source: from.join(' + ') };
 }
 
 /**
@@ -132,6 +139,34 @@ export function resolveVoice({ narration = {}, override = null, flags = {} } = {
 export function voiceToSave(chosen) {
   return {
     provider: chosen.provider,
-    voice: chosen.voiceFromProfile ? undefined : chosen.voice,
+    voice: voiceKeyToWrite(chosen),
   };
+}
+
+/**
+ * What `--save` should do to the profile's `voice` key. Three outcomes, and the
+ * third is the one that had to be learned the hard way.
+ *
+ *   a name       the voice was chosen for THIS run — record it
+ *   undefined    nothing was overridden, so the profile already says this;
+ *                writing it back is a no-op and must stay one
+ *   null         the provider was overridden and the voice was not — CLEAR it
+ *
+ * That last case shipped as `undefined` and was wrong twice over. A profile
+ * pinning `voice: 'af_heart'` (a Kokoro name) re-voiced with `--provider cloud`
+ * renders with CLOUD'S OWN DEFAULT, because narrate drops a config voice whose
+ * engine changed. Leaving the key alone therefore saved a profile that did not
+ * describe the video it had just made — and worse, the next plain `build` saw
+ * provider === config.provider, stopped treating it as overridden, and handed
+ * the Kokoro name straight to the OpenAI engine. The exact mispairing --save
+ * exists to prevent, one save-cycle later.
+ *
+ * Clearing is the honest answer rather than substituting the new engine's
+ * default: it needs no knowledge of any engine's roster at save time, and a
+ * profile with a provider and no voice means "that engine's default" — which
+ * is precisely what was rendered.
+ */
+function voiceKeyToWrite(chosen) {
+  if (!chosen.voiceFromProfile) return chosen.voice;
+  return chosen.providerFromProfile ? undefined : null;
 }

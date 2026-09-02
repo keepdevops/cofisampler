@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
 import { setNarrationVoice } from './profile-edit.mjs';
 
 const wrap = (block) => `export default {\n  name: 'x',\n  narration: {\n${block}  },\n};\n`;
@@ -111,4 +112,63 @@ test('inserting a missing key into a CRLF file matches its line endings', () => 
   const out = setNarrationVoice(src, { voice: 'af_heart' });
   assert.match(out.source, /provider: 'local',\r\n {4}voice: 'af_heart',\r\n/);
   assert.doesNotMatch(out.source, /[^\r]\n/); // no bare LF anywhere
+});
+
+// ── clearing a key, which is not the same as leaving it alone ───────────────
+//
+// `undefined` means "this run says nothing about that key" and `null` means
+// "this run says it should not be set". Collapsing the two is what let a
+// Kokoro voice name stay pinned beside a cloud provider — see voiceToSave in
+// core/voice.mjs for the failure that made the distinction necessary.
+
+test('null removes the key, leaving the rest of the block intact', () => {
+  const out = setNarrationVoice(
+    wrap("    enabled: true,\n    provider: 'local',\n    voice: 'af_heart',\n    rate: 170,\n"),
+    { provider: 'cloud', voice: null });
+  assert.match(out.source, /provider: 'cloud'/);
+  assert.doesNotMatch(out.source, /voice:/);
+  // Its neighbours survive, and nothing is left dangling where it stood.
+  assert.match(out.source, /enabled: true,/);
+  assert.match(out.source, /rate: 170,/);
+  assert.doesNotMatch(out.source, /,\s*,/);
+});
+
+test('the file still parses after a removal', async () => {
+  const out = setNarrationVoice(
+    wrap("    provider: 'local',\n    voice: 'af_heart',\n"), { voice: null });
+  const path = `/tmp/cleared-${Date.now()}.mjs`;
+  writeFileSync(path, out.source);
+  const mod = await import(path);
+  assert.equal(mod.default.narration.provider, 'local');
+  assert.equal(mod.default.narration.voice, undefined);
+});
+
+test('clearing a key that is not there is a no-op success', () => {
+  const src = wrap("    provider: 'local',\n");
+  const out = setNarrationVoice(src, { voice: null });
+  assert.equal(out.refuse, undefined);
+  assert.equal(out.source, src);
+});
+
+test('clearing a non-literal value refuses, exactly as replacing one does', () => {
+  // `voice: process.env.COFISAMPLE_VOICE` is legitimate configuration. Silently
+  // deleting it would be as bad as silently overwriting it.
+  const out = setNarrationVoice(
+    wrap("    voice: process.env.COFISAMPLE_VOICE,\n"), { voice: null });
+  assert.equal(out.source, undefined);
+  assert.match(out.refuse, /not a plain string/i);
+});
+
+test('undefined still means leave it alone — the distinction is the point', () => {
+  const src = wrap("    provider: 'local',\n    voice: 'af_heart',\n");
+  const out = setNarrationVoice(src, { provider: 'cloud', voice: undefined });
+  assert.match(out.source, /voice: 'af_heart'/);
+});
+
+test('the whole point, end to end: a provider swap clears the old engine\'s voice', () => {
+  const out = setNarrationVoice(
+    wrap("    provider: 'local',\n    voice: 'af_heart',\n"),
+    { provider: 'cloud', voice: null });
+  assert.match(out.source, /provider: 'cloud',/);
+  assert.doesNotMatch(out.source, /af_heart/);
 });

@@ -120,10 +120,48 @@ test('voiceToSave: a lone --voice never writes a name beside the OLD provider', 
   assert.deepEqual(voiceToSave(chosen), { provider: 'local', voice: 'nova' });
 });
 
-test('voiceToSave: a voice that is only the profile\'s standing answer is omitted', () => {
-  // --provider say --save with no --voice: the effective voice is still the
-  // profile's own, so saving it back is a no-op, not a fact about this run —
-  // same rule runNarrate already applies via voiceFromProfile.
-  const chosen = resolveVoice({ narration, override: null, flags: { provider: 'say' } });
-  assert.deepEqual(voiceToSave(chosen), { provider: 'say', voice: undefined });
+test('voiceToSave: nothing overridden — the profile\'s own voice is left alone', () => {
+  // --save with no flags and no sidecar at all: chosen is exactly what the
+  // profile already says, on both provider and voice. Writing it back would be
+  // a no-op, so voiceToSave must say "leave this key alone" (undefined), not
+  // "clear it" (null) — those are different instructions to setNarrationVoice.
+  const chosen = resolveVoice({ narration, override: null, flags: {} });
+  assert.equal(chosen.voiceFromProfile, true);
+  assert.equal(chosen.providerFromProfile, true);
+  const saved = voiceToSave(chosen);
+  assert.strictEqual(saved.voice, undefined);
+  assert.strictEqual(saved.provider, 'local');
+});
+
+// Residual defect found in final review: `--provider cloud --save` against a
+// profile pinning `voice: 'af_heart'` (a Kokoro name) used to leave the OLD
+// voice sitting next to the NEW provider, because voiceFromProfile alone
+// can't tell "nothing changed" apart from "the provider changed but the voice
+// didn't". The saved profile then implied af_heart-on-cloud (it wasn't — cloud
+// used its own default), and the NEXT plain `build` saw provider === provider
+// and stopped treating it as overridden, so af_heart got handed to the cloud
+// engine outright: the exact mispairing --save exists to prevent, one cycle
+// later. voiceToSave must now CLEAR the key (null), not leave it (undefined).
+test('voiceToSave: provider overridden, voice untouched — the OLD voice is cleared, not kept', () => {
+  const chosen = resolveVoice({ narration, override: null, flags: { provider: 'cloud' } });
+  assert.equal(chosen.voiceFromProfile, true);
+  assert.equal(chosen.providerFromProfile, false);
+  const saved = voiceToSave(chosen);
+  assert.strictEqual(saved.provider, 'cloud');
+  assert.strictEqual(saved.voice, null);
+});
+
+test('voiceToSave: the three outcomes for voice are genuinely distinct', () => {
+  // loose equality (`==`) would pass null against undefined; this nails each
+  // case to the exact value, and proves the three do not collapse to two.
+  const chosenLiteral = voiceToSave(
+    resolveVoice({ narration, override: null, flags: { voice: 'nova' } }));
+  const chosenNoop = voiceToSave(
+    resolveVoice({ narration, override: null, flags: {} }));
+  const chosenClear = voiceToSave(
+    resolveVoice({ narration, override: null, flags: { provider: 'cloud' } }));
+  assert.strictEqual(chosenLiteral.voice, 'nova');
+  assert.strictEqual(chosenNoop.voice, undefined);
+  assert.strictEqual(chosenClear.voice, null);
+  assert.notStrictEqual(chosenNoop.voice, chosenClear.voice);
 });
