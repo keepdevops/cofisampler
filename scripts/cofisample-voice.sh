@@ -102,7 +102,7 @@ ux_voice_report() {
       for (const p of voiceReport(n)) {
         console.log(["n", p.name, p.available ? "yes" : "no", p.defaultVoice || "",
           (p.reason || "").split("\n")[0]].join("\t"));
-        for (const v of p.voices) console.log(["v", p.name, v].join("\t"));
+        for (const v of p.voices) console.log(["v", p.name, v.id, v.gender, v.locale || ""].join("\t"));
       }
     })().catch((err) => { console.error(err.message); process.exit(1); });
   ' "$PROFILE_DIR"

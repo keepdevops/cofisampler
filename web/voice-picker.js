@@ -89,12 +89,13 @@ export async function loadVoicePicker() {
     voiceList.innerHTML = '';
     for (const v of chosen?.voices || []) {
       const opt = el('option', null, null);
-      opt.value = v;
+      // .id, because a roster entry now carries gender and locale with it.
+      opt.value = v.id;
       voiceList.append(opt);
     }
     voiceInput.placeholder = chosen?.freeText
       ? 'type a voice name — this engine cannot list one'
-      : (chosen?.voices?.[0] ? `e.g. ${chosen.voices[0]}` : 'default voice');
+      : (chosen?.voices?.[0] ? `e.g. ${chosen.voices[0].id}` : 'default voice');
   };
   providerSel.onchange = syncVoice;
   syncVoice();

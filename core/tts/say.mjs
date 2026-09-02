@@ -11,6 +11,7 @@
  * narrate.mjs's assembly graph expects from every provider.
  */
 
+import { sayVoiceLine } from './voice-info.mjs';
 import { spawnSync } from 'node:child_process';
 import { existsSync, rmSync } from 'node:fs';
 
@@ -47,7 +48,10 @@ export function unavailableReason() {
 export function voices() {
   const r = spawnSync('say', ['-v', '?'], { encoding: 'utf8' });
   if (r.status !== 0 || !r.stdout) return [];
-  return r.stdout.split('\n').map((l) => l.split(/\s{2,}/)[0]).filter(Boolean);
+  // The same two-or-more-spaces split this always used to take the name — the
+  // locale is simply its next field. Gender stays 'unknown' for all 184: see
+  // voice-info.mjs on why a name is not evidence of one.
+  return r.stdout.split('\n').map(sayVoiceLine).filter(Boolean);
 }
 
 /**

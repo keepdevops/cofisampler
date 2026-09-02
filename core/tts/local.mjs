@@ -23,6 +23,7 @@
  * make a stray quote or backtick a code-execution bug.
  */
 
+import { kokoroVoiceInfo } from './voice-info.mjs';
 import { spawnSync } from 'node:child_process';
 import { existsSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -81,7 +82,12 @@ export function voices(config = {}) {
   if (r.status !== 0 || !r.stdout) return [];
   try {
     const names = JSON.parse(r.stdout);
-    return Array.isArray(names) ? names.filter((n) => typeof n === 'string') : [];
+    // Through the parser rather than raw: a Kokoro id states its own gender and
+    // language (af_heart, zm_yunjian), so the roster can answer both without a
+    // list this repo would have to maintain. See core/tts/voice-info.mjs.
+    return Array.isArray(names)
+      ? names.filter((n) => typeof n === 'string').map(kokoroVoiceInfo)
+      : [];
   } catch {
     // Not fatal: the picker falls back to typing a name. Still worth saying, or
     // a broken voices file looks like an engine with no voices.

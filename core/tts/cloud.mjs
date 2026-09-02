@@ -15,6 +15,7 @@
  * provider; ffmpeg then normalises the sample rate.
  */
 
+import { UNKNOWN_VOICE } from './voice-info.mjs';
 import { spawnSync } from 'node:child_process';
 import { writeFileSync, rmSync, existsSync } from 'node:fs';
 
@@ -47,8 +48,11 @@ export function unavailableReason() {
  * second API call — an empty list means "type one", not "there are none".
  */
 export function voices() {
+  // Ten ids and nothing else. OpenAI publishes no gender or locale for them,
+  // and inferring either would be exactly the guess voice-info.mjs refuses.
   return vendor() === 'openai'
     ? ['alloy', 'ash', 'ballad', 'coral', 'echo', 'fable', 'nova', 'onyx', 'sage', 'shimmer']
+      .map((id) => ({ id, ...UNKNOWN_VOICE }))
     : [];
 }
 
