@@ -65,6 +65,7 @@ export const COMMON = {
 
   caption: str('burned into the picture — keep to 52 chars, most feeds autoplay muted'),
   narration: { type: 'string|boolean', note: 'spoken over the beat; false keeps it silent; absent falls back to the caption' },
+  voice: str('which cast role speaks this beat; absent is the profile voice — see narration.cast'),
   chapter: str('groups beats into a chapter in the player'),
 
   selector: sel('what the beat operates on'),
@@ -227,6 +228,10 @@ export const TIMELINE = {
   // Absent means "speak the caption"; false means "stay silent". An
   // unconditional copy writes `undefined` and loses the difference.
   narration: 'when-set',
+  // Absent means "the profile's own voice"; a string names a role in
+  // narration.cast. An unconditional copy would write `undefined` and make
+  // "no role" indistinguishable from a role that failed to resolve.
+  voice: 'when-set',
   // Absent means "the profile default"; false means "hide the pip for this
   // beat", which a full-frame title plate wants for its brand mark.
   presenter: 'when-set',
