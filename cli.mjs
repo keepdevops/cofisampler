@@ -652,6 +652,7 @@ async function main() {
         + `    Shoot one first:  cofisample build --profile ${flags.profile || '.'}`);
     }
     const n = profile.narration;
+    const dist = flags.dist ? resolve(flags.dist) : profile.dist;
     // Same one reader as narrate — see the comment above resolveVoice there.
     // A second derivation would let the wizard's pick silently not apply here.
     const chosen = resolveVoice({
@@ -659,7 +660,7 @@ async function main() {
     });
     await runNarrate({
       work,
-      dist: flags.dist ? resolve(flags.dist) : profile.dist,
+      dist,
       // resolveVoice, never a second derivation — see core/voice.mjs.
       provider: chosen.provider,
       voice: chosen.voiceFromProfile ? undefined : chosen.voice,
@@ -672,7 +673,6 @@ async function main() {
       },
       log,
     });
-    const dist = flags.dist ? resolve(flags.dist) : profile.dist;
     // The drift guard in render.sh is satisfied by construction here: the base
     // video was not touched, so the new narration is measured against the same
     // cut the old one was. No exemption is added for a stage that "knows" the
