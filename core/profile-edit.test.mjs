@@ -70,3 +70,45 @@ test('a provider key outside the narration block is left alone', () => {
   assert.match(out.source, /presenter: \{ provider: 'camera' \}/);
   assert.match(out.source, /narration: \{\n\s*provider: 'cloud'/);
 });
+
+// Finding 1 (fix round 1): a same-named key NESTED inside the narration block
+// (e.g. `asr: { provider: ... }`) is not `narration.provider`. A flat regex
+// scan finds whichever textual match comes first regardless of nesting, which
+// silently rewrites the nested field, leaves the real depth-0 key untouched,
+// and reports success. Both halves must be asserted, in both orders, so the
+// bug cannot hide behind "it happened to scan the real key first".
+test('a nested key of the same name does not shadow the real depth-0 key (nested first)', () => {
+  const src = wrap("    presenter: { provider: 'nested' },\n    provider: 'local',\n");
+  const out = setNarrationVoice(src, { provider: 'cloud' });
+  assert.match(out.source, /presenter: \{ provider: 'nested' \}/); // untouched
+  assert.match(out.source, /\n {4}provider: 'cloud',\n/); // the real key, rewritten
+  assert.doesNotMatch(out.source, /provider: 'local'/);
+});
+
+test('a nested key of the same name does not shadow the real depth-0 key (nested after)', () => {
+  const src = wrap("    provider: 'local',\n    presenter: { provider: 'nested' },\n");
+  const out = setNarrationVoice(src, { provider: 'cloud' });
+  assert.match(out.source, /presenter: \{ provider: 'nested' \}/); // untouched
+  assert.match(out.source, /\n {4}provider: 'cloud',\n/); // the real key, rewritten
+  assert.doesNotMatch(out.source, /provider: 'local'/);
+});
+
+test('a key that exists only nested is refused, not guessed as missing', () => {
+  // If the only textual match is inside a nested object, inserting a new
+  // depth-0 key would create two same-named keys and is a guess, not a fix.
+  const src = wrap("    asr: { provider: 'local' },\n");
+  const out = setNarrationVoice(src, { provider: 'cloud' });
+  assert.equal(out.source, undefined);
+  assert.match(out.refuse, /provider/);
+  assert.match(out.refuse, /provider: 'cloud'/);
+});
+
+// Finding 2 (fix round 1): inserting a missing key into a CRLF file must not
+// leave the file with mixed line endings.
+test('inserting a missing key into a CRLF file matches its line endings', () => {
+  const src = "export default {\r\n  name: 'x',\r\n  narration: {\r\n"
+    + "    enabled: true,\r\n    provider: 'local',\r\n  },\r\n};\r\n";
+  const out = setNarrationVoice(src, { voice: 'af_heart' });
+  assert.match(out.source, /provider: 'local',\r\n {4}voice: 'af_heart',\r\n/);
+  assert.doesNotMatch(out.source, /[^\r]\n/); // no bare LF anywhere
+});

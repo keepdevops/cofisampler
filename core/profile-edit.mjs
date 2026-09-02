@@ -152,19 +152,72 @@ function narrationBlock(source, spans) {
 }
 
 /**
- * Find `key:` inside [rangeStart, rangeEnd), outside every comment span.
- * Returns `{ keyStart, valueStart }` for the first such occurrence, or null.
+ * Find each of `keys` inside a narration `block`, at depth 0 RELATIVE TO THE
+ * BLOCK'S OWN BRACES ONLY.
+ *
+ * A flat regex scan (the original version of this function) returns the first
+ * textual match regardless of nesting: `narration.asr` is already a nested
+ * object in real profiles, and `asr: { provider: 'local' }` collides on the
+ * word "provider" with `narration.provider` — the ASR engine has one too. The
+ * bug was order-dependent (silently correct when the real key happens to come
+ * first in the source, silently wrong when it doesn't), which is worse than
+ * consistently wrong: it passes whatever test happened to be written and
+ * fails on whichever real profile orders its keys the other way.
+ *
+ * So this walks the block exactly once, tracking its OWN depth (0 for the
+ * block's direct children, 1+ once inside any nested `{ ... }`), skipping
+ * strings and comments exactly as `narrationBlock` does. A key is only ever
+ * `narration.<key>` when found at depth 0; a same-named key seen at depth 1+
+ * is recorded separately so the caller can refuse rather than guess.
+ *
+ * @returns {{ [key]: { keyStart, valueStart, nested?: true } }} one entry per
+ *   key that was found ANYWHERE — `nested: true` means depth 0 came up empty
+ *   and the only match was inside a child object.
  */
-function findKeyValue(source, spans, key, rangeStart, rangeEnd) {
-  const re = new RegExp(`\\b${key}\\s*:\\s*`, 'g');
-  re.lastIndex = rangeStart;
-  let m;
-  while ((m = re.exec(source)) && m.index < rangeEnd) {
-    if (!inSpans(spans, m.index)) {
-      return { keyStart: m.index, valueStart: m.index + m[0].length };
+function scanNarrationKeys(source, block, keys) {
+  const found = {};
+  const boundary = (i) => !source[i - 1] || !/\w/.test(source[i - 1]);
+  let i = block.start + 1; // just past the block's own opening `{`
+  const end = block.end - 1; // just before the block's own closing `}`
+  let depth = 0;
+  while (i < end) {
+    const c = source[i];
+    if (c === '"' || c === "'" || c === '`') { i = skipString(source, i); continue; }
+    if (c === '/' && source[i + 1] === '/') {
+      const nl = source.indexOf('\n', i);
+      i = nl === -1 || nl > end ? end : nl;
+      continue;
     }
+    if (c === '/' && source[i + 1] === '*') {
+      const close = source.indexOf('*/', i + 2);
+      i = close === -1 || close > end ? end : close + 2;
+      continue;
+    }
+    if (c === '{') { depth++; i++; continue; }
+    if (c === '}') { depth--; i++; continue; }
+    for (const key of keys) {
+      if (found[key] && !found[key].nested) continue; // depth-0 hit already won
+      if (!source.startsWith(key, i) || !boundary(i)) continue;
+      const after = i + key.length;
+      if (/\w/.test(source[after] || '')) continue; // e.g. `providerName`
+      const m = /^\s*:\s*/.exec(source.slice(after, end));
+      if (!m) continue;
+      if (depth === 0) {
+        found[key] = { keyStart: i, valueStart: after + m[0].length };
+      } else if (!found[key]) {
+        found[key] = { nested: true };
+      }
+    }
+    i++;
   }
-  return null;
+  return found;
+}
+
+/** The file's dominant line ending, so an inserted line does not mix them. */
+function detectEol(source) {
+  const crlf = (source.match(/\r\n/g) || []).length;
+  const lf = (source.match(/(?<!\r)\n/g) || []).length;
+  return crlf > lf ? '\r\n' : '\n';
 }
 
 /** The lines a refusal tells the user to paste themselves. */
@@ -195,9 +248,24 @@ export function setNarrationVoice(source, { provider, voice } = {}) {
     };
   }
 
-  const found = {};
-  for (const [key] of wants) {
-    found[key] = findKeyValue(source, spans, key, block.start, block.end);
+  // Scan for both `provider` and `voice` regardless of which was asked for:
+  // `provider` doubles as the insertion anchor even when only `voice` was
+  // requested, and scanning together keeps this a single depth-aware pass.
+  const found = scanNarrationKeys(source, block, ['provider', 'voice']);
+
+  // A key seen only inside a nested object (e.g. `asr: { provider: ... }`) is
+  // not `narration.<key>`. Treating it as "missing" would insert a second,
+  // depth-0 key of the same name next to one that already reads differently
+  // to a human — that is a guess, and this file refuses rather than guesses.
+  for (const [key, value] of wants) {
+    if (found[key] && found[key].nested) {
+      return {
+        refuse: `profile.mjs: narration.${key} was not found at the top level of the `
+          + `narration block — only a nested "${key}:" exists further in (e.g. inside `
+          + 'asr), and inserting a new one next to it would be a guess, not a fix. '
+          + `Paste this into the narration block yourself:\n    ${key}: '${value}',`,
+      };
+    }
   }
 
   // Validate every EXISTING key before editing any of them — a run that
@@ -227,7 +295,8 @@ export function setNarrationVoice(source, { provider, voice } = {}) {
     // Insertion copies the indentation of the `provider:` line it follows —
     // the common case is a profile that pins provider but not voice, exactly
     // like the stock localhost profile.
-    const anchor = found.provider || findKeyValue(source, spans, 'provider', block.start, block.end);
+    const eol = detectEol(source);
+    const anchor = found.provider;
     let insertPos;
     let indent;
     if (anchor) {
@@ -245,7 +314,7 @@ export function setNarrationVoice(source, { provider, voice } = {}) {
       indent = `${blockIndent}  `;
     }
     for (const [key, value] of missing) {
-      edits.push({ start: insertPos, end: insertPos, text: `${indent}${key}: '${value}',\n` });
+      edits.push({ start: insertPos, end: insertPos, text: `${indent}${key}: '${value}',${eol}` });
     }
   }
 
