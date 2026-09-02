@@ -39,6 +39,19 @@ export function unavailableReason() {
     '    export ELEVENLABS_API_KEY=…       (voice: a voice id from your account)';
 }
 
+/**
+ * The voices this key can actually use.
+ *
+ * OpenAI publishes a fixed set, so it can be named. ElevenLabs voices are ids
+ * belonging to one account, so there is nothing truthful to list without a
+ * second API call — an empty list means "type one", not "there are none".
+ */
+export function voices() {
+  return vendor() === 'openai'
+    ? ['alloy', 'ash', 'ballad', 'coral', 'echo', 'fable', 'nova', 'onyx', 'sage', 'shimmer']
+    : [];
+}
+
 /** POST and return the audio bytes, with the vendor's own error text on failure. */
 async function fetchAudio(text, voice) {
   const which = vendor();

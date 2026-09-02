@@ -61,6 +61,35 @@ const modelPath = (c = {}) => untilde(
 const voicesPath = (c = {}) => untilde(
   c.voices || process.env.COFISAMPLE_KOKORO_VOICES || join(MODEL_DIR, 'voices-v1.0.bin'));
 
+/**
+ * The voices this setup can actually speak, read out of the voices file itself.
+ *
+ * Read rather than listed: a hardcoded roster here would be a second copy of
+ * something the .bin already knows, and it would go stale the first time a new
+ * Kokoro release ships a voice. Empty is an honest answer — for a configured
+ * `command` (Piper, llama-tts) cofisample has no way to ask, so the caller should
+ * let a name be typed rather than claim the engine has no voices.
+ */
+export function voices(config = {}) {
+  if (config.command) return [];
+  const file = voicesPath(config);
+  if (!existsSync(file)) return [];
+  const r = spawnSync(python(config),
+    ['-c', 'import json,sys,numpy; sys.stdout.write(json.dumps(sorted(numpy.load(sys.argv[1]).files)))',
+      file],
+    { encoding: 'utf8' });
+  if (r.status !== 0 || !r.stdout) return [];
+  try {
+    const names = JSON.parse(r.stdout);
+    return Array.isArray(names) ? names.filter((n) => typeof n === 'string') : [];
+  } catch {
+    // Not fatal: the picker falls back to typing a name. Still worth saying, or
+    // a broken voices file looks like an engine with no voices.
+    console.error(`tts(local): could not read voice names from ${file}`);
+    return [];
+  }
+}
+
 /** rate (wpm) → Kokoro speed multiplier, bounded to what stays intelligible. */
 export function speedFor(rate) {
   const r = Number(rate);

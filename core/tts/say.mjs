@@ -39,8 +39,12 @@ export function unavailableReason() {
     : '"say" is not on PATH, which is unusual for macOS — check your shell PATH.';
 }
 
-/** The installed voices, for a useful error when a profile names a missing one. */
-function voices() {
+/**
+ * The installed voices — for a useful error when a profile names a missing one,
+ * and for the wizard's voice picker, which must never carry its own copy of a
+ * list the provider can answer for itself.
+ */
+export function voices() {
   const r = spawnSync('say', ['-v', '?'], { encoding: 'utf8' });
   if (r.status !== 0 || !r.stdout) return [];
   return r.stdout.split('\n').map((l) => l.split(/\s{2,}/)[0]).filter(Boolean);
