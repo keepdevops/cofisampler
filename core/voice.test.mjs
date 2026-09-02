@@ -13,7 +13,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseVoiceOverride, resolveVoice } from './voice.mjs';
+import { parseVoiceOverride, resolveVoice, voiceToSave } from './voice.mjs';
 
 const narration = { provider: 'local', voice: 'af_heart', rate: 170 };
 
@@ -98,4 +98,32 @@ test('a voice that is only the profile\'s standing answer is marked as such', ()
 
   const c = resolveVoice({ narration, override: null, flags: { voice: 'Daniel' } });
   assert.equal(c.voiceFromProfile, false);
+});
+
+// `revoice --save` bugs found in review: it passed the raw --provider/--voice
+// flags to setNarrationVoice instead of resolveVoice()'s resolved `chosen`.
+// These test the decision (what voiceToSave hands back for a given `chosen`)
+// rather than a full revoice, which needs a real render — see the report.
+test('voiceToSave: a sidecar-only --save (no flags typed) still saves the resolved pair', () => {
+  // `--save` with a `.cofisample-voice` present and no --provider/--voice on
+  // the command line — the case that used to write {provider: undefined,
+  // voice: undefined} and silently no-op while still logging "✓ saved".
+  const chosen = resolveVoice({ narration, override: { provider: 'cloud', voice: 'nova' }, flags: {} });
+  assert.deepEqual(voiceToSave(chosen), { provider: 'cloud', voice: 'nova' });
+});
+
+test('voiceToSave: a lone --voice never writes a name beside the OLD provider', () => {
+  // --voice nova --save with the sidecar/profile supplying provider: 'local'.
+  // chosen.provider is the resolved 'local', so a save writes voice next to
+  // the provider it actually just rendered with, not whatever was typed.
+  const chosen = resolveVoice({ narration, override: null, flags: { voice: 'nova' } });
+  assert.deepEqual(voiceToSave(chosen), { provider: 'local', voice: 'nova' });
+});
+
+test('voiceToSave: a voice that is only the profile\'s standing answer is omitted', () => {
+  // --provider say --save with no --voice: the effective voice is still the
+  // profile's own, so saving it back is a no-op, not a fact about this run —
+  // same rule runNarrate already applies via voiceFromProfile.
+  const chosen = resolveVoice({ narration, override: null, flags: { provider: 'say' } });
+  assert.deepEqual(voiceToSave(chosen), { provider: 'say', voice: undefined });
 });

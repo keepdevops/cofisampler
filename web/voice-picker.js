@@ -108,9 +108,15 @@ export function wireRevoice() {
   const btn = $('#revoice');
   const providerSel = $('#voiceprovider');
   const voiceInput = $('#voicename');
+  const saveBox = $('#voicesave');
   if (!btn || !providerSel || !voiceInput) return;
   btn.onclick = () => {
-    const args = { provider: providerSel.value, save: true };
+    // save is opt-in: every Re-voice used to force save:true, so trying a
+    // voice always rewrote profile.mjs whether or not you meant to keep it.
+    // Trying a voice must cost nothing you have to undo — see the "keep this
+    // voice" checkbox beside the button.
+    const args = { provider: providerSel.value };
+    if (saveBox?.checked) args.save = true;
     const voice = voiceInput.value.trim();
     if (voice) args.voice = voice;
     runStage('revoice', btn, args);

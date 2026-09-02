@@ -26,7 +26,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { OVERRIDE_FILE, parseVoiceOverride, resolveVoice } from './core/voice.mjs';
+import { OVERRIDE_FILE, parseVoiceOverride, resolveVoice, voiceToSave } from './core/voice.mjs';
 import { fileURLToPath } from 'node:url';
 import { loadProfile } from './core/profile.mjs';
 import { setNarrationVoice } from './core/profile-edit.mjs';
@@ -687,12 +687,23 @@ async function main() {
     if (flags.save) {
       const path = join(profile.dir, 'profile.mjs');
       const src = readFileSync(path, 'utf8');
-      const out = setNarrationVoice(src, {
-        provider: flags.provider ?? undefined,
-        voice: flags.voice ?? undefined,
-      });
+      // `chosen`, never the raw flags: `--save` with no --provider/--voice (a
+      // sidecar-only run) has flags.provider/flags.voice both undefined, which
+      // setNarrationVoice reads as "nothing to write" — the CLI would still
+      // stamp .bak and log success, and the profile would revert to its old
+      // voice on the next plain `build`. Saving the raw flags also let a bare
+      // `--voice nova --save` write a voice name beside whatever provider the
+      // profile already had, pairing it with the wrong engine. `chosen` is the
+      // pair that was actually just rendered, which is the one thing --save
+      // is supposed to make durable.
+      const out = setNarrationVoice(src, voiceToSave(chosen));
       if (out.refuse) {
         log(`  ⚠ ${out.refuse}`);
+      } else if (out.source === src) {
+        // Nothing actually changed the text — either there was nothing to
+        // write, or the profile already said exactly this. Either way a .bak
+        // and a "✓ saved" would claim an edit that never happened.
+        log('  saved: nothing changed — the profile already matches this voice');
       } else {
         writeFileSync(`${path}.bak`, src);
         writeFileSync(path, out.source);

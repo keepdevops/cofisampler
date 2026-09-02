@@ -71,10 +71,13 @@ export const STAGES = {
   script: { argv: ['script'], opts: ['writer', 'llm', 'llm-url', 'llm-model', 'settle', 'dry-run'] },
   fit: { argv: ['fit'], opts: ['target', 'dry-run'] },
   // Revoice an existing cut in new provider/voice/rate choices. Wipe and
-  // re-narrate without re-capturing or re-rendering. The `save` flag is for
-  // the panel to tell the CLI it may overwrite the .m4a and .srt in place;
-  // `all` tells it to drop every beat without an explicit narration and ask the
-  // writer for a new one (otherwise the panel picks which beats to revoice).
+  // re-narrate without re-capturing or re-rendering. `save` tells the CLI to
+  // write the resolved provider/voice into profile.mjs (keeping a .bak) so a
+  // clone of the repo speaks the same way — the picker leaves it off a plain
+  // Re-voice so trying a voice costs nothing you have to undo; `all` tells
+  // render() to also encode the WebM and AV1 cuts, not only hero.mp4 (an
+  // mp4-only render is revoice's default — the mp4 is what you judge a voice
+  // by, and the other two are for publishing).
   revoice: {
     argv: ['revoice'],
     opts: ['provider', 'voice', 'rate', 'save', 'all'],
@@ -178,10 +181,12 @@ export const OPTIONS = {
   'asr-model': path('asr-model'),
 
   // ── revoice ──────────────────────────────────────────────────────────────
-  // Whether the CLI may overwrite the narration and caption files in place.
+  // Whether the CLI may write the resolved voice into profile.mjs (see the
+  // comment on the `revoice` stage above) — a boolean, so a truthy string is
+  // refused rather than read as consent to edit a file the panel never named.
   save: bool('save'),
-  // Whether to drop every beat without an explicit narration and ask the writer
-  // for a new one, rather than only revoicing the beats the panel picked.
+  // Whether to also encode hero.webm and hero.av1.webm, not only hero.mp4 —
+  // see the comment on the `revoice` stage above.
   all: bool('all'),
 
   // ── script ───────────────────────────────────────────────────────────────

@@ -9,10 +9,14 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, chmodSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { buildManifest, identityManifest, MANIFEST_VERSION } from './manifest.mjs';
+
+const RENDER_SH = fileURLToPath(new URL('./render.sh', import.meta.url));
 
 /** A work+dist pair holding exactly the named dist files. */
 function fixture(files, identity = null) {
@@ -143,5 +147,100 @@ test('a corrupt work/manifest.json fails loudly rather than losing the chapters'
     assert.throws(() => buildManifest(f), /cofisample overlay/);
   } finally {
     rmSync(f.root, { recursive: true, force: true });
+  }
+});
+
+/**
+ * The situation that actually arises after `build` then `revoice`: dist/
+ * ALREADY holds hero.webm and hero.av1.webm from the earlier full render when
+ * an mp4-only render (revoice's default) runs. This is deliberately NOT a
+ * fixture built by hand — it drives the real core/render.sh with faked
+ * ffmpeg/ffprobe binaries (so the test needs no real encoder and stays fast),
+ * because the bug this guards against lives in render.sh's file handling, not
+ * in buildManifest: an mp4-only render that leaves the old webm/av1 in place
+ * makes buildManifest correctly, faithfully describe a dist that is wrong.
+ * Before render.sh deleted the stale encodes on --mp4-only, this test failed
+ * with sources still naming hero.av1.webm / hero.webm ahead of the freshly
+ * rendered hero.mp4 — the exact "log says ✓, player plays the old voice" bug.
+ */
+function writeFakeFfmpegBin(dir) {
+  mkdirSync(dir, { recursive: true });
+  // Answers just enough of render.sh's preconditions to get to the encode
+  // calls, then treats every other invocation as "write something to the
+  // last argument" — real encoders would refuse this input, but nothing here
+  // exercises picture quality, only which files render.sh leaves on disk.
+  // The encoder list is written in ONE write(2) (a single printf, not one per
+  // line): render.sh reads it as \`ffmpeg ... | grep -q " $enc "\` under
+  // \`set -o pipefail\`, and grep -q closes its end the instant it matches. A
+  // real ffmpeg's few-hundred-line list clears the pipe buffer in one write
+  // before grep can react; this fake's four lines do not, so splitting them
+  // across printfs raced grep's early close and died to SIGPIPE (128+13) —
+  // failing this test for a reason that has nothing to do with the bug it
+  // checks for.
+  writeFileSync(join(dir, 'ffmpeg'), `#!/usr/bin/env bash
+if [[ "$*" == *"-encoders"* ]]; then
+  printf ' V..... libx264               libx264\\n V..... libvpx-vp9            libvpx-vp9\\n V..... libsvtav1             libsvtav1\\n A..... libopus               libopus\\n'
+  exit 0
+fi
+if [[ "$*" == *"-version"* ]]; then
+  echo "ffmpeg version 6.0 Copyright (c) 2000-2023 the FFmpeg developers"
+  exit 0
+fi
+# negative array indices (\${args[-1]}) are a bash 4+ feature and this repo
+# targets bash 3.2 (macOS's default, see render.sh's own note on it) —
+# \${@: -1} is the 3.2-compatible way to grab the last positional argument.
+last="\${@: -1}"
+echo "fake-encode" > "$last"
+`);
+  writeFileSync(join(dir, 'ffprobe'), `#!/usr/bin/env bash
+echo "5.000000"
+`);
+  chmodSync(join(dir, 'ffmpeg'), 0o755);
+  chmodSync(join(dir, 'ffprobe'), 0o755);
+}
+
+test('an mp4-only render deletes the stale webm/av1 it did not just produce', () => {
+  const root = mkdtempSync(join(tmpdir(), 'cofisample-render-mp4only-'));
+  const work = join(root, 'work');
+  const dist = join(root, 'dist');
+  const fakeBin = join(root, 'fakebin');
+  try {
+    mkdirSync(work);
+    mkdirSync(dist);
+    writeFakeFfmpegBin(fakeBin);
+
+    // Minimal pipeline hand-off render.sh requires: a base clip and the two
+    // files overlay.mjs writes. Content is irrelevant to the fake encoder.
+    writeFileSync(join(work, 'base.webm'), 'base');
+    writeFileSync(join(work, 'inputs.txt'), '-i\noverlay.png\n');
+    writeFileSync(join(work, 'filters.txt'), '[0:v]copy[vout]\n');
+
+    // The state a dist is ACTUALLY in after `build`: all three encodes present.
+    writeFileSync(join(dist, 'hero.mp4'), 'old-mp4-with-old-voice');
+    writeFileSync(join(dist, 'hero.webm'), 'stale-webm-with-old-voice');
+    writeFileSync(join(dist, 'hero.av1.webm'), 'stale-av1-with-old-voice');
+
+    const fakePath = `${fakeBin}:${process.env.PATH}`;
+    const result = spawnSync(
+      RENDER_SH,
+      ['--work', work, '--dist', dist, '--mp4-only'],
+      { cwd: root, env: { ...process.env, PATH: fakePath }, encoding: 'utf8' },
+    );
+    assert.equal(result.status, 0, `render.sh --mp4-only failed:\n${result.stderr}`);
+
+    // The bug: render.sh used to skip re-encoding webm/av1 under --mp4-only
+    // but never removed the ones a prior full build left behind, so they kept
+    // outranking the freshly re-voiced hero.mp4 in the manifest.
+    assert.equal(existsSync(join(dist, 'hero.webm')), false,
+      'stale hero.webm must be removed by an mp4-only render');
+    assert.equal(existsSync(join(dist, 'hero.av1.webm')), false,
+      'stale hero.av1.webm must be removed by an mp4-only render');
+    assert.equal(existsSync(join(dist, 'hero.mp4')), true);
+
+    const m = buildManifest({ work, dist });
+    assert.deepEqual(m.sources.map((s) => s.src), ['hero.mp4'],
+      'the manifest must not still prefer a stale webm/av1 over the new mp4');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
 });

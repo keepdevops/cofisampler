@@ -284,7 +284,22 @@ ffmpeg -hide_banner -loglevel warning -stats -y \
 # Re-encode from the composited MP4, not from base+overlays again: identical
 # pixels, one composite pass instead of two.
 if [[ "$MP4_ONLY" == "1" ]]; then
-  echo "▸ mp4 only — skipping hero.webm and the AV1 pass"
+  # dist/ is render's own output directory, not a scratch space someone else
+  # owns, and a stale hero.webm/hero.av1.webm left behind after an mp4-only
+  # render (e.g. `revoice`) is not merely lower-ranked in the manifest — it is
+  # WRONG, because it no longer matches the audio in hero.mp4. Leaving it on
+  # disk is how a re-voice quietly ships the old voice: manifest.mjs prefers
+  # av1 > webm > mp4, so the stale file keeps outranking the one that was just
+  # re-rendered, and nothing short of deleting it stops that.
+  STALE=()
+  [[ -f "$DIST/hero.webm" ]] && STALE+=("hero.webm")
+  [[ -f "$DIST/hero.av1.webm" ]] && STALE+=("hero.av1.webm")
+  if [[ ${#STALE[@]} -gt 0 ]]; then
+    echo "▸ mp4 only — removing stale ${STALE[*]} so the manifest cannot prefer them over the new hero.mp4"
+    rm -f "$DIST/hero.webm" "$DIST/hero.av1.webm"
+  else
+    echo "▸ mp4 only — skipping hero.webm and the AV1 pass"
+  fi
 else
   echo "▸ encoding dist/hero.webm"
   ffmpeg -hide_banner -loglevel warning -stats -y \

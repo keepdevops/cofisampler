@@ -111,3 +111,27 @@ export function resolveVoice({ narration = {}, override = null, flags = {} } = {
     : false;
   return { provider, voice, rate, voiceFromProfile, source: from.join(' + ') };
 }
+
+/**
+ * What `revoice --save` should hand to `setNarrationVoice`.
+ *
+ * Pulled out of cli.mjs so the decision is unit-testable without a real
+ * render: `--save` must persist the voice that was ACTUALLY just used —
+ * `chosen`, from resolveVoice() above — never the raw `--provider`/`--voice`
+ * flags. Those are undefined on a sidecar-only `--save` (nothing typed this
+ * run), which `setNarrationVoice` reads as "nothing to write" while the CLI
+ * still logged success; and a lone `--voice` flag paired with `chosen.voice`
+ * that came from the OLD provider would write a voice name next to an engine
+ * it does not belong to. Same voiceFromProfile guard resolveVoice's other
+ * callers use: a voice that is only the profile's own standing answer is not
+ * something this run "chose" and writing it back is a no-op, not a fact.
+ *
+ * @param chosen  the object resolveVoice() returned for this run
+ * @returns { provider, voice }  ready to pass to setNarrationVoice
+ */
+export function voiceToSave(chosen) {
+  return {
+    provider: chosen.provider,
+    voice: chosen.voiceFromProfile ? undefined : chosen.voice,
+  };
+}
