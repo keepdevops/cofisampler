@@ -142,6 +142,17 @@ test('every flag render() forwards to render.sh is a declared render flag', () =
   assert.ok(RENDER_FORWARD.length > 0);
 });
 
+// revoice (a later task) depends on this flag existing AND on `forward: true`
+// carrying it to render.sh unchanged. RENDER_FORWARD above is *derived from*
+// this entry, so it stays green if the entry is deleted; this test fails
+// deleted-declaration mutations the derived one cannot catch.
+test('render declares --mp4-only as a forwarded boolean, so revoice cannot go silently unrendered', () => {
+  const flag = COMMANDS.render.flags['mp4-only'];
+  assert.ok(flag, '--mp4-only missing from COMMANDS.render.flags');
+  assert.equal(flag.type, 'boolean');
+  assert.equal(flag.forward, true);
+});
+
 test('help renders for the overview and for every command', () => {
   const lines = [];
   usage((m) => lines.push(m));
