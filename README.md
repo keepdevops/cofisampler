@@ -672,6 +672,18 @@ The engine has **no bearing on the published file**. Whatever produces the WAV,
 `render` muxes AAC into the MP4 and Opus into the WebM cuts, so Cloudflare and
 LinkedIn cannot tell the difference. Pick on how it sounds.
 
+#### Listing voices and filtering by gender
+
+The browser UI's voice picker lists every available voice, labelled with its
+gender and locale when those facts are published (`af_alloy — female, en-US`).
+A filter lets you narrow the list by gender — or on an engine that publishes no
+gender (like macOS `say`'s 184 voices), the filter stays visible but disabled
+with a clear reason. Gender is never inferred from a voice's name: `unknown` is
+an answer, not a gap, because a misgendered filter is worse than an absent one
+(you filter and never see what it hid). A roster that comes back empty (an
+engine that cannot enumerate itself, like custom ElevenLabs voice ids) shows a
+free-text input for naming a voice instead of a list.
+
 #### `local` — free, and good enough to publish
 
 Defaults to **Kokoro-82M**: Apache-2.0 (so commercial use is genuinely

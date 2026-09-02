@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Commands
 
 ```bash
-npm test                              # the whole suite (~1491 tests, node:test)
+npm test                              # the whole suite (1601 tests, node:test)
 npm run typecheck                     # tsc --checkJs over the policy path
 node --test core/fit.test.mjs         # one file
 node --test --test-name-pattern "shortening" core/fit.test.mjs   # one test
@@ -85,6 +85,19 @@ name, available(config), unavailableReason(config), <do the thing>(...)
 `resolveX(requested, config, extra)` takes a name or `'auto'`, and **throws
 naming the fix rather than silently falling back** — a run that quietly used the
 free voice instead of the paid one ships a public video in the wrong voice.
+
+### Voice rosters include gender and locale
+
+Every provider's `voices()` now returns `{ id, gender, locale }[]` instead of `string[]`.
+`gender` is `'female'` | `'male'` | `'unknown'`; `locale` is BCP-47 (`en-US`) or `null`.
+**Gender is never inferred from a voice's name.** Kokoro's ids contain both facts
+(`af_heart`), so they are readable without a list. macOS `say` ships 184 voices named
+only — guessing gender from "Alice" or "Soumya" would be confident and wrong, and
+a misgendered filter is worse than an absent one (the user will filter and never see
+what it hid). `core/tts/voice-info.test.mjs` pins every `say` voice to `'unknown'` so
+a future name table turns the test red. Cloud engines publish neither fact and carry
+both as `'unknown'`. `unknown` is an answer, not a gap — the same as an empty roster
+meaning "name one yourself".
 
 `core/llm/` is the one all model calls go through; nothing else names a vendor.
 `compatible.mjs` (any OpenAI-shaped `/chat/completions`) is tried *before* the
