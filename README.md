@@ -735,6 +735,20 @@ Each line may borrow the silence of any beat after it that says nothing, so
 built against the old times would drift. `render` refuses a narration track
 built against a different-length base rather than muxing one that would desync.
 
+### Trying a new voice
+
+`revoice` re-narrates and re-renders without re-capturing — it turns the handle on
+a finished cut:
+
+```bash
+cofisample revoice --profile P --voice nova          # try it (seconds, mp4 only)
+cofisample revoice --profile P --voice nova --save   # keep it
+```
+
+No re-capture means the cut is fixed, so the drift guard `render.sh` uses (narration
+length vs. video length) is satisfied by construction. `--save` writes the voice into
+the profile only after the render succeeds.
+
 ## A person in the corner
 
 A webcam clip can be composited into a corner of the frame, always on, moving

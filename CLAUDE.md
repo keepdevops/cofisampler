@@ -19,6 +19,7 @@ node cli.mjs <command> [flags]        # same CLI without the shell wrapper
 ./scripts/cofisample up serve            # preview player for the current profile
 
 ./scripts/cofisample tour --url U --third-party   # tour a site you do not own
+./scripts/cofisample revoice --profile P --voice V   # swap the voice, no re-capture
 ```
 
 Requires Node >= 18, a Chromium (Playwright cache or local Chrome, found
@@ -64,6 +65,13 @@ longer match `beats.json`.
 Preserve this pattern when adding a stage. A silent mismatch here produces a
 video whose captions are desynced or whose picture is truncated to the length of
 a leftover audio track — and it looks like a success.
+
+`revoice` is `narrate` + `render` over a `work/` it reads and never writes, so
+the drift guard in `render.sh` is satisfied by construction rather than
+bypassed — the new narration is measured against the same cut the old one was.
+It renders mp4 only unless `--all`; WebM and AV1 are for publishing, which is
+`build`. `--save` writes the voice into the profile, and only after the render
+succeeds.
 
 ## The seam repeated four times
 
