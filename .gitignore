@@ -33,3 +33,13 @@ __pycache__/
 # is selected — including the live webcam preview in the narration panel — so
 # they are machine output, never something to commit.
 .claude/skills/run-cofisample/out/
+
+# The wizard's per-profile voice override. Machine state (which engines this
+# machine has, how fast you like it read), not part of the profile it sits in.
+profiles/*/.cofisample-voice
+.cofisample-voice
+
+# A third-party tour keeps a browser profile beside the app profile so a second
+# visit looks like a second visit. Cookies and history are not source, and the
+# consent decision in there is the operators own.
+profiles/*/browser-profile/

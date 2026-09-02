@@ -24,6 +24,7 @@ import { installCursor } from './cursor.mjs';
 import { resolveActions } from '../actions/builtin.mjs';
 import { collectCopy } from './evidence.mjs';
 import { collectControls } from './probe-controls.mjs';
+import { collectorArgs } from './descriptor.mjs';
 import { offeredControls } from './repair.mjs';
 import { timelineFields } from './beats-schema.mjs';
 import { fingerprint, compareFingerprint, hasEvidence } from './fingerprint.mjs';
@@ -94,7 +95,14 @@ export async function runCapture(profile, opts = {}) {
   if (profile.preflight) await profile.preflight({ url, log });
 
   const { browser, context, page, startedAt } = await launchRecorder(
-    video, out, log, { storageState: profile.storageState },
+    video, out, log, {
+      storageState: profile.storageState,
+      kind: profile.kind,
+      // Kept beside the profile, not in work/: work/ is cleared between runs
+      // and a session that does not survive that is not a session. Ignored
+      // unless kind is third-party — see core/browser.mjs.
+      userDataDir: join(profile.dir, 'browser-profile'),
+    },
   );
 
   // `gaps` collects unwatchable stretches (a beat that had to wait on the app,
@@ -201,7 +209,12 @@ export async function runCapture(profile, opts = {}) {
         // is what stops a repair inventing a plausible one that matches nothing.
         let offers = [];
         try {
-          offers = offeredControls(await page.evaluate(collectControls, 8));
+          // collectorArgs(), not a bare 8: the collector destructures its
+          // argument, so a number arrives as no schema and no helpers and it
+          // refuses by design — every repair then reported "could not read
+          // what the page offers", which reads like a dead page.
+          offers = offeredControls(
+            await page.evaluate(collectControls, collectorArgs({ maxPerKind: 8 })));
         } catch (probeErr) {
           log(`  ⚠ could not read what the page offers: ${probeErr.message}`);
         }
