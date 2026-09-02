@@ -125,19 +125,28 @@ The existing read-only `provider/voice` status line becomes a control:
 
 `core/server-run.mjs`'s `OPTIONS` is the browser's allowlist: values become
 `spawn` argv, and a test asserts every option a stage declares has an entry. So
-`provider` and `voice` each get a validator that **refuses** rather than clamps
-or drops.
+the `revoice` stage needs a `STAGES` entry and `OPTIONS` entries for `save` and
+`all`, each **refusing** rather than clamping or dropping.
 
-The voice validator is:
+**Corrected after checking the code.** An earlier draft of this spec said
+`provider` and `voice` needed validators written, with a tighter regex
+(`/^[A-Za-z0-9_][\w-]{0,63}$/`) to stop a leading hyphen becoming a flag. Both
+claims are wrong:
 
-```js
-/^[A-Za-z0-9_][\w-]{0,63}$/
-```
+- `provider` and `voice` validators already exist (`core/server-run.mjs` ~160–163)
+  and the `narrate` stage already lists both.
+- The leading-hyphen trap is already handled. `plain` is
+  `typeof v === 'string' && v.length > 0 && !v.startsWith('-')` — it refuses that
+  shape explicitly.
 
-**not** `/^[\w-]+$/`. A `-` inside the character class lets a leading hyphen
-through, and a value beginning with `-` becomes a flag to `spawn`. Voice ids like
-`af_heart` need the underscores, so this is exactly the place someone reaches for
-the loose version — it is the documented trap in CLAUDE.md, met head on.
+Adopting the tighter regex would have **replaced a working validator with one
+that rejects legitimate voice ids** for containing characters outside `[\w-]`.
+The only real gap is an unbounded length, so `voice` gains a 64-character
+ceiling and nothing else.
+
+The lesson is worth keeping: the trap CLAUDE.md documents is real, and the
+instinct to harden was right — but the check is to read the validator before
+rewriting it, not to assume the documented mistake was made here.
 
 ## Testing
 
