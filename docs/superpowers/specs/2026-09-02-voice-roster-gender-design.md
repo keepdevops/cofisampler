@@ -16,7 +16,7 @@ Measured on this machine, not assumed:
 |---|---|---|---|
 | Kokoro (`local`) | 54 | **derivable, 54/54** | derivable |
 | macOS `say` | 184 | **not published** | published |
-| OpenAI (`cloud`) | 6 | not published | not published |
+| OpenAI (`cloud`) | 10 | not published | not published |
 | ElevenLabs (`cloud`) | varies | API only, over the network | API only |
 
 Kokoro ids are `<lang><gender>_<name>`. Every prefix present here — `af am bf bm
