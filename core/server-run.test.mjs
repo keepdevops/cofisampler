@@ -277,3 +277,22 @@ test('a dropped tab is named, a finished stage is not killed again', () => {
   assert.equal(dropReason({ finished: true, killed: false }), null);
   assert.equal(dropReason({ finished: false, killed: true }), null);
 });
+
+// ── revoice ────────────────────────────────────────────────────────────────
+
+test('the browser may run revoice, with the voice options', () => {
+  assert.ok(STAGES.revoice);
+  for (const o of ['provider', 'voice', 'rate', 'save', 'all']) {
+    assert.ok(STAGES.revoice.opts.includes(o), `revoice should accept ${o}`);
+  }
+});
+
+test('a voice that would become a flag is refused, not cleaned up', () => {
+  // The documented trap: a `-`-leading value must never reach spawn's argv.
+  assert.equal(typeof OPTIONS.voice('--profile'), 'string');   // a reason, not argv
+  assert.deepEqual(OPTIONS.voice('af_heart'), ['--voice', 'af_heart']);
+});
+
+test('an absurdly long voice is refused', () => {
+  assert.equal(typeof OPTIONS.voice('a'.repeat(300)), 'string');
+});

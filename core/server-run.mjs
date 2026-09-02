@@ -70,6 +70,15 @@ export const STAGES = {
   // `build` — see cli.mjs.
   script: { argv: ['script'], opts: ['writer', 'llm', 'llm-url', 'llm-model', 'settle', 'dry-run'] },
   fit: { argv: ['fit'], opts: ['target', 'dry-run'] },
+  // Revoice an existing cut in new provider/voice/rate choices. Wipe and
+  // re-narrate without re-capturing or re-rendering. The `save` flag is for
+  // the panel to tell the CLI it may overwrite the .m4a and .srt in place;
+  // `all` tells it to drop every beat without an explicit narration and ask the
+  // writer for a new one (otherwise the panel picks which beats to revoice).
+  revoice: {
+    argv: ['revoice'],
+    opts: ['provider', 'voice', 'rate', 'save', 'all'],
+  },
   // The camera-facing pair. `present` takes over the screen with a fullscreen
   // browser, which is why it is not part of `build` and gets its own button.
   //
@@ -158,13 +167,22 @@ export const OPTIONS = {
 
   // ── narrate ──────────────────────────────────────────────────────────────
   provider: oneOf('provider', ['say', 'local', 'cloud', 'auto']),
-  // A voice name belongs to an engine and is otherwise free text, so the only
-  // check that can be made is that it is not a flag.
-  voice: (v) => (plain(v) ? ['--voice', v] : `wants a voice name (got "${v}")`),
+  // A voice name belongs to an engine and is otherwise free text. plain() already
+  // refuses a leading '-', which is the one that turns a value into a flag. The
+  // bound is only so an absurd string cannot reach argv.
+  voice: (v) => (plain(v) && v.length <= 64
+    ? ['--voice', v] : `wants a voice name of 64 characters or fewer (got "${v}")`),
   rate: intIn('rate', 60, 400),
   'max-tempo': numIn('max-tempo', 1, 2),
   asr: oneOf('asr', ['local', 'cloud', 'auto', 'none']),
   'asr-model': path('asr-model'),
+
+  // ── revoice ──────────────────────────────────────────────────────────────
+  // Whether the CLI may overwrite the narration and caption files in place.
+  save: bool('save'),
+  // Whether to drop every beat without an explicit narration and ask the writer
+  // for a new one, rather than only revoicing the beats the panel picked.
+  all: bool('all'),
 
   // ── script ───────────────────────────────────────────────────────────────
   llm: oneOf('llm', ['compatible', 'anthropic', 'openai', 'auto']),
