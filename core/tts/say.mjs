@@ -55,6 +55,21 @@ export function voices() {
 }
 
 /**
+ * The "not installed" hint for a failed synthesis — pulled out of synthesize()
+ * so it can be tested without actually failing `say`. `voices()` returns
+ * `{ id, gender, locale }` objects (it used to return plain names), so this
+ * must compare and render `.id`, never the object itself — `installed.includes(voice)`
+ * is always false against objects and `.join(', ')` on them prints
+ * "[object Object]", which is exactly what shipped before this was split out.
+ */
+export function missingVoiceHint(installed, voice) {
+  if (!installed.length || installed.some((v) => v.id === voice)) return '';
+  return `\n  "${voice}" is not installed. Available: ` +
+    `${installed.slice(0, 12).map((v) => v.id).join(', ')}…` +
+    '\n  Add voices in System Settings → Accessibility → Spoken Content.';
+}
+
+/**
  * Speak one line to a mono 48kHz WAV.
  *
  * @param opts { text, voice, rate, outPath }
@@ -72,11 +87,7 @@ export async function synthesize(opts) {
     throw new Error(`tts(say): could not run say — ${said.error.message}`);
   }
   if (said.status !== 0) {
-    const installed = voices();
-    const hint = installed.length && !installed.includes(voice)
-      ? `\n  "${voice}" is not installed. Available: ${installed.slice(0, 12).join(', ')}…` +
-        '\n  Add voices in System Settings → Accessibility → Spoken Content.'
-      : '';
+    const hint = missingVoiceHint(voices(), voice);
     throw new Error(
       `tts(say): failed on "${text.slice(0, 40)}…" — ${(said.stderr || '').trim()}${hint}`);
   }

@@ -40,10 +40,18 @@ export function filterVoices(voices, gender) {
  * absence.
  */
 export function genderState(voices) {
-  const known = (voices || []).some((v) => v.gender === 'female' || v.gender === 'male');
-  return known
-    ? { inert: false, reason: null }
-    : { inert: true, reason: 'this engine does not publish voice genders' };
+  const roster = voices || [];
+  const known = roster.some((v) => v.gender === 'female' || v.gender === 'male');
+  if (known) return { inert: false, reason: null };
+  if (roster.length === 0) {
+    // Empty is a different fact than "no genders": it means this engine
+    // cannot enumerate its voices at all (ElevenLabs ids, for one), and the
+    // free-text input's own placeholder already says so. Asserting "does not
+    // publish genders" here would be a claim about a roster that was never
+    // seen — so this carries no reason, and the caller leaves the note blank.
+    return { inert: true, reason: null };
+  }
+  return { inert: true, reason: 'this engine does not publish voice genders' };
 }
 
 /**
@@ -77,8 +85,29 @@ export function voiceOptions(report) {
       // just disabled, not also asking for a name nobody can use yet.
       freeText: !disabled && voices.length === 0,
       voices,
+      // Carried through so the picker can preselect the engine's own default
+      // instead of guessing (see selectedVoiceId) — dropping this is what let
+      // Re-voice silently override `say`'s Samantha with the alphabetically
+      // first installed voice.
+      defaultVoice: p.defaultVoice ?? null,
     };
   });
+}
+
+/**
+ * Which voice id, if any, the select should preselect.
+ *
+ * Preferring the engine's own default over "just pick the first one" is the
+ * whole fix: before voices carried gender, an untouched free-text input sent
+ * nothing and the provider's own default voice was used. Picking `shown[0]`
+ * instead silently changed the voice a plain Re-voice produces. When the
+ * roster does not contain the default (or there is no default, or gender
+ * filtering excluded it), this returns null rather than guessing — an empty
+ * selection means "let the engine decide", the old behaviour.
+ */
+export function selectedVoiceId(roster, defaultVoiceId) {
+  if (!defaultVoiceId) return null;
+  return roster.some((v) => v.id === defaultVoiceId) ? defaultVoiceId : null;
 }
 
 /**
@@ -139,7 +168,7 @@ export async function loadVoicePicker() {
       const gs = genderState(roster);
       genderSel.disabled = gs.inert;
       if (gs.inert) genderSel.value = 'any';
-      if (genderNote) genderNote.textContent = gs.inert ? gs.reason : '';
+      if (genderNote) genderNote.textContent = gs.inert ? (gs.reason || '') : '';
     }
 
     const shown = filterVoices(roster, genderSel?.value);
@@ -157,7 +186,11 @@ export async function loadVoicePicker() {
         opt.value = v.id; // value is the bare id — what --voice actually takes
         voiceSelect.append(opt);
       }
-      if (shown[0]) voiceSelect.value = shown[0].id;
+      // Preselect the engine's own default when the (possibly
+      // gender-filtered) roster still contains it; otherwise leave nothing
+      // selected rather than guessing — see selectedVoiceId.
+      const preselect = selectedVoiceId(shown, chosen?.defaultVoice);
+      voiceSelect.value = preselect || '';
     }
     voiceInput.hidden = useSelect;
     voiceInput.placeholder = chosen?.freeText

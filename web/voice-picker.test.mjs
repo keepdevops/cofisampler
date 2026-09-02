@@ -11,7 +11,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { voiceOptions, filterVoices, genderState, voiceLabel } from './voice-picker.js';
+import { voiceOptions, filterVoices, genderState, voiceLabel, selectedVoiceId } from './voice-picker.js';
 
 test('an unavailable provider is offered but marked, with its reason', () => {
   const out = voiceOptions({ providers: [
@@ -43,6 +43,38 @@ test('an engine that lists a roster is not free-text and keeps its voices', () =
 test('a missing report is an empty picker, not a throw', () => {
   assert.deepEqual(voiceOptions({}), []);
   assert.deepEqual(voiceOptions(undefined), []);
+});
+
+test('voiceOptions carries the provider default voice through', () => {
+  const out = voiceOptions({ providers: [
+    { name: 'say', available: true, reason: '', voices: ['Daniel', 'Samantha'], defaultVoice: 'Samantha' },
+    { name: 'cloud', available: true, reason: '', voices: [], defaultVoice: 'alloy' },
+  ] });
+  assert.equal(out.find((o) => o.value === 'say').defaultVoice, 'Samantha');
+  assert.equal(out.find((o) => o.value === 'cloud').defaultVoice, 'alloy');
+});
+
+test('voiceOptions defaults to null when the report carries no default', () => {
+  const out = voiceOptions({ providers: [{ name: 'say', available: true, reason: '', voices: [] }] });
+  assert.equal(out[0].defaultVoice, null);
+});
+
+test('selectedVoiceId prefers the engine default over the first entry', () => {
+  // This is the regression itself: preselecting shown[0] instead of the
+  // provider's own default silently swapped a `say` narration from
+  // Samantha to whichever installed voice sorts first (Albert).
+  const roster = [
+    { id: 'Albert', gender: 'unknown', locale: 'en-US' },
+    { id: 'Samantha', gender: 'unknown', locale: 'en-US' },
+  ];
+  assert.equal(selectedVoiceId(roster, 'Samantha'), 'Samantha');
+});
+
+test('selectedVoiceId picks nothing when the default is absent, not a guess', () => {
+  const roster = [{ id: 'Albert', gender: 'unknown', locale: 'en-US' }];
+  assert.equal(selectedVoiceId(roster, 'Samantha'), null);
+  assert.equal(selectedVoiceId(roster, null), null);
+  assert.equal(selectedVoiceId([], 'Samantha'), null);
 });
 
 const V = [
@@ -78,7 +110,13 @@ test('a mixed roster is not inert', () => {
 });
 
 test('an empty roster is inert without pretending to know why', () => {
-  assert.equal(genderState([]).inert, true);
+  // Empty means "this engine cannot enumerate its voices at all" — a
+  // different fact than "publishes no genders", which is the reason a
+  // roster like say's 184 unknowns gets. Conflating the two is what put a
+  // false claim beside ElevenLabs' free-text input.
+  const state = genderState([]);
+  assert.equal(state.inert, true);
+  assert.equal(state.reason, null);
 });
 
 test('voiceLabel states gender and locale, never hiding an unknown', () => {
