@@ -58,6 +58,20 @@ export function gainFor(measuredLufs, target = TARGET_LUFS) {
 }
 
 /**
+ * The gain to apply, and whether the clamp had to bind.
+ *
+ * `gainFor` alone cannot say the second thing, and a correction that stopped
+ * short is worth hearing about: the clip is still off-level, and the only
+ * fix is a better recording or a different voice. Reported per line rather
+ * than summarised, the same way an overrunning line is.
+ */
+export function levelFor(measuredLufs, target = TARGET_LUFS) {
+  const gain = gainFor(measuredLufs, target);
+  const wanted = Number.isFinite(measuredLufs) ? target - measuredLufs : 0;
+  return { gain, clamped: Math.abs(wanted) > MAX_GAIN_DB };
+}
+
+/**
  * The integrated loudness in ffmpeg's ebur128 output.
  *
  * The LAST `I:` is the figure for the whole clip — ebur128 prints a running

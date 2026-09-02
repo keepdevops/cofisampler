@@ -24,7 +24,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { basename, join } from 'node:path';
 import { cuesFromTimeline, sidecarCues, toSrt, toVtt } from './subtitles.mjs';
 import {
-  probeDuration, fitTempo, applyTempo, assembleTrack, TAIL_GAP, measureLoudness, gainFor,
+  probeDuration, fitTempo, applyTempo, assembleTrack, TAIL_GAP, measureLoudness, levelFor,
 } from './audio.mjs';
 import { resolveProvider } from './tts/index.mjs';
 import { runPresenterNarration } from './presenter-audio.mjs';
@@ -253,11 +253,17 @@ export async function runNarrate(opts = {}) {
   const mixed = isMixed(planned.map((p) => p.speaker));
   if (mixed) log('  ▸ levelling each line to -16 LUFS — this cut mixes voices');
 
+  const underLevel = [];
+
   for (const [i, { cue, speaker, rawPath }] of planned.entries()) {
     const spoken = probeDuration(rawPath);
     const fit = fitTempo(spoken, room[i], maxTempo);
 
-    const gain = mixed ? gainFor(measureLoudness(rawPath)) : 0;
+    // measureLoudness only runs when mixed — a single-voice run never spawns
+    // the extra ffmpeg pass, never sees a non-null measurement, and so gets
+    // gain=0/clamped=false from levelFor without a branch of its own here.
+    const measured = mixed ? measureLoudness(rawPath) : null;
+    const { gain, clamped } = levelFor(measured);
 
     // The fitted clip is keyed on the tempo (and, once mixed, the gain) too,
     // so changing --max-tempo — or levelling for the first time — does not
@@ -276,8 +282,15 @@ export async function runNarrate(opts = {}) {
       provider: speaker.provider, voice: speaker.voice,
       spoken: Number(spoken.toFixed(3)), room: Number(room[i].toFixed(3)),
       tempo: fit.factor, overrun: fit.overrun,
+      // gain is only meaningful once a run is mixing voices, so a
+      // single-voice narration.json keeps exactly the shape it had before
+      // levelling existed. gainClamped is present only when it fired, so a
+      // normal run's report does not grow a field of falses.
+      ...(mixed ? { gain } : {}),
+      ...(clamped ? { gainClamped: true } : {}),
     });
     if (!fit.fits) tight.push(report.at(-1));
+    if (clamped) underLevel.push({ id: cue.id, measured });
   }
   sweep(clipDir, keep);
 
@@ -304,6 +317,15 @@ export async function runNarrate(opts = {}) {
         `${r.tempo}× speed`);
     log(`      cut about ${cut} of its ${words} words, or set "narration" on this beat ` +
         'in beats.json');
+  }
+
+  // A clip more than 12 dB under target still ships under-corrected — the
+  // clamp in levelFor protects against amplifying room noise, but that means
+  // the fix stopped short, and nothing else would say so short of listening
+  // to the finished mix. Reported per beat, the same as an overrunning line.
+  for (const u of underLevel) {
+    log(`  ⚠ ${String(u.id).padEnd(12)} measured ${u.measured.toFixed(1)} LUFS — still under ` +
+        `-16 LUFS after the +12 dB clamp; re-record the line or use a different voice`);
   }
 
   const audioPath = join(work, NARRATION_AUDIO);

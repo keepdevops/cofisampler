@@ -10,7 +10,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { gainFor, parseIntegratedLufs } from './audio.mjs';
+import { gainFor, levelFor, parseIntegratedLufs } from './audio.mjs';
 
 test('a quiet clip is brought up to the target', () => {
   // Kokoro measured 5.7 dB under say on the same lines. Without this, how
@@ -53,4 +53,18 @@ test('the integrated loudness is read from ffmpeg\'s summary', () => {
 test('unreadable ffmpeg output is null, never a guessed level', () => {
   assert.equal(parseIntegratedLufs(''), null);
   assert.equal(parseIntegratedLufs('ffmpeg: no such file'), null);
+});
+
+test('an ordinary correction is not reported as clamped', () => {
+  assert.deepEqual(levelFor(-21.7, -16), { gain: 5.7, clamped: false });
+});
+
+test('a clip needing more than the clamp allows is reported as clamped', () => {
+  // -41.8 LUFS wants +25.8 dB; the clamp caps it at +12, and that shortfall
+  // is exactly what a listener would notice and nothing today would explain.
+  assert.deepEqual(levelFor(-41.8, -16), { gain: 12, clamped: true });
+});
+
+test('an unmeasurable clip is not clamped — nothing was attempted', () => {
+  assert.deepEqual(levelFor(null, -16), { gain: 0, clamped: false });
 });
