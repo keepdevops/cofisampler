@@ -35,7 +35,7 @@ hc_srv_port() {
   case "$1" in
     web)   echo "${COFISAMPLE_WEB_PORT:-4180}" ;;
     serve) echo "${COFISAMPLE_SERVE_PORT:-4173}" ;;
-    llm)   echo "${COFISAMPLE_LLAMA_PORT:-8080}" ;;
+    llm)   echo "${COFISAMPLE_LLAMA_PORT:-8085}" ;;
   esac
 }
 hc_srv_pattern() {
@@ -68,9 +68,14 @@ hc_llama_bin() {
     command -v llama-server
     return
   fi
-  local fallback="$HOME/llama.cpp/build/bin/llama-server"
-  [ -x "$fallback" ] || hc_die "llama-server not found. Install llama.cpp, or set COFISAMPLE_LLAMA_BIN."
-  echo "$fallback"
+  local c
+  for c in \
+    /Users/Shared/llama/llama.cpp-master/build/bin/llama-server \
+    "$HOME/llama.cpp/build/bin/llama-server"
+  do
+    if [ -x "$c" ]; then echo "$c"; return; fi
+  done
+  hc_die "llama-server not found. Install llama.cpp, or set COFISAMPLE_LLAMA_BIN."
 }
 
 hc_llama_model() {
@@ -81,9 +86,10 @@ hc_llama_model() {
   fi
   local c
   for c in \
-    "$HOME/test-llama/models/Meta-Llama-3.1-8B-Instruct-Q8_0.imatrix.gguf" \
-    "$HOME/agent-smith/models/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf" \
-    "$HOME/agent-smith/models/phi-4-Q5_K_M.gguf"
+    /Users/Shared/llama/models/medium/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf \
+    "$HOME/test-llama/models/Meta-Llama-3.1-8B-Instruct-Q8_0.gguf" \
+    "$HOME/test-llama/models/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf" \
+    "$HOME/agent-smith/models/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf"
   do
     if [ -f "$c" ]; then echo "$c"; return; fi
   done
@@ -169,9 +175,14 @@ hc_up() {
       hc_info "▸ llama.cpp  $bin"
       hc_info "    model    $model"
       # -ngl 99: Metal on Apple Silicon. --host 127.0.0.1: this is a local writer,
-      # not something to expose. Port 8080 is llama.cpp's own default — not :9000
-      # (matrix-safe).
-      nohup "$bin" --host 127.0.0.1 --port "$port" -m "$model" -ngl 99 \
+      # not something to expose. Default port is 8085 — that is where this
+      # machine already serves Llama-3.1-8B-Instruct. :8080 is llama.cpp's
+      # empty default and :9000 is matrix-safe.
+      # -c 8192: Llama 3.1 defaults to 131k ctx and the KV cache OOMs/kills the
+      # process after HTTP already bound — `up` then reports success and :8080 is
+      # dead. llama.cpp binds the port before the GGUF is loaded, so readiness
+      # is /health 200, not /v1/models.
+      nohup "$bin" --host 127.0.0.1 --port "$port" -m "$model" -ngl 99 -c 8192 --parallel 1 \
         >"$log" 2>&1 &
       ;;
     *) hc_die "unknown server \"$which\" — one of: web, serve, llm" ;;
@@ -184,7 +195,7 @@ hc_up() {
   # success. The port may not be the one asked for: core/listen.mjs moves off a
   # busy default, so the log is the authority on where it landed.
   local i max=10
-  [ "$which" = llm ] && max=40
+  [ "$which" = llm ] && max=90
   for i in $(seq 1 "$max"); do
     if ! kill -0 "$pid" 2>/dev/null; then
       hc_warn "✗ $(hc_srv_label "$which") exited immediately:"
@@ -194,17 +205,19 @@ hc_up() {
       # Node prints the offending source line and a caret before the message,
       # then a stack after it. The useful part is the message and the couple of
       # lines under it, so start there rather than at either end of the file.
-      if grep -qE '^(cofisample:|listen:|Error:)' "$log"; then
-        grep -A3 -m1 -E '^(cofisample:|listen:|Error:)' "$log" \
+      if grep -qE 'failed to load model|unknown model architecture|^(cofisample:|listen:|Error:)' "$log"; then
+        grep -A2 -m1 -E 'failed to load model|unknown model architecture|^(cofisample:|listen:|Error:)' "$log" \
           | sed -E 's/^Error: //' | sed 's/^/    /'
       else
-        sed 's/^/    /' "$log" | head -6
+        sed 's/^/    /' "$log" | tail -12
       fi
       rm -f "$(hc_pidfile "$which")"
       return 1
     fi
     if [ "$which" = llm ]; then
-      if curl -sS -o /dev/null --max-time 1 "http://127.0.0.1:$port/v1/models" 2>/dev/null; then break; fi
+      # 200 only after the GGUF is in memory. 503 while loading is not ready.
+      code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 1 "http://127.0.0.1:$port/health" 2>/dev/null || echo 000)"
+      if [ "$code" = 200 ]; then break; fi
     elif grep -qE 'https?://' "$log" 2>/dev/null; then break; fi
     sleep 0.4
   done

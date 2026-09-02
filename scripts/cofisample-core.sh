@@ -307,7 +307,7 @@ Other:
 
   Long-running servers (these outlive the terminal you start them from):
   up [web|serve|llm]  start one detached, and say where it landed
-                      llm starts llama-server on :8080 with COFISAMPLE_LLAMA_MODEL
+                      llm starts llama-server on :8085 with COFISAMPLE_LLAMA_MODEL
                       (or Llama-3.1-8B-Instruct if that GGUF is on this machine)
   stop [web|serve|llm] stop it — all of them if you name none
   servers | ps        what is running
@@ -326,7 +326,7 @@ Profile resolution:
   --profile DIR  >  $COFISAMPLE_PROFILE  >  .cofisample-profile  >  ./profile.mjs
 
 Examples:
-  ./scripts/cofisample up llm                           # llama.cpp on :8080
+  ./scripts/cofisample up llm                           # llama.cpp on :8085
   ./scripts/cofisample up web
   ./scripts/cofisample init --url http://localhost:5173    # connect any app
   ./scripts/cofisample profile ~/myapp/hero-video          # remember one
