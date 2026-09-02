@@ -25,6 +25,7 @@ import { copyFileSync, existsSync, writeFileSync } from 'node:fs';
 import { exploreApp, DEFAULT_MAX_SCREENS } from './explore.mjs';
 import { DRIVER_NAMES, driverNamed } from './driver/index.mjs';
 import { planTour } from './plan.mjs';
+import { analysisMarkdown } from './analysis.mjs';
 import { recall, remember } from './learned-cycle.mjs';
 import { rottenStrategies } from './learned-records.mjs';
 import { index as indexKnowledge } from './knowledge/retrieve.mjs';
@@ -320,6 +321,11 @@ export async function tourCommand(opts = {}) {
   return {
     beats, notes, screens, pacing, name, title: productTitle, dropped,
     seconds: estimate(beats, pacing).seconds,
+    // The written read of the site, from data the walk already collected and
+    // the planner discards. Returned rather than written here for the same
+    // reason the profile is: cli.mjs owns the filesystem, and this stays
+    // testable without one.
+    analysis: analysisMarkdown({ name, url: flags.url, screens, skipped, policy: { refuse, kind } }),
   };
 }
 

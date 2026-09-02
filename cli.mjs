@@ -24,7 +24,7 @@
  */
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadProfile } from './core/profile.mjs';
@@ -296,6 +296,19 @@ async function main() {
         flags,
         { port: flags['bridge-port'] }),
     });
+
+    // The written read, beside the video it describes. Never fatal: the profile
+    // and beats are the primary artifacts and a failed write of the secondary
+    // one must not lose a completed walk — but loud, because a silent absence
+    // reads as "this site had nothing to say".
+    try {
+      const analysisPath = join(scaffolded.dir, 'dist', 'analysis.md');
+      mkdirSync(dirname(analysisPath), { recursive: true });
+      writeFileSync(analysisPath, out.analysis);
+      log(`\u2713 wrote ${analysisPath}`);
+    } catch (err) {
+      log(`  \u26a0 could not write the analysis: ${err.message}`);
+    }
     const entry = addApp(scaffolded.dir, out.name);
     log(`✓ registered "${entry.name}" — ${entry.dir}`);
     log('');
