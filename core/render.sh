@@ -50,6 +50,7 @@ AV1_CRF=40
 AV1_PRESET=6
 AUDIO=""
 NO_AUDIO=0
+MP4_ONLY=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -60,6 +61,10 @@ while [[ $# -gt 0 ]]; do
     --audio)  AUDIO="$2"; shift 2 ;;
     --no-audio) NO_AUDIO=1; shift ;;
     --no-av1) AV1=0; shift ;;
+    # Only the mp4. `revoice` renders this way by default: the mp4 is what you
+    # watch to judge a voice, and WebM + AV1 are for publishing, which is
+    # `build`. Skipping them is most of what makes a re-voice seconds.
+    --mp4-only) MP4_ONLY=1; AV1=0; shift ;;
     --av1-crf) AV1_CRF="$2"; shift 2 ;;
     --av1-preset) AV1_PRESET="$2"; shift 2 ;;
     # The header block IS the help text. Printed as "every comment line from 2
@@ -278,12 +283,16 @@ ffmpeg -hide_banner -loglevel warning -stats -y \
 # ── WebM (VP9) ───────────────────────────────────────────────────────────────
 # Re-encode from the composited MP4, not from base+overlays again: identical
 # pixels, one composite pass instead of two.
-echo "▸ encoding dist/hero.webm"
-ffmpeg -hide_banner -loglevel warning -stats -y \
-  -i "$DIST/hero.mp4" "${WEBM_AUDIO[@]}" \
-  -c:v libvpx-vp9 -crf 32 -b:v 0 -row-mt 1 -deadline good -cpu-used 2 \
-  -pix_fmt yuv420p \
-  "$DIST/hero.webm"
+if [[ "$MP4_ONLY" == "1" ]]; then
+  echo "▸ mp4 only — skipping hero.webm and the AV1 pass"
+else
+  echo "▸ encoding dist/hero.webm"
+  ffmpeg -hide_banner -loglevel warning -stats -y \
+    -i "$DIST/hero.mp4" "${WEBM_AUDIO[@]}" \
+    -c:v libvpx-vp9 -crf 32 -b:v 0 -row-mt 1 -deadline good -cpu-used 2 \
+    -pix_fmt yuv420p \
+    "$DIST/hero.webm"
+fi
 
 # ── AV1 (SVT-AV1) ────────────────────────────────────────────────────────────
 # The smallest output, and not a quality trade: measured on this UI content, AV1

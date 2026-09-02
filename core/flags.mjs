@@ -165,6 +165,10 @@ export const COMMANDS = {
       offset: { type: 'number', arg: 'N', doc: 'shift every caption by N seconds', forward: true },
       loop: { type: 'boolean', doc: 'trim the outro for a seamless loop', forward: true },
       'no-av1': { type: 'boolean', doc: 'skip the AV1 pass', forward: true },
+      // Judging a re-voiced narration only needs the mp4; WebM and AV1 are the
+      // publishing cuts `build` makes. Skipping them is most of what makes a
+      // re-voice seconds instead of minutes.
+      'mp4-only': { type: 'boolean', doc: 'encode only hero.mp4 (skip WebM and AV1)', forward: true },
       'av1-crf': { type: 'number', arg: 'N', doc: 'AV1 quality (lower is bigger)', forward: true },
       'av1-preset': { type: 'number', arg: 'N', doc: 'AV1 speed/size tradeoff', forward: true },
     },

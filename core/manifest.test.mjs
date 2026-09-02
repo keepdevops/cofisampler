@@ -60,6 +60,20 @@ test('an encode that was not produced is omitted, not listed', () => {
   }
 });
 
+test('a mp4-only render is described without inventing the cuts it skipped', () => {
+  // render --mp4-only never produces hero.webm or hero.av1.webm; the manifest
+  // must not claim them just because a full render usually leaves them behind.
+  const f = fixture({ 'hero.mp4': 'x' });
+  try {
+    const m = buildManifest(f);
+    const files = m.sources.map((s) => s.src);
+    assert.deepEqual(files, ['hero.mp4']);
+    assert.equal(files.includes('hero.webm'), false);
+  } finally {
+    rmSync(f.root, { recursive: true, force: true });
+  }
+});
+
 test('poster is only claimed when the file exists', () => {
   const f = fixture({ 'hero.mp4': 'x' });
   try {
