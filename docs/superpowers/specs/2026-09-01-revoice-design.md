@@ -70,6 +70,33 @@ With no `work/base.degapped.mp4` and no `work/timeline.json` there is nothing to
 re-voice — that is a `build`, not a re-voice. It says so and names the command,
 rather than half-running `narrate` against an empty work directory.
 
+## Two places a voice can be remembered, and one reader
+
+Work in flight elsewhere added a terminal voice picker
+(`scripts/cofisample-voice.sh`) that remembers a pick per profile in
+`$PROFILE_DIR/.cofisample-voice`. That is a second place a voice can be chosen,
+and it collided with `--save` writing `profile.mjs`.
+
+**Reconciled 2026-09-01, and already implemented** (`core/voice.mjs`):
+
+| Layer | Means | Committed |
+|---|---|---|
+| `--provider` / `--voice` | this run, typed just now | — |
+| `.cofisample-voice` | this machine, "try it" | no (gitignored) |
+| `profile.mjs` narration | this app, "keep it" | yes |
+
+Precedence is the loudness of the act, and `resolveVoice` in `core/voice.mjs` is
+the only reader. It returns the `source` of every layer, which `doctor` prints.
+
+This maps exactly onto the try/keep distinction `revoice` already draws: the
+wizard writes the sidecar, and **`revoice --save` writes `profile.mjs`** — the
+one that survives a clone. So `--save` keeps the design below unchanged.
+
+The bug this fixed is worth recording: the wizard honoured its override and
+`cofisample build --profile P` ignored it, so the same profile spoke differently
+depending on which door you came through, and the shell was the only thing that
+knew the file existed.
+
 ## `--save`: editing a file nobody has ever edited
 
 Only `scaffold` writes `profile.mjs`, wholesale, at creation. Nothing has edited
