@@ -23,7 +23,9 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { cuesFromTimeline, sidecarCues, toSrt, toVtt } from './subtitles.mjs';
-import { probeDuration, fitTempo, applyTempo, assembleTrack, TAIL_GAP } from './audio.mjs';
+import {
+  probeDuration, fitTempo, applyTempo, assembleTrack, TAIL_GAP, measureLoudness, gainFor,
+} from './audio.mjs';
 import { resolveProvider } from './tts/index.mjs';
 import { runPresenterNarration } from './presenter-audio.mjs';
 import { resolveCast, planSpeakers, collapseCast, castSummary, isMixed } from './cast.mjs';
@@ -243,16 +245,28 @@ export async function runNarrate(opts = {}) {
     log(`  all ${planned.length} line(s) unchanged — reusing cached audio`);
   }
 
+  // Levelled only when the run actually mixes voices. Engines disagree about
+  // level by a lot — the comment on LOUDNORM records Kokoro at 5.7 dB under
+  // `say` — and loudnorm on the MIXED track cannot correct that, because it
+  // moves the whole programme together. A single-voice run skips this
+  // entirely and keeps exactly today's audio (see applyTempo's gainDb=0).
+  const mixed = isMixed(planned.map((p) => p.speaker));
+  if (mixed) log('  ▸ levelling each line to -16 LUFS — this cut mixes voices');
+
   for (const [i, { cue, speaker, rawPath }] of planned.entries()) {
     const spoken = probeDuration(rawPath);
     const fit = fitTempo(spoken, room[i], maxTempo);
 
-    // The fitted clip is keyed on the tempo too, so changing --max-tempo does
-    // not silently reuse a clip squeezed by the previous setting.
-    const fitName = `${basename(rawPath).replace(/\.wav$/, '')}@${fit.factor}.wav`;
+    const gain = mixed ? gainFor(measureLoudness(rawPath)) : 0;
+
+    // The fitted clip is keyed on the tempo (and, once mixed, the gain) too,
+    // so changing --max-tempo — or levelling for the first time — does not
+    // silently reuse a clip squeezed or leveled under a previous setting.
+    const fitName = `${basename(rawPath).replace(/\.wav$/, '')}@${fit.factor}` +
+      `${gain ? `g${gain}` : ''}.wav`;
     const fitPath = join(clipDir, fitName);
     keep.add(fitName);
-    if (!existsSync(fitPath)) applyTempo(rawPath, fitPath, fit.factor);
+    if (!existsSync(fitPath)) applyTempo(rawPath, fitPath, fit.factor, gain);
 
     clips.push({ path: fitPath, start: cue.start });
     report.push({
