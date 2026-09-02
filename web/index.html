@@ -64,6 +64,20 @@
           <button data-stage="narrate" class="ghost">Speak it</button>
           <button data-stage="render" class="ghost">Export</button>
         </div>
+        <!-- Re-voice an existing cut without re-capturing or re-rendering.
+             The provider list comes from /api/voices, which never omits an
+             uninstalled engine — it disables it and says why instead. -->
+        <div class="row wrap" id="voicerow">
+          <label class="pick">Voice provider
+            <select id="voiceprovider" aria-label="Voice provider"><option value="">loading…</option></select>
+          </label>
+          <label class="pick">Voice
+            <input id="voicename" list="voicelist" type="text" placeholder="pick a provider first" autocomplete="off">
+          </label>
+          <datalist id="voicelist"></datalist>
+          <button id="revoice" class="ghost" disabled>Re-voice</button>
+        </div>
+        <p id="voicenote" class="muted small" aria-live="polite"></p>
         <details class="opts" id="llmopts">
           <summary>LLM server (optional)</summary>
           <div id="llmpicks" class="llmpicks"></div>

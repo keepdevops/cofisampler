@@ -17,6 +17,7 @@ import { splitSse } from '../core/llm/chat-parse.mjs';
 import { chosenTarget, lengthLabel, walkSpawnArgs, recutConfirm } from './walk-args.js';
 import { wireHelp } from './help.js';
 import { formatScore } from './score.js';
+import { loadVoicePicker, wireRevoice } from './voice-picker.js';
 
 // ── Apps ────────────────────────────────────────────────────────────────────
 async function fetchApps() {
@@ -201,6 +202,10 @@ async function selectApp(dir) {
   } catch (err) {
     say(`✗ ${err.message}`);
   }
+  // A profile can pin a narration config (a fixed voice, a local engine only)
+  // that changes which providers are usable, so the picker is per-profile,
+  // not loaded once at startup like the LLM scan.
+  await loadVoicePicker();
 }
 
 // ── Status + preview ────────────────────────────────────────────────────────
@@ -600,6 +605,7 @@ loadLlmServers();
 wireAgentChat();
 onAfterRun(refreshStatus);
 wirePresent();
+wireRevoice();
 wireSave();
 wireConnect(loadApps, { refreshList: rebuildPicker });
 wireHelp();
