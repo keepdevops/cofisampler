@@ -13,7 +13,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseVoiceOverride, resolveVoice, voiceToSave } from './voice.mjs';
+import { parseVoiceOverride, resolveVoice, voiceToSave, collapsesCast } from './voice.mjs';
 
 const narration = { provider: 'local', voice: 'af_heart', rate: 170 };
 
@@ -164,4 +164,28 @@ test('voiceToSave: the three outcomes for voice are genuinely distinct', () => {
   assert.strictEqual(chosenNoop.voice, undefined);
   assert.strictEqual(chosenClear.voice, null);
   assert.notStrictEqual(chosenNoop.voice, chosenClear.voice);
+});
+
+test('an explicit --voice collapses the cast', () => {
+  // "Give me the single-voice version" — the fast comparison revoice exists
+  // for. It must be a decision, not an accident, which is why narrate says it
+  // out loud when it happens.
+  assert.equal(collapsesCast({ voice: 'Samantha' }, { provider: 'local', voice: 'af_heart' }), true);
+});
+
+test('--provider onto a different engine collapses the cast', () => {
+  // A cast of Kokoro voices means nothing to `say`; the same reasoning that
+  // makes resolveVoice drop the profile's voice on an engine swap.
+  assert.equal(collapsesCast({ provider: 'say' }, { provider: 'local', voice: 'af_heart' }), true);
+});
+
+test('a plain run keeps the cast', () => {
+  assert.equal(collapsesCast({}, { provider: 'local', voice: 'af_heart' }), false);
+  assert.equal(collapsesCast({ provider: 'local' }, { provider: 'local' }), false);
+});
+
+test('--provider auto is not a choice of engine', () => {
+  // 'auto' is the default the CLI passes when nothing was typed; reading it
+  // as an override would collapse every cast on every plain build.
+  assert.equal(collapsesCast({ provider: 'auto' }, { provider: 'local', voice: 'af_heart' }), false);
 });

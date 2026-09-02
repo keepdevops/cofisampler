@@ -170,3 +170,19 @@ function voiceKeyToWrite(chosen) {
   if (!chosen.voiceFromProfile) return chosen.voice;
   return chosen.providerFromProfile ? undefined : null;
 }
+
+/**
+ * Whether this run's flags flatten a cast to a single voice.
+ *
+ * Mirrors the `overridden` test in core/narrate.mjs's own resolveVoice, and
+ * for the same reason: a voice name belongs to an engine, and a cast of
+ * Kokoro roles means nothing once the run is `say`. Typing a flag is the
+ * loudest thing you can do, so it wins outright — but narrate reports the
+ * collapse, because a conversation silently becoming a monologue is exactly
+ * the class of silent mismatch this module exists to prevent.
+ */
+export function collapsesCast(opts = {}, narration = {}) {
+  if (opts.voice) return true;
+  return Boolean(opts.provider && opts.provider !== 'auto'
+    && narration.provider && opts.provider !== narration.provider);
+}

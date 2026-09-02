@@ -651,6 +651,21 @@ async function main() {
         `revoice: ${work} holds no cut to re-voice.\n`
         + `    Shoot one first:  cofisample build --profile ${flags.profile || '.'}`);
     }
+    // A cast cannot be saved away by accident. `--save` writes ONE resolved
+    // voice into the narration block; doing that after a collapse would
+    // leave narration.cast in the file, outranked and unused, and the next
+    // build would quietly be a monologue. Five seconds of hand-editing beats
+    // a video that stopped holding a conversation without saying so. Checked
+    // here, before render, for the same reason as the guard above: refusing
+    // after a full render makes the user wait through one just to be told
+    // the flag combination is unsupported.
+    if (flags.save && profile.narration?.cast && Object.keys(profile.narration.cast).length > 0) {
+      throw new Error(
+        'revoice --save refuses to write over a cast: this profile defines '
+        + `${Object.keys(profile.narration.cast).join(', ')} in narration.cast, and --save `
+        + 'would leave them unused.\n'
+        + '  Re-voice without --save to hear it, then edit narration.cast in profile.mjs.');
+    }
     const n = profile.narration;
     const dist = flags.dist ? resolve(flags.dist) : profile.dist;
     // Same one reader as narrate — see the comment above resolveVoice there.
