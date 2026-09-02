@@ -10,8 +10,9 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { resolveActions } from '../actions/builtin.mjs';
-import { resolveProvider } from './tts/index.mjs';
+import { resolveProvider, voicesFor } from './tts/index.mjs';
 import { resolveProvider as resolveAsr } from './asr/index.mjs';
+import { resolveCast, castSummary } from './cast.mjs';
 import { driverNamed, kindFor, DRIVER_NAMES } from './driver/index.mjs';
 import { validateBeats } from './beats-validate.mjs';
 import { fetchRobots, robotsVerdict, beatPaths } from './access.mjs';
@@ -31,7 +32,14 @@ export function narrationCheck(profile) {
   try {
     const provider = resolveProvider(n.provider ?? 'auto', n);
     const voice = n.voice || provider.DEFAULT_VOICE || 'default';
-    return { line: `${provider.name}/${voice} at ${n.rate ?? 170} wpm` };
+    const cast = resolveCast({ ...n, provider: provider.name, voice });
+    const line = `${castSummary(cast)} at ${n.rate ?? 170} wpm`;
+    if (cast.size === 0) return { line };
+    // Every check below costs no browser and no recording, which is the whole
+    // reason doctor runs first: a cast fault otherwise surfaces at narrate,
+    // after the capture.
+    const problem = castProblem(cast, profile.spec?.beats || [], n);
+    return problem ? { line, problem } : { line };
   } catch (err) {
     // Strip the layers of "tts: provider X is not usable here —" so the fix
     // itself is the first thing read.
@@ -40,6 +48,43 @@ export function narrationCheck(profile) {
       .replace(/^provider "[^"]*" is not usable here — /, '');
     return { line: `UNUSABLE — ${why}`, problem: `narration is enabled but ${why}` };
   }
+}
+
+/**
+ * The first thing wrong with a cast, or null.
+ *
+ * Three faults, all of which fail at narrate today — after the capture, which
+ * is the expensive part: an engine that is not installed here, a beat naming a
+ * role that does not exist, and a voice id missing from a roster that can be
+ * enumerated. A roster that comes back empty means the engine cannot list
+ * itself (ElevenLabs ids), never "that voice is absent", so it is not checked.
+ */
+function castProblem(cast, beats, config) {
+  for (const [role, speaker] of cast.roles) {
+    let provider;
+    try {
+      provider = resolveProvider(speaker.provider ?? 'auto', config);
+    } catch (err) {
+      return `narration.cast.${role} wants ${speaker.provider}, but ${err.message
+        .replace(/^tts: /, '')}`;
+    }
+    if (!speaker.voice) continue;
+    const roster = voicesFor(provider, config);
+    if (roster.length === 0) continue;
+    if (!roster.some((v) => v.id === speaker.voice)) {
+      return `narration.cast.${role} names the voice "${speaker.voice}", which `
+        + `${provider.name} does not have installed here. `
+        + `It would fail at narrate, after the capture.`;
+    }
+  }
+  const known = new Set(cast.roles.keys());
+  for (const b of beats) {
+    if (b.voice && !known.has(b.voice)) {
+      return `beat "${b.id}" asks for the voice "${b.voice}", which narration.cast does not `
+        + `define. Roles it defines: ${[...known].join(', ')}.`;
+    }
+  }
+  return null;
 }
 
 /**

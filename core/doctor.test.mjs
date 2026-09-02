@@ -203,3 +203,43 @@ test('an own-app profile never asks a site about robots.txt', async () => {
   const out = await loggedLines({ spec: listings.spec });
   assert.doesNotMatch(out, /robots\.txt/);
 });
+
+/* ── narration.cast ───────────────────────────────────────────────────────── */
+
+test('the narration line names the whole cast', () => {
+  const { line } = narrationCheck({ narration: {
+    enabled: true, provider: 'say', voice: 'Samantha',
+    cast: { customer: { voice: 'Daniel' } },
+  }, spec: { beats: [] } });
+  assert.match(line, /say\/Samantha/);
+  assert.match(line, /say\/Daniel/);
+});
+
+test('a beat naming a role the cast lacks is a problem, before any capture', () => {
+  // Caught here it costs a second. Caught at narrate it costs the recording.
+  const { problem } = narrationCheck({
+    narration: { enabled: true, provider: 'say', voice: 'Samantha', cast: { customer: { voice: 'Daniel' } } },
+    spec: { beats: [{ id: '30-ask', action: 'hold', voice: 'custmer' }] },
+  });
+  assert.match(problem, /30-ask/);
+  assert.match(problem, /customer/);
+});
+
+test('a cast voice missing from an enumerable roster is a problem', () => {
+  // The trap run-cofisample/SKILL.md already records against the demo
+  // profile's pinned Kokoro voice, multiplied by the size of the cast.
+  const { problem } = narrationCheck({
+    narration: { enabled: true, provider: 'say', voice: 'Samantha', cast: { customer: { voice: 'Nonesuch' } } },
+    spec: { beats: [] },
+  });
+  assert.match(problem, /Nonesuch/);
+});
+
+test('a profile with no cast reports exactly what it reported before', () => {
+  const { line, problem } = narrationCheck({
+    narration: { enabled: true, provider: 'say', voice: 'Samantha' },
+    spec: { beats: [] },
+  });
+  assert.equal(problem, undefined);
+  assert.match(line, /^say\/Samantha at 170 wpm$/);
+});
