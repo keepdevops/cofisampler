@@ -38,6 +38,7 @@ import { listenOnFreePort, alsoListenIpv6 } from './listen.mjs';
 import { discoverLlms } from './llm/discover.mjs';
 import { handleChat } from './llm/chat-route.mjs';
 import { helpPayload } from './help.mjs';
+import { voiceReport } from './tts/index.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..');
@@ -106,6 +107,22 @@ async function startupFor(dir) {
   }
 }
 
+/**
+ * The narration block a profile gives its TTS providers, or {} when there is
+ * no profile — `local` reads its voices file from here, the rest ignore it.
+ * A bad or missing profile must not fail the voice list; it should just come
+ * back generic, the same way /api/devices never fails on a bad machine.
+ */
+async function narrationConfigFor(dir) {
+  if (!dir) return {};
+  try {
+    return (await loadProfile(profileDir(dir))).narration || {};
+  } catch (err) {
+    console.error(`voices: could not load profile ${dir} — ${err.message}`);
+    return {};
+  }
+}
+
 /** Serve a file with Range support — video seeking needs 206s. */
 function sendFile(req, res, file) {
   const size = statSync(file).size;
@@ -157,6 +174,11 @@ async function route(req, res, url) {
       console.error(`devices: ${err.message}`);
       return json(res, 200, { video: [], audio: [], error: err.message });
     }
+  }
+  if (req.method === 'GET' && url.pathname === '/api/voices') {
+    // voiceReport never throws and never invents: an engine that cannot
+    // enumerate answers [], which the picker reads as "type a name".
+    return json(res, 200, { providers: voiceReport(await narrationConfigFor(q.get('profile'))) });
   }
   if (req.method === 'GET' && url.pathname === '/api/llm') {
     // Same shape as /api/devices: a property of the machine, never a 500.
