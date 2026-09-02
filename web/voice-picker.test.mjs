@@ -11,7 +11,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { voiceOptions, filterVoices, genderState, voiceLabel, selectedVoiceId } from './voice-picker.js';
+import { voiceOptions, filterVoices, genderState, voiceLabel, selectedVoiceId, pickedVoice } from './voice-picker.js';
 
 test('an unavailable provider is offered but marked, with its reason', () => {
   const out = voiceOptions({ providers: [
@@ -130,4 +130,43 @@ test('voiceLabel without a locale still states the gender', () => {
 
 test('voiceLabel with no gender field at all falls back to unknown, not undefined', () => {
   assert.equal(voiceLabel({ id: 'x', locale: null }), 'x — unknown');
+});
+
+test('the chosen voice comes from whichever control is visible', () => {
+  // syncVoice() toggles `hidden` on exactly one of the two — never both shown.
+  // Reading the wrong one sends the stale value of a control nobody can see,
+  // which is how a free-text engine would silently get a select's id.
+  const picked = pickedVoice({
+    provider: { value: 'say' },
+    select: { hidden: false, value: 'Samantha' },
+    input: { hidden: true, value: 'left over' },
+  });
+  assert.deepEqual(picked, { provider: 'say', voice: 'Samantha' });
+});
+
+test('a typed voice is used when the engine cannot list a roster', () => {
+  const picked = pickedVoice({
+    provider: { value: 'cloud' },
+    select: { hidden: true, value: '' },
+    input: { hidden: false, value: '  21m00Tcm4TlvDq8ikWAM  ' },
+  });
+  assert.deepEqual(picked, { provider: 'cloud', voice: '21m00Tcm4TlvDq8ikWAM' });
+});
+
+test('choosing nothing is a null voice, not an empty string', () => {
+  // Empty means "let the engine decide" — see selectedVoiceId. An '' would be
+  // written into profile.mjs as a pinned voice belonging to no engine.
+  const picked = pickedVoice({
+    provider: { value: 'local' },
+    select: { hidden: false, value: '' },
+    input: { hidden: true, value: '' },
+  });
+  assert.deepEqual(picked, { provider: 'local', voice: null });
+});
+
+test('a missing picker is no choice at all, not a crash', () => {
+  // The connect dialog can be opened on a page whose voice panel never
+  // loaded (/api/voices down). That must scaffold the stock profile, not
+  // take the connect button down with it.
+  assert.deepEqual(pickedVoice({}), { provider: null, voice: null });
 });

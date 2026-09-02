@@ -279,7 +279,8 @@ function fingerprintSource(print) {
   return JSON.stringify(print, null, 2).split('\n').join('\n  ');
 }
 
-function profileSource(name, url, ready, themeTokens, print, driver = {}, kind = 'own-app') {
+function profileSource(name, url, ready, themeTokens, print, driver = {}, kind = 'own-app',
+  narration = {}) {
   const third = kind === 'third-party';
   // Nothing to boot: it is someone else's site and it is already running.
   // Emitted as an empty literal rather than omitted, so the file still shows
@@ -384,7 +385,11 @@ ${printNote}
   // provider's own default is always present.
   narration: {
     enabled: true,
-    provider: 'local',
+    provider: '${narration.provider || 'local'}',${narration.voice ? `
+    // Chosen when this application was connected. \`cofisample revoice --voice V
+    // --save\` replaces it after hearing one; deleting the line falls back to
+    // this engine's own default.
+    voice: '${narration.voice}',` : ''}
   },
 
   // A webcam clip composited into a corner. Each beat may set its own corner
@@ -414,6 +419,11 @@ ${printNote}
  *             not just used here: a --third-party tour that only set the press
  *             policy for its own run would leave a profile that the next
  *             `cofisample build --profile .` runs under own-app rules.
+ *   narration { provider, voice } chosen when the application was connected.
+ *             Either may be null: "Kokoro, its own default voice" is a real
+ *             answer, and inventing a voice id to go with a provider is the
+ *             failure this must not commit — a pinned id that is missing fails
+ *             at NARRATE, after the capture.
  *   proposal  an already-built { beats, notes }, so a caller that has run the
  *             dialogue writer over the proposed beats can scaffold the written
  *             version instead of the plain one. Omitted, the beats are proposed
@@ -447,7 +457,7 @@ export function scaffoldProfile(opts) {
   mkdirSync(dir, { recursive: true });
   writeFileSync(profilePath,
     profileSource(name, probe.url, ready, themeTokens, fingerprint(probe), opts.driver || {},
-      opts.kind || 'own-app'));
+      opts.kind || 'own-app', opts.narration || {}));
   writeFileSync(beatsPath, `${JSON.stringify({
     $comment: `Scaffolded by cofisample init from ${probe.url}. Edit captions and timings here.`,
     // title/tagline are what the preview player calls this app. Seeded from the

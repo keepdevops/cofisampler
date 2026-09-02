@@ -111,29 +111,115 @@ export function selectedVoiceId(roster, defaultVoiceId) {
 }
 
 /**
+ * The {provider, voice} a picker's controls currently say.
+ *
+ * Pure, because it encodes the one rule both panels have to agree on:
+ * syncVoice() toggles `hidden` on exactly one of the select and the input, and
+ * reading the other returns the stale value of a control nobody can see. An
+ * empty choice is null rather than '' — empty means "let the engine decide"
+ * (see selectedVoiceId), and an '' written into a profile.mjs would be a
+ * pinned voice belonging to no engine.
+ *
+ * A missing control is no choice at all, not a crash: the connect dialog can
+ * be opened on a page whose voice panel never loaded (/api/voices down), and
+ * that must scaffold the stock profile rather than take the button down.
+ *
+ * @param els { provider, select, input } — the three elements, any of them absent
+ */
+export function pickedVoice(els = {}) {
+  const provider = els.provider?.value || null;
+  const visible = els.select && !els.select.hidden ? els.select : els.input;
+  const voice = String(visible?.value || '').trim();
+  return { provider, voice: voice || null };
+}
+
+/**
+ * The elements one voice panel is made of. Two panels now share this module —
+ * Re-voice, and the connect dialog — so the ids are a parameter rather than
+ * baked into loadVoicePicker.
+ *
+ * `run` is the button the panel disables while it has nothing to offer; the
+ * connect dialog has none, because its own button is the action and must stay
+ * pressable whether or not a voice was chosen.
+ */
+export const REVOICE_IDS = {
+  provider: '#voiceprovider',
+  select: '#voiceselect',
+  input: '#voicename',
+  note: '#voicenote',
+  gender: '#voicegender',
+  genderNote: '#gendernote',
+  run: '#revoice',
+  // Re-voice acts on the profile that is open, whose narration block can make
+  // an engine available or not (a profile-pinned local model, for one).
+  scoped: true,
+};
+
+export const CONNECT_IDS = {
+  provider: '#connectvoiceprovider',
+  select: '#connectvoiceselect',
+  input: '#connectvoicename',
+  note: '#connectvoicenote',
+  gender: '#connectvoicegender',
+  genderNote: '#connectgendernote',
+  run: null,
+  // Unscoped: the profile being connected does not exist yet, so there is no
+  // narration block to read and asking about the open one would describe a
+  // different application.
+  scoped: false,
+};
+
+/** The live elements for one panel, or null when its markup is not on the page. */
+function panel(ids) {
+  const at = (sel) => (sel ? $(sel) : null);
+  const els = {
+    providerSel: at(ids.provider),
+    voiceSelect: at(ids.select),
+    voiceInput: at(ids.input),
+    note: at(ids.note),
+    genderSel: at(ids.gender),
+    genderNote: at(ids.genderNote),
+    btn: at(ids.run),
+  };
+  // The three that carry the choice. A page without them is a page without
+  // this panel (tests, an older cached index.html) — not an error.
+  if (!els.providerSel || !els.voiceInput) return null;
+  return els;
+}
+
+/** What the connect dialog should send with /api/connect. */
+export function connectVoiceBody() {
+  const els = panel(CONNECT_IDS);
+  if (!els) return {};
+  const { provider, voice } = pickedVoice({
+    provider: els.providerSel, select: els.voiceSelect, input: els.voiceInput,
+  });
+  return { ...(provider ? { provider } : {}), ...(voice ? { voice } : {}) };
+}
+
+/**
  * Fetch the roster and (re)draw the provider select, the voice datalist and
  * the free-text hint. Split from wireRevoice so app.js can call this again
  * after connecting a different profile, whose narration config can change
  * which engines are available (a profile-pinned voice, for one).
  */
-export async function loadVoicePicker() {
-  const providerSel = $('#voiceprovider');
-  const voiceInput = $('#voicename');
-  const voiceSelect = $('#voiceselect');
-  const note = $('#voicenote');
-  const btn = $('#revoice');
-  const genderSel = $('#voicegender');
-  const genderNote = $('#gendernote');
-  if (!providerSel || !voiceInput || !btn) return; // page without the picker (tests, older cache)
+export async function loadVoicePicker(ids = REVOICE_IDS) {
+  const els = panel(ids);
+  if (!els) return; // page without this panel (tests, older cache)
+  const { providerSel, voiceInput, voiceSelect, note, genderSel, genderNote, btn } = els;
 
   providerSel.innerHTML = '<option value="">loading…</option>';
   providerSel.disabled = true;
-  btn.disabled = true;
+  if (btn) btn.disabled = true;
   if (note) note.textContent = '';
 
   let options;
   try {
-    const qs = state.dir ? `?profile=${encodeURIComponent(state.dir)}` : '';
+    // No profile yet when the connect dialog asks — /api/voices answers the
+    // machine's own roster without one, which is exactly what is wanted: the
+    // profile being scaffolded cannot pin a voice it has not been given.
+    const qs = ids.scoped !== false && state.dir
+      ? `?profile=${encodeURIComponent(state.dir)}` : '';
     options = voiceOptions(await api(`/api/voices${qs}`));
   } catch (err) {
     // Loading state must never silently become success — an empty select
@@ -154,7 +240,7 @@ export async function loadVoicePicker() {
   }
   const firstEnabled = options.find((o) => !o.disabled);
   if (firstEnabled) providerSel.value = firstEnabled.value;
-  btn.disabled = !firstEnabled;
+  if (btn) btn.disabled = !firstEnabled;
   if (!firstEnabled && note) note.textContent = 'no voice provider is installed here';
 
   const syncVoice = () => {
@@ -207,22 +293,20 @@ export async function loadVoicePicker() {
  *  while the SSE log streams, and the log's final line is ✓ or ✗ — never
  *  ambiguous about which one happened. */
 export function wireRevoice() {
-  const btn = $('#revoice');
-  const providerSel = $('#voiceprovider');
-  const voiceInput = $('#voicename');
-  const voiceSelect = $('#voiceselect');
+  const els = panel(REVOICE_IDS);
   const saveBox = $('#voicesave');
-  if (!btn || !providerSel || !voiceInput) return;
+  if (!els || !els.btn) return;
+  const { btn, providerSel, voiceInput, voiceSelect } = els;
   btn.onclick = () => {
     // save is opt-in: every Re-voice used to force save:true, so trying a
     // voice always rewrote profile.mjs whether or not you meant to keep it.
     // Trying a voice must cost nothing you have to undo — see the "keep this
     // voice" checkbox beside the button.
-    const args = { provider: providerSel.value };
+    const { provider, voice } = pickedVoice({
+      provider: providerSel, select: voiceSelect, input: voiceInput,
+    });
+    const args = { provider };
     if (saveBox?.checked) args.save = true;
-    // Whichever of select/input is actually visible holds the chosen voice —
-    // syncVoice() toggles `hidden` on the other one, never both shown at once.
-    const voice = (voiceSelect && !voiceSelect.hidden ? voiceSelect.value : voiceInput.value).trim();
     if (voice) args.voice = voice;
     runStage('revoice', btn, args);
   };

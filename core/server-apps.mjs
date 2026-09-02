@@ -18,6 +18,7 @@ import { tourCommand } from './tour-command.mjs';
 import { agentCommand } from './agent-command.mjs';
 import { describe } from './agent-strategy.mjs';
 import { parseLlmUrl, parseLlmModel } from './llm/config.mjs';
+import { vetOption } from './server-run.mjs';
 
 /**
  * Every registered application, with what its video amounts to.
@@ -110,6 +111,17 @@ export async function appsRoute(req, url, ctx) {
       }
     }
 
+    // The narration voice the picker chose. Vetted against the same table
+    // /api/run uses — this one does not spawn, but the values are written into
+    // a profile.mjs the operator then runs, so a '-'-leading value must not
+    // survive here either. Refuses rather than dropping: a silently ignored
+    // choice ships a video in the wrong voice, which is what core/tts refuses
+    // to do everywhere else.
+    const narration = {
+      provider: body.provider ? vetOption('provider', body.provider) : null,
+      voice: body.voice ? vetOption('voice', body.voice) : null,
+    };
+
     // Two ways to connect. `tour` walks the whole application and can fit the
     // result to a length and write its dialogue; without it this stays the
     // original single-screen scaffold, which is still the right answer for a
@@ -157,6 +169,7 @@ export async function appsRoute(req, url, ctx) {
         proposal: { beats: toured.beats, notes: toured.notes },
         force: !!body.force,
         driver: spec,
+        narration,
       });
       json(res, 200, {
         ...addApp(scaffolded.dir, name),
@@ -188,6 +201,7 @@ export async function appsRoute(req, url, ctx) {
     const driverName = chosen || driverFromConnect({ ...body, probe });
     const out = scaffoldProfile({
       dir, name, probe, force: !!body.force, driver: scaffoldDriver(driverName, body.url),
+      narration,
     });
     json(res, 200, { ...addApp(out.dir, name), notes: out.notes, beats: out.beats.length });
     return true;

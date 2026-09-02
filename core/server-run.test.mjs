@@ -12,7 +12,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { STAGES, stageArgs, OPTIONS, dropReason } from './server-run.mjs';
+import { STAGES, stageArgs, OPTIONS, dropReason, vetOption } from './server-run.mjs';
 
 const PRESENT = STAGES.present.opts;
 const CHECK = STAGES.check.opts;
@@ -295,4 +295,27 @@ test('a voice that would become a flag is refused, not cleaned up', () => {
 
 test('an absurdly long voice is refused', () => {
   assert.equal(typeof OPTIONS.voice('a'.repeat(300)), 'string');
+});
+
+// ── vetOption ───────────────────────────────────────────────────────────────
+// /api/connect writes a provider and voice into a profile.mjs rather than into
+// argv, so it needs the VALUE, not the flag pair. It vets it against this same
+// table: a second hand-written copy of "which providers exist" is exactly the
+// duplication doctor.mjs once shipped and rejected working profiles over.
+
+test('vetOption returns the value a stage would have passed through', () => {
+  assert.equal(vetOption('provider', 'say'), 'say');
+  assert.equal(vetOption('voice', 'Samantha'), 'Samantha');
+});
+
+test('vetOption refuses what stageArgs refuses, naming the option', () => {
+  // A '-'-leading value must never survive — it is a flag wearing a value's
+  // clothes, and here it would be written into a file the user then runs.
+  assert.throws(() => vetOption('voice', '--profile'), /voice wants a voice name/);
+  assert.throws(() => vetOption('provider', 'elevenlabs'), /provider/);
+  assert.throws(() => vetOption('voice', 'x'.repeat(65)), /64 characters/);
+});
+
+test('vetOption refuses an option that is not in the table at all', () => {
+  assert.throws(() => vetOption('nonesuch', 'x'), /nonesuch/);
 });

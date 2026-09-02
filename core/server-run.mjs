@@ -254,6 +254,27 @@ export const OPTIONS = {
  * server does not implement has a bug worth hearing about, and silence would let
  * it ship looking like it worked.
  */
+/**
+ * Vet one option and hand back the VALUE, not the flag pair.
+ *
+ * `/api/connect` does not spawn: it writes the chosen provider and voice into a
+ * profile.mjs. It still has to refuse exactly what argv refuses — a
+ * `-`-leading value is a flag wearing a value's clothes, and here it lands in a
+ * file the operator then runs — so it borrows this table rather than carrying a
+ * second copy of which providers exist.
+ *
+ * @throws naming the option, the way stageArgs does
+ */
+export function vetOption(name, value) {
+  const check = OPTIONS[name];
+  if (!check) throw new Error(`${name} is not an option`);
+  const result = check(value);
+  if (typeof result === 'string') throw new Error(`${name} ${result}`);
+  // Every entry answers ['--flag', value]; a boolean answers ['--flag'] alone,
+  // and `true` is then the only value it could have meant.
+  return result.length > 1 ? result[1] : true;
+}
+
 export function stageArgs(allowed = [], args = {}) {
   const out = [];
   // Refused here as well as in the loop, because the browser is where it is

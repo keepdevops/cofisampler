@@ -293,6 +293,38 @@
           </details>
         </div>
       </fieldset>
+      <!-- The narration voice. OUTSIDE #touropts on purpose: a voice belongs to
+           the profile, not to the tour, so a one-screen scaffold gets to choose
+           one too. Same three controls as the Re-voice panel and the same
+           module draws them — but no "keep this voice" box, because at connect
+           time there is no cut to try against: choosing here IS writing it into
+           the profile. Nothing is rendered yet either, so Re-voice stays the
+           place you actually hear one. -->
+      <details class="opts" id="connectvoicebox">
+        <summary>Choose the narration voice (optional)</summary>
+        <div class="row wrap">
+          <label class="pick">Voice provider
+            <select id="connectvoiceprovider" aria-label="Voice provider"><option value="">loading…</option></select>
+          </label>
+          <!-- Only one of the two is ever visible; see syncVoice(). -->
+          <label class="pick">Voice
+            <select id="connectvoiceselect" aria-label="Voice" hidden></select>
+            <input id="connectvoicename" type="text" placeholder="pick a provider first" autocomplete="off">
+          </label>
+          <label class="pick">Gender
+            <select id="connectvoicegender" aria-label="Filter voices by gender">
+              <option value="any">Any</option>
+              <option value="female">Female</option>
+              <option value="male">Male</option>
+            </select>
+          </label>
+          <span id="connectgendernote" class="muted small"></span>
+        </div>
+        <p id="connectvoicenote" class="muted small" aria-live="polite"></p>
+        <p class="muted small">Leave it alone for Kokoro's own default. Whatever is
+          chosen here is written into the new profile, so the first video speaks
+          in it — <code>revoice</code> changes it later without re-recording.</p>
+      </details>
       <div class="row">
         <button id="doconnect" class="primary">Tour this app and build a profile</button>
         <button id="probeclose" class="ghost">Close</button>

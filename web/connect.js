@@ -67,11 +67,16 @@ function tourBody() {
 
 import { $, el, api, say, state } from './shared.js';
 import { llmConnectBody } from './llm-fields.js';
+import { connectVoiceBody, loadVoicePicker, CONNECT_IDS } from './voice-picker.js';
 
 const KINDS = ['buttons', 'checkboxes', 'inputs', 'tabs', 'scrollables', 'landmarks'];
 
 export function wireConnect(onConnected, { refreshList } = {}) {
   wireTourToggle();
+  // Drawn once the dialog opens rather than on page load: /api/voices asks
+  // every engine whether it is installed, and a page that may never connect
+  // anything should not pay for that. Awaited before the modal so the panel is
+  // never a "loading…" select the operator can already choose from.
   $('#connect').onclick = async () => {
     // Refresh the picker without loading beats: a profile connected from the
     // CLI (or another tab) while this page sat idle would otherwise be missing
@@ -84,6 +89,10 @@ export function wireConnect(onConnected, { refreshList } = {}) {
     // A clash offer from a previous attempt would otherwise still be sitting
     // there, its Overwrite button pointing at the profile you looked at last.
     $('#clash').hidden = true;
+    // Failure here already says so in the log and leaves the panel reading
+    // "could not load voices" — a dialog that refuses to open because the
+    // OPTIONAL voice picker could not draw would be the worse bug.
+    await loadVoicePicker(CONNECT_IDS);
     $('#dlg').showModal();
   };
   $('#probeclose').onclick = () => $('#dlg').close();
@@ -197,6 +206,10 @@ async function doConnect(onConnected, force = false) {
         // The tour options. Sent only when the tour is asked for, so the plain
         // path stays exactly the one-page-load scaffold it always was.
         ...(tourBody()),
+        // The voice, on both paths — it is a property of the profile being
+        // written, not of the walk. Absent keys when nothing was chosen, so an
+        // untouched picker scaffolds the same stock narration block as before.
+        ...connectVoiceBody(),
         force,
       }),
     });
