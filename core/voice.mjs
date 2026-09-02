@@ -183,6 +183,12 @@ function voiceKeyToWrite(chosen) {
  */
 export function collapsesCast(opts = {}, narration = {}) {
   if (opts.voice) return true;
-  return Boolean(opts.provider && opts.provider !== 'auto'
-    && narration.provider && opts.provider !== narration.provider);
+  // 'auto' is what the CLI passes when nothing was typed — reading it as a
+  // choice of engine would collapse every cast on every plain build.
+  if (!opts.provider || opts.provider === 'auto') return false;
+  // A profile need not state a provider at all. Requiring one here meant
+  // `--provider say` silently left a Kokoro cast in place on a machine where
+  // the user had just asked for `say`, and narrate then failed about an
+  // engine they had not chosen.
+  return opts.provider !== (narration.provider ?? null);
 }

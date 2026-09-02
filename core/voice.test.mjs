@@ -189,3 +189,15 @@ test('--provider auto is not a choice of engine', () => {
   // as an override would collapse every cast on every plain build.
   assert.equal(collapsesCast({ provider: 'auto' }, { provider: 'local', voice: 'af_heart' }), false);
 });
+
+test('--provider collapses the cast even when the profile names no provider at all', () => {
+  // Found in review: requiring narration.provider to be truthy meant a
+  // profile that only sets narration.cast (no top-level provider) never
+  // collapsed under --provider, so resolveProvider then threw about the
+  // cast's own engine on a machine where the user had just asked for a
+  // different one.
+  assert.equal(collapsesCast({ provider: 'say' }, {}), true);
+  assert.equal(
+    collapsesCast({ provider: 'say' }, { cast: { customer: { voice: 'Daniel' } } }),
+    true);
+});

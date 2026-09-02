@@ -29,7 +29,11 @@ export async function synthesizeAll(providers, jobs, opts) {
     if (typeof provider.synthesizeBatch === 'function') {
       await provider.synthesizeBatch(
         group.map((j) => ({ text: j.cue.text, voice: j.speaker.voice, outPath: j.rawPath })),
-        opts);
+        // The request-level `voice` is only ever a fallback/label — every job
+        // above carries its own — but tools/kokoro_tts.py builds its "not a
+        // Kokoro voice" fix hint from this field. Left at the run's default
+        // it named the wrong voice in a typo'd cast member's own error.
+        { ...opts, voice: group[0].speaker.voice });
       continue;
     }
     for (const j of group) {

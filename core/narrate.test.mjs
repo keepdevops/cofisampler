@@ -11,7 +11,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fitTempo, mixGraph, TAIL_GAP } from './audio.mjs';
 import { DEFAULTS, resolveVoice, clipName } from './narrate.mjs';
-import { resolveCast, planSpeakers } from './cast.mjs';
 
 test('a line that already fits is left at its natural speed', () => {
   const fit = fitTempo(2.0, 3.4);
@@ -111,25 +110,7 @@ test('defaults are conservative: auto provider, sane rate, humane tempo cap', ()
   assert.ok(TAIL_GAP > 0 && TAIL_GAP < 0.5);
 });
 
-// ── Cast: who speaks each cue ───────────────────────────────────────────────
-
-test('every cue is given a speaker, and an unknown role fails the whole run', () => {
-  // Fails BEFORE anything is synthesised: a run that is going to fail should
-  // fail having written nothing, the same invariant the provider resolution
-  // above already keeps for a missing API key.
-  const cast = resolveCast({ provider: 'local', voice: 'af_heart',
-    cast: { customer: { provider: 'say', voice: 'Daniel' } } });
-  const cues = [
-    { id: '01-open', text: 'Meet Ledgerly', voice: null },
-    { id: '30-ask', text: 'Can it read my Postgres?', voice: 'customer' },
-  ];
-  assert.deepEqual(planSpeakers(cues, cast).map((p) => p.speaker), [
-    { provider: 'local', voice: 'af_heart' },
-    { provider: 'say', voice: 'Daniel' },
-  ]);
-  assert.throws(() => planSpeakers([{ id: '99-out', text: 'bye', voice: 'ghost' }], cast),
-    /99-out/);
-});
+// ── Cache key: text + speaker + rate ────────────────────────────────────────
 
 test('two roles on one engine are two different clips', () => {
   // The cache key decides whether re-casting a beat re-synthesises it. Keyed

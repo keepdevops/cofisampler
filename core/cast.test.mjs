@@ -10,7 +10,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveCast, speakerFor, collapseCast, castSummary, isMixed } from './cast.mjs';
+import { resolveCast, speakerFor, planSpeakers, collapseCast, castSummary, isMixed } from './cast.mjs';
 
 const NARRATION = {
   provider: 'local',
@@ -66,6 +66,24 @@ test('a role named on a profile with no cast at all says so', () => {
   const cast = resolveCast({ provider: 'local', voice: 'af_heart' });
   assert.throws(() => speakerFor({ id: '30-ask', voice: 'customer' }, cast),
     /no cast/);
+});
+
+test('every cue is given a speaker, and an unknown role fails the whole run', () => {
+  // Fails BEFORE anything is synthesised: a run that is going to fail should
+  // fail having written nothing, the same invariant the provider resolution
+  // in narrate.mjs already keeps for a missing API key.
+  const cast = resolveCast({ provider: 'local', voice: 'af_heart',
+    cast: { customer: { provider: 'say', voice: 'Daniel' } } });
+  const cues = [
+    { id: '01-open', text: 'Meet Ledgerly', voice: null },
+    { id: '30-ask', text: 'Can it read my Postgres?', voice: 'customer' },
+  ];
+  assert.deepEqual(planSpeakers(cues, cast).map((p) => p.speaker), [
+    { provider: 'local', voice: 'af_heart' },
+    { provider: 'say', voice: 'Daniel' },
+  ]);
+  assert.throws(() => planSpeakers([{ id: '99-out', text: 'bye', voice: 'ghost' }], cast),
+    /99-out/);
 });
 
 test('collapsing maps the fallback and every role to one speaker', () => {
