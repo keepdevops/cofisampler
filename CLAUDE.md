@@ -95,8 +95,9 @@ Every provider's `voices()` now returns `{ id, gender, locale }[]` instead of `s
 only — guessing gender from "Alice" or "Soumya" would be confident and wrong, and
 a misgendered filter is worse than an absent one (the user will filter and never see
 what it hid). `core/tts/voice-info.test.mjs` pins every `say` voice to `'unknown'` so
-a future name table turns the test red. Cloud engines publish neither fact and carry
-both as `'unknown'`. `unknown` is an answer, not a gap — the same as an empty roster
+a future name table turns the test red. Cloud engines publish neither fact, so they
+report `gender: 'unknown'` and `locale: null` — absent and unknown are different
+values on purpose, and neither is `''`. `unknown` is an answer, not a gap — the same as an empty roster
 meaning "name one yourself".
 
 `core/llm/` is the one all model calls go through; nothing else names a vendor.
