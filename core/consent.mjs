@@ -79,7 +79,7 @@ export function pickConsent(controls = []) {
  * probe with a DOM it never touched.
  */
 /* c8 ignore start — executes in the page, not under the test runner */
-function collectConsentControls({ visibleSrc } = {}) {
+function collectConsentControls({ visibleSrc, deepQuerySrc } = {}) {
   const MARK = 'data-cofisample-consent';
   const DIALOG = '[role="dialog"], dialog, [aria-modal="true"]';
   const CLICKABLE = 'button, a[href], [role="button"], input[type="button"], input[type="submit"]';
@@ -89,6 +89,10 @@ function collectConsentControls({ visibleSrc } = {}) {
   // lives in core/page-helpers.mjs. Eight copies of this had drifted into three
   // variants, two of them missing the aria-hidden guard entirely.
   const visible = new Function(`return (${visibleSrc})`)();
+  // Rebuilt the same way; the definition lives in core/page-helpers.mjs.
+  // `document.querySelectorAll` stops at every shadow boundary, and a Bokeh
+  // or Panel app puts every widget behind one.
+  const deepQueryAll = new Function(`return (${deepQuerySrc})`)();
 
   // "Inside a wall" is two shapes. The declared one — a dialog role — is what
   // well-built CMPs use. The undeclared one is far more common: a fixed bar or
@@ -100,7 +104,7 @@ function collectConsentControls({ visibleSrc } = {}) {
     while (node && node !== document.body) {
       const s = getComputedStyle(node);
       if (s.position === 'fixed' || s.position === 'sticky') {
-        const r = node.getBoundingClientRect();
+        const r = node.getBoundingClientRect?.() || { width: 0, height: 0, top: 0, left: 0 };
         if (r.width >= window.innerWidth * 0.6 && r.height >= 40) return true;
       }
       node = node.parentElement;
@@ -114,7 +118,7 @@ function collectConsentControls({ visibleSrc } = {}) {
   };
 
   const out = [];
-  for (const el of Array.from(document.querySelectorAll(CLICKABLE))) {
+  for (const el of deepQueryAll(document, CLICKABLE)) {
     if (out.length >= MAX) break;
     if (!visible(el) || !inWall(el)) continue;
     const text = label(el);

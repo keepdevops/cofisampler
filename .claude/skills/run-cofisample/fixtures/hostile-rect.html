@@ -1,0 +1,39 @@
+<!doctype html>
+<!--
+  A page that lies about its own geometry.
+
+  `getBoundingClientRect` is spec'd to return a DOMRect, and every collector in
+  core/ believed it. A page can simply override it — and one that returns
+  undefined took the ENTIRE probe down, from a filter that runs over every
+  element on the screen:
+
+    TypeError: Cannot read properties of undefined (reading 'height')
+      at collect (...:220:30)   ← core/probe.mjs, the scrollables filter
+
+  Not hypothetical, and not hostile-by-design either: analytics wrappers and
+  virtualised-list libraries both monkey-patch this, and a site cofisample does
+  not own is exactly where such a page is met. One unreadable element must never
+  cost the whole run — a collector reports what it COULD see.
+
+  Ground truth: probing this page succeeds and reports the button. #liar is
+  simply absent from scrollables, which is the correct answer for a box whose
+  size cannot be read.
+
+  Serve over http://, like every fixture here.
+-->
+<html lang="en">
+<head><meta charset="utf-8"><title>Rect Liar</title></head>
+<body>
+  <main>
+    <h1>Rect Liar</h1>
+    <!-- Genuinely scrollable, so it WOULD be collected if it could be measured. -->
+    <div id="liar" style="height:300px;overflow:auto">
+      <div style="height:900px">tall content</div>
+    </div>
+    <button id="ok">Search</button>
+  </main>
+  <script>
+    document.getElementById('liar').getBoundingClientRect = () => undefined;
+  </script>
+</body>
+</html>

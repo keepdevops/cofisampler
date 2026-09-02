@@ -42,7 +42,11 @@
  * @returns {boolean}
  */
 export function visible(el) {
-  const r = el.getBoundingClientRect();
+  // Optional-called for the reason spelled out in core/probe.mjs's scrollables
+  // filter: a page that overrides getBoundingClientRect returns undefined, and
+  // this runs over every candidate on every screen. Unreadable is not visible.
+  const r = el.getBoundingClientRect?.();
+  if (!r) return false;
   // A zero-size or clipped box is not something a person can point at. The
   // floor is deliberately small: it rejects collapsed and decoy elements
   // without excluding the genuinely tiny controls real applications ship — a
@@ -65,6 +69,158 @@ export function visible(el) {
 export const VISIBLE_SRC = visible.toString();
 
 /**
+ * Has the application switched this control off?
+ *
+ * Runs inside the page, and self-contained for the same reason `visible` is.
+ *
+ * Lived in core/probe.mjs alone, which meant the PRESS planner knew a control
+ * was disabled and the NAVIGATION path did not. cofi's "Configure Agents" is
+ * the only door out of its front door and is disabled until a coordinator card
+ * is chosen; the walk collected it from the home screen, went home before
+ * trying it — which cleared the selection — and then spent Playwright's whole
+ * 8s actionability budget on a button that could never become clickable. It
+ * reported "could not open", which reads like a broken selector. Two screens
+ * were toured out of five.
+ *
+ * Four ways to say no, because applications use all four: the DOM property, the
+ * bare attribute, the ARIA state, and readOnly on a field. aria-disabled is
+ * tested for `'true'` and not for presence — `aria-disabled="false"` is an
+ * author explicitly saying ENABLED, and treating that as a refusal would make
+ * the guard eat live controls.
+ *
+ * @param {Element & { disabled?: boolean, readOnly?: boolean }} el
+ * @returns {boolean}
+ */
+export function disabled(el) {
+  return el.disabled === true
+    || el.getAttribute('aria-disabled') === 'true'
+    || el.hasAttribute('disabled')
+    || (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') && el.readOnly === true;
+}
+
+/** `disabled`, as source, for the collectors that cannot import it. */
+export const DISABLED_SRC = disabled.toString();
+
+/**
+ * Every element matching `selector`, INCLUDING the ones inside open shadow
+ * roots.
+ *
+ * Runs inside the page, and self-contained for the same reason `visible` is.
+ * Recurses by its own name, so the name has to survive `.toString()` — a test
+ * pins that, because an anonymous rebuild is a ReferenceError forty seconds
+ * into a recording rather than a build error.
+ *
+ * `document.querySelectorAll` stops dead at every shadow boundary, and whole UI
+ * toolkits put every single widget behind one. Bokeh 3 — so Panel, so every
+ * HoloViz dashboard — attaches an open shadow root to each widget view, nested
+ * one per layout level. A Panel app therefore probed as a page with zero
+ * buttons, zero inputs and zero tabs: `profiles/w-search` scaffolded two `hold`
+ * beats on `body` and filmed a nine-second title card over a dashboard full of
+ * controls. No error — the light DOM really is empty.
+ *
+ * Only OPEN roots are reachable, which is the whole of the contract: a closed
+ * root is the author saying no, and there is nothing to be done about it from
+ * here anyway.
+ *
+ * ── Why this is also the uniqueness proof ──────────────────────────────────
+ *
+ * Playwright's CSS engine pierces open shadow roots, so a selector collected
+ * here is resolved later against the SAME set of elements this walks — provided
+ * the selector itself contains no combinator crossing a boundary. That equality
+ * is what makes the proof in `sel()` honest, and it is why nothing here tries
+ * to build a selector across a boundary: such a candidate matches nothing in
+ * any single root, so the proof rejects it, and a rejected candidate is a
+ * strategy not used rather than a beat that fails at capture.
+ *
+ * @param {Document|ShadowRoot|Element} root
+ * @param {string} selector
+ * @returns {Element[]}  light-DOM matches first, then each open root in turn
+ */
+export function deepQueryAll(root, selector) {
+  // Throws on a malformed selector before any walking, exactly as a plain
+  // querySelectorAll would — callers already catch that and report no matches.
+  const out = Array.from(root.querySelectorAll(selector));
+  for (const el of root.querySelectorAll('*')) {
+    if (el.shadowRoot) out.push(...deepQueryAll(el.shadowRoot, selector));
+  }
+  return out;
+}
+
+/** `deepQueryAll`, as source, for the collectors that cannot import it. */
+export const DEEP_QUERY_SRC = deepQueryAll.toString();
+
+/**
+ * The root to look an id or a `label[for]` up in.
+ *
+ * `document.getElementById` is the wrong question inside a shadow root: ids are
+ * scoped to their own tree, so a widget's `aria-labelledby` and its
+ * `<label for>` both resolve to null from the document — every Panel control
+ * would report itself unlabelled, and an unlabelled control has nothing to
+ * dedupe on, so fourteen of fifteen then collapse into one another.
+ *
+ * @param {Element} el
+ * @returns {Document|ShadowRoot}
+ */
+export function scopeOf(el) {
+  const root = el.getRootNode();
+  return root && typeof root.querySelector === 'function' ? root : document;
+}
+
+/** `scopeOf`, as source, for the collectors that cannot import it. */
+export const SCOPE_SRC = scopeOf.toString();
+
+/**
+ * A coarse net for anything that might be a tab, cheap enough to query with.
+ *
+ * Precision is `isTab`'s job, below. Two selectors, because `[role="tab"]` is
+ * the right answer and a great many tab strips do not give it.
+ */
+export const TAB_CANDIDATES = '[role="tab"], [class*="tab"]';
+
+/**
+ * Is this ONE tab — not the strip around it, and not a data table?
+ *
+ * Runs inside the page, and self-contained for the same reason `visible` is.
+ *
+ * Two collectors ask this — core/probe.mjs, to offer a tab as a beat, and
+ * core/explore-nav.mjs, to tour what is behind one — and they asked it with two
+ * different hand-written lists, neither of which knew any toolkit's answer but
+ * its own. `.tab` matches exactly `class="tab"`, so a Bokeh strip (`bk-tab`,
+ * which is every Panel dashboard) was not ranked low as a place to look: it was
+ * never a candidate, and the app toured as a single screen.
+ *
+ * The rule is the LAST word of a class, because the near misses all differ
+ * there and nowhere else:
+ *
+ *   bk-tab                                  → tab     ✓ one tab
+ *   bk-panel-models-tabs-Tabs               → tabs    ✗ the strip around them
+ *   bk-panel-models-tabulator-DataTabulator → …ator   ✗ a data table
+ *   pnx-tabulator                           → ator    ✗ the same table again
+ *
+ * `[class*="tab"]` matches all four, which is why the coarse net is not the
+ * answer on its own — a Tabulator grid would contribute every cell as a screen
+ * to tour. The named exceptions are the toolkits that suffix the label instead
+ * (Material's `mat-tab-label`); `mat-tab-group`, the container, still fails.
+ *
+ * Add a toolkit here rather than in a collector. A second list is how this came
+ * to be wrong in the first place.
+ *
+ * @param {Element} el
+ * @returns {boolean}
+ */
+export function isTab(el) {
+  if (el.getAttribute('role') === 'tab') return true;
+  // role="tablist" and role="tabpanel" are the author saying the opposite.
+  const role = el.getAttribute('role');
+  if (role) return false;
+  const classes = (el.className || '').toString().trim().split(/\s+/);
+  return classes.some((c) => /(^|[-_])tab$/i.test(c) || /tab[-_](item|label|link|title)$/i.test(c));
+}
+
+/** `isTab`, as source, for the collectors that cannot import it. */
+export const IS_TAB_SRC = isTab.toString();
+
+/**
  * The in-page helpers every collector needs, as one argument.
  *
  * Spread into `collectorArgs()` in core/descriptor.mjs, and passed directly by
@@ -73,7 +229,15 @@ export const VISIBLE_SRC = visible.toString();
  * take the schema and forget the helpers.
  */
 export function pageHelpers(extra = {}) {
-  return { ...extra, visibleSrc: VISIBLE_SRC };
+  return {
+    ...extra,
+    visibleSrc: VISIBLE_SRC,
+    disabledSrc: DISABLED_SRC,
+    deepQuerySrc: DEEP_QUERY_SRC,
+    scopeSrc: SCOPE_SRC,
+    tabCandidates: TAB_CANDIDATES,
+    isTabSrc: IS_TAB_SRC,
+  };
 }
 
 /**
