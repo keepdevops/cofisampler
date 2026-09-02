@@ -18,6 +18,48 @@ import { $, el, say, state, api } from './shared.js';
 import { runStage } from './runner.js';
 
 /**
+ * Narrow a roster to one gender — or, on an engine that publishes none, to
+ * everything.
+ *
+ * The no-op is the point. `say` ships 184 voices and no gender for any of
+ * them; a filter that honoured "female" there would empty the list and look
+ * like it had worked. Nothing is ever hidden for a fact we do not have.
+ */
+export function filterVoices(voices, gender) {
+  const want = String(gender || 'any').toLowerCase();
+  if (want === 'any' || want === '') return voices;
+  if (genderState(voices).inert) return voices;
+  return voices.filter((v) => v.gender === want);
+}
+
+/**
+ * Whether the gender control can do anything here, and what to say if not.
+ *
+ * It stays VISIBLE either way: a control that appears and disappears as you
+ * switch provider reads as a bug, so this reports inertness rather than
+ * absence.
+ */
+export function genderState(voices) {
+  const known = (voices || []).some((v) => v.gender === 'female' || v.gender === 'male');
+  return known
+    ? { inert: false, reason: null }
+    : { inert: true, reason: 'this engine does not publish voice genders' };
+}
+
+/**
+ * The visible text for one voice's <option> — id plus the facts we have
+ * about it. The VALUE stays the bare id (that is what `--voice` takes);
+ * only the label carries gender and locale. "unknown" is printed rather
+ * than omitted — say's 184 voices are all unknown gender and still get
+ * listed and chosen exactly like a known one, never hidden for a fact we
+ * do not have.
+ */
+export function voiceLabel(v) {
+  const gender = v.gender || 'unknown';
+  return v.locale ? `${v.id} — ${gender}, ${v.locale}` : `${v.id} — ${gender}`;
+}
+
+/**
  * Map /api/voices' report into option descriptors for the provider select.
  * Never throws on a missing/malformed report — a picker that cannot draw
  * itself should show an empty list, not take the panel down with it.
@@ -48,9 +90,11 @@ export function voiceOptions(report) {
 export async function loadVoicePicker() {
   const providerSel = $('#voiceprovider');
   const voiceInput = $('#voicename');
-  const voiceList = $('#voicelist');
+  const voiceSelect = $('#voiceselect');
   const note = $('#voicenote');
   const btn = $('#revoice');
+  const genderSel = $('#voicegender');
+  const genderNote = $('#gendernote');
   if (!providerSel || !voiceInput || !btn) return; // page without the picker (tests, older cache)
 
   providerSel.innerHTML = '<option value="">loading…</option>';
@@ -86,18 +130,42 @@ export async function loadVoicePicker() {
 
   const syncVoice = () => {
     const chosen = options.find((o) => o.value === providerSel.value);
-    voiceList.innerHTML = '';
-    for (const v of chosen?.voices || []) {
-      const opt = el('option', null, null);
-      // .id, because a roster entry now carries gender and locale with it.
-      opt.value = v.id;
-      voiceList.append(opt);
+    const roster = chosen?.voices || [];
+
+    // The gender control never disappears — only goes inert, with the
+    // reason stated, on a roster (like `say`'s 184) that carries no gender
+    // at all. Recomputed per provider, since `local` and `say` differ here.
+    if (genderSel) {
+      const gs = genderState(roster);
+      genderSel.disabled = gs.inert;
+      if (gs.inert) genderSel.value = 'any';
+      if (genderNote) genderNote.textContent = gs.inert ? gs.reason : '';
     }
+
+    const shown = filterVoices(roster, genderSel?.value);
+    // A select when there is something to choose from; the free-text input
+    // only when the engine's own roster came back empty (voices: [] — it
+    // cannot enumerate itself, ElevenLabs ids being the case that matters).
+    // filtering to zero on a filled roster must never flip this to typing —
+    // that would ask you to type a name from a list that does exist.
+    const useSelect = roster.length > 0;
+    if (voiceSelect) {
+      voiceSelect.hidden = !useSelect;
+      voiceSelect.innerHTML = '';
+      for (const v of shown) {
+        const opt = el('option', null, voiceLabel(v));
+        opt.value = v.id; // value is the bare id — what --voice actually takes
+        voiceSelect.append(opt);
+      }
+      if (shown[0]) voiceSelect.value = shown[0].id;
+    }
+    voiceInput.hidden = useSelect;
     voiceInput.placeholder = chosen?.freeText
       ? 'type a voice name — this engine cannot list one'
-      : (chosen?.voices?.[0] ? `e.g. ${chosen.voices[0].id}` : 'default voice');
+      : 'default voice';
   };
   providerSel.onchange = syncVoice;
+  if (genderSel) genderSel.onchange = syncVoice;
   syncVoice();
 }
 
@@ -109,6 +177,7 @@ export function wireRevoice() {
   const btn = $('#revoice');
   const providerSel = $('#voiceprovider');
   const voiceInput = $('#voicename');
+  const voiceSelect = $('#voiceselect');
   const saveBox = $('#voicesave');
   if (!btn || !providerSel || !voiceInput) return;
   btn.onclick = () => {
@@ -118,7 +187,9 @@ export function wireRevoice() {
     // voice" checkbox beside the button.
     const args = { provider: providerSel.value };
     if (saveBox?.checked) args.save = true;
-    const voice = voiceInput.value.trim();
+    // Whichever of select/input is actually visible holds the chosen voice —
+    // syncVoice() toggles `hidden` on the other one, never both shown at once.
+    const voice = (voiceSelect && !voiceSelect.hidden ? voiceSelect.value : voiceInput.value).trim();
     if (voice) args.voice = voice;
     runStage('revoice', btn, args);
   };

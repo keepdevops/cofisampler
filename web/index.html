@@ -71,10 +71,28 @@
           <label class="pick">Voice provider
             <select id="voiceprovider" aria-label="Voice provider"><option value="">loading…</option></select>
           </label>
+          <!-- A real <select> when the engine can list its own roster (all
+               184 of say's, unknown gender and all), so you choose rather
+               than type. `voicename` is the free-text fallback for an engine
+               (ElevenLabs ids) that comes back with voices: [] — it cannot
+               enumerate itself, so typing is the honest answer there. Only
+               one of the two is visible at a time; see syncVoice(). -->
           <label class="pick">Voice
-            <input id="voicename" list="voicelist" type="text" placeholder="pick a provider first" autocomplete="off">
+            <select id="voiceselect" aria-label="Voice" hidden></select>
+            <input id="voicename" type="text" placeholder="pick a provider first" autocomplete="off">
           </label>
-          <datalist id="voicelist"></datalist>
+          <!-- Stays visible and enabled/disabled rather than appearing and
+               vanishing per provider — a control that disappears as you
+               switch provider reads as a bug. Disabled reason lives in
+               #gendernote beside it. -->
+          <label class="pick">Gender
+            <select id="voicegender" aria-label="Filter voices by gender">
+              <option value="any">Any</option>
+              <option value="female">Female</option>
+              <option value="male">Male</option>
+            </select>
+          </label>
+          <span id="gendernote" class="muted small"></span>
           <label class="pick check">
             <input id="voicesave" type="checkbox">
             keep this voice

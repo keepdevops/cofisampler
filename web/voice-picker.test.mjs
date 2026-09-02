@@ -11,7 +11,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { voiceOptions } from './voice-picker.js';
+import { voiceOptions, filterVoices, genderState, voiceLabel } from './voice-picker.js';
 
 test('an unavailable provider is offered but marked, with its reason', () => {
   const out = voiceOptions({ providers: [
@@ -43,4 +43,53 @@ test('an engine that lists a roster is not free-text and keeps its voices', () =
 test('a missing report is an empty picker, not a throw', () => {
   assert.deepEqual(voiceOptions({}), []);
   assert.deepEqual(voiceOptions(undefined), []);
+});
+
+const V = [
+  { id: 'af_heart', gender: 'female', locale: 'en-US' },
+  { id: 'am_michael', gender: 'male', locale: 'en-US' },
+  { id: 'qq_new', gender: 'unknown', locale: null },
+];
+
+test('filtering narrows to the chosen gender', () => {
+  assert.deepEqual(filterVoices(V, 'female').map((v) => v.id), ['af_heart']);
+  assert.deepEqual(filterVoices(V, 'male').map((v) => v.id), ['am_michael']);
+});
+
+test('Any keeps everything, including the unknown one', () => {
+  assert.equal(filterVoices(V, 'any').length, 3);
+  assert.equal(filterVoices(V, '').length, 3);
+});
+
+test('an engine that publishes no genders makes the control inert, not empty', () => {
+  // Selecting "female" on say must never empty a list of 184 perfectly usable
+  // voices while looking like it worked.
+  const unknowns = [{ id: 'Albert', gender: 'unknown', locale: 'en-US' }];
+  const state = genderState(unknowns);
+  assert.equal(state.inert, true);
+  assert.match(state.reason, /does not publish/i);
+  // And filtering is a no-op there rather than a wipe.
+  assert.equal(filterVoices(unknowns, 'female').length, 1);
+});
+
+test('a mixed roster is not inert', () => {
+  assert.equal(genderState(V).inert, false);
+  assert.equal(genderState(V).reason, null);
+});
+
+test('an empty roster is inert without pretending to know why', () => {
+  assert.equal(genderState([]).inert, true);
+});
+
+test('voiceLabel states gender and locale, never hiding an unknown', () => {
+  assert.equal(voiceLabel({ id: 'af_heart', gender: 'female', locale: 'en-US' }), 'af_heart — female, en-US');
+  assert.equal(voiceLabel({ id: 'Albert', gender: 'unknown', locale: 'en-US' }), 'Albert — unknown, en-US');
+});
+
+test('voiceLabel without a locale still states the gender', () => {
+  assert.equal(voiceLabel({ id: 'qq_new', gender: 'unknown', locale: null }), 'qq_new — unknown');
+});
+
+test('voiceLabel with no gender field at all falls back to unknown, not undefined', () => {
+  assert.equal(voiceLabel({ id: 'x', locale: null }), 'x — unknown');
 });
