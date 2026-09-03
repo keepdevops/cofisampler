@@ -22,6 +22,15 @@ export default {
   name: 'www-rox-com',
   beats: './beats.json',
 
+  // This is a site we do NOT own. cofisample presses only what provably changes
+  // what you see — never a control that emails an agent, books a viewing or
+  // creates an account. See VIEW_ONLY in core/refusals.mjs.
+  //
+  // On the profile rather than only on the --third-party flag, so it sticks:
+  // a later `cofisample build --profile .` cannot quietly run under own-app
+  // rules because someone forgot a flag.
+  kind: 'third-party',
+
   // How a person brings this app up before a capture. cofisample films a LIVE UI,
   // so fill this in — doctor, the wizard and the web UI all show it.
   startup: [
