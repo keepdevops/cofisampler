@@ -29,7 +29,7 @@ import {
 } from './descriptor.mjs';
 import {
   VISIBLE_SRC, DISABLED_SRC, DEEP_QUERY_SRC, IS_TAB_SRC, TAB_CANDIDATES,
-  deepQueryAll, scopeOf, isTab,
+  deepQueryAll, scopeOf, isTab, disabled,
 } from './page-helpers.mjs';
 import { mayOperate } from './refusals.mjs';
 
@@ -181,7 +181,12 @@ test('every in-page file that judges a control rebuilds disabled() rather than w
   // simply had none: cofi's "Configure Agents" was collected as a place to look
   // while the app had it switched off, and every attempt spent the whole 8s
   // actionability budget and reported "could not open".
-  for (const file of ['probe.mjs', 'explore-nav.mjs']) {
+  // probe-controls.mjs joined the list late, and had drifted exactly as
+  // predicted: its own copy asked three of the five questions — no readOnly,
+  // and, once the shared one learned it, no `:disabled`. That is the collector
+  // behind every checkbox, radio and select offer, so a control inside a
+  // disabled fieldset was offered to the planner as usable.
+  for (const file of ['probe.mjs', 'explore-nav.mjs', 'probe-controls.mjs']) {
     const src = read(file);
     assert.doesNotMatch(
       src, /const disabled = \(el\) =>/,
@@ -309,6 +314,40 @@ test('disabled() reads aria-disabled as a value, not as a presence', () => {
   for (const name of ['DESCRIPTOR_ATTRS', 'pageHelpers', 'readControl']) {
     assert.ok(!DISABLED_SRC.includes(name), `disabled() closes over ${name}`);
   }
+});
+
+test('disabled() sees a control switched off by an ancestor <fieldset disabled>', () => {
+  // The four questions disabled() used to ask are all about the element ITSELF,
+  // and none of them is how a form is usually switched off. `<fieldset disabled>`
+  // disables every control inside it without touching one of them: the IDL
+  // property reflects only the element's own attribute, so `el.disabled` is
+  // false, `hasAttribute('disabled')` is false, and a control the browser will
+  // never let anyone touch reported as usable.
+  //
+  // A tour of Bootstrap's forms page planned a `type` beat on #disabledTextInput
+  // and a press on the Submit button beside it — both inside one disabled
+  // fieldset — and spent Playwright's whole actionability budget on each before
+  // failing the run. `:disabled` is the browser's own answer to the question,
+  // inheritance included, so ask it that.
+  const off = {
+    tagName: 'INPUT', disabled: false, readOnly: false,
+    getAttribute: () => null, hasAttribute: () => false,
+    matches: (s) => s === ':disabled',
+  };
+  assert.equal(disabled(off), true);
+
+  // And the other direction, which is the expensive half to get wrong: a live
+  // control read as disabled is dropped from the tour silently.
+  const live = { ...off, matches: () => false };
+  assert.equal(disabled(live), false);
+
+  // A node with no `matches` at all — a stubbed DOM, or a non-Element — must
+  // fall through to the four original questions rather than throw inside the
+  // page, forty seconds into a recording.
+  const bare = {
+    tagName: 'DIV', getAttribute: () => 'true', hasAttribute: () => false,
+  };
+  assert.equal(disabled(bare), true);
 });
 
 test('visible() closes over nothing, and keeps the guard that was lost twice', () => {

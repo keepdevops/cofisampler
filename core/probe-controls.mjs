@@ -24,7 +24,7 @@
 
 /* c8 ignore start — executes in the page, not under the test runner */
 export function collectControls(
-  { maxPerKind, attrs, readerSrc, visibleSrc, deepQuerySrc, scopeSrc } = {},
+  { maxPerKind, attrs, readerSrc, visibleSrc, disabledSrc, deepQuerySrc, scopeSrc } = {},
 ) {
   // Everything this needs is declared INSIDE the function: the body is
   // serialised into the browser, where module scope does not exist. WHICH
@@ -169,9 +169,11 @@ export function collectControls(
     };
   };
 
-  const disabled = (el) => el.disabled === true
-    || el.getAttribute('aria-disabled') === 'true'
-    || el.hasAttribute('disabled');
+  // Rebuilt from the source that arrived with the arguments, never written
+  // here. This copy asked three of the five questions the shared one asks, and
+  // this is the collector every checkbox, radio and select offer comes from —
+  // so a control inside a `<fieldset disabled>` was offered as usable.
+  const disabled = new Function(`return (${disabledSrc})`)();
 
   /**
    * A control's LABEL, which is rarely inside the control itself. A checkbox is
@@ -225,12 +227,16 @@ export function collectControls(
     return '';
   };
 
-  // Both halves or neither. `attrs || []` used to be the fallback here, which is
-  // the silent failure this module exists to end: an empty list reads every
+  // All of it or none of it. `attrs || []` used to be the fallback here, which
+  // is the silent failure this module exists to end: an empty list reads every
   // element as having no structure at all, and no structure reads as "no".
-  if (!attrs?.length || !readerSrc) {
+  // disabledSrc is checked here rather than where it is rebuilt, because
+  // `new Function` over undefined does not throw — it hands back a `disabled`
+  // that is undefined, and the TypeError then arrives per element, mid-probe.
+  if (!attrs?.length || !readerSrc || !disabledSrc) {
     throw new Error('collectControls: build the arguments with collectorArgs() — '
-      + 'attrs and readerSrc travel together or the descriptors come back empty');
+      + 'attrs, readerSrc and disabledSrc travel together or the descriptors '
+      + 'come back empty');
   }
   // The shared reader, rebuilt from the source that arrived with the arguments.
   // It cannot be imported — this whole body is serialised into a realm with no

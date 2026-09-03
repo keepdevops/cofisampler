@@ -82,17 +82,31 @@ export const VISIBLE_SRC = visible.toString();
  * reported "could not open", which reads like a broken selector. Two screens
  * were toured out of five.
  *
- * Four ways to say no, because applications use all four: the DOM property, the
- * bare attribute, the ARIA state, and readOnly on a field. aria-disabled is
- * tested for `'true'` and not for presence — `aria-disabled="false"` is an
- * author explicitly saying ENABLED, and treating that as a refusal would make
- * the guard eat live controls.
+ * FIVE ways to say no, because applications use all five: `:disabled`, the DOM
+ * property, the bare attribute, the ARIA state, and readOnly on a field.
+ * aria-disabled is tested for `'true'` and not for presence —
+ * `aria-disabled="false"` is an author explicitly saying ENABLED, and treating
+ * that as a refusal would make the guard eat live controls.
+ *
+ * `:disabled` is asked FIRST and is not redundant with the other four: it is the
+ * only one that sees a control switched off by something OTHER than itself. The
+ * other four all interrogate the element, and `<fieldset disabled>` disables
+ * every control inside it without touching one of them — the IDL property
+ * reflects only an element's own attribute. A tour of Bootstrap's forms page
+ * planned a type beat and a press inside one disabled fieldset and burned
+ * Playwright's whole actionability budget on each. The browser already computes
+ * this, inheritance and all; ask it rather than re-deriving it.
+ *
+ * `matches` is called optionally so a stubbed or non-Element node falls through
+ * to the other four instead of throwing inside the page, forty seconds into a
+ * recording.
  *
  * @param {Element & { disabled?: boolean, readOnly?: boolean }} el
  * @returns {boolean}
  */
 export function disabled(el) {
-  return el.disabled === true
+  return el.matches?.(':disabled') === true
+    || el.disabled === true
     || el.getAttribute('aria-disabled') === 'true'
     || el.hasAttribute('disabled')
     || (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') && el.readOnly === true;
