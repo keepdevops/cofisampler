@@ -39,3 +39,22 @@ export function writePosition(beat, value) {
   const pos = String(value || 'bottom');
   beat.position = CAPTION_POSITIONS.includes(pos) ? pos : 'bottom';
 }
+
+/**
+ * Which cast role speaks a beat — a ROLE name, never an engine's voice id.
+ * The picker offers what narration.cast defines, so beats.json stays
+ * portable to a machine where that engine is not installed.
+ *
+ * '' means the profile's own voice, and it deletes the key. An empty string
+ * written into beats.json is a role named "", which narrate refuses — the
+ * same trap writeNarration avoids with an empty spoken line.
+ */
+export function readVoice(beat) {
+  return typeof beat?.voice === 'string' ? beat.voice : '';
+}
+
+export function writeVoice(beat, role) {
+  const name = String(role ?? '').trim();
+  if (name) beat.voice = name;
+  else delete beat.voice;
+}

@@ -195,6 +195,13 @@ async function selectApp(dir) {
   const app = state.apps.find((a) => a.dir === dir);
   $('#appurl').textContent = app?.url || '';
   await renderLengths(app);
+  // A profile can pin a narration config (a fixed voice, a local engine only,
+  // a cast) so this is loaded per-profile, not once at startup like the LLM
+  // scan — and BEFORE renderBeats, because renderBeats reads state.cast to
+  // decide whether each row gets a Voice control. Fetching it after would
+  // draw every row with last profile's cast (or none) until something else
+  // happened to re-render.
+  await loadVoicePicker();
   try {
     state.spec = await api(`/api/beats?dir=${encodeURIComponent(dir)}`);
     renderBeats();
@@ -202,10 +209,6 @@ async function selectApp(dir) {
   } catch (err) {
     say(`✗ ${err.message}`);
   }
-  // A profile can pin a narration config (a fixed voice, a local engine only)
-  // that changes which providers are usable, so the picker is per-profile,
-  // not loaded once at startup like the LLM scan.
-  await loadVoicePicker();
 }
 
 // ── Status + preview ────────────────────────────────────────────────────────

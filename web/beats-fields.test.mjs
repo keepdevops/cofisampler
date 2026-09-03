@@ -11,7 +11,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readNarration, writeNarration, writePosition } from './beats-fields.js';
+import { readNarration, writeNarration, writePosition, readVoice, writeVoice } from './beats-fields.js';
 
 test('an absent narration speaks the caption', () => {
   assert.deepEqual(readNarration({ caption: 'Hi' }), { text: '', silent: false });
@@ -52,4 +52,26 @@ test('writePosition only accepts the overlay slots', () => {
   assert.equal(beat.position, 'center');
   writePosition(beat, 'middle');
   assert.equal(beat.position, 'bottom');
+});
+
+test('a beat with no role reads as the profile voice, not as a role called ""', () => {
+  assert.equal(readVoice({ id: '01-open' }), '');
+});
+
+test('a beat carrying a role reads it back', () => {
+  assert.equal(readVoice({ id: '30-ask', voice: 'customer' }), 'customer');
+});
+
+test('choosing the profile voice deletes the key rather than writing an empty one', () => {
+  // Same rule writeNarration follows: an empty string is a value, and
+  // speakerFor would look up a role named "" and refuse the whole run.
+  const beat = { id: '30-ask', voice: 'customer' };
+  writeVoice(beat, '');
+  assert.equal('voice' in beat, false);
+});
+
+test('a chosen role is written verbatim', () => {
+  const beat = { id: '30-ask' };
+  writeVoice(beat, 'customer');
+  assert.equal(beat.voice, 'customer');
 });

@@ -220,7 +220,10 @@ export async function loadVoicePicker(ids = REVOICE_IDS) {
     // profile being scaffolded cannot pin a voice it has not been given.
     const qs = ids.scoped !== false && state.dir
       ? `?profile=${encodeURIComponent(state.dir)}` : '';
-    options = voiceOptions(await api(`/api/voices${qs}`));
+    const report = await api(`/api/voices${qs}`);
+    // Shared so the beats panel's role picker does not fetch this twice.
+    if (ids.scoped !== false) state.cast = report.cast || [];
+    options = voiceOptions(report);
   } catch (err) {
     // Loading state must never silently become success — an empty select
     // with no message looks exactly like "no voices installed".

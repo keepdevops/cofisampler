@@ -178,7 +178,16 @@ async function route(req, res, url) {
   if (req.method === 'GET' && url.pathname === '/api/voices') {
     // voiceReport never throws and never invents: an engine that cannot
     // enumerate answers [], which the picker reads as "type a name".
-    return json(res, 200, { providers: voiceReport(await narrationConfigFor(q.get('profile'))) });
+    // The cast rides along because it is narration config too, and this is
+    // the endpoint that already has the profile's narration block open. It
+    // must NOT go on /api/beats: that route answers beats.json verbatim and
+    // PUTs it straight back, so an extra key there would be written into the
+    // user's script.
+    const narration = await narrationConfigFor(q.get('profile'));
+    return json(res, 200, {
+      providers: voiceReport(narration),
+      cast: Object.keys(narration?.cast || {}),
+    });
   }
   if (req.method === 'GET' && url.pathname === '/api/llm') {
     // Same shape as /api/devices: a property of the machine, never a 500.
