@@ -14,6 +14,10 @@ profiles/*/auth.json
 # of whatever application was last recorded.
 profiles/*/work/
 profiles/*/dist/
+# The timestamped copies a run makes of dist/ before overwriting it. Same
+# rendered video, same reason to keep it out: one archived set is 3.1MB of
+# binary, and git would keep every one of them forever.
+profiles/*/archive/
 
 # Last-good demo score. Per-profile run memory, not an authored artefact.
 profiles/*/score-baseline.json
