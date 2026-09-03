@@ -32,6 +32,7 @@ import { fileURLToPath } from 'node:url';
 import { appsRoute } from './server-apps.mjs';
 import { loadProfile } from './profile.mjs';
 import { probeTarget } from './driver/probe-target.mjs';
+import { parseAppUrl } from './app-url.mjs';
 import { replayAndProbe } from './probe.mjs';
 
 import { BACKUP_SUFFIX } from './script-command.mjs';
@@ -257,8 +258,12 @@ async function route(req, res, url) {
     return json(res, 200, { ok: true, beats: spec.beats.length, backup, shed });
   }
   if (req.method === 'POST' && url.pathname === '/api/probe') {
-    const { url: target, width, height, settle, driver } = await readBody(req);
-    if (!target) throw new Error('url is required');
+    const { url: raw, width, height, settle, driver } = await readBody(req);
+    if (!raw) throw new Error('url is required');
+    // The same check `--url` gets. Connect's field arrives prefilled, so the
+    // shape that reaches here is a paste around http://localhost:3000, and
+    // Chromium's ERR_NAME_NOT_RESOLVED names neither half of it.
+    const target = parseAppUrl(raw);
     // `settle` arrives in seconds from the UI, same units as the --settle flag.
     let ms;
     if (settle != null && settle !== '') {

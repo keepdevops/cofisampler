@@ -18,6 +18,7 @@ import { tourCommand } from './tour-command.mjs';
 import { agentCommand } from './agent-command.mjs';
 import { describe } from './agent-strategy.mjs';
 import { parseLlmUrl, parseLlmModel } from './llm/config.mjs';
+import { parseAppUrl } from './app-url.mjs';
 import { vetOption } from './server-run.mjs';
 
 /**
@@ -87,6 +88,10 @@ export async function appsRoute(req, url, ctx) {
   if (req.method === 'POST' && url.pathname === '/api/connect') {
     const body = await readBody(req);
     if (!body.url) throw new Error('url is required');
+    // Normalised once, here, because five things below read it — the probe,
+    // the driver spec, the scaffolded video.url, and the profile NAME, which
+    // is `new URL(...).hostname` and comes out empty for a scheme-less host.
+    body.url = parseAppUrl(body.url);
     const chosen = driverFromConnect(body);
     // A native app has no hostname worth naming a profile after — 127.0.0.1
     // became the title card "127-0-0-1" over a JSON dump. Look at it already

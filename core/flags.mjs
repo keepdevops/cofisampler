@@ -53,7 +53,7 @@ export const COMMANDS = {
     summary: 'validate the profile and the toolchain without recording',
     flags: {
       profile: PROFILE,
-      url: { arg: 'URL', doc: "override the profile's video.url" },
+      url: { type: 'url', arg: 'URL', doc: "override the profile's video.url" },
       driver: DRIVER,
       'bridge-port': { type: 'number', arg: 'N', doc: 'ImGui bridge port (default: the profile\'s)' },
       llm: { ...LLM_ENGINE, doc: `${LLM_ENGINE.doc} — checked only when this or --llm-url is given` },
@@ -66,7 +66,7 @@ export const COMMANDS = {
     summary: 'record the app → work/base.webm, work/timeline.json',
     flags: {
       profile: PROFILE,
-      url: { arg: 'URL', doc: "override the profile's video.url" },
+      url: { type: 'url', arg: 'URL', doc: "override the profile's video.url" },
       work: WORK,
       only: { arg: 'a,b', doc: 'run just these beat ids' },
       'keep-open': { type: 'boolean', doc: 'leave the browser open when done' },
@@ -118,7 +118,7 @@ export const COMMANDS = {
     summary: "re-read the app and rewrite each beat's caption and narration",
     flags: {
       profile: PROFILE,
-      url: { arg: 'URL', doc: "override the profile's video.url" },
+      url: { type: 'url', arg: 'URL', doc: "override the profile's video.url" },
       writer: { arg: 'W', doc: 'dialogue writer: heuristic, cloud, or auto' },
       llm: LLM_ENGINE,
       'llm-url': LLM_URL,
@@ -218,7 +218,7 @@ export const COMMANDS = {
     flags: {
       // Same relaxation as `probe`: a native window has no URL. cli.mjs refuses
       // a URL-less init for the browser driver, where it does mean something.
-      url: { arg: 'URL', doc: 'the running app, e.g. http://localhost:3000' },
+      url: { type: 'url', arg: 'URL', doc: 'the running app, e.g. http://localhost:3000' },
       driver: DRIVER,
       'bridge-port': { type: 'number', arg: 'N', doc: 'ImGui bridge port (default $COFISAMPLE_BRIDGE_PORT)' },
       'bundle-id': BUNDLE_ID,
@@ -249,7 +249,7 @@ export const COMMANDS = {
       // tour-command.mjs refuses a URL-less tour for the BROWSER driver, where
       // its absence does mean something — the same relaxation `probe` and `init`
       // took when the first native driver landed.
-      url: { arg: 'URL', doc: 'the running app, e.g. http://localhost:3000' },
+      url: { type: 'url', arg: 'URL', doc: 'the running app, e.g. http://localhost:3000' },
       driver: DRIVER,
       'bundle-id': BUNDLE_ID,
       pid: PID,
@@ -304,7 +304,7 @@ export const COMMANDS = {
     flags: {
       // Not required any more: a native app has no URL, and the imgui driver
       // finds its target through the bridge port instead.
-      url: { arg: 'URL', doc: 'the running app, e.g. http://localhost:3000' },
+      url: { type: 'url', arg: 'URL', doc: 'the running app, e.g. http://localhost:3000' },
       driver: DRIVER,
       'bridge-port': { type: 'number', arg: 'N', doc: 'ImGui bridge port (default $COFISAMPLE_BRIDGE_PORT)' },
       'bundle-id': BUNDLE_ID,
@@ -340,7 +340,7 @@ export const COMMANDS = {
     summary: 'open a browser, sign in by hand, save the session',
     flags: {
       profile: PROFILE,
-      url: { arg: 'URL', doc: 'the page to sign in on' },
+      url: { type: 'url', arg: 'URL', doc: 'the page to sign in on' },
       out: { arg: 'FILE', doc: 'where to write the session (default <profile>/auth.json)' },
     },
   },
