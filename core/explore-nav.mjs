@@ -47,8 +47,12 @@ const ADVANCE = /^(continue|next|proceed|configure|review|get started)\b|→\s*$
  */
 /* c8 ignore start — executes in the page, not under the test runner */
 export function collectNav(
-  /** @type {{ attrs?: Array<[string, string]>, readerSrc?: string, visibleSrc?: string }} */
-  { attrs, readerSrc, visibleSrc } = {},
+  /** @type {{ attrs?: Array<[string, string]>, readerSrc?: string, visibleSrc?: string,
+   *           disabledSrc?: string, deepQuerySrc?: string,
+   *           tabCandidates?: string, isTabSrc?: string }} */
+  {
+    attrs, readerSrc, visibleSrc, disabledSrc, deepQuerySrc, tabCandidates, isTabSrc,
+  } = {},
 ) {
   const ATTRS = attrs;
   // A card is a heading plus a paragraph of explanation. Its NAME is the first
@@ -60,6 +64,21 @@ export function collectNav(
   // lives in core/page-helpers.mjs. Eight copies of this had drifted into three
   // variants, two of them missing the aria-hidden guard entirely.
   const visible = new Function(`return (${visibleSrc})`)();
+  // Same trip, same reason: the definition lives in core/page-helpers.mjs. A
+  // navigation target that the app has switched off is not a place to look —
+  // clicking it buys an 8s actionability timeout reported as "could not open".
+  const disabled = new Function(`return (${disabledSrc})`)();
+  // Same trip again. Navigation is the path where the miss is total rather
+  // than partial: a Bokeh 3 tab strip — every Panel app has one — lives inside
+  // an open shadow root, so `document.querySelectorAll('.tab')` returns
+  // nothing and the whole application tours as a single screen.
+  const deepQueryAll = new Function(`return (${deepQuerySrc})`)();
+  const q = (sel_) => {
+    try { return deepQueryAll(document, sel_); } catch { return []; }
+  };
+  // What counts as ONE tab, from core/page-helpers.mjs — not the strip around
+  // them, and not a data table's cells.
+  const isTab = new Function(`return (${isTabSrc})`)();
   /**
    * A selector that resolves to THIS element and no other.
    *
@@ -97,7 +116,7 @@ export function collectNav(
     const uniq = (s) => {
       if (!s) return null;
       let m;
-      try { m = document.querySelectorAll(s); } catch { return null; }
+      try { m = deepQueryAll(document, s); } catch { return null; }
       return m.length === 1 && m[0] === el ? s : null;
     };
     /**
@@ -111,10 +130,10 @@ export function collectNav(
     const withText = (s) => {
       if (!s) return null;
       let m;
-      try { m = document.querySelectorAll(s); } catch { return null; }
+      try { m = deepQueryAll(document, s); } catch { return null; }
       const mine = (el.innerText || '').trim();
       if (!mine) return null;
-      const hits = Array.from(m).filter((n) => (n.innerText || '').trim() === mine);
+      const hits = m.filter((n) => (n.innerText || '').trim() === mine);
       return hits.length === 1 && hits[0] === el ? s : null;
     };
     if (el.id && !/^[0-9]/.test(el.id)) {
@@ -185,7 +204,7 @@ export function collectNav(
 
   // Links first: a link names a destination, which is the strongest signal an
   // application gives about what its screens are.
-  for (const el of document.querySelectorAll(
+  for (const el of q(
     'nav a[href], [role="navigation"] a[href], aside a[href], header a[href], [class*="sidebar"] a[href]')) {
     const a = /** @type {HTMLAnchorElement} */ (el);
     if (!visible(a)) continue;
@@ -196,16 +215,25 @@ export function collectNav(
     seen.add(href);
     // readControl first: `href` here is the RESOLVED a.href, and judgeTarget
     // builds a URL from it. The raw attribute must not overwrite it.
-    out.push({ kind: 'goto', selector: sel(a), ...readControl(a, ATTRS, { text: text.slice(0, 40) }), href });
+    out.push({
+      kind: 'goto', selector: sel(a), disabled: disabled(a),
+      ...readControl(a, ATTRS, { text: text.slice(0, 40) }), href,
+    });
   }
 
-  for (const el of document.querySelectorAll('[role="tab"], .tab, [class*="tab-item"]')) {
+  // The shared vocabulary, from core/page-helpers.mjs. The copy that used to
+  // be written out here knew nothing of `bk-tab`, so a Panel app's two tabs
+  // were not ranked low as places to look — they were never candidates.
+  for (const el of q(tabCandidates).filter(isTab)) {
     const t = /** @type {HTMLElement} */ (el);
     if (!visible(t)) continue;
     const text = clean(t.innerText || t.getAttribute('aria-label'));
     if (!text || seen.has(`tab:${text}`)) continue;
     seen.add(`tab:${text}`);
-    out.push({ kind: 'tab', selector: sel(t) || '[role="tab"]', ...readControl(t, ATTRS, { text: text.slice(0, 40) }) });
+    out.push({
+      kind: 'tab', selector: sel(t) || '[role="tab"]', disabled: disabled(t),
+      ...readControl(t, ATTRS, { text: text.slice(0, 40) }),
+    });
   }
 
   // Card pickers. Plenty of applications navigate with neither links nor tabs:
@@ -248,10 +276,14 @@ export function collectNav(
     return picked;
   };
 
-  for (const { cls, chosen } of grids(document.querySelectorAll('button, [role="button"]'))) {
+  for (const { cls, chosen } of grids(q('button, [role="button"]'))) {
     if (seen.has(`card:${chosen.text}`)) continue;
     seen.add(`card:${chosen.text}`);
-    out.push({ kind: 'card', selector: sel(chosen.el) || `${chosen.tag}.${cls}`, ...readControl(chosen.el, ATTRS, { text: chosen.text }) });
+    out.push({
+      kind: 'card', selector: sel(chosen.el) || `${chosen.tag}.${cls}`,
+      disabled: disabled(chosen.el),
+      ...readControl(chosen.el, ATTRS, { text: chosen.text }),
+    });
   }
 
   // The same grid, made of LINKS.
@@ -268,7 +300,7 @@ export function collectNav(
   // protocol, same-host and bare-fragment checks the link path already does,
   // and it is not gated behind --follow-buttons, which is about pressing things
   // that are not links.
-  const linkGrids = /** @type {HTMLAnchorElement[]} */ (Array.from(document.querySelectorAll('a[href]')))
+  const linkGrids = /** @type {HTMLAnchorElement[]} */ (q('a[href]'))
     .filter((a) => !seen.has(a.href));   // already taken by the nav loop
   for (const { cls, chosen } of grids(linkGrids)) {
     if (seen.has(`card:${chosen.text}`) || seen.has(chosen.el.href)) continue;
@@ -277,6 +309,7 @@ export function collectNav(
     out.push({
       kind: 'goto',
       selector: sel(chosen.el) || `${chosen.tag}.${cls}`,
+      disabled: disabled(chosen.el),
       ...readControl(chosen.el, ATTRS, { text: chosen.text }),
       href: chosen.el.href,   // resolved, like the nav loop — see the note there
     });
@@ -300,7 +333,7 @@ export function collectNav(
   // "Fix ✦" was collected as a forward target, toured as its own screen, and
   // dropped by fit — so the button the video exists to show never ran.
   const ACTS = /^(launch|run|deploy|execute|generate|build|compile|train|simulate|analyse|analyze|evaluate|process|submit|publish|render|send|start|go|play|invoke|trigger|apply|fix|convert|view|add|create|new|edit|save|update|import|export|upload|download|copy|duplicate|clone|share|invite|refresh|reload|retry|cancel|back|previous|close|choose|pick|select|restore|reset|auto-tune|shutdown|stop)\b/i;
-  for (const el of document.querySelectorAll('button, [role="button"]')) {
+  for (const el of q('button, [role="button"]')) {
     const b = /** @type {HTMLElement} */ (el);
     if (!visible(b)) continue;
     const text = clean(b.innerText);
@@ -323,12 +356,34 @@ export function collectNav(
     const selector = sel(b)
       || (cls ? `${b.tagName.toLowerCase()}.${cls}` : b.tagName.toLowerCase());
     seen.add(`fwd:${text}`);
-    out.push({ kind: 'forward', selector, ...readControl(b, ATTRS, { text }) });
+    out.push({
+      kind: 'forward', selector, disabled: disabled(b),
+      ...readControl(b, ATTRS, { text }),
+    });
   }
 
   return out;
 }
 /* c8 ignore stop */
+/**
+ * Both shapes of "off", because two different producers write this key.
+ *
+ * `collectNav` and `probe.mjs` write a BOOLEAN from the shared predicate in
+ * core/page-helpers.mjs. A descriptor that reached here another way carries the
+ * ATTRIBUTE instead, where presence is the signal and `getAttribute` returns
+ * `''` for `<button disabled>` — falsy, so a `!target.disabled` test would read
+ * a disabled button as live. That is the bug this function exists to not have.
+ *
+ * `aria-disabled` is compared to `'true'` rather than tested for presence:
+ * `aria-disabled="false"` is an author saying ENABLED.
+ */
+function isDisabled(target) {
+  const own = target?.disabled;
+  if (own === true) return true;
+  if (typeof own === 'string' && own !== 'false') return true;
+  return target?.ariaDisabled === 'true';
+}
+
 /**
  * Is this worth visiting, and is it safe to?
  *
@@ -343,6 +398,15 @@ export function collectNav(
 export function judgeTarget(target, startUrl, opts = {}) {
   const text = target?.text || '';
   if (!text) return { ok: false, rank: 99, reason: 'no label' };
+  // Before any rule about whether we WANT to press it: can it be pressed at
+  // all? Playwright waits for a disabled control to become enabled and gives up
+  // at 8s with nothing but "Timeout 8000ms exceeded", which reads like a wrong
+  // selector — so cofi's "Configure Agents", disabled until a card is chosen,
+  // cost eight seconds and a misleading skip line every time the walk came back
+  // to it. Named as disabled here so the skip says what actually happened.
+  if (isDisabled(target)) {
+    return { ok: false, rank: 99, reason: 'disabled — the app has switched it off' };
+  }
   if (isForbidden(text)) {
     return { ok: false, rank: 99, reason: 'destructive or terminal — not pressed' };
   }

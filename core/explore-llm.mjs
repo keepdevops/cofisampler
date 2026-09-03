@@ -24,7 +24,7 @@ import { collectorArgs, assertComplete } from './descriptor.mjs';
 
 /** Labels a model may choose from. Everything visible and clickable, named. */
 /* c8 ignore start — executes in the page, not under the test runner */
-export function collectControls({ attrs, readerSrc, visibleSrc } = {}) {
+export function collectControls({ attrs, readerSrc, visibleSrc, deepQuerySrc } = {}) {
   // The FOURTH collector, and the one whose output the model gets to choose
   // from. It emitted `{ label, kind, tag }` — three keys — so on a site we do
   // not own every control the navigator proposed reached mayOperate as a bare
@@ -36,6 +36,13 @@ export function collectControls({ attrs, readerSrc, visibleSrc } = {}) {
   // lives in core/page-helpers.mjs. Eight copies of this had drifted into three
   // variants, two of them missing the aria-hidden guard entirely.
   const visible = new Function(`return (${visibleSrc})`)();
+  // Rebuilt the same way; the definition lives in core/page-helpers.mjs.
+  // `document.querySelectorAll` stops at every shadow boundary, and a Bokeh
+  // or Panel app puts every widget behind one.
+  const deepQueryAll = new Function(`return (${deepQuerySrc})`)();
+  const q = (sel) => {
+    try { return deepQueryAll(document, sel); } catch { return []; }
+  };
 
   // Same reader as every other collector: a loop over the list it was handed,
   // naming no field. See core/descriptor.mjs.
@@ -65,13 +72,13 @@ export function collectControls({ attrs, readerSrc, visibleSrc } = {}) {
     out.push({ label, kind, ...readControl(el, ATTRS, { text: label }) });
   };
 
-  for (const el of document.querySelectorAll('button, [role="button"]')) add(el, 'button');
-  for (const el of document.querySelectorAll('a[href]')) add(el, 'link');
-  for (const el of document.querySelectorAll('[role="tab"]')) add(el, 'tab');
-  for (const el of document.querySelectorAll('input[type="text"], input:not([type]), textarea')) {
+  for (const el of q('button, [role="button"]')) add(el, 'button');
+  for (const el of q('a[href]')) add(el, 'link');
+  for (const el of q('[role="tab"]')) add(el, 'tab');
+  for (const el of q('input[type="text"], input:not([type]), textarea')) {
     add(el, 'input');
   }
-  for (const el of document.querySelectorAll('select, [role="combobox"], [role="listbox"]')) {
+  for (const el of q('select, [role="combobox"], [role="listbox"]')) {
     add(el, 'select');
   }
   return out.slice(0, 30);

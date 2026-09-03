@@ -27,12 +27,16 @@ import { mayOperate } from './refusals.mjs';
  * @returns the step taken ({ selector, text }) or null
  */
 export async function pressAdvance(page, settleMs, refuse = [], tried = [], policy = null) {
-  const candidates = await page.evaluate(({ visibleSrc }) => {
+  const candidates = await page.evaluate(({ visibleSrc, deepQuerySrc }) => {
     // Rebuilt from the source that arrived with the arguments — the definition
     // lives in core/page-helpers.mjs. Eight copies of this had drifted into three
     // variants, two of them missing the aria-hidden guard entirely.
     const visible = new Function(`return (${visibleSrc})`)();
-    return Array.from(document.querySelectorAll('button, [role="button"], a'))
+    // Rebuilt the same way; the definition lives in core/page-helpers.mjs.
+    // The forward walk CLICKS what this returns, so a page whose controls
+    // live in shadow roots offered it nothing to press at all.
+    const deepQueryAll = new Function(`return (${deepQuerySrc})`)();
+    return deepQueryAll(document, 'button, [role="button"], a')
       .map((el) => /** @type {HTMLElement & { disabled?: boolean }} */ (el))
       .filter((el) => visible(el) && !el.disabled)
       .map((el) => ({

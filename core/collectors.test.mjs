@@ -27,7 +27,10 @@ import {
   DESCRIPTOR_ATTRS, DESCRIPTOR_KEYS, assertComplete, isComplete, describeControl,
   readControl, READ_CONTROL_SRC, collectorArgs,
 } from './descriptor.mjs';
-import { VISIBLE_SRC } from './page-helpers.mjs';
+import {
+  VISIBLE_SRC, DISABLED_SRC, DEEP_QUERY_SRC, IS_TAB_SRC, TAB_CANDIDATES,
+  deepQueryAll, scopeOf, isTab,
+} from './page-helpers.mjs';
 import { mayOperate } from './refusals.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -131,10 +134,24 @@ test('collectorArgs hands over every half at once', () => {
   // goes for `visible`: a collector without it reports nothing at all.
   const args = collectorArgs({ maxPerKind: 24 });
   assert.deepEqual(Object.keys(args).sort(),
-    ['attrs', 'maxPerKind', 'readerSrc', 'visibleSrc']);
+    ['attrs', 'deepQuerySrc', 'disabledSrc', 'isTabSrc', 'maxPerKind',
+      'readerSrc', 'scopeSrc', 'tabCandidates', 'visibleSrc']);
   assert.ok(args.attrs.length > 0);
   assert.ok(args.readerSrc.includes('getAttribute'));
   assert.ok(args.visibleSrc.includes('aria-hidden'));
+  // Added when the navigation path turned out to have no idea a control could
+  // be disabled, while the press planner did. It travels with the others so a
+  // collector cannot be handed the schema and left without the guard.
+  assert.ok(args.disabledSrc.includes('aria-disabled'));
+  // Added when a Panel dashboard probed as a page with nothing on it: every
+  // Bokeh 3 widget sits inside an open shadow root, so a collector without
+  // this finds a genuinely empty light DOM and reports no error.
+  assert.ok(args.deepQuerySrc.includes('shadowRoot'));
+  assert.ok(args.scopeSrc.includes('getRootNode'));
+  // One tab vocabulary, not one per collector. `.tab` alone knew no
+  // toolkit's answer but its own, and a Bokeh strip matches none of it.
+  assert.match(args.tabCandidates, /role="tab"/);
+  assert.ok(args.isTabSrc.includes('className'));
 });
 
 test('every in-page file rebuilds visible() rather than writing one', () => {
@@ -155,6 +172,142 @@ test('every in-page file rebuilds visible() rather than writing one', () => {
       src, /new Function\(`return \(\$\{visibleSrc\}\)`\)\(\)/,
       `${file} does not rebuild the shared visible().`,
     );
+  }
+});
+
+test('every in-page file that judges a control rebuilds disabled() rather than writing one', () => {
+  // The same inverted guard, one predicate later. This one had a single copy,
+  // in core/probe.mjs — which is worse than drift, because the navigation path
+  // simply had none: cofi's "Configure Agents" was collected as a place to look
+  // while the app had it switched off, and every attempt spent the whole 8s
+  // actionability budget and reported "could not open".
+  for (const file of ['probe.mjs', 'explore-nav.mjs']) {
+    const src = read(file);
+    assert.doesNotMatch(
+      src, /const disabled = \(el\) =>/,
+      `${file} has grown its own disabled(). It belongs in core/page-helpers.mjs.`,
+    );
+    assert.match(
+      src, /new Function\(`return \(\$\{disabledSrc\}\)`\)\(\)/,
+      `${file} does not rebuild the shared disabled().`,
+    );
+  }
+});
+
+test('every in-page file queries through deepQueryAll rather than the document', () => {
+  // The third inverted guard, and the one with the widest blast radius: a
+  // `document.querySelectorAll` finds nothing at all inside a shadow root and
+  // says so with an empty array, which is what a page with no controls also
+  // looks like. Bokeh 3 attaches an open root to EVERY widget view, so every
+  // Panel dashboard probed as a bare `body` — profiles/w-search scaffolded two
+  // hold beats and filmed a title card over a working application.
+  for (const file of IN_PAGE) {
+    const src = read(file)
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/(^|[^:])\/\/.*$/gm, '$1');
+    assert.doesNotMatch(
+      src, /document\.querySelectorAll\(/,
+      `${file} queries the document directly. That stops at every shadow `
+      + 'boundary — use deepQueryAll from core/page-helpers.mjs, which is '
+      + 'shipped in as source by pageHelpers().',
+    );
+    assert.match(
+      src, /new Function\(`return \(\$\{deepQuerySrc\}\)`\)\(\)/,
+      `${file} does not rebuild the shared deepQueryAll().`,
+    );
+  }
+});
+
+test('deepQueryAll survives the trip through source, name and all', () => {
+  // It recurses BY NAME, so an anonymised round trip is a ReferenceError in the
+  // page — forty seconds into a recording, and no other test would see it.
+  const rebuilt = new Function(`return (${DEEP_QUERY_SRC})`)();
+  assert.equal(rebuilt.name, 'deepQueryAll', 'the name the recursion calls');
+  assert.equal(rebuilt.length, deepQueryAll.length);
+  for (const name of ['DESCRIPTOR_ATTRS', 'pageHelpers', 'visible', 'VISIBLE_SRC']) {
+    assert.ok(!DEEP_QUERY_SRC.includes(name), `deepQueryAll closes over ${name}`);
+  }
+});
+
+test('deepQueryAll walks open roots, and its count is the proof sel() needs', () => {
+  // A stand-in for the browser: enough of the shape that the walk exercises the
+  // recursion, the ordering, and the counting rule the uniqueness proof rests
+  // on. Matching is by class only, which is all these assertions ask of it.
+  const node = (cls, kids = []) => {
+    const self = {
+      cls,
+      kids,
+      querySelectorAll: (sel) => (sel === '*' ? self.kids
+        : self.kids.filter((k) => k.cls === sel.replace(/^[a-z]*\./, ''))),
+    };
+    return self;
+  };
+  const inner = node('bk-tab');
+  const other = node('bk-tab');
+  const host = node('bk-Tabs');
+  host.shadowRoot = node(null, [inner, other]);
+  const doc = node(null, [host]);
+
+  // The light DOM alone sees nothing — which is exactly what a Panel page looks
+  // like, and is indistinguishable from a page with no tabs on it.
+  assert.equal(doc.querySelectorAll('.bk-tab').length, 0);
+  // TWO is the answer that makes sel() reject `div.bk-tab` as non-unique, and
+  // rejecting it is what stops two tabs collapsing into one beat.
+  assert.deepEqual(deepQueryAll(doc, '.bk-tab'), [inner, other]);
+});
+
+test('scopeOf hands back the tree an id is actually scoped to', () => {
+  const root = { querySelector: () => null, getElementById: () => null };
+  assert.equal(scopeOf({ getRootNode: () => root }), root);
+  // A detached node, whose root answers nothing usable, falls back to the
+  // document rather than throwing inside the page mid-capture. `document` is
+  // the page's, not this runner's — stood in here for the one assertion.
+  const had = 'document' in globalThis;
+  const fallback = { querySelector: () => null };
+  globalThis.document = fallback;
+  try {
+    assert.equal(scopeOf({ getRootNode: () => null }), fallback);
+  } finally {
+    if (!had) delete globalThis.document;
+  }
+});
+
+test('isTab tells one tab from the strip around it and from a data table', () => {
+  const el = (className, role = null) => ({ className, getAttribute: () => role });
+  // Every one of these is on the same Panel dashboard, and `[class*="tab"]`
+  // matches all of them. Three are not tabs, and the middle one is a grid whose
+  // every cell would otherwise be collected as a screen to tour.
+  assert.ok(isTab(el('bk-tab bk-active')), 'Bokeh, so every Panel app');
+  assert.ok(isTab(el('bk-tab')));
+  assert.ok(!isTab(el('bk-panel-models-tabs-Tabs')), 'the strip, not a tab');
+  assert.ok(!isTab(el('bk-panel-models-tabulator-DataTabulator')), 'a data table');
+  assert.ok(!isTab(el('pnx-tabulator')), 'the same table again');
+  // The toolkits that suffix the label rather than ending on the word.
+  assert.ok(isTab(el('mat-tab-label')));
+  assert.ok(!isTab(el('mat-tab-group')), 'the container');
+  // role is the author speaking, and it wins in both directions.
+  assert.ok(isTab(el('anything', 'tab')));
+  assert.ok(!isTab(el('bk-tab', 'tablist')));
+  // The coarse net has to catch everything the predicate then judges.
+  assert.match(TAB_CANDIDATES, /class\*="tab"/);
+});
+
+test('isTab and deepQueryAll close over nothing', () => {
+  for (const [name, src] of [['isTab', IS_TAB_SRC], ['deepQueryAll', DEEP_QUERY_SRC]]) {
+    for (const outside of ['TAB_CANDIDATES', 'pageHelpers', 'visible']) {
+      assert.ok(!src.includes(outside), `${name} closes over ${outside}`);
+    }
+  }
+});
+
+test('disabled() reads aria-disabled as a value, not as a presence', () => {
+  // aria-disabled="false" is an author saying ENABLED. A presence test here
+  // would make the new guard eat live controls, which is a worse failure than
+  // the one it was written for: it would be silent and it would shrink tours.
+  assert.match(DISABLED_SRC, /getAttribute\('aria-disabled'\) === 'true'/);
+  assert.match(DISABLED_SRC, /hasAttribute\('disabled'\)/);
+  for (const name of ['DESCRIPTOR_ATTRS', 'pageHelpers', 'readControl']) {
+    assert.ok(!DISABLED_SRC.includes(name), `disabled() closes over ${name}`);
   }
 });
 

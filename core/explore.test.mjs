@@ -253,6 +253,48 @@ test('a destructive label is refused whether or not a list was given', () => {
   assert.equal(judgeTarget(link('Delete workspace'), 'http://x/', { followButtons: true }).ok, false);
 });
 
+/* ── a control the application has switched off ────────────────────────── */
+
+test('a disabled control is not a place to look', () => {
+  // Real, on cofi: "Configure Agents" is the only door out of the front door,
+  // and it is disabled until a coordinator card is chosen. The walk collected
+  // it from the home screen, returned home before trying it — which cleared the
+  // selection — then spent Playwright's whole 8s actionability budget on a
+  // button that could never become clickable, and reported "could not open".
+  // Two screens were toured out of five and nothing said why.
+  const j = judgeTarget(
+    { kind: 'forward', text: 'Configure Agents', selector: 'button.cf-btn', disabled: '' },
+    'http://x/', { followButtons: true },
+  );
+  assert.equal(j.ok, false);
+  assert.match(j.reason, /disabled/);
+});
+
+test('aria-disabled counts, because a div-button cannot carry the real attribute', () => {
+  const j = judgeTarget(
+    { kind: 'card', text: 'Continue', selector: 'div.card', ariaDisabled: 'true' },
+    'http://x/', { followButtons: true },
+  );
+  assert.equal(j.ok, false);
+  assert.match(j.reason, /disabled/);
+});
+
+test('aria-disabled="false" is the author saying it is ENABLED', () => {
+  // The tri-state matters here the way it does in the descriptor: absent and
+  // "false" both mean go, and only presence-with-true means stop.
+  assert.equal(judgeTarget(
+    { kind: 'card', text: 'Continue', selector: 'div.card', ariaDisabled: 'false' },
+    'http://x/', { followButtons: true },
+  ).ok, true);
+});
+
+test('a control that is not disabled is still a place to look', () => {
+  assert.equal(judgeTarget(
+    { kind: 'forward', text: 'Configure Agents', selector: 'button.cf-btn', disabled: null },
+    'http://x/', { followButtons: true },
+  ).ok, true);
+});
+
 test('the next screen on THIS page is tried before going back to the picker', () => {
   // After Configure Agents, Workspace Prompt is fromHere. Sibling coordinator
   // cards are still in the queue at a better rank. Sorting by rank alone goes
