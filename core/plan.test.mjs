@@ -194,6 +194,90 @@ test('agent work outranks ordinary work, which still outranks furniture', () => 
   assert.equal(best(['Save changes', 'Configure Agents']), 'Configure Agents');
 });
 
+test('a press that leaves the page is filmed after every other press on its screen', () => {
+  // Every press on a screen is anchored to ONE probe of it. The first press
+  // that follows a link throws that page away, and every later press then aims
+  // a selector at a document that is no longer loaded. A tour of Bootstrap
+  // pressed "Read the docs" and then failed on #home-tab and #profile-tab —
+  // two controls that exist, on the page the tour had just left.
+  //
+  // Ordering, not refusing: the link is still pressed, last, where it can only
+  // cost beats that have already been filmed.
+  const screens = [home({
+    buttons: [
+      { text: 'Read the docs', selector: 'a.btn', href: 'http://app.test/docs', disabled: false },
+      { text: 'Run analysis', selector: '#run', href: null, disabled: false },
+      { text: 'Export to CSV', selector: '#csv', href: null, disabled: false },
+    ],
+  })];
+  const clicks = planTour({ screens, name: 'app' }).beats
+    .filter((b) => b.action === 'click').map((b) => b.label);
+  assert.deepEqual(clicks.slice(-1), ['Read the docs']);
+  assert.ok(clicks.includes('Run analysis') && clicks.includes('Export to CSV'), clicks.join(', '));
+});
+
+test('a second link press is filmed from a page that is back on screen', () => {
+  // Deferring the leavers to the end of the block fixes the beats in FRONT of
+  // them and nothing else: the first link still navigates, and the second link
+  // press is then aimed at a document the browser has left. Bootstrap's
+  // Download page plans four of them in a row — three guaranteed failures.
+  //
+  // Every one is still pressed. What goes between them is a goto back to the
+  // screen, which is the same rule the tour already follows between screens,
+  // and it needs no guess about whether a given href actually navigated.
+  const screens = [{
+    ...home({
+      buttons: [
+        { text: 'Download source', selector: '#a', href: 'http://app.test/a.zip', disabled: false },
+        { text: 'Download examples', selector: '#b', href: 'http://app.test/b.zip', disabled: false },
+        { text: 'View in Marketplace', selector: '#c', href: 'http://vs.test/x', disabled: false },
+      ],
+    }),
+    url: 'http://app.test/download',
+  }];
+  const { beats } = planTour({ screens, name: 'app' });
+  const tail = beats.filter((b) => b.action === 'click' || b.action === 'goto')
+    .map((b) => `${b.action}:${b.label || b.url}`);
+  // No return before the FIRST one: the screen is already on camera. One after
+  // the LAST one, though — the next screen is often reached by pressing
+  // something ON this one, and that route step is planned from this page.
+  assert.deepEqual(tail, [
+    'click:Download source',
+    'goto:http://app.test/download',
+    'click:Download examples',
+    'goto:http://app.test/download',
+    'click:View in Marketplace',
+    'goto:http://app.test/download',
+  ]);
+
+  // And the chain, because fit drops by weight and these are the lightest beats
+  // in the cut: a press that needs a reload to be reachable must say so, or fit
+  // takes the reload and leaves the press to fail on the wrong page.
+  const byId = new Map(beats.map((b) => [b.id, b]));
+  const returns = beats.filter((b) => b.action === 'goto' && /-back-/.test(b.id));
+  assert.equal(returns.length, 3);
+  for (const press of beats.filter((b) => b.action === 'click' && b.needs)) {
+    assert.ok(byId.has(press.needs), `${press.id} needs a beat that is not in the cut`);
+  }
+  const afterReturn = beats.filter((b) => b.action === 'click')
+    .filter((b) => byId.get(b.needs)?.action === 'goto');
+  assert.equal(afterReturn.length, 2, 'each press after a return is anchored to it');
+});
+
+test('an in-page link is not treated as leaving', () => {
+  // `#section` and javascript: go nowhere. Reordering on those would shuffle a
+  // screen's presses for no reason, and the order they are in is the ranking.
+  const screens = [home({
+    buttons: [
+      { text: 'Run analysis', selector: '#run', href: '#results', disabled: false },
+      { text: 'Export to CSV', selector: '#csv', href: null, disabled: false },
+    ],
+  })];
+  const clicks = planTour({ screens, name: 'app' }).beats
+    .filter((b) => b.action === 'click').map((b) => b.label);
+  assert.deepEqual(clicks, ['Run analysis', 'Export to CSV']);
+});
+
 test('the ranking is a boost, never a refusal', () => {
   // Nothing here may narrow what cofisample presses: a screen whose only button is
   // ordinary still gets pressed.

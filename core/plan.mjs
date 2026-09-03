@@ -326,7 +326,29 @@ export function planTour(opts = {}) {
       }
     };
 
-    const emitClicks = (list) => {
+    // A press that FOLLOWS A LINK is filmed after every other press on this
+    // screen. All of them are anchored to one probe of one page, so the first
+    // one that navigates throws that page away and every later selector then
+    // aims at a document the browser has left. A tour of Bootstrap pressed
+    // "Read the docs" and the two tab beats behind it failed with "nothing
+    // matches #home-tab" — a control that exists, on the page just abandoned.
+    //
+    // Deferred, never dropped: pressing links is half of what a tour is for,
+    // and last is the one position where leaving costs nothing already filmed.
+    // In-page hrefs (`#results`, `javascript:`) go nowhere, so they keep the
+    // order the ranking gave them.
+    const leavesPage = (b) => {
+      const href = String(b?.href || '').trim();
+      return href !== '' && !href.startsWith('#') && !/^javascript:/i.test(href);
+    };
+    const leaving = [];
+
+    const emitClicks = (list, { defer = true, arrivalId = arrival?.id } = {}) => {
+      if (defer) {
+        const stay = [];
+        for (const b of list) (leavesPage(b) ? leaving : stay).push(b);
+        list = stay;
+      }
       for (const button of list) {
         k += 1;
         const click = anchored(button, {
@@ -340,7 +362,7 @@ export function planTour(opts = {}) {
         });
         if (!click) continue;
         click.label = button.text || click.selector;
-        if (arrival) click.needs = arrival.id;
+        if (arrivalId) click.needs = arrivalId;
         pressLabels.add(bareLabel(button.text || '').toLowerCase());
         const place = placeOf(button);
         if (place) pressedAt.add(place);
@@ -407,6 +429,58 @@ export function planTour(opts = {}) {
       }
     }
     emitClicks(teardowns);
+    // Last, and after the teardown: that one is anchored to this screen too.
+    //
+    // Deferring them fixes the beats in FRONT of the first link and nothing
+    // else. The first one still navigates, so the second link press is aimed at
+    // a document the browser has left — Bootstrap's Download page plans four in
+    // a row, which is three guaranteed failures.
+    //
+    // So every link press is FOLLOWED by a goto back to this screen, which is
+    // the same rule the tour already follows between screens. The trailing one
+    // is not redundant: the invariant that makes screen blocks independent is
+    // that a block leaves the browser on its own screen, and the next screen is
+    // often reached by pressing something on THIS one. Without it, the route
+    // step after Bootstrap's Download page pressed Search on a page that was no
+    // longer loaded and took that whole screen out of the tour.
+    //
+    // It needs no guess about whether a given href navigated, opened a tab or
+    // started a download. Guessing that would mean reading `target` and the
+    // file extension, and being wrong drops a press that would have worked —
+    // a reload the page did not need costs 1.6s and is the first thing fit
+    // sheds.
+    //
+    // The reload does NOT depend on the press before it. If fit drops that
+    // press the page never moved, and a goto to the page already on screen is
+    // merely redundant — whereas making it a dependant would cascade and drop
+    // the whole tail of presses one at a time.
+    let returned = null;
+    leaving.forEach((button, index) => {
+      // Nothing to go back to. A screen reached by pressing through a flow has
+      // no URL of its own, and a reload would land somewhere else entirely, so
+      // the honest thing is to press the first one and say what that costs.
+      if (index > 0 && !screen.url) {
+        notes.push(`not pressed: "${button.text || button.selector}" follows a link, and `
+          + `"${leaving[0].text || leaving[0].selector}" already leaves ${screen.name} — `
+          + 'which has no URL of its own to come back to');
+        return;
+      }
+      emitClicks([button], { defer: false, arrivalId: returned || arrival?.id });
+      if (!screen.url) return;
+      returned = `${n}-back-${index + 1}`;
+      out.push({
+        id: returned,
+        chapter: screen.name,
+        caption: screen.name,
+        action: 'goto',
+        url: screen.url,
+        hold: 1.6,
+        position: 'bottom',
+        // Above the press it exists for, so fit never keeps the press and drops
+        // the arrival — `needs` carries that too, and both say the same thing.
+        weight: 45 - i - k,
+      });
+    });
     return out;
   };
 
