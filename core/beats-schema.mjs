@@ -74,7 +74,7 @@ export const COMMON = {
   text: str('the words to type, or the text that disambiguates a target'),
 
   hold: secs('how long to stay on this beat after the action'),
-  position: str('where the caption sits: top, bottom, center (title plate), left or right'),
+  position: str('bottom (default, in its own strip below the frame), right (same strip, right-aligned) or center (title plate)'),
   weight: num('what fit.mjs drops first — higher survives longer'),
   pinned: bool('fit.mjs may never drop this beat'),
   needs: str('id of a beat this one depends on; fit drops dependants together'),

@@ -30,13 +30,16 @@ let beatsPath;
 /** A profile the server will accept: any directory carrying a profile.mjs. */
 const SPEC = {
   $comment: 'a comment the panel never shows',
-  video: { url: 'http://localhost:5170/', ready: '#root' },
+  video: { url: 'http://localhost:5170/' },
   pacing: { settle: 0.4 },
   beats: [
     // Carries the fields the beat panel does NOT render. If a save drops these,
     // fit stops removing dependants and narration goes silent — both of which
     // look like the video is simply wrong rather than like a save was lossy.
-    { id: '01-open', action: 'goto', hold: 3, caption: 'Open it', narration: 'The spoken line', chapter: 'Home', weight: 9 },
+    {
+      id: '01-open', action: 'goto', url: 'http://localhost:5170/', hold: 3,
+      caption: 'Open it', narration: 'The spoken line', chapter: 'Home', weight: 9,
+    },
     { id: '02-press', action: 'click', selector: '#run', hold: 2, caption: 'Press it', needs: '01-open' },
   ],
 };
@@ -118,7 +121,10 @@ test('a malformed spec is refused, and refused before anything is written', asyn
   ]) {
     const res = await put(spec);
     assert.equal(res.status, 400, `${what} is refused`);
-    assert.match((await res.json()).error, /required|empty|needs id and action/,
+    // "required"/"empty" are the pre-validateBeats checks (video.url, an empty
+    // beats array); `missing "..."` is validateBeats itself, the real
+    // per-action field validator core/doctor.mjs already runs.
+    assert.match((await res.json()).error, /required|empty|missing "/,
       `${what} is refused with a reason, not a status code`);
     assert.equal(readFileSync(beatsPath, 'utf8'), good,
       `${what} left beats.json untouched`);

@@ -35,66 +35,27 @@ hc_srv_port() {
   case "$1" in
     web)   echo "${COFISAMPLE_WEB_PORT:-4180}" ;;
     serve) echo "${COFISAMPLE_SERVE_PORT:-4173}" ;;
-    llm)   echo "${COFISAMPLE_LLAMA_PORT:-8085}" ;;
+    llama) echo "${COFISAMPLE_LLAMA_PORT:-9001}" ;;
   esac
 }
 hc_srv_pattern() {
   case "$1" in
     web)   echo "cli.mjs web" ;;
     serve) echo "player/serve.mjs" ;;
-    llm)   echo "llama-server" ;;
+    # Read live, not hardcoded: if COFISAMPLE_LLAMA_BIN names a custom
+    # binary, hc_is_ours must recognise THAT command line, not the default's.
+    llama) echo "${COFISAMPLE_LLAMA_BIN:-llama-server}" ;;
   esac
 }
 hc_srv_label() {
   case "$1" in
     web)   echo "web UI" ;;
     serve) echo "preview player" ;;
-    llm)   echo "llama.cpp" ;;
+    llama) echo "llama-server" ;;
   esac
 }
 
 hc_pidfile() { echo "$HC_RUN_DIR/$1.pid"; }
-
-# llama-server binary and the GGUF Advanced chat should talk to.
-# Override with COFISAMPLE_LLAMA_BIN / COFISAMPLE_LLAMA_MODEL. Do not use :9000
-# — that band is matrix-safe agents, not a chat writer.
-hc_llama_bin() {
-  if [ -n "${COFISAMPLE_LLAMA_BIN:-}" ]; then
-    [ -x "$COFISAMPLE_LLAMA_BIN" ] || hc_die "COFISAMPLE_LLAMA_BIN is not executable: $COFISAMPLE_LLAMA_BIN"
-    echo "$COFISAMPLE_LLAMA_BIN"
-    return
-  fi
-  if command -v llama-server >/dev/null 2>&1; then
-    command -v llama-server
-    return
-  fi
-  local c
-  for c in \
-    /Users/Shared/llama/llama.cpp-master/build/bin/llama-server \
-    "$HOME/llama.cpp/build/bin/llama-server"
-  do
-    if [ -x "$c" ]; then echo "$c"; return; fi
-  done
-  hc_die "llama-server not found. Install llama.cpp, or set COFISAMPLE_LLAMA_BIN."
-}
-
-hc_llama_model() {
-  if [ -n "${COFISAMPLE_LLAMA_MODEL:-}" ]; then
-    [ -f "$COFISAMPLE_LLAMA_MODEL" ] || hc_die "COFISAMPLE_LLAMA_MODEL does not exist: $COFISAMPLE_LLAMA_MODEL"
-    echo "$COFISAMPLE_LLAMA_MODEL"
-    return
-  fi
-  local c
-  for c in \
-    /Users/Shared/llama/models/medium/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf \
-    "$HOME/test-llama/models/Meta-Llama-3.1-8B-Instruct-Q8_0.gguf" \
-    "$HOME/test-llama/models/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf" \
-    "$HOME/agent-smith/models/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf"
-  do
-    if [ -f "$c" ]; then echo "$c"; return; fi
-  done
-  hc_die "no GGUF found. Set COFISAMPLE_LLAMA_MODEL to the instruct model llama-server should load."
-}
 
 # Is this PID alive AND still the server we think it is?
 #
@@ -128,12 +89,26 @@ hc_srv_pids() {
 
 # ── Up ───────────────────────────────────────────────────────────────────────
 
+# Where this machine already keeps its instruct models. Tried only when
+# COFISAMPLE_LLAMA_MODEL says nothing, and silent when it finds nothing — the
+# caller still dies naming the variable to set. /Users/Shared is the shared
+# convention here, not one person's home directory.
+hc_llama_model_default() {
+  local c
+  for c in \
+    /Users/Shared/llama/models/medium/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf \
+    "$HOME/test-llama/models/Meta-Llama-3.1-8B-Instruct-Q8_0.gguf" \
+    "$HOME/test-llama/models/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf" \
+    "$HOME/agent-smith/models/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf"
+  do
+    if [ -f "$c" ]; then echo "$c"; return; fi
+  done
+}
+
 hc_up() {
   local which="${1:-web}"; shift || true
-  case "$which" in llama) which=llm ;; esac
   local port asked=""
   port="$(hc_srv_port "$which")"
-  [ -n "$port" ] || hc_die "unknown server \"$which\" — one of: web, serve, llm"
   for a in "$@"; do case "$a" in --port=*) port="${a#--port=}"; asked=1 ;; esac; done
 
   local running; running="$(hc_srv_pids "$which")"
@@ -168,24 +143,20 @@ hc_up() {
         nohup node "$CLI" serve --dist "$dist" >"$log" 2>&1 &
       fi
       ;;
-    llm)
-      local bin model
-      bin="$(hc_llama_bin)"
-      model="$(hc_llama_model)"
-      hc_info "▸ llama.cpp  $bin"
-      hc_info "    model    $model"
-      # -ngl 99: Metal on Apple Silicon. --host 127.0.0.1: this is a local writer,
-      # not something to expose. Default port is 8085 — that is where this
-      # machine already serves Llama-3.1-8B-Instruct. :8080 is llama.cpp's
-      # empty default and :9000 is matrix-safe.
-      # -c 8192: Llama 3.1 defaults to 131k ctx and the KV cache OOMs/kills the
-      # process after HTTP already bound — `up` then reports success and :8080 is
-      # dead. llama.cpp binds the port before the GGUF is loaded, so readiness
-      # is /health 200, not /v1/models.
-      nohup "$bin" --host 127.0.0.1 --port "$port" -m "$model" -ngl 99 -c 8192 --parallel 1 \
-        >"$log" 2>&1 &
+    llama)
+      local bin; bin="${COFISAMPLE_LLAMA_BIN:-llama-server}"
+      command -v "$bin" >/dev/null 2>&1 \
+        || hc_die "llama-server binary not found: $bin (install llama.cpp, or set COFISAMPLE_LLAMA_BIN to its path)"
+      local model="${COFISAMPLE_LLAMA_MODEL:-$(hc_llama_model_default)}"
+      [ -n "$model" ] \
+        || hc_die "COFISAMPLE_LLAMA_MODEL is not set — point it at a .gguf file to launch $bin with"
+      [ -f "$model" ] || hc_die "no such model file: $model (COFISAMPLE_LLAMA_MODEL)"
+      # No dynamic port reassignment, unlike web/serve: a llama-server that
+      # can't bind the configured port should fail loudly, not silently move —
+      # the whole point of a fixed, well-known door for --llm llama-server.
+      nohup "$bin" -m "$model" --port "$port" --host 127.0.0.1 >"$log" 2>&1 &
       ;;
-    *) hc_die "unknown server \"$which\" — one of: web, serve, llm" ;;
+    *) hc_die "unknown server \"$which\" — one of: web, serve, llama" ;;
   esac
   local pid=$!
   echo "$pid" > "$(hc_pidfile "$which")"
@@ -194,9 +165,8 @@ hc_up() {
   # next second — and notice a server that died on startup instead of claiming
   # success. The port may not be the one asked for: core/listen.mjs moves off a
   # busy default, so the log is the authority on where it landed.
-  local i max=10
-  [ "$which" = llm ] && max=90
-  for i in $(seq 1 "$max"); do
+  local i
+  for i in 1 2 3 4 5 6 7 8 9 10; do
     if ! kill -0 "$pid" 2>/dev/null; then
       hc_warn "✗ $(hc_srv_label "$which") exited immediately:"
       # The reason is at the TOP of the log; the bottom is stack frames. Prefer
@@ -205,34 +175,36 @@ hc_up() {
       # Node prints the offending source line and a caret before the message,
       # then a stack after it. The useful part is the message and the couple of
       # lines under it, so start there rather than at either end of the file.
-      if grep -qE 'failed to load model|unknown model architecture|^(cofisample:|listen:|Error:)' "$log"; then
-        grep -A2 -m1 -E 'failed to load model|unknown model architecture|^(cofisample:|listen:|Error:)' "$log" \
+      if grep -qE '^(cofisample:|listen:|Error:)' "$log"; then
+        grep -A3 -m1 -E '^(cofisample:|listen:|Error:)' "$log" \
           | sed -E 's/^Error: //' | sed 's/^/    /'
       else
-        sed 's/^/    /' "$log" | tail -12
+        sed 's/^/    /' "$log" | head -6
       fi
       rm -f "$(hc_pidfile "$which")"
       return 1
     fi
-    if [ "$which" = llm ]; then
-      # 200 only after the GGUF is in memory. 503 while loading is not ready.
-      code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 1 "http://127.0.0.1:$port/health" 2>/dev/null || echo 000)"
-      if [ "$code" = 200 ]; then break; fi
-    elif grep -qE 'https?://' "$log" 2>/dev/null; then break; fi
+    # llama-server's own startup banner can print an unrelated https:// link
+    # (its CORS warning points at a docs URL) BEFORE its real "listening on"
+    # line — the generic grep-the-log-for-a-URL check below picks that one,
+    # confirmed live: `up llama` reported the CORS warning's github.com link
+    # as the server's address while the server was actually fine. llama's
+    # port is fixed and known ahead of time here (no move-off-busy-default,
+    # unlike web/serve), so poll it directly instead of trusting the log.
+    if [ "$which" = "llama" ] && command -v curl >/dev/null 2>&1; then
+      curl -sf -m 1 "http://127.0.0.1:$port/health" >/dev/null 2>&1 && break
+    elif grep -qE 'https?://' "$log" 2>/dev/null; then
+      break
+    fi
     sleep 0.4
   done
 
-  if [ "$which" = llm ]; then
-    hc_info "▸ llama.cpp up (pid $pid) — http://127.0.0.1:$port/v1"
-    hc_info "    Advanced URL    http://127.0.0.1:$port/v1"
-    hc_info "    Advanced Model  $(basename "$(hc_llama_model)")"
-    hc_info "    (llama.cpp's GET /v1/models id — paste that if the basename differs)"
-    hc_info "    log:  $log"
-    hc_info "    stop: ./scripts/cofisample stop llm"
-    return 0
+  local url
+  if [ "$which" = "llama" ]; then
+    url="http://127.0.0.1:$port/v1"
+  else
+    url="$(grep -oE 'https?://[^ ]+' "$log" 2>/dev/null | head -1)"
   fi
-
-  local url; url="$(grep -oE 'https?://[^ ]+' "$log" 2>/dev/null | head -1)"
   hc_info "▸ $(hc_srv_label "$which") up (pid $pid) — ${url:-http://localhost:$port}"
   hc_info "    log:  $log"
   hc_info "    stop: ./scripts/cofisample stop $which"
@@ -276,11 +248,9 @@ hc_stop_one() {
 hc_stop() {
   local what="${1:-all}"
   case "$what" in
-    web|serve|llm|llama)
-      case "$what" in llama) what=llm ;; esac
-      hc_stop_one "$what" ;;
-    all)       hc_stop_one web; hc_stop_one serve; hc_stop_one llm ;;
-    *)         hc_die "stop what? one of: web, serve, llm, all" ;;
+    web|serve|llama) hc_stop_one "$what" ;;
+    all)              hc_stop_one web; hc_stop_one serve; hc_stop_one llama ;;
+    *)                hc_die "stop what? one of: web, serve, llama, all" ;;
   esac
 }
 
@@ -291,6 +261,13 @@ hc_stop() {
 # the configured port is only the fallback.
 hc_srv_url() {
   local which="$1" url
+  if [ "$which" = "llama" ]; then
+    # Fixed, known port — no move-off-busy-default, and its log can contain
+    # an unrelated https:// link (see hc_up's llama readiness check), so the
+    # generic log-grep below is not trustworthy for this one.
+    echo "http://127.0.0.1:$(hc_srv_port "$which")/v1"
+    return
+  fi
   url="$(grep -oE 'https?://[^ ]+' "$HC_RUN_DIR/$which.log" 2>/dev/null | head -1)"
   [ -n "$url" ] && { echo "$url"; return; }
   echo "http://localhost:$(hc_srv_port "$which")"
@@ -298,7 +275,7 @@ hc_srv_url() {
 
 hc_servers_status() {
   local which pids
-  for which in web serve llm; do
+  for which in web serve llama; do
     pids="$(hc_srv_pids "$which")"
     if [ -n "$pids" ]; then
       printf '  %-16s running  pid %-16s %s\n' \

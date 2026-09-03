@@ -17,6 +17,8 @@ import { driverNamed, kindFor, DRIVER_NAMES } from './driver/index.mjs';
 import { validateBeats } from './beats-validate.mjs';
 import { fetchRobots, robotsVerdict, beatPaths } from './access.mjs';
 import { OVERRIDE_FILE, parseVoiceOverride, resolveVoice } from './voice.mjs';
+import { resolveLLM } from './llm/index.mjs';
+import { llmConfigFrom, llmEngineFrom } from './llm/config.mjs';
 
 /**
  * Which voice `narrate` would actually use, or why it could not.
@@ -85,6 +87,25 @@ function castProblem(cast, beats, config) {
     }
   }
   return null;
+}
+
+/**
+ * Whether `script`/`tour`/`init` would actually be able to reach a model —
+ * checked only when asked (--llm / --llm-url / --llm-model). Most profiles
+ * never touch an LLM at all, so doctor must not invent an opinion about the
+ * ones that don't by checking this unconditionally.
+ */
+export function llmCheck(flags) {
+  const config = llmConfigFrom(flags);
+  const requested = flags.llm || llmEngineFrom(flags) || 'auto';
+  try {
+    const engine = resolveLLM(requested, config);
+    const model = config.model || process.env.COFISAMPLE_LLM_MODEL || engine.DEFAULT_MODEL || 'default';
+    return { line: `${engine.name}/${model}` };
+  } catch (err) {
+    const why = err.message.replace(/^llm: /, '');
+    return { line: `UNUSABLE — ${why}`, problem: `--llm was checked but ${why}` };
+  }
 }
 
 /**
@@ -178,6 +199,11 @@ export async function doctor(profile, flags = {}, log = (m) => process.stdout.wr
     + `/${speaking.voice || '(engine default)'}  · from ${speaking.source}`);
   const pip = presenter(profile);
   log(`presenter    ${pip.line}`);
+  let llm = null;
+  if (flags.llm || flags['llm-url'] || flags['llm-model']) {
+    llm = llmCheck(flags);
+    log(`llm          ${llm.line}`);
+  }
   if (profile.storageState) {
     const ok = existsSync(profile.storageState);
     log(`session      ${profile.storageState} ${ok ? '(present)' : '(MISSING — run: cofisample login)'}`);
@@ -248,6 +274,7 @@ export async function doctor(profile, flags = {}, log = (m) => process.stdout.wr
   // capture has already run — which is the whole thing doctor exists to prevent.
   if (voice.problem) problems.push(voice.problem);
   if (pip.problem) problems.push(pip.problem);
+  if (llm?.problem) problems.push(llm.problem);
   if (profile.themeTokens && !existsSync(profile.themeTokens)) {
     problems.push(`themeTokens does not exist: ${profile.themeTokens}`);
   }

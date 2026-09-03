@@ -20,6 +20,9 @@ export const state = {
   dir: null,
   spec: null,
   dirty: false,
+  // Set when a beat was added or removed, not just edited — saveBeats() reads
+  // this to know whether work/dist need shedding (see core/shed.mjs).
+  structuralDirty: false,
   probe: null,
   running: false,
   // Role names from the open profile's narration.cast, set when the voice

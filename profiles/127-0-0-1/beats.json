@@ -1,11 +1,11 @@
 {
-  "$comment": "Scaffolded by cofisample init from http://127.0.0.1:8765/widgets. Edit captions and timings here.",
+  "$comment": "Scaffolded by cofisample init from http://127.0.0.1:3000. Edit captions and timings here.",
   "video": {
     "width": 1600,
     "height": 900,
     "fps": 30,
     "theme": "dark",
-    "url": "http://127.0.0.1:8765/widgets",
+    "url": "http://127.0.0.1:3000",
     "title": "127-0-0-1",
     "tagline": "127-0-0-1 — a walkthrough"
   },
@@ -18,24 +18,41 @@
     {
       "id": "01-open",
       "chapter": "127-0-0-1",
-      "caption": "127-0-0-1",
+      "caption": "Cofiswarm — Local Multi-Agent LLM Workbench",
       "action": "hold",
-      "selector": "body",
-      "hold": 3.5,
-      "position": "center",
-      "weight": 100,
-      "pinned": true
+      "selector": "#root",
+      "hold": 3,
+      "position": "center"
+    },
+    {
+      "id": "02-look",
+      "chapter": "A look around",
+      "caption": "This is the part that matters.",
+      "action": "hover",
+      "hold": 3,
+      "position": "bottom",
+      "selector": "header.cf-header",
+      "highlight": "header.cf-header"
+    },
+    {
+      "id": "90-do",
+      "chapter": "Do something",
+      "caption": "One click: Fan-Out / Map-Reduce.",
+      "action": "click",
+      "hold": 3,
+      "position": "bottom",
+      "selector": "button.cf-pattern-card",
+      "text": "Fan-Out / Map-Reduce",
+      "label": "Fan-Out / Map-Reduce"
     },
     {
       "id": "99-outro",
       "chapter": "127-0-0-1",
-      "caption": "127-0-0-1",
+      "caption": "127-0-0-1.",
       "action": "hold",
-      "selector": "body",
-      "hold": 3.5,
-      "position": "center",
-      "weight": 100,
-      "pinned": true
+      "selector": "#root",
+      "hold": 3,
+      "position": "center"
     }
   ]
 }

@@ -41,6 +41,10 @@ const PID = { type: 'number', arg: 'N', doc: 'process id for --driver ax — bea
 // init and script all reach the same engine.
 const LLM_URL = { arg: 'URL', doc: 'OpenAI-compatible base URL, e.g. http://127.0.0.1:8080/v1' };
 const LLM_MODEL = { arg: 'M', doc: 'model that server serves — a name or a .gguf path' };
+const LLM_ENGINE = {
+  arg: 'E',
+  doc: 'LLM engine: compatible (local/any OpenAI API), anthropic, openai, ollama, llama-server, matrix-safe, auto',
+};
 
 export const COMMANDS = {
   // ── Pipeline ───────────────────────────────────────────────────────────────
@@ -52,6 +56,9 @@ export const COMMANDS = {
       url: { arg: 'URL', doc: "override the profile's video.url" },
       driver: DRIVER,
       'bridge-port': { type: 'number', arg: 'N', doc: 'ImGui bridge port (default: the profile\'s)' },
+      llm: { ...LLM_ENGINE, doc: `${LLM_ENGINE.doc} — checked only when this or --llm-url is given` },
+      'llm-url': LLM_URL,
+      'llm-model': LLM_MODEL,
     },
   },
   capture: {
@@ -113,7 +120,7 @@ export const COMMANDS = {
       profile: PROFILE,
       url: { arg: 'URL', doc: "override the profile's video.url" },
       writer: { arg: 'W', doc: 'dialogue writer: heuristic, cloud, or auto' },
-      llm: { arg: 'E', doc: 'LLM engine: compatible (local/any OpenAI API), anthropic, openai, auto' },
+      llm: LLM_ENGINE,
       'llm-url': LLM_URL,
       'llm-model': LLM_MODEL,
       settle: { type: 'number', arg: 'N', doc: 'seconds to let the app render first (default 1.5)' },
@@ -223,7 +230,7 @@ export const COMMANDS = {
       // Reuses the probe init already ran, so writing the dialogue costs no
       // second visit to the app.
       writer: { arg: 'W', doc: 'write the dialogue too: heuristic, cloud, or auto' },
-      llm: { arg: 'E', doc: 'LLM engine: compatible (local/any OpenAI API), anthropic, openai, auto' },
+      llm: LLM_ENGINE,
       'llm-url': LLM_URL,
       'llm-model': LLM_MODEL,
       // A site we do not own. Inverts the press policy to an allowlist and
@@ -259,12 +266,13 @@ export const COMMANDS = {
       // Kept so existing commands and saved web-UI runs keep working. Pressing
       // is the default now, so passing it changes nothing.
       'allow-click': { type: 'boolean', doc: 'deprecated — cofisample presses buttons by default' },
-      llm: { arg: 'E', doc: 'LLM engine: compatible (local/any OpenAI API), anthropic, openai, auto' },
+      llm: LLM_ENGINE,
       'llm-url': LLM_URL,
       'llm-model': LLM_MODEL,
       'llm-explore': { type: 'boolean', doc: 'let the model find screens the patterns missed' },
       deep: { type: 'boolean', doc: "follow the app's flow forward, not just out from the home screen" },
       'no-deep': { type: 'boolean', doc: 'stay at the front door even when --target is long' },
+      'explore-all-cards': { type: 'boolean', doc: 'also follow payoff verbs (Edit, Launch, ...) as destinations during discovery, not just corridor buttons (a fuller inventory, a longer walk)' },
       'read-help': { type: 'boolean', doc: "read the app's own Help/Docs page for what it says it does" },
       refuse: { arg: 'A,B', doc: 'labels to leave alone, e.g. "Reindex everything"' },
       allow: { arg: 'A,B', doc: 'deprecated — cofisample presses by default; use --refuse to hold something back' },

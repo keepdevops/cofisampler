@@ -17,7 +17,11 @@
 /** Same ceiling as core/script/apply.mjs CAPTION_SOFT — feeds autoplay muted. */
 export const CAPTION_SOFT = 52;
 
-export const CAPTION_POSITIONS = ['bottom', 'top', 'center', 'left', 'right'];
+// Captions live in their own strip below the frame now (core/template.mjs),
+// so only alignment within that strip is left to choose, plus the full-frame
+// title plate. 'top'/'left' are still accepted on read (old beats.json files
+// carry them) and render as left-aligned, same as 'bottom'.
+export const CAPTION_POSITIONS = ['bottom', 'right', 'center'];
 
 export function readNarration(beat) {
   if (beat?.narration === false) return { text: '', silent: true };

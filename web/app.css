@@ -205,6 +205,8 @@ label input { margin-top: var(--space-xs); }
 .beat .tools { margin-left: auto; display: flex; gap: var(--space-xs); }
 .beat .tools button { padding: 2px 9px; font-size: 12px; background: transparent; }
 .beat.failed { border-color: var(--danger); }
+.beat.addend { border-style: dashed; background: transparent; text-align: center; }
+.beat.addend button { width: 100%; }
 .beat .hold { width: 70px; }
 .beat .pos { width: 7.2em; background: var(--bg); }
 .beat .caplen { display: block; margin-top: 2px; }
@@ -379,6 +381,9 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
 }
 .hot[data-kind="buttons"] { border-color: var(--accent); background: rgba(55, 213, 168, 0.14); }
 .hot[data-kind="inputs"] { border-color: var(--warn); background: rgba(255, 181, 69, 0.14); }
+.hot[data-kind="ports"] { border-color: #c15bff; background: rgba(193, 91, 255, 0.14); border-radius: 50%; }
+/* The first port picked for a connection, waiting on the second click. */
+.hot.picked { border-width: 3px; background: rgba(193, 91, 255, 0.4); }
 /* Disabled controls: visible, but plainly not something a beat can drive. */
 .hot[data-disabled] {
   border-style: dashed;
@@ -389,6 +394,10 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
 /* No label, no chip: attr() on a missing attribute is the empty string, which
    still paints a padded background square over the control. */
 .hot:not([data-label])::after { content: none; }
+/* Interactive hotspots — the insert-a-beat picker, not the display-only
+   connect dialog. */
+.hot.pickable { cursor: pointer; }
+.hot.pickable:hover { background: rgba(76, 141, 255, 0.3); }
 .hot::after {
   content: attr(data-label);
   position: absolute;

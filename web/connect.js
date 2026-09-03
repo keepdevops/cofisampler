@@ -71,7 +71,10 @@ import { connectVoiceBody, loadVoicePicker, CONNECT_IDS } from './voice-picker.j
 import { drawable, hotLabel, hotTitle, hiddenCounts, hiddenNote, roomForLabel }
   from './hotspots.js';
 
-const KINDS = ['buttons', 'checkboxes', 'inputs', 'tabs', 'scrollables', 'landmarks'];
+export const KINDS = ['buttons', 'inputs', 'tabs', 'scrollables', 'landmarks'];
+// The controls collectControls() (core/probe-controls.mjs) reports that collect()
+// does not: not buttons, but what an application is actually OPERATED with.
+export const CONTROL_KINDS = ['checkboxes', 'radios', 'selects', 'ports'];
 
 export function wireConnect(onConnected, { refreshList } = {}) {
   wireTourToggle();
@@ -168,10 +171,22 @@ function showProbe(p) {
   window.addEventListener('resize', draw);
 }
 
-function drawHotspots(wrap, img, p) {
+/**
+ * @param wrap  the `.shotwrap` element holding the screenshot
+ * @param img   the screenshot `<img>`, already loaded
+ * @param p     a probe result (from /api/probe or /api/beat-candidates)
+ * @param opts  { kinds = KINDS, onPick(kind, item), isPicked(kind, item) }
+ *   `kinds` lets a caller widen the set past the display-only connect dialog's
+ *   five (e.g. + CONTROL_KINDS, for the insert-a-beat picker). `onPick`, when
+ *   given, makes each enabled hotspot clickable instead of purely visual.
+ *   `isPicked`, when given, marks a hotspot as already-selected — used for the
+ *   first port of a connection while the second click is still pending.
+ */
+export function drawHotspots(wrap, img, p, opts = {}) {
+  const kinds = opts.kinds || KINDS;
   wrap.querySelectorAll('.hot').forEach((n) => n.remove());
   const scale = img.clientWidth / (p.viewport?.width || 1600);
-  for (const kind of KINDS) {
+  for (const kind of kinds) {
     for (const item of p[kind] || []) {
       // The shot is the viewport; the rects are not. See hotspots.js.
       if (!drawable(item.rect, p.viewport)) continue;
@@ -193,6 +208,11 @@ function drawHotspots(wrap, img, p) {
       // beat aimed at it would sit there until the click timed out.
       if (item.disabled) hot.dataset.disabled = '1';
       hot.title = hotTitle(kind, item);
+      if (opts.onPick && !item.disabled) {
+        hot.classList.add('pickable');
+        hot.onclick = () => opts.onPick(kind, item);
+      }
+      if (opts.isPicked?.(kind, item)) hot.classList.add('picked');
       wrap.append(hot);
     }
   }

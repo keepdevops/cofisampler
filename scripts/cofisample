@@ -26,6 +26,12 @@ source "$SCRIPT_DIR/cofisample-voice.sh"
 source "$SCRIPT_DIR/cofisample-servers.sh"
 source "$SCRIPT_DIR/cofisample-shutdown.sh"
 
+# Machine-local env overrides (COFISAMPLE_LLM_PORTS and similar) — a shell
+# snippet, not a key=value list, so it can hold comments or conditionals.
+# Optional and gitignored: this box's port layout, not the repository's.
+# shellcheck disable=SC1091
+[ -f "$REPO_ROOT/.cofisample-env" ] && source "$REPO_ROOT/.cofisample-env"
+
 cmd="${1:-help}"
 shift || true
 

@@ -108,6 +108,8 @@ hc_doctor()  { hc_cli doctor  "$@"; }
 hc_capture() { hc_cli capture "$@"; }
 hc_degap()   { hc_require_ffmpeg; hc_cli degap   "$@"; }
 hc_overlay() { hc_cli overlay "$@"; }
+hc_narrate() { hc_require_ffmpeg; hc_cli narrate "$@"; }
+hc_revoice() { hc_require_ffmpeg; hc_cli revoice "$@"; }
 hc_render()  { hc_require_ffmpeg; hc_cli render  "$@"; }
 
 hc_build() {
@@ -211,17 +213,46 @@ Pipeline:
   capture             record the app       → work/base.webm, work/timeline.json
   degap               cut recorded dead air and re-time every beat
   overlay             render caption/ring layers
+  narrate             speak the captions   → work/narration.m4a, hero.srt/.vtt
   render              composite + encode   → dist/hero.mp4, hero.webm, poster.jpg
-  build | all         all four, in order
+  build | all         all of them, in order
+
+Change the cut without re-recording:
+  fit --target LEN    make it shorter or longer: squeezes holds, then drops the
+                      lightest beats — 45, 1:30, 2m
+  revoice             swap the narration voice and re-render — no re-capture
+  script              re-read the app and rewrite every caption and narration
+  present             play the finished cut fullscreen and record you narrating
 
 Connect an application (no profile needed):
-  ui | menu           interactive wizard: pick an app, or connect a new one
+  ui | ux | menu | wizard
+                      interactive wizard: pick an app, or connect a new one
+  web | gui           browser UI on :4180 — visual element picker, beat editor
   init --url URL      probe a running app and scaffold a working profile
+  tour --url URL      walk the whole app and scaffold a video of it, at a
+                      length you pick (--target 1:30)
+  agent --url URL     tour it again and again (--laps 3), each lap starting
+                      from what the last one learned
+  unlearn             wipe those lessons and the last video so the next walk
+                      starts empty
   probe --url URL     report the handles herocap can drive on that page
   apps                list connected applications
 
 Other:
+  login               open a browser, sign in by hand, save the session so
+                      captures of an app behind auth are filmed logged-in
   serve | preview     preview server on :4173 (Range-aware, so seeking works)
+  startup             print the profile's manual startup steps — what to bring
+                      up before a capture films an empty page
+
+  Long-running servers (these outlive the terminal you start them from):
+  up [web|serve]      start one detached, and say where it landed
+  stop [web|serve]    stop it — all of them if you name none
+  servers | ps        what is running
+  shutdown            stop everything this checkout left running — servers plus
+                      a killed capture's browser, a half-finished ffmpeg, a
+                      fixture server (--dry-run to look, --browsers to include
+                      orphaned recording windows)
   loop                render a seamless silent loop (trims the outro)
   status              what is in work/ and dist/, and whether it is consistent
   profile [DIR]       show or remember the default profile

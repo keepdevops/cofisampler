@@ -185,12 +185,18 @@ export function unavailableReason(config = {}) {
     return `${python(config)} is not on PATH. Install Python 3.10-3.13, or set ` +
       'COFISAMPLE_PYTHON to an interpreter (a virtualenv works).';
   }
-  const missing = [
+  const candidates = [
     [modelPath(config), 'kokoro-v1.0.onnx'],
     [voicesPath(config), 'voices-v1.0.bin'],
-  ].filter(([p]) => !existsSync(p));
+  ];
+  console.error('TTS DEBUG model  =', candidates[0][0], '→', existsSync(candidates[0][0]));
+  console.error('TTS DEBUG voices =', candidates[1][0], '→', existsSync(candidates[1][0]));
+  const missing = candidates.filter(([p]) => !existsSync(p));
   if (missing.length > 0) {
     return `missing ${missing.map(([, n]) => n).join(' and ')}. Download from\n` +
+      ' https://github.com/thewh1teagle/kokoro-onnx/releases\n' +
+      ` and put them in ${MODEL_DIR} (or set COFISAMPLE_KOKORO_MODEL / ` +
+      'COFISAMPLE_KOKORO_VOICES).';
       '    https://github.com/thewh1teagle/kokoro-onnx/releases\n' +
       `    and put them in ${MODEL_DIR} (or set COFISAMPLE_KOKORO_MODEL / ` +
       'COFISAMPLE_KOKORO_VOICES).';

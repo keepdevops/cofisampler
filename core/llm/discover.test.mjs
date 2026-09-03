@@ -7,7 +7,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { parseModels, isChatModel, pickStrongChatModel, discoverLlms, LLM_PORTS, llmScanPorts } from './discover.mjs';
+import { parseModels, isChatModel, discoverLlms, LLM_PORTS, parsePortSpec } from './discover.mjs';
 
 test('OpenAI { data: [{ id }] } and llama.cpp { models: [{ name }] } both parse', () => {
   assert.deepEqual(parseModels({ data: [{ id: 'llama3.1' }, { id: 'qwen' }] }),
@@ -22,29 +22,6 @@ test('an embeddings model is not offered as a writer', () => {
   assert.equal(isChatModel('/Users/Shared/llama/models/large/Qwen2.5-14B-Instruct-Q4_K_M.gguf'), true);
 });
 
-test('pickStrongChatModel takes the largest instruct chat model, not embed or tiny', () => {
-  assert.equal(pickStrongChatModel([
-    'nomic-embed-text',
-    'llama-3.2-1b-instruct',
-    'Qwen2.5-14B-Instruct-Q4_K_M.gguf',
-    'Qwen2.5-7B.gguf',
-    'mmproj-Qwen2.5-VL.gguf',
-  ]), 'Qwen2.5-14B-Instruct-Q4_K_M.gguf');
-});
-
-test('pickStrongChatModel prefers instruct over a same-size base checkpoint', () => {
-  assert.equal(pickStrongChatModel(['Llama-3.1-8B', 'Llama-3.1-8B-Instruct']),
-    'Llama-3.1-8B-Instruct');
-});
-
-test('pickStrongChatModel falls back to the only chat id when nothing is large', () => {
-  assert.equal(pickStrongChatModel(['phi-2', 'text-embedding-3-small']), 'phi-2');
-});
-
-test('pickStrongChatModel returns null when the list has no chat models', () => {
-  assert.equal(pickStrongChatModel(['nomic-embed-text', 'mmproj-f16']), null);
-});
-
 test('a live /v1/models is a server; a closed port is named, not omitted', async () => {
   const s = createServer((req, res) => {
     if (req.url === '/v1/models') {
@@ -56,17 +33,13 @@ test('a live /v1/models is a server; a closed port is named, not omitted', async
   });
   await new Promise((r) => s.listen(0, '127.0.0.1', r));
   const port = s.address().port;
-  const ghost = createServer();
-  await new Promise((r) => ghost.listen(0, '127.0.0.1', r));
-  const closed = ghost.address().port;
-  await new Promise((r) => ghost.close(r));
+  const closed = port + 1;
   try {
     const out = await discoverLlms({ ports: [port, closed], timeoutMs: 200 });
     assert.deepEqual(out.servers, [{
       port,
       url: `http://127.0.0.1:${port}/v1`,
       models: [{ id: 'qwen2.5' }],
-      preferred: 'qwen2.5',
     }]);
     assert.equal(out.missed.length, 1);
     assert.equal(out.missed[0].port, closed);
@@ -76,12 +49,48 @@ test('a live /v1/models is a server; a closed port is named, not omitted', async
   }
 });
 
-test('the default scan is llama.cpp :8080 then :9000–:9090', () => {
-  assert.deepEqual(llmScanPorts().slice(0, 3), [8080, 8081, 9000]);
+test('the scan is :9000–:9090, not Ollama or the old 8xxx llama-server ports', () => {
   assert.equal(LLM_PORTS[0], 9000);
   assert.equal(LLM_PORTS.at(-1), 9090);
+  assert.equal(LLM_PORTS.length, 91);
   assert.equal(LLM_PORTS.includes(8765), false);
+  assert.equal(LLM_PORTS.includes(8092), false);
   assert.equal(LLM_PORTS.includes(11434), false);
+});
+
+test('COFISAMPLE_LLM_PORTS parses ports and lo-hi ranges', () => {
+  assert.deepEqual(parsePortSpec('8080-8082,11434'), [8080, 8081, 8082, 11434]);
+  assert.deepEqual(parsePortSpec(' 9001 , 9003 '), [9001, 9003]);
+});
+
+test('COFISAMPLE_LLM_PORTS names the fix instead of silently falling back', () => {
+  assert.throws(() => parsePortSpec('8080-abc'), /not a port or a lo-hi range/);
+  assert.throws(() => parsePortSpec('9010-9000'), /start after its end/);
+  assert.throws(() => parsePortSpec('  '), /names no ports/);
+});
+
+test('discoverLlms uses COFISAMPLE_LLM_PORTS over the default band when set', async () => {
+  const s = createServer((req, res) => {
+    if (req.url === '/v1/models') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ data: [{ id: 'qwen2.5' }] }));
+      return;
+    }
+    res.writeHead(404).end();
+  });
+  await new Promise((r) => s.listen(0, '127.0.0.1', r));
+  const port = s.address().port;
+  const prev = process.env.COFISAMPLE_LLM_PORTS;
+  process.env.COFISAMPLE_LLM_PORTS = String(port);
+  try {
+    const out = await discoverLlms({ timeoutMs: 200 });
+    assert.equal(out.servers.length, 1);
+    assert.equal(out.servers[0].port, port);
+  } finally {
+    if (prev === undefined) delete process.env.COFISAMPLE_LLM_PORTS;
+    else process.env.COFISAMPLE_LLM_PORTS = prev;
+    await new Promise((r) => s.close(r));
+  }
 });
 
 test('a /api/agents listener is named as matrix-safe, not a generic HTTP 404', async () => {

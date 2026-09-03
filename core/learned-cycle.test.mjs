@@ -232,7 +232,12 @@ test('a store that cannot be written warns and does not throw', () => {
   const r = recall('unwritable', { dir });
   remember(r.store, {
     lessons: [{ label: 'A', selector: 'a', outcome: 'ok' }],
-    opts: { dir: '/proc/nonexistent/nope' }, log,
+    // A root-level nonexistent path, not /proc: macOS has no /proc at all, but
+    // on Linux it is a live kernel filesystem — mkdirSync(recursive) against a
+    // fabricated path under it hangs the process rather than failing fast.
+    // core/present-report.test.mjs's identical "unwritable" test uses the same
+    // /nope/... shape for the same reason.
+    opts: { dir: '/nope/nowhere/nonexistent' }, log,
   });
   assert.match(out.join('\n'), /⚠.*could not write/);
 });

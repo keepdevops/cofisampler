@@ -27,10 +27,10 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "playwright-core": "^1.49.0"
+    "playwright-core": "^1.62.1"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=22"
   },
   "devDependencies": {
     "@types/node": "^22.20.1",
