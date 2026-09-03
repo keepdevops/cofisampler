@@ -196,6 +196,10 @@ label input { margin-top: var(--space-xs); }
   background: var(--surface-2);
 }
 .beat header { display: flex; align-items: center; gap: var(--space-sm); }
+/* The row that adds a beat, from the insert-a-beat picker. Dashed and centred:
+   it is an invitation in the list, not one of the beats in it. */
+.beat.addend { border-style: dashed; background: transparent; text-align: center; }
+.beat.addend button { width: 100%; }
 .beat .id { font-family: var(--mono); font-size: 12px; color: var(--accent); }
 .beat .act { font-family: var(--mono); font-size: 11px; color: var(--muted); }
 .beat .sel { font-family: var(--mono); font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -412,6 +416,12 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
 }
 .hot[data-kind="buttons"] { border-color: var(--accent); background: rgba(55, 213, 168, 0.14); }
 .hot[data-kind="inputs"] { border-color: var(--warn); background: rgba(255, 181, 69, 0.14); }
+.hot[data-kind="ports"] { border-color: #c15bff; background: rgba(193, 91, 255, 0.14); border-radius: 50%; }
+/* The first port picked for a connection, waiting on the second click. */
+.hot.picked { border-width: 3px; background: rgba(193, 91, 255, 0.4); }
+/* Only the insert-a-beat picker sets these; the connect dialog is display-only. */
+.hot.pickable { cursor: pointer; }
+.hot.pickable:hover { background: rgba(76, 141, 255, 0.3); }
 /* Disabled controls: visible, but plainly not something a beat can drive. */
 .hot[data-disabled] {
   border-style: dashed;
@@ -439,6 +449,7 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
 }
 .hotlabel[data-kind="buttons"] { color: var(--accent); }
 .hotlabel[data-kind="inputs"] { color: var(--warn); }
+.hotlabel[data-kind="ports"] { color: #c15bff; }
 
 /* The tour options on the connect dialog. Indented and quieter than the fields
    above them: they are a branch off the main flow, not more of it. */

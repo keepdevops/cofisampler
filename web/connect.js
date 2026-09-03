@@ -14,7 +14,13 @@ import { hotspotPlan, hotspotNote, probeFrame } from './hotspots.js';
 import { showStep } from './connect-steps.js';
 import { wireTourToggle, tourBody, connectLabel } from './connect-tour.js';
 
-const KINDS = ['buttons', 'checkboxes', 'inputs', 'tabs', 'scrollables', 'landmarks'];
+// What the connect dialog outlines: the five it can describe without operating
+// anything. Exported because the insert-a-beat picker in beats.js draws the
+// same hotspots over the same screenshot and widens the set.
+export const KINDS = ['buttons', 'inputs', 'tabs', 'scrollables', 'landmarks'];
+// The operable four. Only the picker asks for these: the connect dialog is
+// display-only, and a checkbox it cannot tick is noise on the still.
+export const CONTROL_KINDS = ['checkboxes', 'radios', 'selects', 'ports'];
 
 export function wireConnect(onConnected, { refreshList } = {}) {
   wireTourToggle();
@@ -165,7 +171,17 @@ let redraw = null;
 /** The live redraw handler, so re-probing replaces it instead of stacking one. */
 let onResize = null;
 
-function drawHotspots(wrap, img, p) {
+/**
+ * @param wrap  the `.shotwrap` element holding the screenshot
+ * @param img   the screenshot `<img>`, already loaded
+ * @param p     a probe result (from /api/probe or /api/beat-candidates)
+ * @param opts  { kinds = KINDS, onPick(kind, item), isPicked(kind, item) }
+ *   `kinds` widens the set past the connect dialog's display-only five.
+ *   `onPick` makes each enabled hotspot clickable rather than purely visual;
+ *   `isPicked` marks one already chosen — the first port of a connection,
+ *   while the second click is still pending.
+ */
+export function drawHotspots(wrap, img, p, opts = {}) {
   wrap.querySelectorAll('.hot, .hotlabel').forEach((n) => n.remove());
   wrap.parentNode?.querySelectorAll('.hotnote').forEach((n) => n.remove());
   // A redraw before layout, or after the dialog closed, measures zero. That is
@@ -178,7 +194,7 @@ function drawHotspots(wrap, img, p) {
   const frame = probeFrame(p);
   const scale = frame.width > 0 ? img.clientWidth / frame.width : 0;
 
-  const { spots, dropped } = hotspotPlan(p, KINDS, scale);
+  const { spots, dropped } = hotspotPlan(p, opts.kinds || KINDS, scale);
   for (const s of spots) {
     const hot = el('div', 'hot');
     hot.dataset.kind = s.kind;
@@ -193,6 +209,13 @@ function drawHotspots(wrap, img, p) {
     // place the dashed grey box for a disabled control is ever explained.
     hot.title = `${s.kind}: ${s.item.selector || s.item.tag}`
       + (s.item.disabled ? ' (disabled — not clickable)' : '');
+    // Only in the picker, and never on a control the app has switched off:
+    // a beat aimed at a disabled control can only ever time out.
+    if (opts.onPick && !s.item.disabled) {
+      hot.classList.add('pickable');
+      hot.onclick = () => opts.onPick(s.kind, s.item);
+    }
+    if (opts.isPicked?.(s.kind, s.item)) hot.classList.add('picked');
     wrap.append(hot);
 
     // A separate element rather than a ::after on the box: the label is placed
