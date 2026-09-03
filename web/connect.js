@@ -68,7 +68,8 @@ function tourBody() {
 import { $, el, api, say, state } from './shared.js';
 import { llmConnectBody } from './llm-fields.js';
 import { connectVoiceBody, loadVoicePicker, CONNECT_IDS } from './voice-picker.js';
-import { drawable, hotLabel, hotTitle } from './hotspots.js';
+import { drawable, hotLabel, hotTitle, hiddenCounts, hiddenNote, roomForLabel }
+  from './hotspots.js';
 
 const KINDS = ['buttons', 'checkboxes', 'inputs', 'tabs', 'scrollables', 'landmarks'];
 
@@ -133,7 +134,11 @@ function showProbe(p) {
   const waited = p.settleMs != null ? ` after ${p.settleMs / 1000}s` : '';
   const kind = p.driver === 'imgui' ? 'native ImGui  ·  ' : '';
   const ready = p.ready != null ? ` — ready: ${p.ready}` : '';
-  $('#probesum').textContent = `${kind}${p.title || p.url}${ready}${waited} — ${counts}`;
+  // What the counts promise and what the picture can show are different
+  // numbers on any page longer than the viewport. Saying so is cheaper than
+  // an operator concluding the probe missed half the app.
+  const hidden = hiddenNote(hiddenCounts(p, KINDS));
+  $('#probesum').textContent = `${kind}${p.title || p.url}${ready}${waited} — ${counts}${hidden}`;
   const total = KINDS.reduce((a, k) => a + (p[k] || []).length, 0);
   if (total <= 2 && p.driver !== 'imgui') {
     $('#probesum').textContent += ' — try a longer settle time';
@@ -173,7 +178,9 @@ function drawHotspots(wrap, img, p) {
       const r = item.rect;
       const hot = el('div', 'hot');
       hot.dataset.kind = kind;
-      hot.dataset.label = hotLabel(item);
+      // A 30px navbar button wearing its label covers itself. The tooltip
+      // still has it, and more besides.
+      if (roomForLabel(r.w * scale)) hot.dataset.label = hotLabel(item);
       hot.style.left = `${r.x * scale}px`;
       hot.style.top = `${r.y * scale}px`;
       hot.style.width = `${r.w * scale}px`;

@@ -12,7 +12,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { drawable, hotLabel, hotTitle } from './hotspots.js';
+import { drawable, hotLabel, hotTitle, hiddenCounts, hiddenNote, roomForLabel } from './hotspots.js';
 
 const VIEW = { width: 1600, height: 900 };
 const at = (x, y, w = 100, h = 30) => ({ x, y, w, h });
@@ -81,4 +81,50 @@ test('the tooltip keeps the whole selector, and says when a control is dead', ()
   assert.equal(hotTitle('buttons', { tag: 'button' }), 'buttons: button');
   assert.match(hotTitle('buttons', { selector: 'button.x', disabled: true }),
     /disabled — not clickable/);
+});
+
+// ── What the summary line owes the operator ────────────────────────────────
+//
+// The header counts what the PROBE found; the boxes show what fits in a
+// viewport screenshot. On a docs page those are 53 and 19. Two numbers that
+// disagree with nothing between them read as the picker having missed things.
+
+const PROBE = {
+  viewport: VIEW,
+  buttons: [
+    { rect: at(40, 40) },        // drawn
+    { rect: at(40, 1300) },      // below the fold
+    { rect: at(40, 1400) },      // below the fold
+    { rect: at(40, 40, 100, 1) },// hairline decoy
+    { },                         // no geometry at all
+  ],
+  landmarks: [{ rect: at(0, 0, 1600, 4000) }],  // straddles: drawn
+};
+
+test('the ones with no picture under them are counted, by reason', () => {
+  assert.deepEqual(hiddenCounts(PROBE, ['buttons', 'landmarks']), { offshot: 3, tiny: 1 });
+});
+
+test('a probe that fits entirely in the shot owes no note', () => {
+  assert.deepEqual(hiddenCounts({ viewport: VIEW, buttons: [{ rect: at(40, 40) }] }, ['buttons']),
+    { offshot: 0, tiny: 0 });
+  assert.equal(hiddenNote({ offshot: 0, tiny: 0 }), '');
+});
+
+test('the note says what is missing and why, and only the halves that apply', () => {
+  assert.equal(hiddenNote({ offshot: 30, tiny: 4 }),
+    ' — 30 outside the screenshot, 4 too small to box');
+  assert.equal(hiddenNote({ offshot: 30, tiny: 0 }), ' — 30 outside the screenshot');
+  assert.equal(hiddenNote({ offshot: 0, tiny: 4 }), ' — 4 too small to box');
+});
+
+// ── Labels on a dense strip ────────────────────────────────────────────────
+//
+// A navbar's controls are ~30px wide and their labels are drawn INSIDE the box
+// when they sit at the top of the shot (above it, the wrapper clips them away).
+// On a tight row that means the annotation covers the thing it names.
+
+test('a box too narrow to hold its label goes without one', () => {
+  assert.equal(roomForLabel(30), false);
+  assert.equal(roomForLabel(120), true);
 });

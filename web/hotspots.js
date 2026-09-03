@@ -55,3 +55,50 @@ export function hotTitle(kind, item) {
   return `${kind}: ${item.selector || item.tag}`
     + (item.disabled ? ' (disabled — not clickable)' : '');
 }
+
+/**
+ * How many controls the probe found that the picture cannot show.
+ *
+ * The summary line counts what the PROBE found; the boxes show what fits in a
+ * viewport screenshot, and on a long page those are very different numbers —
+ * 53 found, 19 drawn on the Bootstrap docs. Left unsaid, the gap reads as the
+ * picker having missed the controls, which is the opposite of the truth: they
+ * were found, and there is simply no picture under them to point at.
+ *
+ * `tiny` is separated from `offshot` because they mean different things to the
+ * operator. Off the shot is "scroll down and it is there"; too small to box is
+ * Gradio's 1px decoy strip, which is a thing worth knowing about the app.
+ * A descriptor with no rect at all counts as off the shot — it has no geometry,
+ * so it is not on the picture either.
+ */
+export function hiddenCounts(probe, kinds) {
+  const counts = { offshot: 0, tiny: 0 };
+  for (const kind of kinds) {
+    for (const item of probe[kind] || []) {
+      if (drawable(item.rect, probe.viewport)) continue;
+      if (item.rect && (item.rect.w < MIN || item.rect.h < MIN)) counts.tiny++;
+      else counts.offshot++;
+    }
+  }
+  return counts;
+}
+
+/** The clause appended to the summary. Empty when the picture shows it all. */
+export function hiddenNote({ offshot, tiny }) {
+  const parts = [];
+  if (offshot) parts.push(`${offshot} outside the screenshot`);
+  if (tiny) parts.push(`${tiny} too small to box`);
+  return parts.length ? ` — ${parts.join(', ')}` : '';
+}
+
+/**
+ * Is the box wide enough to wear its label without hiding the control?
+ *
+ * A control at the top of the shot wears its label INSIDE the box, because
+ * above it the wrapper clips it away. On a navbar — 30px buttons in a row —
+ * that annotation covers exactly the thing it is naming. Those go without,
+ * and keep the tooltip, which carries more than the label ever did.
+ */
+export function roomForLabel(widthPx) {
+  return widthPx >= 40;
+}
