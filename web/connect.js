@@ -68,6 +68,7 @@ function tourBody() {
 import { $, el, api, say, state } from './shared.js';
 import { llmConnectBody } from './llm-fields.js';
 import { connectVoiceBody, loadVoicePicker, CONNECT_IDS } from './voice-picker.js';
+import { drawable, hotLabel, hotTitle } from './hotspots.js';
 
 const KINDS = ['buttons', 'checkboxes', 'inputs', 'tabs', 'scrollables', 'landmarks'];
 
@@ -167,20 +168,24 @@ function drawHotspots(wrap, img, p) {
   const scale = img.clientWidth / (p.viewport?.width || 1600);
   for (const kind of KINDS) {
     for (const item of p[kind] || []) {
+      // The shot is the viewport; the rects are not. See hotspots.js.
+      if (!drawable(item.rect, p.viewport)) continue;
       const r = item.rect;
-      if (!r || r.w < 6 || r.h < 6) continue;
       const hot = el('div', 'hot');
       hot.dataset.kind = kind;
-      hot.dataset.label = item.text ? item.text.slice(0, 24) : (item.selector || item.tag);
+      hot.dataset.label = hotLabel(item);
       hot.style.left = `${r.x * scale}px`;
       hot.style.top = `${r.y * scale}px`;
       hot.style.width = `${r.w * scale}px`;
       hot.style.height = `${r.h * scale}px`;
+      // The label sits above its box, so a control at the top of the page hangs
+      // it over the edge of the picture — where the wrapper now clips it away
+      // entirely. Those few wear it inside the box instead.
+      if (r.y * scale < 18) hot.dataset.labelinside = '1';
       // A disabled control is shown but marked: it is part of the app, yet a
       // beat aimed at it would sit there until the click timed out.
       if (item.disabled) hot.dataset.disabled = '1';
-      hot.title = `${kind}: ${item.selector || item.tag}`
-        + (item.disabled ? ' (disabled — not clickable)' : '');
+      hot.title = hotTitle(kind, item);
       wrap.append(hot);
     }
   }
