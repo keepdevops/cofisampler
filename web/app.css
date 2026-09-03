@@ -355,15 +355,59 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
 .helpbody p { margin: 0 0 0.35em; white-space: pre-wrap; }
 .helpgap { height: 0.65em; }
 
+/* The back link off the setup step. A button, because it acts rather than
+   navigates, but quiet: the way forward is the primary button at the bottom,
+   and this is only for re-checking the picture you already approved. */
+.backlink {
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0 0 var(--space-sm);
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+.backlink:hover { color: var(--primary); }
+/* Which app you are configuring, and where a failed scaffold says why. */
+#setupsum { margin: 0; }
+.setuphead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  margin: 0 0 var(--space-md);
+}
+/* Small enough to be a reminder rather than a second copy of the capture step.
+   16:9 like the shot it comes from, so it is not a squashed picture of the app. */
+.setupthumb {
+  width: 120px;
+  flex: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  cursor: pointer;
+  display: block;
+}
+.setupthumb:hover { border-color: var(--primary); }
+
 /* The screenshot picker: hotspots over a still of the app, because most apps
    cannot be iframed (X-Frame-Options) — see core/probe.mjs. */
-.shotwrap { position: relative; margin-top: var(--space-md); line-height: 0; }
+/* overflow: hidden is the containment, and it is structural on purpose. The
+   geometry in hotspots.js already clips every box and label to the frame; this
+   makes "nothing escapes the picture" true whatever the arithmetic says, which
+   is what the original bug needed — an outline that reached the form below
+   swallowed clicks on it. With that guaranteed here, .hot can keep its pointer
+   events, and so its title tooltip. */
+.shotwrap { position: relative; margin-top: var(--space-md); line-height: 0; overflow: hidden; }
 .shotwrap img { width: 100%; border-radius: var(--radius); border: 1px solid var(--border); }
 .hot {
   position: absolute;
   border: 2px solid var(--primary);
   border-radius: 4px;
   background: rgba(76, 141, 255, 0.14);
+  /* Hoverable, not clickable. It covers an <img> with no handler, so the only
+     thing its pointer events can do is show the title — which carries the full
+     selector and the reason a disabled control is drawn dashed. Suppressing
+     them killed that tooltip silently; the clip above is what makes keeping
+     them safe. */
   cursor: default;
 }
 .hot[data-kind="buttons"] { border-color: var(--accent); background: rgba(55, 213, 168, 0.14); }
@@ -375,17 +419,26 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
   background: transparent;
   opacity: 0.6;
 }
-.hot::after {
-  content: attr(data-label);
+.hotnote { margin: var(--space-sm) 0 0; }
+/* Labels are their own elements, positioned in the picture's coordinates by
+   hotspot-labels.js rather than pinned to the corner of each box. Pinned, every
+   nested element captioned the same pixel: on the demo app 4 of 7 labels landed
+   on each other, and an unlabelled control fell back to an uncapped selector
+   375px wide. The ones that would still collide are dropped there, not here —
+   which is why this rule has no :hover and no z-index games. */
+.hotlabel {
   position: absolute;
-  left: 0; top: -18px;
   font: 10px/1.4 var(--mono);
   color: var(--text);
   background: var(--bg);
   padding: 0 4px;
   border-radius: 3px;
   white-space: nowrap;
+  /* Never eat the hover that belongs to the outline underneath it. */
+  pointer-events: none;
 }
+.hotlabel[data-kind="buttons"] { color: var(--accent); }
+.hotlabel[data-kind="inputs"] { color: var(--warn); }
 
 /* The tour options on the connect dialog. Indented and quieter than the fields
    above them: they are a branch off the main flow, not more of it. */
