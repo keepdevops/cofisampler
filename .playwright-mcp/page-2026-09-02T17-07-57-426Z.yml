@@ -1,0 +1,456 @@
+- generic [ref=f2e1]:
+  - banner [ref=f2e2]:
+    - generic [ref=f2e3]: cofisample
+    - combobox "Application" [ref=f2e4]:
+      - option "pick an application"
+      - option "127-0-0-1"
+      - option "aigui"
+      - option "aigui-deep"
+      - option "an3p"
+      - option "an3p2"
+      - option "chester"
+      - option "cofi"
+      - option "cofi-diagram-1"
+      - option "cofi-new"
+      - option "cofi2"
+      - option "cofi3"
+      - option "cofibrain"
+      - option "coficube"
+      - option "cofisample"
+      - option "demo-app" [selected]
+      - option "distill"
+      - option "gee"
+      - option "getbootstrap-com"
+      - option "hc-swarmdev"
+      - option "iowa"
+      - option "llama"
+      - option "localhost"
+      - option "new"
+      - option "Plant-1"
+      - option "safe-matrix"
+      - option "safe-matrix-1"
+      - option "t3p"
+      - option "test3"
+      - option "test7"
+      - option "test8"
+      - option "tew"
+      - option "w-search"
+      - option "www-cofibrain-com"
+      - option "www-rox-com"
+      - option "zillow-1"
+      - option "zillow-2"
+    - button "+ connect an application" [ref=f2e5] [cursor=pointer]
+    - generic [ref=f2e11]: http://localhost:5170/
+    - generic [ref=f2e12]:
+      - generic [ref=f2e13]: "Re-cut to:"
+      - button "0:30" [ref=f2e14] [cursor=pointer]
+      - button "1:00" [ref=f2e15] [cursor=pointer]
+      - button "2:00" [ref=f2e16] [cursor=pointer]
+      - generic [ref=f2e17]: "rendered: 0:37"
+    - button "Help" [ref=f2e6] [cursor=pointer]
+  - main [ref=f2e18]:
+    - generic [ref=f2e19]:
+      - heading "Path" [level=2] [ref=f2e20]
+      - img "Tour path from first chapter to last" [ref=f2e31]:
+        - generic [ref=f2e32]: hold
+        - generic [ref=f2e33]: type Hello from cofisample
+        - generic [ref=f2e34]: scroll Everything, end to e…
+        - generic [ref=f2e35]: click Run report
+        - generic [ref=f2e36]: tabTo Invoices
+        - generic [ref=f2e37]: hold
+        - generic [ref=f2e38] [cursor=pointer]:
+          - generic [ref=f2e42]: Ledgerly
+          - generic [ref=f2e43]: hold
+        - generic [ref=f2e44] [cursor=pointer]:
+          - generic [ref=f2e48]: A look around
+          - generic [ref=f2e49]: hover This is the part that ma…
+        - generic [ref=f2e50] [cursor=pointer]:
+          - generic [ref=f2e54]: Ask it something
+          - generic [ref=f2e55]: type Hello from cofisample
+        - generic [ref=f2e56] [cursor=pointer]:
+          - generic [ref=f2e60]: The whole picture
+          - generic [ref=f2e61]: scroll Everything, end to end.
+        - generic [ref=f2e62] [cursor=pointer]:
+          - generic [ref=f2e66]: Do something
+          - generic [ref=f2e67]: click Run report
+        - generic [ref=f2e68] [cursor=pointer]:
+          - generic [ref=f2e72]: Elsewhere
+          - generic [ref=f2e73]: tabTo Invoices
+        - generic [ref=f2e74] [cursor=pointer]:
+          - generic [ref=f2e78]: Ledgerly
+          - generic [ref=f2e79]: hold
+      - heading "Beats (7)" [level=2] [ref=f2e80]
+      - list [ref=f2e81]:
+        - listitem "#root" [ref=f2e82]:
+          - generic [ref=f2e83]:
+            - generic [ref=f2e84]: 01-open
+            - generic [ref=f2e85]: hold
+            - generic [ref=f2e86]:
+              - button "↑" [disabled] [ref=f2e87]
+              - button "↓" [ref=f2e88] [cursor=pointer]
+              - button "✕" [ref=f2e89] [cursor=pointer]
+          - textbox "Burned into the picture. Keep to 52 characters — most feeds autoplay muted." [ref=f2e90]:
+            - /placeholder: caption shown over this beat (≤52 chars)
+            - text: A walkthrough.
+          - generic [ref=f2e91]: 14/52
+          - textbox "spoken over this beat — blank uses the caption" [ref=f2e92]: Meet Ledgerly.
+          - generic [ref=f2e93]:
+            - generic [ref=f2e94]: hold s
+            - spinbutton [ref=f2e95]: "3"
+            - generic [ref=f2e96]: caption
+            - combobox "Where the caption card sits. center is a full-frame title plate." [ref=f2e97]:
+              - option "bottom"
+              - option "top"
+              - option "center" [selected]
+              - option "left"
+              - option "right"
+            - generic "Do not speak this beat — title cards and holds that only need the caption" [ref=f2e98] [cursor=pointer]:
+              - checkbox "silent" [ref=f2e99]
+              - text: silent
+        - listitem "header" [ref=f2e100]:
+          - generic [ref=f2e101]:
+            - generic [ref=f2e102]: 02-look
+            - generic [ref=f2e103]: hover
+            - generic [ref=f2e104]:
+              - button "↑" [ref=f2e105] [cursor=pointer]
+              - button "↓" [ref=f2e106] [cursor=pointer]
+              - button "✕" [ref=f2e107] [cursor=pointer]
+          - textbox "Burned into the picture. Keep to 52 characters — most feeds autoplay muted." [ref=f2e108]:
+            - /placeholder: caption shown over this beat (≤52 chars)
+            - text: This is the part that matters.
+          - generic [ref=f2e109]: 30/52
+          - textbox "spoken over this beat — blank uses the caption" [ref=f2e110]
+          - generic [ref=f2e111]:
+            - generic [ref=f2e112]: hold s
+            - spinbutton [ref=f2e113]: "3"
+            - generic [ref=f2e114]: caption
+            - combobox "Where the caption card sits. center is a full-frame title plate." [ref=f2e115]:
+              - option "bottom" [selected]
+              - option "top"
+              - option "center"
+              - option "left"
+              - option "right"
+            - generic "Do not speak this beat — title cards and holds that only need the caption" [ref=f2e116] [cursor=pointer]:
+              - checkbox "silent" [ref=f2e117]
+              - text: silent
+        - listitem "#ask" [ref=f2e118]:
+          - generic [ref=f2e119]:
+            - generic [ref=f2e120]: 05-type
+            - generic [ref=f2e121]: type
+            - generic [ref=f2e122]:
+              - button "↑" [ref=f2e123] [cursor=pointer]
+              - button "↓" [ref=f2e124] [cursor=pointer]
+              - button "✕" [ref=f2e125] [cursor=pointer]
+          - textbox "Burned into the picture. Keep to 52 characters — most feeds autoplay muted." [ref=f2e126]:
+            - /placeholder: caption shown over this beat (≤52 chars)
+            - text: Type, and it responds.
+          - generic [ref=f2e127]: 22/52
+          - textbox "spoken over this beat — blank uses the caption" [ref=f2e128]
+          - generic [ref=f2e129]:
+            - generic [ref=f2e130]: hold s
+            - spinbutton [ref=f2e131]: "3"
+            - generic [ref=f2e132]: caption
+            - combobox "Where the caption card sits. center is a full-frame title plate." [ref=f2e133]:
+              - option "bottom"
+              - option "top" [selected]
+              - option "center"
+              - option "left"
+              - option "right"
+            - generic "Do not speak this beat — title cards and holds that only need the caption" [ref=f2e134] [cursor=pointer]:
+              - checkbox "silent" [ref=f2e135]
+              - text: silent
+        - listitem "#feed" [ref=f2e136]:
+          - generic [ref=f2e137]:
+            - generic [ref=f2e138]: 06-scroll
+            - generic [ref=f2e139]: scroll
+            - generic [ref=f2e140]:
+              - button "↑" [ref=f2e141] [cursor=pointer]
+              - button "↓" [ref=f2e142] [cursor=pointer]
+              - button "✕" [ref=f2e143] [cursor=pointer]
+          - textbox "Burned into the picture. Keep to 52 characters — most feeds autoplay muted." [ref=f2e144]:
+            - /placeholder: caption shown over this beat (≤52 chars)
+            - text: Everything, end to end.
+          - generic [ref=f2e145]: 23/52
+          - textbox "spoken over this beat — blank uses the caption" [ref=f2e146]
+          - generic [ref=f2e147]:
+            - generic [ref=f2e148]: hold s
+            - spinbutton [ref=f2e149]: "2"
+            - generic [ref=f2e150]: caption
+            - combobox "Where the caption card sits. center is a full-frame title plate." [ref=f2e151]:
+              - option "bottom"
+              - option "top" [selected]
+              - option "center"
+              - option "left"
+              - option "right"
+            - generic "Do not speak this beat — title cards and holds that only need the caption" [ref=f2e152] [cursor=pointer]:
+              - checkbox "silent" [ref=f2e153]
+              - text: silent
+        - listitem "#run" [ref=f2e154]:
+          - generic [ref=f2e155]:
+            - generic [ref=f2e156]: 90-do
+            - generic [ref=f2e157]: click
+            - generic [ref=f2e158]:
+              - button "↑" [ref=f2e159] [cursor=pointer]
+              - button "↓" [ref=f2e160] [cursor=pointer]
+              - button "✕" [ref=f2e161] [cursor=pointer]
+          - textbox "Burned into the picture. Keep to 52 characters — most feeds autoplay muted." [ref=f2e162]:
+            - /placeholder: caption shown over this beat (≤52 chars)
+            - text: "One click: Run report."
+          - generic [ref=f2e163]: 22/52
+          - textbox "spoken over this beat — blank uses the caption" [ref=f2e164]
+          - generic [ref=f2e165]:
+            - generic [ref=f2e166]: hold s
+            - spinbutton [ref=f2e167]: "3"
+            - generic [ref=f2e168]: caption
+            - combobox "Where the caption card sits. center is a full-frame title plate." [ref=f2e169]:
+              - option "bottom" [selected]
+              - option "top"
+              - option "center"
+              - option "left"
+              - option "right"
+            - generic "Do not speak this beat — title cards and holds that only need the caption" [ref=f2e170] [cursor=pointer]:
+              - checkbox "silent" [ref=f2e171]
+              - text: silent
+        - listitem "#nav-invoices" [ref=f2e172]:
+          - generic [ref=f2e173]:
+            - generic [ref=f2e174]: 80-tab
+            - generic [ref=f2e175]: tabTo
+            - generic [ref=f2e176]:
+              - button "↑" [ref=f2e177] [cursor=pointer]
+              - button "↓" [ref=f2e178] [cursor=pointer]
+              - button "✕" [ref=f2e179] [cursor=pointer]
+          - textbox "Burned into the picture. Keep to 52 characters — most feeds autoplay muted." [ref=f2e180]:
+            - /placeholder: caption shown over this beat (≤52 chars)
+            - text: There is more under Invoices.
+          - generic [ref=f2e181]: 29/52
+          - textbox "spoken over this beat — blank uses the caption" [ref=f2e182]
+          - generic [ref=f2e183]:
+            - generic [ref=f2e184]: hold s
+            - spinbutton [ref=f2e185]: "3"
+            - generic [ref=f2e186]: caption
+            - combobox "Where the caption card sits. center is a full-frame title plate." [ref=f2e187]:
+              - option "bottom" [selected]
+              - option "top"
+              - option "center"
+              - option "left"
+              - option "right"
+            - generic "Do not speak this beat — title cards and holds that only need the caption" [ref=f2e188] [cursor=pointer]:
+              - checkbox "silent" [ref=f2e189]
+              - text: silent
+        - listitem "#root" [ref=f2e190]:
+          - generic [ref=f2e191]:
+            - generic [ref=f2e192]: 99-outro
+            - generic [ref=f2e193]: hold
+            - generic [ref=f2e194]:
+              - button "↑" [ref=f2e195] [cursor=pointer]
+              - button "↓" [disabled] [ref=f2e196]
+              - button "✕" [ref=f2e197] [cursor=pointer]
+          - textbox "Burned into the picture. Keep to 52 characters — most feeds autoplay muted." [ref=f2e198]:
+            - /placeholder: caption shown over this beat (≤52 chars)
+            - text: Try it today.
+          - generic [ref=f2e199]: 13/52
+          - textbox "spoken over this beat — blank uses the caption" [ref=f2e200]: Ledgerly. Try it today.
+          - generic [ref=f2e201]:
+            - generic [ref=f2e202]: hold s
+            - spinbutton [ref=f2e203]: "3"
+            - generic [ref=f2e204]: caption
+            - combobox "Where the caption card sits. center is a full-frame title plate." [ref=f2e205]:
+              - option "bottom"
+              - option "top"
+              - option "center" [selected]
+              - option "left"
+              - option "right"
+            - generic "Do not speak this beat — title cards and holds that only need the caption" [ref=f2e206] [cursor=pointer]:
+              - checkbox "silent" [ref=f2e207]
+              - text: silent
+      - button "Save beats" [disabled] [ref=f2e23]
+    - generic [ref=f2e24]:
+      - generic [ref=f2e25]:
+        - button "Check setup" [ref=f2e26] [cursor=pointer]
+        - button "Make video" [ref=f2e27] [cursor=pointer]
+      - generic [ref=f2e208]:
+        - generic [ref=f2e209]:
+          - generic [ref=f2e210]: demo
+          - generic [ref=f2e211]: pass 6
+        - generic [ref=f2e212]:
+          - generic [ref=f2e213]: payoffs
+          - generic [ref=f2e214]: 0 · baseline
+        - generic [ref=f2e215]:
+          - generic [ref=f2e216]: missed
+          - generic [ref=f2e217]: 0 · baseline
+        - generic [ref=f2e218]:
+          - generic [ref=f2e219]: screens
+          - generic [ref=f2e220]: 6 · baseline
+        - generic [ref=f2e221]:
+          - generic [ref=f2e222]: presses
+          - generic [ref=f2e223]: 0 · baseline
+      - group [ref=f2e28]:
+        - generic "Advanced" [active] [ref=f2e29] [cursor=pointer]
+        - generic [ref=f2e226]:
+          - strong [ref=f2e227]: "Before recording, bring the app up:"
+          - list [ref=f2e228]:
+            - listitem [ref=f2e229]: python3 -m http.server 5170 --directory examples/demo-app
+            - listitem [ref=f2e230]: wait for http://localhost:5170/ to answer
+        - generic [ref=f2e231]:
+          - button "Record the app" [ref=f2e232] [cursor=pointer]
+          - button "Cut silence" [ref=f2e233] [cursor=pointer]
+          - button "Add captions" [ref=f2e234] [cursor=pointer]
+          - button "Speak it" [ref=f2e235] [cursor=pointer]
+          - button "Export" [ref=f2e236] [cursor=pointer]
+        - generic [ref=f2e237]:
+          - generic [ref=f2e238]:
+            - text: Voice provider
+            - combobox "Voice provider" [ref=f2e239]:
+              - 'option "cloud — unavailable (the \"cloud\" provider needs an API key. Set one and re-run: export OPENAI_API_KEY=sk-… (voices: alloy, echo, fable, nova, shimmer) export ELEVENLABS_API_KEY=… (voice: a voice id from your account))" [disabled]'
+              - option "local" [selected]
+              - option "say"
+          - generic [ref=f2e240]:
+            - text: Voice
+            - combobox "Voice" [ref=f2e241]:
+              - option "af_alloy — female, en-US" [selected]
+              - option "af_aoede — female, en-US"
+              - option "af_bella — female, en-US"
+              - option "af_heart — female, en-US"
+              - option "af_jessica — female, en-US"
+              - option "af_kore — female, en-US"
+              - option "af_nicole — female, en-US"
+              - option "af_nova — female, en-US"
+              - option "af_river — female, en-US"
+              - option "af_sarah — female, en-US"
+              - option "af_sky — female, en-US"
+              - option "am_adam — male, en-US"
+              - option "am_echo — male, en-US"
+              - option "am_eric — male, en-US"
+              - option "am_fenrir — male, en-US"
+              - option "am_liam — male, en-US"
+              - option "am_michael — male, en-US"
+              - option "am_onyx — male, en-US"
+              - option "am_puck — male, en-US"
+              - option "am_santa — male, en-US"
+              - option "bf_alice — female, en-GB"
+              - option "bf_emma — female, en-GB"
+              - option "bf_isabella — female, en-GB"
+              - option "bf_lily — female, en-GB"
+              - option "bm_daniel — male, en-GB"
+              - option "bm_fable — male, en-GB"
+              - option "bm_george — male, en-GB"
+              - option "bm_lewis — male, en-GB"
+              - option "ef_dora — female, es"
+              - option "em_alex — male, es"
+              - option "em_santa — male, es"
+              - option "ff_siwis — female, fr-FR"
+              - option "hf_alpha — female, hi"
+              - option "hf_beta — female, hi"
+              - option "hm_omega — male, hi"
+              - option "hm_psi — male, hi"
+              - option "if_sara — female, it"
+              - option "im_nicola — male, it"
+              - option "jf_alpha — female, ja"
+              - option "jf_gongitsune — female, ja"
+              - option "jf_nezumi — female, ja"
+              - option "jf_tebukuro — female, ja"
+              - option "jm_kumo — male, ja"
+              - option "pf_dora — female, pt-BR"
+              - option "pm_alex — male, pt-BR"
+              - option "pm_santa — male, pt-BR"
+              - option "zf_xiaobei — female, zh"
+              - option "zf_xiaoni — female, zh"
+              - option "zf_xiaoxiao — female, zh"
+              - option "zf_xiaoyi — female, zh"
+              - option "zm_yunjian — male, zh"
+              - option "zm_yunxi — male, zh"
+              - option "zm_yunxia — male, zh"
+              - option "zm_yunyang — male, zh"
+          - generic [ref=f2e242]:
+            - text: Gender
+            - combobox "Filter voices by gender" [ref=f2e243]:
+              - option "Any" [selected]
+              - option "Female"
+              - option "Male"
+          - generic [ref=f2e244] [cursor=pointer]:
+            - checkbox "keep this voice" [ref=f2e245]
+            - text: keep this voice
+          - button "Re-voice" [ref=f2e246] [cursor=pointer]
+        - paragraph
+        - group [ref=f2e247]:
+          - generic "LLM server (optional)" [ref=f2e248] [cursor=pointer]
+          - generic [ref=f2e249]:
+            - button "Phi-3-mini-4k-instruct-q4 · :8080" [ref=f2e250] [cursor=pointer]
+            - button "docker_coder_14b · :9000" [ref=f2e251] [cursor=pointer]
+            - button "developer_agent · :9000" [ref=f2e252] [cursor=pointer]
+            - button "docker_gemma2b · :9000" [ref=f2e253] [cursor=pointer]
+            - button "local_coder_14b_agent · :9000" [ref=f2e254] [cursor=pointer]
+            - button "local_coder_agent · :9000" [ref=f2e255] [cursor=pointer]
+            - button "local_mlx_agent · :9000" [ref=f2e256] [cursor=pointer]
+            - button "reviewer_agent · :9000" [ref=f2e257] [cursor=pointer]
+            - button "Qwen2.5-14B-Instruct-Q4_K_M · :9012" [ref=f2e258] [cursor=pointer]
+          - generic [ref=f2e259]:
+            - text: OpenAI-compatible URL
+            - textbox "OpenAI-compatible URL" [ref=f2e260]:
+              - /placeholder: http://127.0.0.1:8080/v1
+              - text: http://127.0.0.1:8080/v1
+          - generic [ref=f2e261]:
+            - text: Model name or path
+            - textbox "Model name or path" [ref=f2e262]:
+              - /placeholder: the model that server lists
+              - text: /Users/Shared/llama/models/small/Phi-3-mini-4k-instruct-q4.gguf
+          - paragraph [ref=f2e263]: Walks overwrite the last cut at the Re-cut length above, with new captions. Fill both fields to write them with this model; leave blank to stay offline. Same fields as Connect — the last URL is remembered.
+          - generic [ref=f2e264]:
+            - paragraph [ref=f2e265]:
+              - text: Chat uses the URL and Model fields above — that exact GGUF id, not a guessed “strong” name. llama.cpp is usually
+              - code [ref=f2e266]: http://127.0.0.1:8080/v1
+              - text: and whatever
+              - code [ref=f2e267]: GET /v1/models
+              - text: lists.
+            - paragraph [ref=f2e268]: using /Users/Shared/llama/models/small/Phi-3-mini-4k-instruct-q4.gguf at http://127.0.0.1:8080/v1
+            - generic [ref=f2e269]:
+              - textbox "Ask the local model…" [ref=f2e270]
+              - button "Send" [ref=f2e271] [cursor=pointer]
+        - generic [ref=f2e272]:
+          - generic [ref=f2e273]:
+            - text: Walks
+            - spinbutton "Walks" [ref=f2e274]: "3"
+          - generic [ref=f2e275] [cursor=pointer]:
+            - checkbox "Make a video each walk" [ref=f2e276]
+            - text: Make a video each walk
+          - button "Walk the app again" [ref=f2e277] [cursor=pointer]
+          - button "Forget lessons" [ref=f2e278] [cursor=pointer]
+        - paragraph [ref=f2e279]: Walk the app again overwrites beats.json at the length you picked (Re-cut to) and deletes the last video in work/ and dist/. Forget lessons does the same after wiping what cofisample learned about this app — the previous store is kept as a .bak. Record / Cut silence / Add captions / Speak it / Export are the same steps Make video runs, one at a time.
+        - heading "Record yourself" [level=2] [ref=f2e280]
+        - generic [ref=f2e281]:
+          - generic [ref=f2e282]:
+            - text: Camera
+            - combobox "Camera" [ref=f2e283]:
+              - option "default" [selected]
+              - option "[0] FaceTime HD Camera"
+          - generic [ref=f2e284]:
+            - text: Microphone
+            - combobox "Microphone" [ref=f2e285]:
+              - option "default" [selected]
+              - option "[0] MacBook Pro Microphone"
+          - button "Check camera & mic" [ref=f2e286] [cursor=pointer]
+          - button "Record a take" [ref=f2e287] [cursor=pointer]
+        - group [ref=f2e288]:
+          - generic "Take settings" [ref=f2e289] [cursor=pointer]
+        - paragraph
+        - paragraph [ref=f2e291]: No check yet. Run one before you record — a muted microphone records silence without failing.
+        - paragraph [ref=f2e293]: No take recorded yet.
+        - generic [ref=f2e294]:
+          - generic [ref=f2e295]:
+            - generic [ref=f2e296]: beats
+            - generic [ref=f2e297]: "7"
+          - generic [ref=f2e298]:
+            - generic [ref=f2e299]: length
+            - generic [ref=f2e300]: 36.772s
+          - generic [ref=f2e301]:
+            - generic [ref=f2e302]: dead air
+            - generic [ref=f2e303]: still in the take
+          - generic [ref=f2e304]:
+            - generic [ref=f2e305]: missed steps
+            - generic [ref=f2e306]: none
+          - generic [ref=f2e307]:
+            - generic [ref=f2e308]: video
+            - generic [ref=f2e309]: ready
+          - generic [ref=f2e310]:
+            - generic [ref=f2e311]: compact copy
+            - generic [ref=f2e312]: "yes"

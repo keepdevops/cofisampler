@@ -1,0 +1,68 @@
+{
+  "$comment": "Scaffolded by cofisample init from https://coverr.co/. Edit captions and timings here.",
+  "video": {
+    "width": 1600,
+    "height": 900,
+    "fps": 30,
+    "theme": "dark",
+    "url": "https://coverr.co/",
+    "title": "Download Free HD & 4K Stock Videos, Music & AI Tools",
+    "tagline": "Download Free HD & 4K Stock Videos, Music & AI Tools — a walkthrough"
+  },
+  "pacing": {
+    "settle": 0.45,
+    "captionFade": 0.35,
+    "typeDelay": 45
+  },
+  "beats": [
+    {
+      "id": "01-open",
+      "chapter": "Download Free HD & 4K Stock Videos, Music & AI Tools",
+      "caption": "Free and Premium HD and 4K stock video footage for…",
+      "action": "hold",
+      "selector": "body",
+      "hold": 3.5,
+      "position": "center",
+      "weight": 100,
+      "pinned": true,
+      "narration": "Free stock videos you can."
+    },
+    {
+      "id": "10-see-0",
+      "chapter": "Free stock videos you can recreate with AI",
+      "caption": "Turn your ideas into beautiful AI creations today",
+      "action": "scroll",
+      "selector": "section.home-hero",
+      "scrollSeconds": 3,
+      "hold": 3.5,
+      "position": "top",
+      "weight": 50,
+      "narration": "Craft new AI visuals or rework any asset from our full stock library — limitless creative possibilities."
+    },
+    {
+      "id": "10-ask-0",
+      "chapter": "Free stock videos you can recreate with AI",
+      "caption": "Search for a video",
+      "action": "type",
+      "text": "for a video",
+      "submit": false,
+      "hold": 3,
+      "position": "top",
+      "weight": 49,
+      "selector": "div:nth-child(2) > header:nth-child(1) > div:nth-child(1) > div:nth-child(1) > wa-search-input:nth-child(3) > form:nth-child(1) > div:nth-child(2) > input:nth-child(1)",
+      "narration": "Ask it directly — Search for a video."
+    },
+    {
+      "id": "99-outro",
+      "chapter": "Download Free HD & 4K Stock Videos, Music & AI Tools",
+      "caption": "Free and Premium HD and 4K stock video footage for…",
+      "action": "hold",
+      "selector": "body",
+      "hold": 3.5,
+      "position": "center",
+      "weight": 100,
+      "pinned": true,
+      "narration": false
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+[  905752ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:4180/api/run:0
+[  905755ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:4180/api/status?dir=%2FUsers%2Fcaribou%2Fherocap%2Fprofiles%2Fdemo-app:0
+[  919845ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:4180/api/run:0
+[  919848ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:4180/api/status?dir=%2FUsers%2Fcaribou%2Fherocap%2Fprofiles%2Fdemo-app:0
+[  928092ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:4180/dist/hero.av1.webm?dir=%2FUsers%2Fcaribou%2Fherocap%2Fprofiles%2Fdemo-app&v=1788368860823:0
+[  938098ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:4180/dist/hero.av1.webm?dir=%2FUsers%2Fcaribou%2Fherocap%2Fprofiles%2Fdemo-app&v=1788368860823:0
+[  938099ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:4180/dist/hero.webm?dir=%2FUsers%2Fcaribou%2Fherocap%2Fprofiles%2Fdemo-app&v=1788368860823:0
+[  938099ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:4180/dist/hero.mp4?dir=%2FUsers%2Fcaribou%2Fherocap%2Fprofiles%2Fdemo-app&v=1788368860823:0
+[  941900ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:4180/api/run:0
+[  941901ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:4180/api/status?dir=%2FUsers%2Fcaribou%2Fherocap%2Fprofiles%2Fdemo-app:0
+[  946265ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:4180/api/run:0
+[  946267ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:4180/api/status?dir=%2FUsers%2Fcaribou%2Fherocap%2Fprofiles%2Fdemo-app:0

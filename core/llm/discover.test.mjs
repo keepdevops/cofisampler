@@ -33,7 +33,14 @@ test('a live /v1/models is a server; a closed port is named, not omitted', async
   });
   await new Promise((r) => s.listen(0, '127.0.0.1', r));
   const port = s.address().port;
-  const closed = port + 1;
+  // NOT port + 1. Ephemeral ports are handed out near-sequentially, so under
+  // `npm test` — where every file is its own process — the neighbour is
+  // routinely another test's server, and this probe lands in it: a bodiless
+  // GET /v1/models into a handler that JSON.parses the body. The throw
+  // surfaces inside THAT file, on whichever test happened to be running, so
+  // it reads as an unrelated flake in core/llm/chat.test.mjs. Port 9 is the
+  // discard port: nothing binds it, and the connection is refused at once.
+  const closed = 9;
   try {
     const out = await discoverLlms({ ports: [port, closed], timeoutMs: 200 });
     assert.deepEqual(out.servers, [{

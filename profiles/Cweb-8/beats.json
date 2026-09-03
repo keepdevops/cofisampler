@@ -1,0 +1,114 @@
+{
+  "$comment": "Scaffolded by cofisample init from https://www.loc.gov/. Edit captions and timings here.",
+  "video": {
+    "width": 1600,
+    "height": 900,
+    "fps": 30,
+    "theme": "dark",
+    "url": "https://www.loc.gov/",
+    "title": "The Library of Congress",
+    "tagline": "The Library of Congress — a walkthrough"
+  },
+  "pacing": {
+    "settle": 0.45,
+    "captionFade": 0.35,
+    "typeDelay": 45
+  },
+  "beats": [
+    {
+      "id": "01-open",
+      "chapter": "The Library of Congress",
+      "caption": "Home",
+      "action": "hold",
+      "selector": "main",
+      "hold": 3.5,
+      "position": "center",
+      "weight": 100,
+      "pinned": true,
+      "narration": "The Library of Congress. The world's largest library."
+    },
+    {
+      "id": "10-see-0",
+      "chapter": "Home | Library of Congress",
+      "caption": "An (Extremely) Fond Farewell to Dolly Parton",
+      "action": "hover",
+      "hold": 3.5,
+      "position": "bottom",
+      "weight": 50,
+      "selector": "header.header",
+      "highlight": "header.header"
+    },
+    {
+      "id": "10-choose-0",
+      "chapter": "Home | Library of Congress",
+      "caption": "English",
+      "action": "choose",
+      "selector": "#mep_0_track_0_captions_en",
+      "text": "English",
+      "label": "English",
+      "hold": 2.5,
+      "position": "bottom",
+      "weight": 48
+    },
+    {
+      "id": "10-select-1",
+      "chapter": "Home | Library of Congress",
+      "caption": "Audio Recordings",
+      "action": "selectOption",
+      "selector": "#searchFormat",
+      "option": "Audio Recordings",
+      "label": "Filter search by",
+      "hold": 2.5,
+      "position": "bottom",
+      "weight": 47
+    },
+    {
+      "id": "10-select-2",
+      "chapter": "Home | Library of Congress",
+      "caption": "Printed Material",
+      "action": "selectOption",
+      "selector": "#searchFormat",
+      "option": "Books/Printed Material",
+      "label": "Filter search by",
+      "hold": 2.5,
+      "position": "bottom",
+      "weight": 46
+    },
+    {
+      "id": "10-select-3",
+      "chapter": "Home | Library of Congress",
+      "caption": "Films, Videos",
+      "action": "selectOption",
+      "selector": "#searchFormat",
+      "option": "Films, Videos",
+      "label": "Filter search by",
+      "hold": 2.5,
+      "position": "bottom",
+      "weight": 45
+    },
+    {
+      "id": "10-ask-0",
+      "chapter": "Home | Library of Congress",
+      "caption": "Type, and it responds.",
+      "action": "type",
+      "text": "Hello from cofisample",
+      "submit": false,
+      "hold": 3,
+      "position": "top",
+      "weight": 49,
+      "selector": "#search"
+    },
+    {
+      "id": "99-outro",
+      "chapter": "The Library of Congress",
+      "caption": "Home",
+      "action": "hold",
+      "selector": "main",
+      "hold": 3.5,
+      "position": "center",
+      "weight": 100,
+      "pinned": true,
+      "narration": false
+    }
+  ]
+}

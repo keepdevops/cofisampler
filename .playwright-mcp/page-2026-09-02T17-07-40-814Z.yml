@@ -1,0 +1,62 @@
+- generic [active] [ref=f2e1]:
+  - banner [ref=f2e2]:
+    - generic [ref=f2e3]: cofisample
+    - combobox "Application" [ref=f2e4]:
+      - option "pick an application"
+      - option "127-0-0-1"
+      - option "aigui"
+      - option "aigui-deep"
+      - option "an3p"
+      - option "an3p2"
+      - option "chester"
+      - option "cofi"
+      - option "cofi-diagram-1"
+      - option "cofi-new"
+      - option "cofi2"
+      - option "cofi3"
+      - option "cofibrain"
+      - option "coficube"
+      - option "cofisample"
+      - option "demo-app" [selected]
+      - option "distill"
+      - option "gee"
+      - option "getbootstrap-com"
+      - option "hc-swarmdev"
+      - option "iowa"
+      - option "llama"
+      - option "localhost"
+      - option "new"
+      - option "Plant-1"
+      - option "safe-matrix"
+      - option "safe-matrix-1"
+      - option "t3p"
+      - option "test3"
+      - option "test7"
+      - option "test8"
+      - option "tew"
+      - option "w-search"
+      - option "www-cofibrain-com"
+      - option "www-rox-com"
+      - option "zillow-1"
+      - option "zillow-2"
+    - button "+ connect an application" [ref=f2e5] [cursor=pointer]
+    - generic [ref=f2e11]: http://localhost:5170/
+    - generic [ref=f2e12]:
+      - generic [ref=f2e13]: "Re-cut to:"
+      - button "0:30" [ref=f2e14] [cursor=pointer]
+      - button "1:00" [ref=f2e15] [cursor=pointer]
+      - button "2:00" [ref=f2e16] [cursor=pointer]
+      - generic [ref=f2e17]: "rendered: 0:37"
+    - button "Help" [ref=f2e6] [cursor=pointer]
+  - main [ref=f2e18]:
+    - generic [ref=f2e19]:
+      - heading "Path" [level=2] [ref=f2e20]
+      - heading "Beats" [level=2] [ref=f2e21]
+      - list
+      - button "Save beats" [disabled] [ref=f2e23]
+    - generic [ref=f2e24]:
+      - generic [ref=f2e25]:
+        - button "Check setup" [ref=f2e26] [cursor=pointer]
+        - button "Make video" [ref=f2e27] [cursor=pointer]
+      - group [ref=f2e28]:
+        - generic "Advanced" [ref=f2e29] [cursor=pointer]

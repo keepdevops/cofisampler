@@ -445,6 +445,25 @@ async function help() {
     ? ok('help: a field quotes the hint beside it')
     : bad(`help: the search field should quote its <small>, got ${JSON.stringify(textFor('Search jobs…'))}`);
 
+  // A card that describes itself INSIDE its own button. Eight of these were on
+  // screen in a real app, carrying the best product copy it had, and every one
+  // was dropped: the sentence is a child, and nearbyHint reads siblings only.
+  /^Classifies each request/.test(textFor('Router') || '')
+    ? ok('help: a card quotes the description inside its own button')
+    : bad(`help: Router should quote its inner description, got ${JSON.stringify(textFor('Router'))}`);
+
+  // The label of a multi-line control is its FIRST LINE, the way probe.mjs and
+  // explore-nav.mjs already name a card. Without that, the label is the name
+  // and the description run together, and describes() then sees a repeat.
+  help_.some((h) => h.label === 'Router')
+    ? ok('help: a card is labelled by its name, not by its whole innerText')
+    : bad(`help: no entry labelled "Router" — got ${JSON.stringify(help_.map((h) => h.label))}`);
+
+  // Rejected: the sentence inside is the name again with a particle.
+  textFor('Archive all') == null
+    ? ok('help: a card whose inner sentence repeats its name is refused')
+    : bad(`help: "Archive all" took ${JSON.stringify(textFor('Archive all'))} as a description`);
+
   const sections = found.copy?.sections || [];
   const schedules = sections.find((s) => s.heading === 'Schedules');
   schedules && /^Cron, or an event/.test(schedules.text)
@@ -453,6 +472,18 @@ async function help() {
 
   // A heading followed by another heading has no blurb, and must not borrow the
   // next section's — that reads as fluent, plausible and about the wrong thing.
+  // An h1 with a sub-paragraph is THE hero pattern, and sections queried
+  // h2/h3 only — so a screen whose single heading is an h1 contributed nothing.
+  const console_ = sections.find((s) => s.heading === 'Console');
+  console_ && /^Every job you run/.test(console_.text)
+    ? ok('help: an h1 takes the paragraph under it')
+    : bad(`help: the h1 should carry its blurb, got ${JSON.stringify(console_)}`);
+
+  // 35 characters. The old floor was 40, which a real tagline missed by one.
+  found.copy?.lede === 'Every job you run, on one schedule.'
+    ? ok('help: a short sentence still reads as the page lede')
+    : bad(`help: lede should be the h1 blurb, got ${JSON.stringify(found.copy?.lede)}`);
+
   sections.some((s) => s.heading === 'Bare')
     ? bad('help: "Bare" has no paragraph and was given one anyway')
     : ok('help: a heading with no paragraph borrows nobody else\'s');
