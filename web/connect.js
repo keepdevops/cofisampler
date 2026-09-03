@@ -1,61 +1,4 @@
 /**
- * The tour half of the connect form.
- *
- * Returns {} when the box is unticked, which is what keeps the original
- * behaviour byte-identical: no tour key, no tour on the server.
- */
-/**
- * What the scaffold button says. The button names the action rather than staying
- * "Scaffold": a tour opens several screens of a live application and the button
- * is the last place to say so before it happens.
- *
- * A function rather than two string literals because `doConnect` has to put the
- * label back when a scaffold fails, and a second literal there said "Scaffold
- * this profile" over a ticked tour box — the button disagreeing with the
- * checkbox about what pressing it would do.
- */
-function connectLabel() {
-  return $('#dotour')?.checked ? 'Tour this app and build a profile' : 'Scaffold this profile';
-}
-
-function wireTourToggle() {
-  const box = $('#dotour');
-  if (!box) return;
-  const sync = () => {
-    const opts = $('#touropts');
-    if (opts) opts.hidden = !box.checked;
-    const go = $('#doconnect');
-    if (go) go.textContent = connectLabel();
-  };
-  box.onchange = sync;
-  sync();
-}
-
-function tourBody() {
-  if (!$('#dotour')?.checked) return {};
-  const val = (id) => ($(id)?.value || '').trim() || undefined;
-  return {
-    tour: true,
-    target: val('#target'),
-    writer: val('#writer'),
-    maxScreens: Number($('#maxscreens')?.value) || undefined,
-    // Positive checkbox: following grids is the default, matching the engine.
-    noFollowButtons: $('#followbuttons') ? !$('#followbuttons').checked : false,
-    noPress: !!$('#nopress')?.checked,
-    deep: !!$('#deep')?.checked,
-    llmExplore: !!$('#llmexplore')?.checked,
-    readHelp: !!$('#readhelp')?.checked,
-    path: val('#path'),
-    pathOnly: Boolean(val('#path')),
-    refuse: val('#refuse'),
-    ...llmConnectBody({
-      url: $('#tourllmurl')?.value,
-      model: $('#tourllmmodel')?.value,
-    }),
-  };
-}
-
-/**
  * Connecting a new application: probe a URL, show what cofisample found as
  * hotspots over a screenshot, then scaffold a profile from it.
  *
@@ -66,10 +9,18 @@ function tourBody() {
  */
 
 import { $, el, api, say, state } from './shared.js';
-import { llmConnectBody } from './llm-fields.js';
 import { connectVoiceBody, loadVoicePicker, CONNECT_IDS } from './voice-picker.js';
+import { hotspotPlan, hotspotNote, probeFrame } from './hotspots.js';
+import { showStep } from './connect-steps.js';
+import { wireTourToggle, tourBody, connectLabel } from './connect-tour.js';
 
-const KINDS = ['buttons', 'checkboxes', 'inputs', 'tabs', 'scrollables', 'landmarks'];
+// What the connect dialog outlines: the five it can describe without operating
+// anything. Exported because the insert-a-beat picker in beats.js draws the
+// same hotspots over the same screenshot and widens the set.
+export const KINDS = ['buttons', 'inputs', 'tabs', 'scrollables', 'landmarks'];
+// The operable four. Only the picker asks for these: the connect dialog is
+// display-only, and a checkbox it cannot tick is noise on the still.
+export const CONTROL_KINDS = ['checkboxes', 'radios', 'selects', 'ports'];
 
 export function wireConnect(onConnected, { refreshList } = {}) {
   wireTourToggle();
@@ -84,8 +35,7 @@ export function wireConnect(onConnected, { refreshList } = {}) {
     if (refreshList) await refreshList();
     const current = state.apps.find((a) => a.dir === state.dir);
     if (current?.url) $('#url').value = current.url;
-    $('#probeout').hidden = true;
-    $('#probeform').hidden = false;
+    showStep('probe');
     // A clash offer from a previous attempt would otherwise still be sitting
     // there, its Overwrite button pointing at the profile you looked at last.
     $('#clash').hidden = true;
@@ -95,9 +45,38 @@ export function wireConnect(onConnected, { refreshList } = {}) {
     await loadVoicePicker(CONNECT_IDS);
     $('#dlg').showModal();
   };
-  $('#probeclose').onclick = () => $('#dlg').close();
+  for (const id of ['#probeclose', '#captureclose']) {
+    const btn = $(id);
+    if (btn) btn.onclick = () => $('#dlg').close();
+  }
   $('#doprobe').onclick = doProbe;
   $('#doconnect').onclick = () => doConnect(onConnected);
+  // Forward off the capture, back onto it, and out to the URL form. The
+  // summary moves with you: on the setup step it says which app you are
+  // configuring, and it is where a failed scaffold reports why.
+  $('#tosetup').onclick = (e) => {
+    e.preventDefault();
+    $('#setupsum').textContent = recap;
+    showStep('setup');
+  };
+  $('#tocapture').onclick = (e) => { e.preventDefault(); showCapture(); };
+  $('#setupthumb').onclick = () => showCapture();
+  $('#lookagain').onclick = (e) => { e.preventDefault(); showStep('probe'); };
+}
+
+/** What the capture step said, repeated on the setup step. */
+let recap = '';
+
+/**
+ * The capture step, with its picture redrawn as it appears.
+ *
+ * Not on probe: hotspots are placed against the laid-out width of the
+ * screenshot, and a panel that is `hidden` measures zero. Drawing before the
+ * step is visible produces an empty frame and a note claiming every control in
+ * the application is off-screen.
+ */
+function showCapture() {
+  return showStep('capture', { onShow: () => redraw?.() });
 }
 
 async function doProbe(e) {
@@ -117,8 +96,9 @@ async function doProbe(e) {
     // An unreachable app is the common case here (nothing running on that port),
     // so say exactly what happened instead of an empty picker.
     $('#probesum').textContent = `✗ ${err.message}`;
-    $('#probeout').hidden = false;
     $('#shotwrap').innerHTML = '';
+    redraw = null;
+    showCapture();
   } finally {
     btn.disabled = false;
     btn.textContent = 'Look at it';
@@ -126,12 +106,18 @@ async function doProbe(e) {
 }
 
 function showProbe(p) {
-  $('#probeform').hidden = true;
-  $('#probeout').hidden = false;
   const counts = KINDS.map((k) => `${(p[k] || []).length} ${k}`).join(' · ');
   const waited = p.settleMs != null ? ` after ${p.settleMs / 1000}s` : '';
   const kind = p.driver === 'imgui' ? 'native ImGui  ·  ' : '';
   const ready = p.ready != null ? ` — ready: ${p.ready}` : '';
+  // The recap the setup step shows. Two things the capture step's line has are
+  // dropped: the "try a longer settle" advice, which is only actionable next to
+  // the picture, and the kinds that came back empty. "0 checkboxes" is worth
+  // saying where you are judging whether the probe worked, and is noise where
+  // you are naming the profile.
+  const found = KINDS.filter((k) => (p[k] || []).length)
+    .map((k) => `${p[k].length} ${k}`).join(' · ');
+  recap = `${kind}${p.title || p.url}${ready} — ${found || 'nothing found'}`;
   $('#probesum').textContent = `${kind}${p.title || p.url}${ready}${waited} — ${counts}`;
   const total = KINDS.reduce((a, k) => a + (p[k] || []).length, 0);
   if (total <= 2 && p.driver !== 'imgui') {
@@ -141,9 +127,20 @@ function showProbe(p) {
   // name Look at it already saw, unless the operator has typed something.
   if (p.suggestedName && !$('#name').value.trim()) $('#name').value = p.suggestedName;
 
+  // The thumbnail on the setup step, from the same data URL — no second
+  // request, and no second scaled copy to keep in step with the first. Hidden
+  // when there is no shot: a native window with no Screen Recording permission
+  // probes fine and photographs nothing, and an empty frame beside the recap
+  // would read as "the capture failed" when only the picture is missing.
+  const thumb = $('#setupthumb');
+  thumb.hidden = !p.shot;
+  thumb.src = p.shot || '';
+
   const wrap = $('#shotwrap');
   wrap.innerHTML = '';
+  redraw = null;
   if (!p.shot) {
+    showCapture();
     wrap.append(el('p', 'muted small',
       p.driver === 'imgui'
         ? 'Could not capture the window (Screen Recording permission). The tour still films the native app, not the JSON bridge.'
@@ -156,34 +153,89 @@ function showProbe(p) {
   wrap.append(img);
 
   const draw = () => drawHotspots(wrap, img, p);
+  redraw = draw;
   if (img.complete) draw(); else img.onload = draw;
   // Rects are in probe-viewport pixels, so they must be rescaled if the image
-  // is laid out at a different width.
+  // is laid out at a different width. Exactly one listener: probing a second
+  // time used to add another, and every earlier one kept a detached wrap and
+  // image alive to redraw hotspots into a screenshot no longer on the page.
+  if (onResize) window.removeEventListener('resize', onResize);
+  onResize = draw;
   window.addEventListener('resize', draw);
+  showCapture();
 }
 
-function drawHotspots(wrap, img, p) {
-  wrap.querySelectorAll('.hot').forEach((n) => n.remove());
-  const scale = img.clientWidth / (p.viewport?.width || 1600);
-  for (const kind of KINDS) {
-    for (const item of p[kind] || []) {
-      const r = item.rect;
-      if (!r || r.w < 6 || r.h < 6) continue;
-      const hot = el('div', 'hot');
-      hot.dataset.kind = kind;
-      hot.dataset.label = item.text ? item.text.slice(0, 24) : (item.selector || item.tag);
-      hot.style.left = `${r.x * scale}px`;
-      hot.style.top = `${r.y * scale}px`;
-      hot.style.width = `${r.w * scale}px`;
-      hot.style.height = `${r.h * scale}px`;
-      // A disabled control is shown but marked: it is part of the app, yet a
-      // beat aimed at it would sit there until the click timed out.
-      if (item.disabled) hot.dataset.disabled = '1';
-      hot.title = `${kind}: ${item.selector || item.tag}`
-        + (item.disabled ? ' (disabled — not clickable)' : '');
-      wrap.append(hot);
+/** Redraws the current probe's hotspots, or null when there is no picture. */
+let redraw = null;
+
+/** The live redraw handler, so re-probing replaces it instead of stacking one. */
+let onResize = null;
+
+/**
+ * @param wrap  the `.shotwrap` element holding the screenshot
+ * @param img   the screenshot `<img>`, already loaded
+ * @param p     a probe result (from /api/probe or /api/beat-candidates)
+ * @param opts  { kinds = KINDS, onPick(kind, item), isPicked(kind, item) }
+ *   `kinds` widens the set past the connect dialog's display-only five.
+ *   `onPick` makes each enabled hotspot clickable rather than purely visual;
+ *   `isPicked` marks one already chosen — the first port of a connection,
+ *   while the second click is still pending.
+ */
+export function drawHotspots(wrap, img, p, opts = {}) {
+  wrap.querySelectorAll('.hot, .hotlabel').forEach((n) => n.remove());
+  wrap.parentNode?.querySelectorAll('.hotnote').forEach((n) => n.remove());
+  // A redraw before layout, or after the dialog closed, measures zero. That is
+  // a layout state and not geometry: counting it would report every control in
+  // the app as missing from its own screenshot.
+  if (!img.clientWidth) return;
+  // No guessed default. hotspots.js refuses a frame it was not given, and a
+  // caller that quietly supplies 1600x900 puts every box in the wrong place on
+  // the native path, where the frame is the window's real size.
+  const frame = probeFrame(p);
+  const scale = frame.width > 0 ? img.clientWidth / frame.width : 0;
+
+  const { spots, dropped } = hotspotPlan(p, opts.kinds || KINDS, scale);
+  for (const s of spots) {
+    const hot = el('div', 'hot');
+    hot.dataset.kind = s.kind;
+    // A disabled control is shown but marked: it is part of the app, yet a
+    // beat aimed at it would sit there until the click timed out.
+    if (s.item.disabled) hot.dataset.disabled = '1';
+    hot.style.left = `${s.box.left}px`;
+    hot.style.top = `${s.box.top}px`;
+    hot.style.width = `${s.box.width}px`;
+    hot.style.height = `${s.box.height}px`;
+    // The full selector, which the label is too short to carry — and the only
+    // place the dashed grey box for a disabled control is ever explained.
+    hot.title = `${s.kind}: ${s.item.selector || s.item.tag}`
+      + (s.item.disabled ? ' (disabled — not clickable)' : '');
+    // Only in the picker, and never on a control the app has switched off:
+    // a beat aimed at a disabled control can only ever time out.
+    if (opts.onPick && !s.item.disabled) {
+      hot.classList.add('pickable');
+      hot.onclick = () => opts.onPick(s.kind, s.item);
+    }
+    if (opts.isPicked?.(s.kind, s.item)) hot.classList.add('picked');
+    wrap.append(hot);
+
+    // A separate element rather than a ::after on the box: the label is placed
+    // in the picture's own coordinates, not its control's, because whether it
+    // fits is a question about its neighbours and the frame edge.
+    if (s.label?.visible) {
+      const lab = el('div', 'hotlabel', s.label.text);
+      lab.dataset.kind = s.kind;
+      lab.style.left = `${s.label.left}px`;
+      lab.style.top = `${s.label.top}px`;
+      wrap.append(lab);
     }
   }
+
+  // Say what is not drawn, and why — the summary line above counts controls the
+  // picture cannot show, so an operator counting outlines against that number
+  // should not have to wonder which of the two is lying. Outside the wrap: it
+  // is a caption for the picture, and the wrap now clips to the picture.
+  const note = hotspotNote(dropped);
+  if (note) wrap.insertAdjacentElement('afterend', el('p', 'muted small hotnote', note));
 }
 
 async function doConnect(onConnected, force = false) {
@@ -226,7 +278,9 @@ async function doConnect(onConnected, force = false) {
     // The notes say what could NOT be scaffolded; surfacing them is the point.
     for (const n of out.notes || []) say(`  · ${n}`);
   } catch (err) {
-    $('#probesum').textContent = `✗ ${err.message}`;
+    // The setup step, not the capture step: that is the screen the button is
+    // on, and a reason written onto a panel you cannot see is no reason at all.
+    $('#setupsum').textContent = `✗ ${err.message}`;
     // A name clash is the one failure with obvious next moves, so it gets them
     // rather than leaving you to delete files by hand and probe again.
     if (err.body?.exists) offerClash(err.body, onConnected);
