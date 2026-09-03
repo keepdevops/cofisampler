@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fingerprint, compareFingerprint, hasEvidence } from './fingerprint.mjs';
+import {
+  fingerprint, compareFingerprint, hasEvidence, readyToJudge, judgeFingerprint,
+} from './fingerprint.mjs';
 
 // The two applications that were both answering http://localhost:7860 on
 // 2026-08-10. The profile was scaffolded against the first; the second was
@@ -132,4 +134,114 @@ test('screens alone are evidence, and so is a title alone', () => {
   // both would keep the check asleep for exactly as long as the bug needs.
   assert.equal(hasEvidence({ title: null, nav: ['Data Prep', 'Eval'] }), true);
   assert.equal(hasEvidence({ title: 'Distillation Launcher', nav: [] }), true);
+});
+
+/* ── A half-painted nav is not a different application ─────────────────────── */
+
+// coverr.co, 2026-09-03. `ready: 'body'` is visible immediately and the title
+// is server-rendered, so hasEvidence() was satisfied on the first poll — while
+// the eight AI Studio items were still to paint. One of them had arrived.
+const COVERR = {
+  title: 'Download Free HD & 4K Stock Videos, Music & AI Tools',
+  ready: 'body',
+  nav: ['AI Studio', 'Video Generator', 'Coverr Recreate', 'Video Upscaler',
+    'Auto Subtitles', 'Images Generator', 'Image Upscaler', 'Music Generator'],
+};
+
+test('a nav still painting is too little to judge, and does not refuse', () => {
+  // The refusal that fired here named the SAME title on both lines and told
+  // the operator to "start the right application" — of an app that was
+  // already running. A false refusal teaches people to delete the
+  // fingerprint, and then the real mismatch sails through.
+  const half = { ...COVERR, nav: ['AI Studio'] };
+  const out = compareFingerprint(COVERR, half);
+  assert.equal(out.refuse, false);
+  assert.match(out.warnings.join('\n'), /too little|not judged|cannot/i);
+});
+
+test('the same rule that needs 3 recorded screens needs 3 observed ones', () => {
+  const two = { ...COVERR, nav: ['AI Studio', 'Video Generator'] };
+  assert.equal(compareFingerprint(COVERR, two).refuse, false);
+});
+
+test('an app showing its own screens is still refused, painted or not', () => {
+  // The Gradio pair is the case this must keep catching: the wrong app
+  // renders ITS full nav, so there is plenty to disagree with.
+  assert.equal(compareFingerprint(LAUNCHER, EVALUATOR).refuse, true);
+  // Even three screens of someone else's is enough.
+  const threeOther = { ...EVALUATOR, nav: ['📋 Model Info', '✨ Generate', '🧪 Batch Eval'] };
+  assert.equal(compareFingerprint(LAUNCHER, threeOther).refuse, true);
+});
+
+test('the wait is for what decides: screens, when the profile recorded screens', () => {
+  // capture polls until this is true. It broke out on the title alone, which
+  // on a server-rendered page is true before the first nav item exists —
+  // so the comparison ran against a nav of one and refused the right app.
+  assert.equal(readyToJudge(COVERR, { title: COVERR.title, nav: [] }), false);
+  assert.equal(readyToJudge(COVERR, { title: COVERR.title, nav: ['AI Studio'] }), false);
+  assert.equal(readyToJudge(COVERR, COVERR), true);
+  // Nothing at all is still nothing: hasEvidence governs, and capture logs it.
+  assert.equal(readyToJudge(COVERR, { title: '', nav: [] }), false);
+});
+
+test('a profile with no screens to compare waits only for a title', () => {
+  // Nothing would ever paint three screens for it, so waiting on them would
+  // spend the whole budget every run and check nothing at the end of it.
+  const oneScreen = { title: 'Kiosk', ready: 'body', nav: ['Home'] };
+  assert.equal(readyToJudge(oneScreen, { title: 'Kiosk', nav: [] }), true);
+  assert.equal(readyToJudge(null, { title: 'Kiosk', nav: [] }), true);
+});
+
+/* ── The wait: a refusal has to survive it ─────────────────────────────────── */
+
+// coverr.co paints its top-level nav first and REPLACES it with the AI Studio
+// submenu about a second later. Both are ≥ MIN_SCREENS, so "enough screens to
+// judge" was true at 0ms — against a nav that shares one name with the eight
+// recorded. Measured with `probe --settle 0 / 1.5`:
+const COVERR_EARLY = { title: COVERR.title, ready: 'body', nav: ['AI Studio', 'Free Stock', 'Marketing Studio New', 'API', 'Pricing'] };
+
+test('a disagreement gets the whole wait before it becomes a refusal', async () => {
+  const reads = [COVERR_EARLY, COVERR_EARLY, COVERR];
+  let i = 0;
+  const out = await judgeFingerprint({
+    recorded: COVERR,
+    read: async () => reads[Math.min(i++, reads.length - 1)],
+    wait: async () => {},
+  });
+  assert.equal(out.verdict.refuse, false);
+  assert.equal(out.reads, 3);
+});
+
+test('agreement is final, and costs one read', async () => {
+  let n = 0;
+  const out = await judgeFingerprint({
+    recorded: COVERR,
+    read: async () => { n += 1; return COVERR; },
+    wait: async () => { throw new Error('must not wait once it agrees'); },
+  });
+  assert.equal(out.verdict.refuse, false);
+  assert.equal(n, 1);
+});
+
+test('an app that never agrees is still refused, after the whole wait', async () => {
+  let n = 0;
+  const out = await judgeFingerprint({
+    recorded: LAUNCHER,
+    read: async () => { n += 1; return EVALUATOR; },
+    wait: async () => {},
+    tries: 5,
+  });
+  assert.equal(out.verdict.refuse, true);
+  assert.equal(n, 5);
+});
+
+test('a page that says nothing for the whole wait is reported, not judged', async () => {
+  const out = await judgeFingerprint({
+    recorded: LAUNCHER,
+    read: async () => ({ title: null, ready: 'main', nav: [] }),
+    wait: async () => {},
+    tries: 3,
+  });
+  assert.equal(out.verdict, null);
+  assert.equal(out.seen.title, null);
 });

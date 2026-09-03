@@ -27,7 +27,9 @@ import { collectControls } from './probe-controls.mjs';
 import { collectorArgs } from './descriptor.mjs';
 import { offeredControls } from './repair.mjs';
 import { timelineFields } from './beats-schema.mjs';
-import { fingerprint, compareFingerprint, hasEvidence } from './fingerprint.mjs';
+import {
+  fingerprint, hasEvidence, judgeFingerprint,
+} from './fingerprint.mjs';
 import { leaveOpenDialog } from './dialog.mjs';
 import { isCancel, isCommit } from './refusals.mjs';
 import { dismissConsent } from './consent.mjs';
@@ -166,22 +168,23 @@ export async function runCapture(profile, opts = {}) {
     // and this needs a rendered page; throwing now costs a few seconds of
     // discarded video instead of the whole take.
     if (profile.fingerprint) {
-      // Wait for the page to say something about itself before judging it. The
-      // ready selector can be visible while the tabs and document.title are
-      // still to come, and an empty page reads as "no evidence" — which let the
-      // wrong application through the first time this shipped.
-      let seen = null;
-      for (let i = 0; i < 10; i += 1) {
-        seen = fingerprint({ copy: await page.evaluate(collectCopy, pageHelpers()), ready: profile.ready });
-        if (hasEvidence(seen)) break;
-        await page.waitForTimeout(300);
-      }
-      if (!hasEvidence(seen)) {
+      // Reading and judging is judgeFingerprint's, because the policy is where
+      // both bugs were: what counts as enough to judge, and how long a
+      // disagreement has to persist before it is one. See core/fingerprint.mjs.
+      const { seen, verdict } = await judgeFingerprint({
+        recorded: profile.fingerprint,
+        read: async () => fingerprint({
+          copy: await page.evaluate(collectCopy, pageHelpers()), ready: profile.ready,
+        }),
+        wait: (ms) => page.waitForTimeout(ms),
+      });
+      if (!verdict) {
         // Say so rather than pass quietly: "I could not check" and "I checked
         // and it was fine" must never look the same in the log.
-        log('  ⚠ the page says nothing about itself yet — cannot confirm this is the right app');
+        log(hasEvidence(seen)
+          ? '  ⚠ the page never showed enough of itself — cannot confirm this is the right app'
+          : '  ⚠ the page says nothing about itself yet — cannot confirm this is the right app');
       } else {
-        const verdict = compareFingerprint(profile.fingerprint, seen);
         for (const w of verdict.warnings) log(`  ⚠ ${w}`);
         // No "cofisample:" prefix — cli.mjs adds one, and two reads like a bug in
         // the tool rather than a problem with the run.
