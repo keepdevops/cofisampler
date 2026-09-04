@@ -205,7 +205,12 @@ test('every in-page file that judges reachability rebuilds covered() rather than
   // reason: eight copies of visible() in three variants, and disabled() with a
   // copy that asked three of five questions. covered() is newer than both, so
   // this is the cheap moment to stop it happening a third time.
-  for (const file of ['probe.mjs', 'probe-controls.mjs', 'explore-nav.mjs', 'explore-llm.mjs']) {
+  // explore-walk.mjs joined the list when a tour of Bootstrap chained forward
+  // through the page under an open search overlay: its pressAdvance collector
+  // asked `visible(el) && !el.disabled` and nothing else, so five clicks were
+  // planned that Playwright refused for 15s each.
+  for (const file of ['probe.mjs', 'probe-controls.mjs', 'explore-nav.mjs', 'explore-llm.mjs',
+    'explore-walk.mjs']) {
     const src = read(file);
     assert.doesNotMatch(
       src, /(const|function) covered\s*=?\s*\(el\) =>/,
@@ -239,6 +244,20 @@ test('a control is unreachable for two separate reasons, and one predicate reads
   assert.equal(operable({ disabled: true, covered: false }), false);
   assert.equal(operable({ disabled: false, covered: true }), false);
   assert.equal(operable(null), false);
+});
+
+test('every path that presses a control asks operable() whether it can be', () => {
+  // The other half of the same defect. `covered` was collected on every nav
+  // target and read by neither press path: pressForward gates on mayOperate,
+  // which is a POLICY function about labels and whose site it is, and
+  // pressAdvance built its own candidates in the page. Neither asked the one
+  // predicate that exists for this — which is how a chain kept walking forward
+  // under an overlay that intercepts every click.
+  const src = read('explore-walk.mjs');
+  assert.match(src, /import \{[^}]*\boperable\b[^}]*\} from '\.\/descriptor\.mjs'/,
+    'explore-walk.mjs does not import operable()');
+  assert.match(src, /operable\(t\)/,
+    'pressForward does not ask whether its chosen target can be pressed at all');
 });
 
 test('every in-page file queries through deepQueryAll rather than the document', () => {

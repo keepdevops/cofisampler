@@ -16,7 +16,7 @@ import { probePage } from './probe.mjs';
 import { digestEvidence } from './evidence.mjs';
 import { signature } from './explore.mjs';
 import { isAdvance, isPlaceName, pickAdvance, isForbidden, collectNav } from './explore-nav.mjs';
-import { collectorArgs, assertComplete } from './descriptor.mjs';
+import { collectorArgs, assertComplete, operable } from './descriptor.mjs';
 import { optionTargets } from './explore-options.mjs';
 // The forward pass operates controls, so it imports the refusal list like every
 // other path that can — see the note at the top of core/refusals.mjs.
@@ -28,21 +28,36 @@ import { mayOperate } from './refusals.mjs';
  * @returns the step taken ({ selector, text }) or null
  */
 export async function pressAdvance(page, settleMs, refuse = [], tried = [], policy = null) {
-  const candidates = await page.evaluate(({ visibleSrc, deepQuerySrc }) => {
+  const candidates = await page.evaluate(({ visibleSrc, disabledSrc, coveredSrc, deepQuerySrc }) => {
     // Rebuilt from the source that arrived with the arguments — the definition
     // lives in core/page-helpers.mjs. Eight copies of this had drifted into three
     // variants, two of them missing the aria-hidden guard entirely.
     const visible = new Function(`return (${visibleSrc})`)();
+    // The two REPORTED facts, rebuilt the same way. This used to ask
+    // `!el.disabled` here and nothing about covering at all — half a judgement,
+    // made in the page, where it cannot be tested. A tour of Bootstrap pressed
+    // Search, filmed the overlay, then chained forward through the page beneath
+    // it: five clicks, each refused by Playwright for the full 15s budget with
+    // `DocSearch-Container … intercepts pointer events`.
+    //
+    // So the page REPORTS both and pickAdvance decides, which is the same
+    // division every other collector keeps — and `disabled()` asks five
+    // questions where `el.disabled` asked one, including the <fieldset disabled>
+    // case that never touches the control itself.
+    const disabled = new Function(`return (${disabledSrc})`)();
+    const covered = new Function(`return (${coveredSrc})`)();
     // Rebuilt the same way; the definition lives in core/page-helpers.mjs.
     // The forward walk CLICKS what this returns, so a page whose controls
     // live in shadow roots offered it nothing to press at all.
     const deepQueryAll = new Function(`return (${deepQuerySrc})`)();
     return deepQueryAll(document, 'button, [role="button"], a')
       .map((el) => /** @type {HTMLElement & { disabled?: boolean }} */ (el))
-      .filter((el) => visible(el) && !el.disabled)
+      .filter((el) => visible(el))
       .map((el) => ({
         text: (el.innerText || '').split('\n')[0].replace(/\s+/g, ' ').trim(),
         tag: el.tagName.toLowerCase(),
+        disabled: disabled(el),
+        covered: covered(el),
       }))
       .filter((c) => c.text);
   }, pageHelpers());
@@ -95,7 +110,12 @@ export async function pressForward(
     // The forward pass presses without consulting refusals.mjs anywhere else in
     // this function; on a site we do not own that is how "Get started" gets
     // pressed and a signup funnel gets filmed.
-    && mayOperate(t, policy || { refuse, kind: 'own-app' }).ok);
+    && mayOperate(t, policy || { refuse, kind: 'own-app' }).ok
+    // Policy is not reachability. mayOperate answers "should this be pressed";
+    // a place-named button under an open overlay passes every one of its rules
+    // and still cannot be clicked. collectNav has always reported both facts on
+    // every target — nothing read them until a chain walked under a modal.
+    && operable(t));
   if (!hit) return null;
 
   try {

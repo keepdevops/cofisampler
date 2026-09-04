@@ -15,6 +15,9 @@
 // that list. It answered ahead of mayOperate on every navigation target and had
 // already drifted five entries behind — see the note on isForbidden itself.
 import { mayOperate, workBoost, isTeardown, isForbidden } from './refusals.mjs';
+// Reachability, which is a different question from policy: mayOperate answers
+// "should this be pressed", operable() answers "can it be pressed at all".
+import { operable } from './descriptor.mjs';
 
 export { mayOperate, isForbidden };
 
@@ -560,6 +563,17 @@ export function pickAdvance(candidates = [], tried = [], policy = null) {
   return (candidates || []).find((c) => {
     const text = String(c?.text || '').trim();
     if (!text || done.has(text.toLowerCase())) return false;
+    // Reachability before vocabulary. "Next" is a perfectly good advance verb
+    // and one under an open overlay still cannot be clicked: a tour of
+    // Bootstrap pressed Search, filmed the overlay, then chained forward
+    // through the page beneath it and lost five beats to
+    // `DocSearch-Container … intercepts pointer events`, 15s each.
+    //
+    // Asked HERE rather than in the collector for the reason `covered()` is
+    // only ever reported by the page: the DOM answers what is on top, Node
+    // decides what may be driven. A candidate carrying neither field is the
+    // ordinary case, not a refusal — see operable().
+    if (!operable(c)) return false;
     return isAdvance(text, [], policy);
   }) || null;
 }

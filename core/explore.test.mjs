@@ -404,6 +404,55 @@ test('Edit is a form opener, not a destination', () => {
   assert.equal(isPlaceName('Save changes'), false);
 });
 
+// ── what a chain must not walk through ───────────────────────────────────────
+
+/**
+ * A tour of Bootstrap pressed Search, filmed the overlay — correctly — and then
+ * kept chaining forward through the page UNDERNEATH it. Five clicks, each
+ * refused by Playwright for the full 15s actionability budget:
+ *
+ *   <div class="DocSearch DocSearch-Container" …> intercepts pointer events
+ *
+ * and three more beats lost downstream to a dropdown that never opened and a
+ * sidebar that was never visible. Eight beats, two minutes of capture, one
+ * cause: nothing closes the overlay, and nothing refused to walk under it.
+ *
+ * `covered` was collected on every one of those targets and read by neither
+ * press path. The decision belongs HERE, in Node, for the reason `covered()`
+ * itself is only reported by the page: the DOM answers what is on top, and
+ * Node decides what may be driven.
+ */
+
+test('an advance control under an overlay is not the way forward', () => {
+  // Reachability, not vocabulary: "Next" is a perfectly good advance verb and
+  // this one still cannot be clicked.
+  assert.equal(pickAdvance([{ text: 'Next', covered: true }]), null);
+});
+
+test('a covered advance control is skipped for one that can be pressed', () => {
+  // Inside an open overlay is where the screen IS — those controls are not
+  // covered, and they are exactly what the walk should press.
+  const hit = pickAdvance([
+    { text: 'Continue', covered: true },
+    { text: 'Next', covered: false },
+  ]);
+  assert.equal(hit?.text, 'Next');
+});
+
+test('a disabled advance control is not the way forward either', () => {
+  // The in-page collector used to drop these before Node ever saw them. Moving
+  // the judgement out of the page means this predicate has to make it, or a
+  // disabled "Continue" becomes the step and burns the same budget.
+  assert.equal(pickAdvance([{ text: 'Continue', disabled: true }]), null);
+});
+
+test('a candidate that says nothing about reachability is still pressable', () => {
+  // Every other caller of pickAdvance passes bare {text}. Absent is not
+  // "covered" here — this predicate is about a fact the page reported, and no
+  // report means the ordinary case, not a refusal.
+  assert.equal(pickAdvance([{ text: 'Continue' }])?.text, 'Continue');
+});
+
 test('the current step is not pressed again as the way forward', () => {
   const next = pickAdvance(
     [
