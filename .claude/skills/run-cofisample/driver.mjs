@@ -33,7 +33,7 @@
  */
 
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, rmSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mayOperate } from '../../../core/refusals.mjs';
@@ -75,7 +75,56 @@ function hc(args, opts = {}) {
 function bg(cmd, args, name) {
   const p = spawn(cmd, args, { cwd: UNIT, stdio: 'ignore', detached: false });
   children.push({ p, name });
+  // Written down so a run that dies before stopAll() can be cleaned up by the
+  // NEXT run — precisely, by pid, rather than by pattern. See reapLeftovers().
+  remember(p.pid, [cmd, ...args].join(' '));
   return p;
+}
+
+/** Where this run notes the servers it started, for the next run to find. */
+const PIDFILE = join(OUT, 'driver-servers.json');
+
+function remember(pid, cmdline) {
+  if (!pid) return;
+  mkdirSync(OUT, { recursive: true });
+  let live = [];
+  try { live = JSON.parse(readFileSync(PIDFILE, 'utf8')); } catch { /* first one */ }
+  live.push({ pid, cmdline });
+  try {
+    writeFileSync(PIDFILE, JSON.stringify(live));
+  } catch (err) {
+    // Never fatal: the cost is a leftover server next run, not a broken run.
+    log(`  ⚠ could not record pid ${pid} (${err.message})`);
+  }
+}
+
+/**
+ * Stop servers a PREVIOUS driver run left behind.
+ *
+ * This used to be `pkill -f 'cli.mjs web'`, which matches every such process on
+ * the machine — so a `shoot` that only takes a screenshot tore down whatever
+ * web UI the person at the keyboard happened to be using, one it never started
+ * and could not see. It took three deaths and a reproduction to notice, because
+ * the failure lands in the browser as "the server closed the connection" and
+ * leaves nothing in any log: a killed process writes no stack.
+ *
+ * A pid is exact. The recorded command line guards against pid REUSE — the pid
+ * may since belong to something else entirely, and killing that would be the
+ * same bug with a smaller blast radius.
+ */
+function reapLeftovers() {
+  let live = [];
+  try { live = JSON.parse(readFileSync(PIDFILE, 'utf8')); } catch { return; }
+  for (const { pid, cmdline } of live) {
+    const now = spawnSync('ps', ['-p', String(pid), '-o', 'command='], { encoding: 'utf8' });
+    const running = (now.stdout || '').trim();
+    if (!running || running !== cmdline) continue;   // gone, or somebody else's now
+    try {
+      process.kill(pid, 'SIGTERM');
+      log(`  · stopped a server left by an earlier run (pid ${pid})`);
+    } catch { /* raced us to it */ }
+  }
+  try { rmSync(PIDFILE, { force: true }); } catch { /* nothing to remove */ }
 }
 
 /**
@@ -130,9 +179,10 @@ async function shoot(url, outFile, { width = 1440, height = 900, wait = 1500 } =
 
 function stopAll() {
   for (const { p } of children) { try { p.kill('SIGTERM'); } catch { /* gone */ } }
-  // The preview and web servers are cofisample's own; stop any that outlived us.
-  spawnSync('pkill', ['-f', 'player/serve.mjs'], { stdio: 'ignore' });
-  spawnSync('pkill', ['-f', 'cli.mjs web'], { stdio: 'ignore' });
+  // Only what THIS run started, which `children` already holds. Anything an
+  // earlier run left is reaped at startup, by pid — never by pattern, and never
+  // a process this driver did not spawn. See reapLeftovers().
+  try { rmSync(PIDFILE, { force: true }); } catch { /* nothing to remove */ }
   // `tour` registers what it scaffolds, so the controls run would otherwise
   // leave a fixture profile in the user's app picker after every smoke.
   // Every profile any command here scaffolds. Add to this when you add a
@@ -849,6 +899,11 @@ async function ui() {
 // ── main ─────────────────────────────────────────────────────────────────────
 
 const [cmd = 'smoke', ...rest] = process.argv.slice(2);
+
+// A previous run that was killed before its `finally` may have left a server
+// holding a port this one needs. Reaped by recorded pid, so nothing outside
+// this driver is ever touched.
+reapLeftovers();
 
 try {
   switch (cmd) {
