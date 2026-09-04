@@ -41,8 +41,29 @@ export const DEFAULTS = { provider: 'auto', voice: null, rate: 170, maxTempo: 1.
  * The base video render.sh will use, picked by the same rule it applies, so the
  * track we build is exactly as long as the picture it gets muxed into.
  */
+const DEGAPPED = 'base.degapped.mp4';
+const RAW = 'base.webm';
+
+/**
+ * The files that can BE the cut, in the order render.sh prefers them.
+ *
+ * Exported because `revoice` has to ask the same question before it starts, and
+ * asking it with its own copy of these two names is how the two answers drifted
+ * apart: revoice required the degapped cut outright, while degap writes one only
+ * when there was dead air to remove. On a tight capture there is none — "no
+ * dead-air gaps recorded" is a success — so Re-voice was refused for every
+ * gapless take, including the bundled demo profile, and the refusal named
+ * `cofisample build`, which can never produce that file.
+ */
+export const CUT_NAMES = [DEGAPPED, RAW];
+
+/** Is there anything here to re-voice at all? Asked before any stage runs. */
+export function hasCut(work) {
+  return CUT_NAMES.some((f) => existsSync(join(work, f)));
+}
+
 function baseVideo(work, timeline) {
-  const cut = join(work, 'base.degapped.mp4');
+  const cut = join(work, DEGAPPED);
   if (existsSync(cut)) {
     if (timeline.degapped !== true) {
       throw new Error(
@@ -53,7 +74,7 @@ function baseVideo(work, timeline) {
     }
     return cut;
   }
-  const raw = join(work, 'base.webm');
+  const raw = join(work, RAW);
   if (!existsSync(raw)) throw new Error(`missing ${raw} — run: cofisample capture`);
   return raw;
 }
