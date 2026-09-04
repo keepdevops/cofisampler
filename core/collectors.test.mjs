@@ -30,6 +30,7 @@ import {
 import {
   VISIBLE_SRC, DISABLED_SRC, DEEP_QUERY_SRC, IS_TAB_SRC, TAB_CANDIDATES,
   deepQueryAll, scopeOf, isTab, disabled, visible, covered,
+  overlayOwner, OVERLAY_OWNER_SRC,
 } from './page-helpers.mjs';
 import { mayOperate } from './refusals.mjs';
 
@@ -215,6 +216,19 @@ test('every in-page file that judges reachability rebuilds covered() rather than
       `${file} does not rebuild the shared covered().`,
     );
   }
+});
+
+test('probe.mjs reports what owns the page, because signature() cannot ask the browser', () => {
+  // The one wiring in this change that `npm test` cannot execute: probePage
+  // needs a browser. Pinned as text the way the collectors above are, because
+  // the failure without it is the silent kind — every probe simply carries no
+  // `overlay`, signature() falls back to the title, and the four screens come
+  // back with no error anywhere.
+  const src = read('probe.mjs');
+  assert.match(src, /OVERLAY_OWNER_SRC/,
+    'probe.mjs does not read overlayOwner(); signature() will never see an overlay.');
+  assert.match(src, /overlay,?\n/,
+    'probe.mjs reads the overlay but does not return it on the probe.');
 });
 
 test('a control is unreachable for two separate reasons, and one predicate reads both', () => {
@@ -406,6 +420,123 @@ const withStyle = (fn) => {
   });
   try { return fn(); } finally { globalThis.getComputedStyle = had; }
 };
+
+/**
+ * `overlayOwner()` answers `covered()`'s second question of the WHOLE page
+ * rather than of one control: is something fixed and viewport-sized on top of
+ * everything, and if so, what is it?
+ *
+ * The walk needs the answer as an identity, not a boolean. A modal does not
+ * replace the page underneath, so the probe of "search overlay over Alerts" and
+ * "search overlay over Download" differ in title and headings — the fields that
+ * belong to what is BEHIND it. Bootstrap's search overlay was opened from four
+ * screens, hashed four ways, and a tour recorded four screens that are one
+ * shot. See `signature()` in core/explore.mjs.
+ */
+
+/** A document, with only what overlayOwner reaches for. */
+function documentWith(top, viewport = { innerWidth: 1600, innerHeight: 900 }) {
+  return { defaultView: viewport, elementFromPoint: () => top };
+}
+
+/** Something fixed, filling the viewport — a modal. */
+const modal = (over = {}) => ({
+  tagName: 'DIV',
+  position: 'fixed',
+  parentElement: null,
+  className: 'DocSearch-Container',
+  getBoundingClientRect: () => ({ left: 0, top: 0, width: 1600, height: 900 }),
+  // covered() asks whether the control it is judging is INSIDE the overlay;
+  // here it never is, which is the case that makes the two agree on `true`.
+  contains: () => false,
+  ...over,
+});
+
+test('overlayOwner() names the fixed, viewport-sized thing that owns the page', () => {
+  withStyle(() => {
+    assert.equal(overlayOwner(documentWith(modal())), 'div.DocSearch-Container');
+  });
+});
+
+test('overlayOwner() gives two different modals two different names', () => {
+  // The coarse direction is the expensive one, exactly as in signature(): one
+  // name for every modal would tour the first and report the rest as seen.
+  withStyle(() => {
+    assert.notEqual(
+      overlayOwner(documentWith(modal())),
+      overlayOwner(documentWith(modal({ className: 'modal-dialog' }))),
+    );
+  });
+});
+
+test('overlayOwner() names an overlay that has no class at all', () => {
+  // A name is what the walk dedupes on, so "no class" must still produce one
+  // rather than a null that reads as "no overlay" and restores the bug.
+  withStyle(() => {
+    assert.equal(overlayOwner(documentWith(modal({ className: '', id: 'search' }))), 'div#search');
+    assert.equal(overlayOwner(documentWith(modal({ className: '' }))), 'div');
+  });
+});
+
+test('overlayOwner() ignores the generated half of a class list', () => {
+  // The same filter explore-nav.mjs groups cards by: a state class and a hashed
+  // one both change without the overlay changing, and either would make the
+  // same modal hash two ways.
+  withStyle(() => {
+    assert.equal(
+      overlayOwner(documentWith(modal({ className: 'is-open DocSearch-Container css-1749283' }))),
+      'div.DocSearch-Container',
+    );
+  });
+});
+
+test('overlayOwner() says nothing about a sticky header or an ordinary page', () => {
+  // The whole page under a sticky header is reachable, and refusing it would
+  // empty every tour of every site that has one. Pinned here as well as on
+  // covered() because this is the copy the WALK reads.
+  withStyle(() => {
+    const header = modal({
+      tagName: 'HEADER',
+      className: 'navbar',
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 1600, height: 64 }),
+    });
+    assert.equal(overlayOwner(documentWith(header)), null);
+
+    const content = modal({ tagName: 'SECTION', position: 'static', className: 'bd-content' });
+    assert.equal(overlayOwner(documentWith(content)), null);
+
+    assert.equal(overlayOwner(documentWith(null)), null);
+  });
+});
+
+test('overlayOwner() and covered() agree about who owns the page', () => {
+  // They ask the same question and cannot share an implementation: both are
+  // stringified into the page, where a helper may close over nothing, so
+  // covered() keeps its own copy of this walk. This is the pin that stops the
+  // two drifting — the way the three collectors are pinned above.
+  const view = { innerWidth: 1600, innerHeight: 900 };
+  const belowTheFold = { left: 100, top: 4000, width: 80, height: 40 };
+  for (const [top, owned] of [[modal(), true], [null, false],
+    [modal({ tagName: 'HEADER', getBoundingClientRect: () => ({ left: 0, top: 0, width: 1600, height: 64 }) }), false],
+    [modal({ position: 'static' }), false]]) {
+    withStyle(() => {
+      const el = element({ box: belowTheFold, viewport: view });
+      el.ownerDocument.elementFromPoint = () => top;
+      assert.equal(covered(el), owned, `covered() disagrees about ${top?.tagName}`);
+      assert.equal(overlayOwner(documentWith(top, view)) !== null, owned,
+        `overlayOwner() disagrees about ${top?.tagName}`);
+    });
+  }
+});
+
+test('overlayOwner() is self-contained, like every other helper shipped as source', () => {
+  // It is stringified into a realm with no modules. A reference to anything
+  // outside it is a ReferenceError forty seconds into a recording, not a build
+  // error.
+  for (const name of ['DESCRIPTOR_ATTRS', 'pageHelpers', 'readControl', 'covered']) {
+    assert.ok(!OVERLAY_OWNER_SRC.includes(name), `overlayOwner() closes over ${name}`);
+  }
+});
 
 test('covered() reports a control something else is on top of', () => {
   // The third way a control that "is there" cannot be operated, after hidden

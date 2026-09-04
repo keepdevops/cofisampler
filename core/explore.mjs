@@ -171,10 +171,37 @@ export function screenName(probe, target, taken = new Set()) {
 
 export function signature(probe) {
   const copy = probe.copy || {};
-  const n = (kind) => (probe[kind] || []).length;
+  // Inside the overlay only, when one owns the page. probePage collects the
+  // WHOLE document, so the tallies otherwise count the buttons of whatever the
+  // modal was opened over — which is how the first version of this fix read the
+  // right overlay key on all four screens and still recorded all four. What a
+  // modal covers is not part of the screen the modal IS.
+  //
+  // Scoped to the overlay case on purpose. `covered` is transient — a control
+  // under a tooltip, or below a sticky element at this scroll position — and
+  // dropping those from every signature would hash one screen two ways
+  // depending on where it was scrolled, for no gain.
+  const n = probe.overlay
+    ? (kind) => (probe[kind] || []).filter((c) => c?.covered !== true).length
+    : (kind) => (probe[kind] || []).length;
   const picked = (probe.selects || []).map((s) => s.value ?? '').join(',');
+  // An overlay does not REPLACE the page, it sits on top of it, so the probe
+  // underneath still carries the title and headings of wherever it was opened
+  // from. Bootstrap's search overlay was opened from four screens and hashed
+  // four ways: the tour recorded four screens that are one shot, and each one's
+  // following beat then scrolled the sidebar of the page BENEATH the overlay.
+  //
+  // So when something fixed and viewport-sized owns the page, that thing is the
+  // screen and the page under it is not part of its identity — the same
+  // judgement `covered()` makes about one control, asked of the whole viewport.
+  // The control TALLIES stay: an overlay is a screen, and dedupes on its own
+  // contents the way any other screen does. Only the headings go, because they
+  // belong to what is behind it.
+  const head = probe.overlay
+    ? [`overlay:${probe.overlay}`, '', '', '']
+    : [copy.title, copy.h1?.[0], copy.h2?.[0], copy.h3?.[0]];
   return [
-    copy.title, copy.h1?.[0], copy.h2?.[0], copy.h3?.[0],
+    ...head,
     n('buttons'), n('inputs'), n('checkboxes'), n('radios'), n('selects'),
     n('ports'), picked,
   ].join('|');

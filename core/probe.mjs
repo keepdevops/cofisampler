@@ -16,7 +16,7 @@
  * unreadable and are reported as such rather than silently skipped.
  */
 
-import { pageHelpers } from './page-helpers.mjs';
+import { pageHelpers, OVERLAY_OWNER_SRC } from './page-helpers.mjs';
 import { chromium } from 'playwright-core';
 import { resolveExecutable } from './browser.mjs';
 import { collectCopy } from './evidence.mjs';
@@ -388,6 +388,23 @@ export async function probePage(page, opts = {}) {
     // rarely what the page is about.
     const copy = await page.evaluate(collectCopy, pageHelpers());
 
+    // What owns the page, if anything does — a search overlay, a modal, a
+    // cookie wall that survived dismissal. Read once per probe rather than per
+    // control: this is a fact about the VIEWPORT, and `signature()` needs it to
+    // tell one overlay opened from four screens apart from four screens. See
+    // overlayOwner() in core/page-helpers.mjs.
+    //
+    // Never fails a probe. A page mid-navigation is a null answer, and null
+    // here means "nothing owns the page", which is also the ordinary case.
+    let overlay = null;
+    try {
+      overlay = await page.evaluate(
+        (src) => new Function(`return (${src})`)()(document), OVERLAY_OWNER_SRC,
+      );
+    } catch (err) {
+      log(`  · could not read what owns the page (${String(err.message).split('\n')[0]})`);
+    }
+
     // The controls that are not buttons: checkboxes, radios, selects, and the
     // ports of a node graph. An application is operated with these, so a
     // walkthrough that cannot see them can only ever film navigation.
@@ -470,6 +487,7 @@ export async function probePage(page, opts = {}) {
       settleMs: opts.settleMs ?? DEFAULT_SETTLE_MS,
       shot,
       copy,
+      overlay,
       ...found,
       ...controls,
     };
