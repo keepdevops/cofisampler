@@ -256,6 +256,12 @@ test('a second link press is filmed from a page that is back on screen', () => {
   const byId = new Map(beats.map((b) => [b.id, b]));
   const returns = beats.filter((b) => b.action === 'goto' && /-back-/.test(b.id));
   assert.equal(returns.length, 3);
+  // Silent. These are plumbing — a 1.6s reload nobody asked for — and they
+  // inherit the screen's name as their caption, which the narrator then reads
+  // aloud: "Build fast, responsive sites with Bootstrap" is six words and ran
+  // 0.37s past its window even at 1.35x. The caption stays; it re-announces
+  // the screen for a reader, and costs no time.
+  for (const back of returns) assert.equal(back.narration, false, back.id);
   for (const press of beats.filter((b) => b.action === 'click' && b.needs)) {
     assert.ok(byId.has(press.needs), `${press.id} needs a beat that is not in the cut`);
   }

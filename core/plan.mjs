@@ -476,6 +476,12 @@ export function planTour(opts = {}) {
         url: screen.url,
         hold: 1.6,
         position: 'bottom',
+        // Silent. This is plumbing, and it inherits the screen's name as its
+        // caption — which the narrator then reads aloud over a 1.6s reload.
+        // "Build fast, responsive sites with Bootstrap" ran 0.37s past its
+        // window even at 1.35x. The caption stays: it re-announces where the
+        // video has landed, and costs no time to read.
+        narration: false,
         // Above the press it exists for, so fit never keeps the press and drops
         // the arrival — `needs` carries that too, and both say the same thing.
         weight: 45 - i - k,
