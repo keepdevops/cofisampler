@@ -99,6 +99,32 @@ export const DESCRIPTOR_KEYS = [
  */
 
 /**
+ * May cofisample drive this control at all?
+ *
+ * Not a policy question — `mayOperate` in core/refusals.mjs answers that. This
+ * is the mechanical one: is there anything to drive? Two facts say no, and both
+ * are COLLECTED rather than decided in the page:
+ *
+ *   disabled  the application has switched it off
+ *   covered   something is on top of it
+ *
+ * One predicate because there were about to be fourteen. Every site that chose
+ * a control read `!c.disabled` and each would have grown `&& !c.covered`
+ * separately — which is how the refusal list ended up in three copies with only
+ * one of them carrying the consequential verbs, and how `visible()` ended up in
+ * eight copies in three variants. The pure-reporting callers (analysis.mjs,
+ * evidence.mjs, the counts in probe.mjs) keep reading `disabled` on its own:
+ * a control behind a modal is not one the application disabled, and a summary
+ * that says so would be lying about the app.
+ *
+ * @param {{ disabled?: boolean, covered?: boolean }} control
+ * @returns {boolean}
+ */
+export function operable(control) {
+  return !!control && !control.disabled && !control.covered;
+}
+
+/**
  * Read one element into the schema. Runs INSIDE the page.
  *
  * Defined here once and shipped to the browser as SOURCE — see

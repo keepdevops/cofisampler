@@ -73,6 +73,7 @@ const PACING = { settle: 0.45, captionFade: 0.35, typeDelay: 45 };
 // Chrome and utility controls make a poor headline action for a hero video.
 // Scoring only — a utility button is still pressed when it is the only one.
 import { mayOperate, UTILITY, workBoost } from './refusals.mjs';
+import { operable } from './descriptor.mjs';
 
 /**
  * A beat referencing an element, or null when the probe found nothing usable.
@@ -118,7 +119,7 @@ function pickButton(buttons = [], refuse = [], kind = 'own-app') {
   // refused the same label. Filtered rather than penalised, for the reason in
   // plan.mjs: a refusal expressed as a score is one tweak from being outvoted.
   const scored = buttons
-    .filter((b) => !b.disabled && mayOperate(b, { refuse, kind }).ok)
+    .filter((b) => operable(b) && mayOperate(b, { refuse, kind }).ok)
     .map((b, i) => {
     const t = (b.text || '').trim();
     let score = -i * 0.1;                                  // gently prefer DOM order
@@ -197,7 +198,7 @@ export function proposeBeats(probe, name) {
       + 'toggles are skipped) — no click beat');
   }
 
-  const tab = probe.tabs?.find((t) => !t.disabled);
+  const tab = probe.tabs?.find(operable);
   if (tab?.text) {
     mutate.push({
       ...(tab.frame ? { frame: tab.frame } : {}),
@@ -215,7 +216,7 @@ export function proposeBeats(probe, name) {
   }
 
   // Disabled/read-only inputs swallow a type beat the same way.
-  const input = probe.inputs?.find((i) => !i.disabled);
+  const input = probe.inputs?.find(operable);
   const type = elementBeat(input, {
     id: '05-type',
     chapter: 'Ask it something',

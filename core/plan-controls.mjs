@@ -17,6 +17,7 @@
 import { pickConnection } from './probe-controls.mjs';
 
 import { mayOperate, NOISE, bareLabel } from './refusals.mjs';
+import { operable } from './descriptor.mjs';
 
 /** Three+ radios in one group is a picker grid, not a pair of tabs. */
 const PICKER_GROUP = 3;
@@ -53,7 +54,7 @@ export function pickerCardLabels(probe) {
 // a form that collects an email is refused on a site we do not own, and that is
 // invisible from the label alone.
 const usable = (c, /** @type {import('./refusals.mjs').Policy} */ policy = []) => Boolean(
-  c && !c.disabled && c.selector && mayOperate(c, policy).ok,
+  c && operable(c) && c.selector && mayOperate(c, policy).ok,
 );
 
 /**

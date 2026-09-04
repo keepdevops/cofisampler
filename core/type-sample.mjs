@@ -19,6 +19,7 @@
 
 import { query } from './knowledge/retrieve.mjs';
 import { normalisePolicy, reachesAPerson } from './refusals.mjs';
+import { operable } from './descriptor.mjs';
 
 export const GREETING = 'Hello from cofisample';
 
@@ -49,7 +50,7 @@ const PROMPTISH = /prompt|message|query|instruction|chat/i;
  * @param {import('./refusals.mjs').Policy} policy
  */
 export function pickTypeInput(inputs = [], policy = null) {
-  let enabled = (inputs || []).filter((i) => i && !i.disabled && (i.selector || i.tag));
+  let enabled = (inputs || []).filter((i) => operable(i) && (i.selector || i.tag));
   if (normalisePolicy(policy).kind === 'third-party') {
     enabled = enabled.filter((i) => !reachesAPerson(i));
   }

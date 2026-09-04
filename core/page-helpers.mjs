@@ -116,6 +116,60 @@ export function disabled(el) {
 export const DISABLED_SRC = disabled.toString();
 
 /**
+ * Is something else on top of this control?
+ *
+ * The third way a control that IS there cannot be operated, after hidden and
+ * disabled — and, like `disabled`, a fact the collector REPORTS rather than a
+ * refusal it makes. It does not belong in `visible()`: that answers "can a
+ * person see this", which is a property of the element, while this is a
+ * transient fact about the viewport. Folded into `visible()` for one commit, it
+ * hid an entire page behind a cookie wall from `probe`, which exists to report
+ * the handles a page offers. The page reads the DOM; Node decides what may be
+ * driven. See core/descriptor.mjs `operable`.
+ *
+ * Runs inside the page, and self-contained for the same reason `visible` is.
+ *
+ * Two questions, because a modal answers only the second one. Bootstrap's
+ * search overlay covered a Dropdown button that sits near the bottom of a long
+ * homepage: at probe time its centre is below the fold, and Playwright scrolls
+ * it into view at capture, where the overlay is waiting. The press burned the
+ * whole 15s actionability budget on a button that was visible, enabled, stable
+ * and unreachable.
+ *
+ * @param {Element} el
+ * @returns {boolean}
+ */
+export function covered(el) {
+  const r = el.getBoundingClientRect?.();
+  if (!r) return false;
+  const root = el.getRootNode?.();
+  const from = root?.elementFromPoint ? root : el.ownerDocument;
+  const view = el.ownerDocument?.defaultView;
+  if (!from?.elementFromPoint || !view) return false;
+
+  // One: is this the element that would receive a click at its own centre?
+  // Playwright's own actionability question, asked at probe time.
+  //
+  // Only where it can be answered. elementFromPoint is VIEWPORT space and
+  // returns null outside it, and reading that as "covered" would refuse every
+  // control below the fold — which is most of them, on a documentation page.
+  // null is unknown, and unknown is not a yes. The topmost element is also
+  // routinely inside the control (a button's label span) or wrapping it (a
+  // label); either side of the containment is this element.
+  const x = r.left + r.width / 2;
+  const y = r.top + r.height / 2;
+  if (x >= 0 && y >= 0 && x <= view.innerWidth && y <= view.innerHeight) {
+    const top = from.elementFromPoint(x, y);
+    if (top && top !== el && !el.contains(top) && !top.contains(el)) return true;
+  }
+
+  return false;
+}
+
+/** `covered`, as source, for the collectors that cannot import it. */
+export const COVERED_SRC = covered.toString();
+
+/**
  * Every element matching `selector`, INCLUDING the ones inside open shadow
  * roots.
  *
@@ -247,6 +301,7 @@ export function pageHelpers(extra = {}) {
     ...extra,
     visibleSrc: VISIBLE_SRC,
     disabledSrc: DISABLED_SRC,
+    coveredSrc: COVERED_SRC,
     deepQuerySrc: DEEP_QUERY_SRC,
     scopeSrc: SCOPE_SRC,
     tabCandidates: TAB_CANDIDATES,

@@ -48,11 +48,11 @@ const ADVANCE = /^(continue|next|proceed|configure|review|get started)\b|→\s*$
 /* c8 ignore start — executes in the page, not under the test runner */
 export function collectNav(
   /** @type {{ attrs?: Array<[string, string]>, readerSrc?: string, visibleSrc?: string,
-   *           disabledSrc?: string, deepQuerySrc?: string,
+   *           disabledSrc?: string, coveredSrc?: string, deepQuerySrc?: string,
    *           tabCandidates?: string, isTabSrc?: string,
    *           allCards?: boolean }} */
   {
-    attrs, readerSrc, visibleSrc, disabledSrc, deepQuerySrc, tabCandidates, isTabSrc,
+    attrs, readerSrc, visibleSrc, disabledSrc, coveredSrc, deepQuerySrc, tabCandidates, isTabSrc,
     allCards,
   } = {},
 ) {
@@ -74,6 +74,7 @@ export function collectNav(
   // navigation target that the app has switched off is not a place to look —
   // clicking it buys an 8s actionability timeout reported as "could not open".
   const disabled = new Function(`return (${disabledSrc})`)();
+  const covered = new Function(`return (${coveredSrc})`)();
   // Same trip again. Navigation is the path where the miss is total rather
   // than partial: a Bokeh 3 tab strip — every Panel app has one — lives inside
   // an open shadow root, so `document.querySelectorAll('.tab')` returns
@@ -222,7 +223,7 @@ export function collectNav(
     // readControl first: `href` here is the RESOLVED a.href, and judgeTarget
     // builds a URL from it. The raw attribute must not overwrite it.
     out.push({
-      kind: 'goto', selector: sel(a), disabled: disabled(a),
+      kind: 'goto', selector: sel(a), disabled: disabled(a), covered: covered(a),
       ...readControl(a, ATTRS, { text: text.slice(0, 40) }), href,
     });
   }
@@ -237,7 +238,7 @@ export function collectNav(
     if (!text || seen.has(`tab:${text}`)) continue;
     seen.add(`tab:${text}`);
     out.push({
-      kind: 'tab', selector: sel(t) || '[role="tab"]', disabled: disabled(t),
+      kind: 'tab', selector: sel(t) || '[role="tab"]', disabled: disabled(t), covered: covered(t),
       ...readControl(t, ATTRS, { text: text.slice(0, 40) }),
     });
   }
@@ -288,7 +289,7 @@ export function collectNav(
       seen.add(`card:${m.text}`);
       out.push({
         kind: 'card', selector: sel(m.el) || `${m.tag}.${cls}`,
-        disabled: disabled(m.el),
+        disabled: disabled(m.el), covered: covered(m.el),
         ...readControl(m.el, ATTRS, { text: m.text }),
       });
     }
@@ -318,7 +319,7 @@ export function collectNav(
       out.push({
         kind: 'goto',
         selector: sel(m.el) || `${m.tag}.${cls}`,
-        disabled: disabled(m.el),
+        disabled: disabled(m.el), covered: covered(m.el),
         ...readControl(m.el, ATTRS, { text: m.text }),
         href: m.el.href,   // resolved, like the nav loop — see the note there
       });
@@ -367,7 +368,7 @@ export function collectNav(
       || (cls ? `${b.tagName.toLowerCase()}.${cls}` : b.tagName.toLowerCase());
     seen.add(`fwd:${text}`);
     out.push({
-      kind: 'forward', selector, disabled: disabled(b),
+      kind: 'forward', selector, disabled: disabled(b), covered: covered(b),
       ...readControl(b, ATTRS, { text }),
     });
   }

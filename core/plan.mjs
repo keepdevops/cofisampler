@@ -36,7 +36,7 @@ function isAfterWork(label) {
   return /^(history|statistics|stats|logs|reports)\b/i.test(words[0] || '');
 }
 import { CODE_HOST, pickTypeInput, sampleInput, willRepair, looksLikeCode } from './type-sample.mjs';
-import { describeControl } from './descriptor.mjs';
+import { describeControl, operable } from './descriptor.mjs';
 
 /** Weight of the first screen's beats; each later screen is worth less. */
 const SCREEN_WEIGHT = 50;
@@ -71,7 +71,7 @@ function pressCap(probe) {
 
 function pickButtons(buttons = [], refuse = [], inert = new Set(), cap = PRESS_PER_SCREEN, kind = 'own-app') {
   const refused = [];
-  const candidates = buttons.filter((b) => !b.disabled).filter((b) => {
+  const candidates = buttons.filter(operable).filter((b) => {
     // The whole CONTROL, not its label. On a site we do not own, the structural
     // rules in refusals.mjs are what catch a lead-capture form wearing a
     // view-only button — pass a bare string and every one of them is dead code.

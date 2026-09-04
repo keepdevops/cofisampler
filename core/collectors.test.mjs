@@ -25,11 +25,11 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   DESCRIPTOR_ATTRS, DESCRIPTOR_KEYS, assertComplete, isComplete, describeControl,
-  readControl, READ_CONTROL_SRC, collectorArgs,
+  readControl, READ_CONTROL_SRC, collectorArgs, operable,
 } from './descriptor.mjs';
 import {
   VISIBLE_SRC, DISABLED_SRC, DEEP_QUERY_SRC, IS_TAB_SRC, TAB_CANDIDATES,
-  deepQueryAll, scopeOf, isTab, disabled,
+  deepQueryAll, scopeOf, isTab, disabled, visible, covered,
 } from './page-helpers.mjs';
 import { mayOperate } from './refusals.mjs';
 
@@ -134,7 +134,7 @@ test('collectorArgs hands over every half at once', () => {
   // goes for `visible`: a collector without it reports nothing at all.
   const args = collectorArgs({ maxPerKind: 24 });
   assert.deepEqual(Object.keys(args).sort(),
-    ['attrs', 'deepQuerySrc', 'disabledSrc', 'isTabSrc', 'maxPerKind',
+    ['attrs', 'coveredSrc', 'deepQuerySrc', 'disabledSrc', 'isTabSrc', 'maxPerKind',
       'readerSrc', 'scopeSrc', 'tabCandidates', 'visibleSrc']);
   assert.ok(args.attrs.length > 0);
   assert.ok(args.readerSrc.includes('getAttribute'));
@@ -197,6 +197,34 @@ test('every in-page file that judges a control rebuilds disabled() rather than w
       `${file} does not rebuild the shared disabled().`,
     );
   }
+});
+
+test('every in-page file that judges reachability rebuilds covered() rather than writing one', () => {
+  // The third predicate, pinned the same way as the first two and for the same
+  // reason: eight copies of visible() in three variants, and disabled() with a
+  // copy that asked three of five questions. covered() is newer than both, so
+  // this is the cheap moment to stop it happening a third time.
+  for (const file of ['probe.mjs', 'probe-controls.mjs', 'explore-nav.mjs', 'explore-llm.mjs']) {
+    const src = read(file);
+    assert.doesNotMatch(
+      src, /(const|function) covered\s*=?\s*\(el\) =>/,
+      `${file} has grown its own covered(). It belongs in core/page-helpers.mjs.`,
+    );
+    assert.match(
+      src, /new Function\(`return \(\$\{coveredSrc\}\)`\)\(\)/,
+      `${file} does not rebuild the shared covered().`,
+    );
+  }
+});
+
+test('a control is unreachable for two separate reasons, and one predicate reads both', () => {
+  // The list this replaced was about to be fourteen `!c.disabled` filters, each
+  // needing `&& !c.covered` added by hand. That is exactly how the refusal list
+  // reached three copies with only one carrying the consequential verbs.
+  assert.equal(operable({ disabled: false, covered: false }), true);
+  assert.equal(operable({ disabled: true, covered: false }), false);
+  assert.equal(operable({ disabled: false, covered: true }), false);
+  assert.equal(operable(null), false);
 });
 
 test('every in-page file queries through deepQueryAll rather than the document', () => {
@@ -348,6 +376,84 @@ test('disabled() sees a control switched off by an ancestor <fieldset disabled>'
     tagName: 'DIV', getAttribute: () => 'true', hasAttribute: () => false,
   };
   assert.equal(disabled(bare), true);
+});
+
+/**
+ * `visible()` reaches for two page globals (getComputedStyle, and the viewport
+ * through ownerDocument). Node has neither, so a caller has to lend them —
+ * which is also the only way to state what an element under a modal looks like.
+ */
+function element({ box, topAt = null, viewport = { innerWidth: 1600, innerHeight: 900 } }) {
+  const el = {
+    tagName: 'BUTTON',
+    getBoundingClientRect: () => box,
+    closest: () => null,
+    contains: (other) => other === el,
+    getRootNode: () => null,
+    ownerDocument: {
+      defaultView: viewport,
+      elementFromPoint: () => topAt,
+    },
+  };
+  return el;
+}
+
+const withStyle = (fn) => {
+  const had = globalThis.getComputedStyle;
+  // `position` comes off the node, so a test can stand an overlay up.
+  globalThis.getComputedStyle = (n) => ({
+    visibility: 'visible', display: 'block', opacity: '1', position: n?.position || 'static',
+  });
+  try { return fn(); } finally { globalThis.getComputedStyle = had; }
+};
+
+test('covered() reports a control something else is on top of', () => {
+  // The third way a control that "is there" cannot be operated, after hidden
+  // and disabled — and the one the collectors could not see at all. A tour of
+  // Bootstrap pressed Search, which opens the DocSearch modal, and the screen's
+  // probe then collected the buttons on the page UNDERNEATH it. Playwright
+  // found the Dropdown button visible, enabled and stable, and spent the whole
+  // 15s budget on it:
+  //
+  //   <div class="DocSearch-Container" …> intercepts pointer events
+  //
+  // This is Playwright's own actionability question, asked at probe time: is
+  // this element the one that would receive a click at its own centre?
+  const box = { left: 100, top: 100, width: 80, height: 40 };
+  withStyle(() => {
+    const overlay = { tagName: 'DIV', contains: () => false };
+    assert.equal(covered(element({ box, topAt: overlay })), true);
+
+    // Clear at its centre: the ordinary case, and the expensive one to get
+    // wrong — a false positive here silently shrinks every tour.
+    assert.equal(covered(element({ box, topAt: null })), false);
+  });
+});
+
+test('covered() only asks who is on top where it can see the answer', () => {
+  // elementFromPoint is VIEWPORT space and returns null for a point outside it.
+  // Read as "covered", that would refuse every control below the fold — which
+  // is most of them, on a documentation page — and no error would say so. A
+  // point it cannot judge is unknown, and unknown is not a refusal here.
+  const below = { left: 100, top: 4000, width: 80, height: 40 };
+  withStyle(() => {
+    assert.equal(covered(element({ box: below, topAt: null })), false);
+  });
+
+  // The topmost element at a control's centre is routinely INSIDE it — the
+  // label span of a button — or the label wrapping it. Neither is a cover.
+  withStyle(() => {
+    const box = { left: 100, top: 100, width: 80, height: 40 };
+    const el = element({ box });
+    const child = { tagName: 'SPAN', contains: () => false };
+    el.contains = (other) => other === el || other === child;
+    el.ownerDocument.elementFromPoint = () => child;
+    assert.equal(covered(el), false);
+
+    const wrapper = { tagName: 'LABEL', contains: (other) => other === el };
+    el.ownerDocument.elementFromPoint = () => wrapper;
+    assert.equal(covered(el), false);
+  });
 });
 
 test('visible() closes over nothing, and keeps the guard that was lost twice', () => {

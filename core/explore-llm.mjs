@@ -24,7 +24,7 @@ import { collectorArgs, assertComplete } from './descriptor.mjs';
 
 /** Labels a model may choose from. Everything visible and clickable, named. */
 /* c8 ignore start — executes in the page, not under the test runner */
-export function collectControls({ attrs, readerSrc, visibleSrc, deepQuerySrc } = {}) {
+export function collectControls({ attrs, readerSrc, visibleSrc, coveredSrc, deepQuerySrc } = {}) {
   // The FOURTH collector, and the one whose output the model gets to choose
   // from. It emitted `{ label, kind, tag }` — three keys — so on a site we do
   // not own every control the navigator proposed reached mayOperate as a bare
@@ -36,6 +36,7 @@ export function collectControls({ attrs, readerSrc, visibleSrc, deepQuerySrc } =
   // lives in core/page-helpers.mjs. Eight copies of this had drifted into three
   // variants, two of them missing the aria-hidden guard entirely.
   const visible = new Function(`return (${visibleSrc})`)();
+  const covered = new Function(`return (${coveredSrc})`)();
   // Rebuilt the same way; the definition lives in core/page-helpers.mjs.
   // `document.querySelectorAll` stops at every shadow boundary, and a Bokeh
   // or Panel app puts every widget behind one.
@@ -63,7 +64,10 @@ export function collectControls({ attrs, readerSrc, visibleSrc, deepQuerySrc } =
   const out = [];
   const seen = new Set();
   const add = (el, kind) => {
-    if (!visible(el) || el.disabled) return;
+    // `covered` asked here rather than reported, because this collector hands
+    // the model a menu to CHOOSE from: a control behind a modal proposed as a
+    // destination is a navigation that cannot happen.
+    if (!visible(el) || el.disabled || covered(el)) return;
     const label = clean(el.innerText || el.getAttribute('aria-label') || el.placeholder);
     if (!label || label.length > 60 || seen.has(label)) return;
     seen.add(label);

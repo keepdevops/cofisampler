@@ -10,6 +10,7 @@
  */
 
 import { pageHelpers } from './page-helpers.mjs';
+import { operable } from './descriptor.mjs';
 import { otherOptions } from './plan-controls.mjs';
 
 /** A combobox whose options are not in the DOM until it is opened. */
@@ -26,7 +27,7 @@ export function needsHarvest(s) {
 export function optionTargets(probe = {}) {
   const out = [];
   for (const s of probe.selects || []) {
-    if (!s?.selector || s.disabled) continue;
+    if (!s?.selector || !operable(s)) continue;
     for (const option of otherOptions(s)) {
       out.push({
         // The SELECT's own descriptor, with the option's label over the top.

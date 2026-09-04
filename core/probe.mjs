@@ -51,7 +51,7 @@ export const DEFAULT_SETTLE_MS = 1500;
  */
 /* c8 ignore start — executes in the page, not under the test runner */
 function collect({
-  maxPerKind, attrs, readerSrc, visibleSrc, disabledSrc, deepQuerySrc,
+  maxPerKind, attrs, readerSrc, visibleSrc, disabledSrc, coveredSrc, deepQuerySrc,
   tabCandidates, isTabSrc,
 }) {
   // Rebuilt from the source that arrived with the arguments; the definition
@@ -198,6 +198,9 @@ function collect({
   // with the arguments; the definition lives in core/page-helpers.mjs, because
   // this copy was the only one and the navigation path had none.
   const disabled = new Function(`return (${disabledSrc})`)();
+  // The same, one predicate later: something on top of a control is a third
+  // way it cannot be driven. Reported, never dropped — see `take` below.
+  const covered = new Function(`return (${coveredSrc})`)();
 
   // Both halves or neither. `attrs || []` used to be the fallback here, which is
   // the silent failure this module exists to end: an empty list reads every
@@ -235,10 +238,12 @@ function collect({
       // apps send X-Frame-Options and cannot be framed at all).
       const r = el.getBoundingClientRect?.() || { x: 0, y: 0, width: 0, height: 0 };
       const off = disabled(el);
-      (off ? held : out).push({
+      const under = covered(el);
+      (off || under ? held : out).push({
         selectors: s,
         selector: null,
         disabled: off,
+        covered: under,
         rect: {
           x: Math.round(r.x), y: Math.round(r.y),
           w: Math.round(r.width), h: Math.round(r.height),
