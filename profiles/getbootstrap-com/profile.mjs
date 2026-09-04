@@ -1,7 +1,7 @@
 /**
  * cofisample profile: getbootstrap-com
  *
- * Scaffolded by `cofisample init` from a live probe of https://getbootstrap.com/docs/5.3/components/buttons/.
+ * Scaffolded by `cofisample init` from a live probe of https://getbootstrap.com/docs/5.3/forms/overview/.
  * Every beat uses a built-in action, so this runs as-is:
  *
  *   cofisample doctor --profile .
@@ -25,7 +25,7 @@ export default {
   // How a person brings this app up before a capture. cofisample films a LIVE UI,
   // so fill this in — doctor, the wizard and the web UI all show it.
   startup: [
-    'start getbootstrap-com and wait for https://getbootstrap.com/docs/5.3/components/buttons/ to answer',
+    'start getbootstrap-com and wait for https://getbootstrap.com/docs/5.3/forms/overview/ to answer',
   ],
 
   // No design tokens given, so captions use cofisample's neutral palette.
@@ -42,7 +42,7 @@ export default {
   // disagreement refuses: a renamed title or an added tab is fine. Delete this
   // to turn the check off.
   fingerprint: {
-    "title": "Buttons · Bootstrap v5.3",
+    "title": "Forms · Bootstrap v5.3",
     "ready": "main",
     "nav": [
       "Bootstrap",
@@ -87,10 +87,6 @@ export default {
   narration: {
     enabled: true,
     provider: 'local',
-    // Chosen when this application was connected. `cofisample revoice --voice V
-    // --save` replaces it after hearing one; deleting the line falls back to
-    // this engine's own default.
-    voice: 'am_liam',
   },
 
   // A webcam clip composited into a corner. Each beat may set its own corner
