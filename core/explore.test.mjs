@@ -18,14 +18,19 @@ import { judgeTarget, isAdvance, isPlaceName, pickExclusiveMember, pickAdvance }
 /** A probe, with only the fields signature() has any business reading. */
 const probe = ({ title = 'Console', h1 = 'Console', h2, h3, buttons = 2,
   inputs = 0, checkboxes = 0, radios = 0, selects = 0, ports = 0,
-  selectValue } = {}) => ({
+  selectValue, overlay = null, covered = 0 } = {}) => ({
   copy: {
     title,
     h1: h1 ? [h1] : [],
     h2: h2 ? [h2] : [],
     h3: h3 ? [h3] : [],
   },
-  buttons: Array.from({ length: buttons }, (_, i) => ({ text: `b${i}` })),
+  // `covered` buttons are the ones the page UNDERNEATH an overlay still
+  // offers; probePage reports every control on the document, overlay or not.
+  buttons: [
+    ...Array.from({ length: buttons }, (_, i) => ({ text: `b${i}`, covered: false })),
+    ...Array.from({ length: covered }, (_, i) => ({ text: `under${i}`, covered: true })),
+  ],
   inputs: Array.from({ length: inputs }, (_, i) => ({ selector: `#i${i}` })),
   checkboxes: Array.from({ length: checkboxes }, (_, i) => ({ selector: `#c${i}` })),
   radios: Array.from({ length: radios }, (_, i) => ({ selector: `#r${i}` })),
@@ -34,6 +39,7 @@ const probe = ({ title = 'Console', h1 = 'Console', h2, h3, buttons = 2,
     value: selectValue ?? null,
   })),
   ports: Array.from({ length: ports }, (_, i) => ({ selector: `#p${i}` })),
+  overlay,
 });
 
 // ── the refusal: two different screens must never share a key ────────────────
@@ -80,6 +86,69 @@ test('a heading appearing where there was none changes the screen', () => {
   // The empty-to-populated transition is a real screen change — an async panel
   // that has finished rendering — and joining undefined must not erase it.
   assert.notEqual(signature(probe({ h3: undefined })), signature(probe({ h3: 'Optimiser' })));
+});
+
+// ── an overlay owns the page, so the overlay is the screen ───────────────────
+
+/**
+ * A modal does not replace the page, it sits ON TOP of it — so the probe
+ * underneath it still carries the title and headings of wherever it was opened
+ * from. Bootstrap's search overlay was opened from four screens and hashed four
+ * ways, and the tour recorded four screens that are one shot: press Search,
+ * film the overlay. Each one's following beat then scrolled the sidebar of the
+ * page BENEATH the overlay.
+ *
+ * When something fixed and viewport-sized owns the page, that thing is the
+ * screen and the page under it is not part of its identity. See `covered()` in
+ * core/page-helpers.mjs, which asks the same question of one control.
+ */
+
+test('one overlay opened from two screens is one screen', () => {
+  const fromHome = probe({ title: 'Bootstrap', h1: 'Bootstrap', overlay: 'div.DocSearch-Container' });
+  const fromAlerts = probe({ title: 'Alerts · Bootstrap', h1: 'Alerts', overlay: 'div.DocSearch-Container' });
+  assert.equal(signature(fromHome), signature(fromAlerts));
+});
+
+test('an overlay is identified by what is inside it, not by the page it was opened over', () => {
+  // The half that made the fix a no-op when it was first run against the live
+  // site. The overlay key was right — `div.DocSearch` on all four — and the
+  // four screens survived anyway, because probePage collects the WHOLE
+  // document: the tallies still counted the buttons of Forms, of Alerts, of
+  // Examples. What a modal covers is not part of the screen the modal is.
+  const overFrontPage = probe({ overlay: 'div.DocSearch', buttons: 3, covered: 40 });
+  const overAlerts = probe({ overlay: 'div.DocSearch', buttons: 3, covered: 17 });
+  assert.equal(signature(overFrontPage), signature(overAlerts));
+});
+
+test('with no overlay, a covered control still counts toward the screen', () => {
+  // Covered is transient — a control behind a tooltip, or below a sticky
+  // element at this scroll position. Dropping those from every signature would
+  // make a screen hash two ways depending on where it happened to be scrolled,
+  // which is the FINE direction but for no gain. Only an overlay changes the
+  // question, because only an overlay replaces what the screen is.
+  assert.notEqual(signature(probe({ buttons: 3, covered: 0 })),
+    signature(probe({ buttons: 3, covered: 4 })));
+});
+
+test('two different overlays are two different screens', () => {
+  // The coarse direction is the expensive one everywhere else in this file, and
+  // it is here too: collapsing every modal into "a modal" would tour the first
+  // one and report every other as already seen.
+  const search = probe({ overlay: 'div.DocSearch-Container' });
+  const settings = probe({ overlay: 'div.modal-dialog' });
+  assert.notEqual(signature(search), signature(settings));
+});
+
+test('a screen with an overlay over it is not the screen without one', () => {
+  assert.notEqual(signature(probe({ overlay: null })),
+    signature(probe({ overlay: 'div.DocSearch-Container' })));
+});
+
+test('what the overlay contains still tells two of them apart', () => {
+  // An overlay is a screen, so it dedupes on its own controls the way any other
+  // screen does — a search overlay showing results is not the empty one.
+  assert.notEqual(signature(probe({ overlay: 'div.DocSearch-Container', buttons: 2 })),
+    signature(probe({ overlay: 'div.DocSearch-Container', buttons: 9 })));
 });
 
 // ── the other direction: the same screen must still dedupe ───────────────────
@@ -333,6 +402,55 @@ test('Edit is a form opener, not a destination', () => {
   assert.equal(isPlaceName('Edit'), false);
   assert.equal(isPlaceName('Edit Agent'), false);
   assert.equal(isPlaceName('Save changes'), false);
+});
+
+// ── what a chain must not walk through ───────────────────────────────────────
+
+/**
+ * A tour of Bootstrap pressed Search, filmed the overlay — correctly — and then
+ * kept chaining forward through the page UNDERNEATH it. Five clicks, each
+ * refused by Playwright for the full 15s actionability budget:
+ *
+ *   <div class="DocSearch DocSearch-Container" …> intercepts pointer events
+ *
+ * and three more beats lost downstream to a dropdown that never opened and a
+ * sidebar that was never visible. Eight beats, two minutes of capture, one
+ * cause: nothing closes the overlay, and nothing refused to walk under it.
+ *
+ * `covered` was collected on every one of those targets and read by neither
+ * press path. The decision belongs HERE, in Node, for the reason `covered()`
+ * itself is only reported by the page: the DOM answers what is on top, and
+ * Node decides what may be driven.
+ */
+
+test('an advance control under an overlay is not the way forward', () => {
+  // Reachability, not vocabulary: "Next" is a perfectly good advance verb and
+  // this one still cannot be clicked.
+  assert.equal(pickAdvance([{ text: 'Next', covered: true }]), null);
+});
+
+test('a covered advance control is skipped for one that can be pressed', () => {
+  // Inside an open overlay is where the screen IS — those controls are not
+  // covered, and they are exactly what the walk should press.
+  const hit = pickAdvance([
+    { text: 'Continue', covered: true },
+    { text: 'Next', covered: false },
+  ]);
+  assert.equal(hit?.text, 'Next');
+});
+
+test('a disabled advance control is not the way forward either', () => {
+  // The in-page collector used to drop these before Node ever saw them. Moving
+  // the judgement out of the page means this predicate has to make it, or a
+  // disabled "Continue" becomes the step and burns the same budget.
+  assert.equal(pickAdvance([{ text: 'Continue', disabled: true }]), null);
+});
+
+test('a candidate that says nothing about reachability is still pressable', () => {
+  // Every other caller of pickAdvance passes bare {text}. Absent is not
+  // "covered" here — this predicate is about a fact the page reported, and no
+  // report means the ordinary case, not a refusal.
+  assert.equal(pickAdvance([{ text: 'Continue' }])?.text, 'Continue');
 });
 
 test('the current step is not pressed again as the way forward', () => {

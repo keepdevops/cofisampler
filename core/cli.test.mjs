@@ -8,7 +8,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, mkdtempSync } from 'node:fs';
+import { readFileSync, readdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -54,6 +54,35 @@ test('revoice is a pipeline command and takes the voice flags', () => {
 test('revoice does not offer capture flags — it never re-shoots', () => {
   assert.equal(COMMANDS.revoice.flags.only, undefined);
   assert.equal(COMMANDS.revoice.flags['keep-open'], undefined);
+});
+
+test('a capture with no dead air is still a cut revoice can speak over', () => {
+  // degap writes base.degapped.mp4 only when there was something to cut out:
+  // "no dead-air gaps recorded — leaving base.webm and timeline.json as they
+  // are" is a success, and it is the ordinary result on a tight capture.
+  // narrate.mjs already knows this — baseVideo() falls back to base.webm — and
+  // render.sh PREFERS the degapped cut rather than requiring it. revoice
+  // required it, so Re-voice was dead for every gapless capture, including the
+  // bundled profiles/demo-app, and the error named a fix that cannot work:
+  //
+  //   revoice: …/work holds no cut to re-voice.
+  //       Shoot one first:  cofisample build --profile …
+  //
+  // `build` will never produce that file for a capture with no gaps.
+  const work = mkdtempSync(join(tmpdir(), 'cofisample-revoice-gapless-'));
+  writeFileSync(join(work, 'base.webm'), '');
+  writeFileSync(join(work, 'timeline.json'), JSON.stringify({ beats: [], duration: 1 }));
+  let err;
+  try {
+    execFileSync(process.execPath, [cli, 'revoice', '--profile', profileNew, '--work', work], {
+      encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
+    });
+  } catch (e) { err = e; }
+  // It may still fail further on — an empty base.webm is not a real video, and
+  // this runs with no ffmpeg guarantees. What it must never do is refuse at the
+  // door for want of a file degap was right not to write.
+  assert.doesNotMatch(String(err?.stderr ?? ''), /holds no cut to re-voice/,
+    'revoice refused a gapless capture that narrate and render both accept');
 });
 
 test('revoice refuses an empty work/ before narrating, naming cofisample build', () => {

@@ -35,7 +35,7 @@ import { resolveDriver } from './core/driver/index.mjs';
 import { repairCommand } from './core/repair-command.mjs';
 import { runDegap } from './core/degap.mjs';
 import { runOverlay } from './core/overlay.mjs';
-import { runNarrate } from './core/narrate.mjs';
+import { runNarrate, hasCut } from './core/narrate.mjs';
 import { presentCommand } from './core/present-command.mjs';
 import { writeManifest } from './core/manifest.mjs';
 import { reportUncleanBuild } from './core/capture.mjs';
@@ -645,8 +645,14 @@ async function main() {
     // Nothing to re-voice means this is a build, not a re-voice. Said before
     // anything runs, because half-running narrate against an empty work
     // directory produces a confusing failure two stages later.
-    const cut = join(work, 'base.degapped.mp4');
-    if (!existsSync(cut) || !existsSync(join(work, 'timeline.json'))) {
+    //
+    // Asked through narrate.mjs, which owns which file IS the cut. This used to
+    // require base.degapped.mp4 outright and degap writes one only when there
+    // was dead air to remove — so a tight capture, which is the ordinary case,
+    // could never be re-voiced, and the message below named a fix that cannot
+    // produce the missing file. narrate falls back to base.webm and render
+    // prefers rather than requires; one rule, one owner.
+    if (!hasCut(work) || !existsSync(join(work, 'timeline.json'))) {
       throw new Error(
         `revoice: ${work} holds no cut to re-voice.\n`
         + `    Shoot one first:  cofisample build --profile ${flags.profile || '.'}`);

@@ -185,6 +185,58 @@ export function covered(el) {
   return false;
 }
 
+/**
+ * What, if anything, owns the whole page right now?
+ *
+ * `covered()`'s second question, asked of the page rather than of one control,
+ * and answered with an IDENTITY rather than a boolean — because the walk needs
+ * to tell two modals apart.
+ *
+ * A modal does not replace the page underneath it, so a probe taken while one
+ * is open still carries the title and headings of whatever it was opened from.
+ * Bootstrap's search overlay was opened from four screens and hashed four ways,
+ * and the tour recorded four screens that are one shot: press Search, film the
+ * overlay. Each one's following beat then scrolled the sidebar of the page
+ * BENEATH the overlay. `signature()` in core/explore.mjs is where this is used.
+ *
+ * It duplicates the walk inside `covered()`, and has to: both are stringified
+ * into the page, where a helper may close over nothing, so one cannot call the
+ * other. `collectors.test.mjs` pins them to the same answers instead.
+ *
+ * The name is id, else the first class that is neither a state (`is-`, `has-`)
+ * nor generated — the filter explore-nav.mjs groups cards by — else the tag.
+ * Never null when something does own the page: a null would read as "no
+ * overlay" and put the four screens back.
+ *
+ * Runs inside the page, and self-contained for the same reason `visible` is.
+ *
+ * @param {Document} doc
+ * @returns {string | null}
+ */
+export function overlayOwner(doc) {
+  const view = doc?.defaultView;
+  if (!doc?.elementFromPoint || !view) return null;
+  const mid = doc.elementFromPoint(view.innerWidth / 2, view.innerHeight / 2);
+  for (let n = mid; n; n = n.parentElement) {
+    if (getComputedStyle(n).position !== 'fixed') continue;
+    const b = n.getBoundingClientRect?.();
+    if (!b) continue;
+    // Fixed AND viewport-sized, both. A sticky header is fixed and covers the
+    // top of the viewport, and treating one as the screen would name every
+    // screen on the site after the header.
+    if (b.width < view.innerWidth * 0.9 || b.height < view.innerHeight * 0.9) continue;
+    const tag = (n.tagName || '').toLowerCase();
+    if (n.id) return `${tag}#${n.id}`;
+    const cls = (n.className || '').toString().trim().split(/\s+/)
+      .filter((c) => c && !/^(is-|has-)/.test(c) && !/\d{3,}/.test(c))[0];
+    return cls ? `${tag}.${cls}` : tag;
+  }
+  return null;
+}
+
+/** `overlayOwner`, as source, for the collectors that cannot import it. */
+export const OVERLAY_OWNER_SRC = overlayOwner.toString();
+
 /** `covered`, as source, for the collectors that cannot import it. */
 export const COVERED_SRC = covered.toString();
 

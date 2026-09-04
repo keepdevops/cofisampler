@@ -56,6 +56,60 @@ test('a genuinely different URL still gets its goto', () => {
     ['goto:http://localhost:5180/reports']);
 });
 
+/* ── nothing that only exists on a screen outlives the beat that reaches it ─ */
+
+/**
+ * `needs` names a prerequisite so fit removes dependants transitively, and
+ * controlBeats has always been given it. The two beats this file emits either
+ * side of that call were not: the `-see-` hold and the `-ask-` type.
+ *
+ * A tour of Bootstrap pressed Search, which opens the DocSearch overlay, and
+ * planned `30-see-2` (hover header.DocSearch-SearchBar) and `30-ask-2` (type
+ * into #docsearch-input) against it. Neither said it depended on `30-to-2`, so
+ * fit was free to drop the press and keep the two beats that only work once it
+ * has run — typing into a search box that was never opened. It took three
+ * re-tours and a hand-edited beats.json to get a cut that kept all three.
+ */
+
+test('the beat that looks at a screen depends on the beat that reaches it', () => {
+  const s = screen({
+    kind: 'forward', url: 'http://localhost:5180/',
+    steps: [{ selector: 'button', text: 'Search' }],
+    probe: { landmarks: [{ selector: 'header.searchbar' }] },
+  });
+  const beats = screenBeats(s, 2, 50, { homeUrl: 'http://localhost:5180' });
+  const see = beats.find((b) => b.id.includes('-see-'));
+  const to = beats.find((b) => b.id.includes('-to-'));
+  assert.ok(see && to, 'expected both a route beat and a look beat');
+  assert.equal(see.needs, to.id);
+});
+
+test('the beat that types into a screen depends on the beat that reaches it', () => {
+  const s = screen({
+    kind: 'forward', url: 'http://localhost:5180/',
+    steps: [{ selector: 'button', text: 'Search' }],
+    probe: { inputs: [{ selector: '#docsearch-input', type: 'text' }] },
+  });
+  const beats = screenBeats(s, 2, 50, { homeUrl: 'http://localhost:5180' });
+  const ask = beats.find((b) => b.id.includes('-ask-'));
+  const to = beats.find((b) => b.id.includes('-to-'));
+  assert.ok(ask && to, 'expected both a route beat and a type beat');
+  assert.equal(ask.needs, to.id);
+});
+
+test('on the screen the tour already starts on, neither claims a prerequisite', () => {
+  // Home needs no arriving beat, and a `needs` pointing at a beat that does not
+  // exist drops the dependant every single time — see plan-controls.mjs.
+  const s = screen({
+    kind: 'forward', url: 'http://localhost:5180/', steps: [],
+    probe: { landmarks: [{ selector: 'main' }], inputs: [{ selector: '#q', type: 'text' }] },
+  });
+  const beats = screenBeats(s, 1, 50, { homeUrl: 'http://localhost:5180' });
+  for (const b of beats.filter((x) => /-(see|ask)-/.test(x.id))) {
+    assert.ok(!('needs' in b), `${b.id} claims a prerequisite that was never planned`);
+  }
+});
+
 /* ── a screen reached by clicking is returned to by clicking ────────────── */
 
 test('a screen reached by pressing a button replays that press', () => {
