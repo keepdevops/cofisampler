@@ -11,6 +11,9 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { voiceOptions, filterVoices, genderState, voiceLabel, selectedVoiceId, pickedVoice } from './voice-picker.js';
 
 test('an unavailable provider is offered but marked, with its reason', () => {
@@ -169,4 +172,52 @@ test('a missing picker is no choice at all, not a crash', () => {
   // loaded (/api/voices down). That must scaffold the stock profile, not
   // take the connect button down with it.
   assert.deepEqual(pickedVoice({}), { provider: null, voice: null });
+});
+
+// ── the two panels are one panel drawn twice, and must read like it ──────────
+
+/**
+ * `voice-picker.js` already draws both — Re-voice in Advanced, and the connect
+ * dialog — from one module, so the CONTROLS cannot drift. The markup around
+ * them can, and did: connect's three controls sit in a named disclosure with a
+ * sentence saying what choosing one does, while Advanced's sat flat among the
+ * stage buttons with nothing but a provider label to say what they were for.
+ *
+ * No test in this repo executes DOM code (see the header above), so this reads
+ * index.html as text — the same way core/collectors.test.mjs pins the in-page
+ * collectors it cannot run.
+ */
+const HTML = readFileSync(
+  join(dirname(fileURLToPath(import.meta.url)), 'index.html'), 'utf8',
+);
+
+/** One <details> block, from its opening tag to the end of the file. */
+const box = (id) => {
+  const at = HTML.indexOf(`id="${id}"`);
+  assert.notEqual(at, -1, `index.html has no #${id}`);
+  return HTML.slice(HTML.lastIndexOf('<details', at));
+};
+
+test('both voice panels are a named disclosure, not a bare row', () => {
+  for (const id of ['connectvoicebox', 'voicebox']) {
+    assert.match(box(id), /<summary>[^<]*[Vv]oice[^<]*<\/summary>/,
+      `#${id} is not a disclosure that names itself`);
+  }
+});
+
+test('the Advanced voice controls live inside that disclosure', () => {
+  // The controls themselves, not a second copy of them: one #voicerow, moved.
+  assert.match(box('voicebox'), /id="voicerow"/,
+    'the Re-voice controls are still outside their own disclosure');
+  assert.equal(HTML.match(/id="voicerow"/g).length, 1);
+});
+
+test('both voice panels say in plain language what choosing one does', () => {
+  // Connect's paragraph is why its panel reads as an offer rather than a row of
+  // knobs. Advanced had only #voicenote, which is where ERRORS go — empty until
+  // something breaks, so the panel explained itself never.
+  for (const id of ['connectvoicebox', 'voicebox']) {
+    assert.match(box(id), /<p class="muted small">(?!<)/,
+      `#${id} has no explanation of its own`);
+  }
 });
