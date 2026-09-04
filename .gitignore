@@ -65,3 +65,9 @@ profiles/*/browser-profile/
 # The wizard-picked voice override. Machine state, not part of the profile:
 # profile.mjs is the committed answer, this is "try it on this machine".
 profiles/*/.cofisample-voice
+
+# Installed dependencies. 351 files and 37MB of them landed in a commit once,
+# which is how a vendored TypeScript compiler ended up in a branch diff — and
+# it would have followed any merge into main-1 permanently. npm install
+# regenerates all of it from package-lock.json.
+node_modules/
