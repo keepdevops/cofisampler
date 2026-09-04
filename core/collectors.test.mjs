@@ -456,6 +456,71 @@ test('covered() only asks who is on top where it can see the answer', () => {
   });
 });
 
+test('covered(): a fixed overlay across the viewport owns the page, fold or no fold', () => {
+  // The half the centre test cannot reach, and the one that actually shipped.
+  // Bootstrap's Dropdown example sits near the bottom of a long homepage, so at
+  // probe time its centre is BELOW THE FOLD — which the centre test answers
+  // "unknown" for, on purpose. Playwright then scrolls it into view at capture,
+  // where the fixed DocSearch overlay is waiting on top of it, and the press
+  // burned the whole 15s budget.
+  //
+  // A modal does not cover one control, it covers the viewport. So ask what is
+  // on top at the CENTRE OF THE VIEWPORT, a point that always exists: if that
+  // sits in something fixed and viewport-sized, nothing outside it can be
+  // pressed, wherever it happens to be scrolled.
+  const view = { innerWidth: 1600, innerHeight: 900 };
+  const overlay = {
+    tagName: 'DIV',
+    position: 'fixed',
+    parentElement: null,
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 1600, height: 900 }),
+    contains: () => false,
+  };
+  const belowTheFold = { left: 100, top: 4000, width: 80, height: 40 };
+  withStyle(() => {
+    const el = element({ box: belowTheFold, viewport: view });
+    el.ownerDocument.elementFromPoint = () => overlay;
+    assert.equal(covered(el), true);
+
+    // Inside the overlay is where the screen now IS — the search field and its
+    // results are exactly what this screen should film.
+    const mine = element({ box: belowTheFold, viewport: view });
+    mine.ownerDocument.elementFromPoint = () => ({ ...overlay, contains: () => true });
+    assert.equal(covered(mine), false);
+  });
+
+  // Not every fixed thing is a modal. A sticky header is fixed and covers the
+  // top of the viewport; refusing the whole page under one would empty every
+  // tour of every site that has one.
+  withStyle(() => {
+    const header = {
+      tagName: 'HEADER',
+      position: 'fixed',
+      parentElement: null,
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 1600, height: 64 }),
+      contains: () => false,
+    };
+    const el = element({ box: belowTheFold, viewport: view });
+    el.ownerDocument.elementFromPoint = () => header;
+    assert.equal(covered(el), false);
+  });
+
+  // And an ordinary page: whatever is at the middle of the viewport is just
+  // content, and it speaks for nothing but itself.
+  withStyle(() => {
+    const content = {
+      tagName: 'SECTION',
+      position: 'static',
+      parentElement: null,
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 1600, height: 900 }),
+      contains: () => false,
+    };
+    const el = element({ box: belowTheFold, viewport: view });
+    el.ownerDocument.elementFromPoint = () => content;
+    assert.equal(covered(el), false);
+  });
+});
+
 test('visible() closes over nothing, and keeps the guard that was lost twice', () => {
   const body = VISIBLE_SRC;
   assert.match(body, /aria-hidden/, 'the guard the two weak copies had dropped');

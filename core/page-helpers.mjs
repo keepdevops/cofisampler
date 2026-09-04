@@ -163,6 +163,25 @@ export function covered(el) {
     if (top && top !== el && !el.contains(top) && !top.contains(el)) return true;
   }
 
+  // Two: a modal does not cover one control, it covers the VIEWPORT. So ask
+  // what is on top at the centre of the viewport — a point that exists at any
+  // scroll position — and if that sits inside something fixed and roughly
+  // viewport-sized, that thing owns the page: nothing outside it can be
+  // reached, wherever it is scrolled to. Inside it is where the screen now is,
+  // and stays reachable — a search overlay's own field and results are exactly
+  // what that screen should film.
+  //
+  // Fixed AND viewport-sized, both. A sticky header is fixed and covers the top
+  // of the viewport, and refusing the page beneath one would empty every tour
+  // of every site that has a header.
+  const mid = from.elementFromPoint(view.innerWidth / 2, view.innerHeight / 2);
+  for (let n = mid; n; n = n.parentElement) {
+    if (getComputedStyle(n).position !== 'fixed') continue;
+    const b = n.getBoundingClientRect?.();
+    if (!b) continue;
+    if (b.width < view.innerWidth * 0.9 || b.height < view.innerHeight * 0.9) continue;
+    return !(n === el || n.contains(el));
+  }
   return false;
 }
 
