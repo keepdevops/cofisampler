@@ -170,6 +170,22 @@ export function screenBeats(screen, index, weight, opts) {
     }
   }
 
+  // The beat that got us here, if any — the last navigation beat pushed above.
+  // Its id varies (`-to-N`, `-to-N-2`, `tabTo`), so it is read back rather than
+  // recomputed, which would drift the moment a branch above changes shape.
+  //
+  // Read HERE rather than further down, because everything below only exists on
+  // the screen this beat reaches — the look, the controls and the typing alike.
+  // It used to be read between them, so only the controls declared it: a tour
+  // of Bootstrap pressed Search, planned a hover on the overlay's search bar
+  // and a type into #docsearch-input, and neither said it depended on the
+  // press. fit is then free to drop the press and keep a beat that types into
+  // a search box nothing opened.
+  //
+  // `undefined` on the screen the tour starts on, which is right: a `needs`
+  // pointing at a beat that was never planned drops its dependant every time.
+  const arrival = [...out].reverse().find((b) => /-(to|back)-/.test(b.id))?.id;
+
   // Then one beat that actually looks at the screen. A region that scrolls is
   // the better shot when there is one — it shows volume, which a static hold
   // cannot — otherwise hold on the landmark.
@@ -191,6 +207,7 @@ export function screenBeats(screen, index, weight, opts) {
       hold: 2,
       position: 'top',
       weight,
+      ...(arrival ? { needs: arrival } : {}),
     });
   } else if (!operate) {
     const hold = anchored(landmark, {
@@ -201,6 +218,7 @@ export function screenBeats(screen, index, weight, opts) {
       hold: 2,
       position: 'bottom',
       weight,
+      ...(arrival ? { needs: arrival } : {}),
     }, { matchByText: false });
     if (hold) {
       hold.highlight = hold.selector;
@@ -211,11 +229,6 @@ export function screenBeats(screen, index, weight, opts) {
   // Whatever this screen can be OPERATED with: a box to tick, options to choose
   // between, a list to pick from, ports to wire. `opts.done` keeps each kind to
   // one beat across the whole video rather than one per screen.
-  // The beat that got us here, if any — the last navigation beat pushed above.
-  // Its id varies (`-to-N`, `-to-N-2`, `tabTo`), so it is read back rather than
-  // recomputed, which would drift the moment a branch above changes shape.
-  const arrival = [...out].reverse().find((b) => /-(to|back)-/.test(b.id))?.id;
-
   out.push(...controlBeats(p, {
     id: n,
     chapter: screen.name,
@@ -259,6 +272,7 @@ export function screenBeats(screen, index, weight, opts) {
         hold: 3,
         position: 'top',
         weight: weight - 1,
+        ...(arrival ? { needs: arrival } : {}),
       }, { matchByText: false });
       if (typed) {
         out.push(typed);
