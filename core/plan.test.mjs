@@ -284,6 +284,86 @@ test('an in-page link is not treated as leaving', () => {
   assert.deepEqual(clicks, ['Run analysis', 'Export to CSV']);
 });
 
+test('a second press on a screen is filmed from a page that is back on screen', () => {
+  // The href rule above catches a link. It cannot catch a <button> that
+  // navigates by script, which has no href to read — and a tour of Devin
+  // planned three of them on one screen: "Continue with GitHub" left for an
+  // OAuth page, and the two behind it failed with "nothing matches
+  // button.relative" — controls that exist, on the page just abandoned.
+  //
+  // Guessing which buttons navigate is what the href rule already refuses to
+  // do. The invariant is the same either way: a press is anchored to a probe of
+  // ONE screen, and arrival guarantees that screen is up for the FIRST press
+  // only. Everything after it needs a return.
+  const screens = [{
+    ...home({
+      buttons: [
+        { text: 'Continue with GitHub', selector: 'button.a', disabled: false },
+        { text: 'Continue with Windsurf', selector: 'button.b', disabled: false },
+        { text: 'Continue with Google', selector: 'button.c', disabled: false },
+      ],
+    }),
+    url: 'http://app.test/welcome',
+  }];
+  const { beats } = planTour({ screens, name: 'app' });
+  const tail = beats.filter((b) => b.action === 'click' || b.action === 'goto')
+    .map((b) => `${b.action}:${b.label || b.url}`);
+  // Between, not after: a lone press on a screen is the common case and has
+  // never been seen to strand a block, so it does not pay 1.6s for a reload.
+  // A link still gets its trailing return — that rule is not weakened here.
+  assert.deepEqual(tail, [
+    'click:Continue with GitHub',
+    'goto:http://app.test/welcome',
+    'click:Continue with Windsurf',
+    'goto:http://app.test/welcome',
+    'click:Continue with Google',
+  ]);
+  const byId = new Map(beats.map((b) => [b.id, b]));
+  const returns = beats.filter((b) => b.action === 'goto' && /-back-/.test(b.id));
+  assert.equal(returns.length, 2);
+  for (const back of returns) assert.equal(back.narration, false, back.id);
+  // fit drops by weight, and a press that needs a reload to be reachable must
+  // say so or fit takes the reload and leaves the press to fail.
+  const afterReturn = beats.filter((b) => b.action === 'click')
+    .filter((b) => byId.get(b.needs)?.action === 'goto');
+  assert.equal(afterReturn.length, 2, 'each press after a return is anchored to it');
+});
+
+test('a screen with no URL of its own presses once and says what that costs', () => {
+  // Reached by pressing through a flow, so there is nothing to reload. Same
+  // answer the link path gives: press the first, and name the rest in the notes
+  // rather than filming a beat that can only fail.
+  const screens = [{
+    ...home({
+      buttons: [
+        { text: 'Continue with GitHub', selector: 'button.a', disabled: false },
+        { text: 'Continue with Windsurf', selector: 'button.b', disabled: false },
+      ],
+    }),
+    url: null,
+  }];
+  const { beats, notes } = planTour({ screens, name: 'app' });
+  const clicks = beats.filter((b) => b.action === 'click').map((b) => b.label);
+  assert.deepEqual(clicks, ['Continue with GitHub']);
+  assert.ok(notes.some((n) => /Continue with Windsurf/.test(n) && /no URL of its own/.test(n)),
+    notes.join('\n'));
+});
+
+test('a form arc is never interrupted by a return', () => {
+  // open → type → save is one arc across three beats, and a reload between them
+  // throws away the state the arc exists to show. The rule is about presses
+  // anchored to the same probe, not about every press.
+  const screens = [home({
+    buttons: [
+      { text: 'Edit invoice', selector: '#edit', disabled: false },
+      { text: 'Save', selector: '#save', disabled: false },
+    ],
+    inputs: [{ selector: '#title', type: 'text', label: 'Title' }],
+  })];
+  const { beats } = planTour({ screens, name: 'app' });
+  assert.equal(beats.filter((b) => /-back-/.test(b.id)).length, 0);
+});
+
 test('the ranking is a boost, never a refusal', () => {
   // Nothing here may narrow what cofisample presses: a screen whose only button is
   // ordinary still gets pressed.

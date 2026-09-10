@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
-import { setNarrationVoice } from './profile-edit.mjs';
+import { setNarrationVoice, addPresenterTake } from './profile-edit.mjs';
 
 const wrap = (block) => `export default {\n  name: 'x',\n  narration: {\n${block}  },\n};\n`;
 
@@ -171,4 +171,70 @@ test('the whole point, end to end: a provider swap clears the old engine\'s voic
     { provider: 'cloud', voice: null });
   assert.match(out.source, /provider: 'cloud',/);
   assert.doesNotMatch(out.source, /af_heart/);
+});
+
+
+/* ── the presenter block a take needs, which stock profiles do not have ──────
+ *
+ * `present` records a take, writes it, and nothing composites it: `scaffold`
+ * ships the presenter block COMMENTED OUT, so `profile.presenter.enabled` is
+ * false and `source` is null, and presenterConfig in cli.mjs only turns it on
+ * for an explicit `--presenter FILE`. Four takes sat in one profile's capture/
+ * with no configuration pointing at any of them.
+ *
+ * So a successful take writes the block. Insertion, not replacement — there is
+ * nothing there to replace — and refusing whenever a live block already exists,
+ * because that is the user's own configuration and this module does not guess.
+ */
+
+const bare = (body = "  name: 'x',\n") => `export default {\n${body}};\n`;
+
+test('a take adds a presenter block to a profile that has none', () => {
+  const out = addPresenterTake(bare(), { clip: './capture/presenter.mp4' });
+  assert.ok(out.source, out.refuse);
+  assert.match(out.source, /presenter: \{[^}]*enabled: true/);
+  assert.match(out.source, /source: '\.\/capture\/presenter\.mp4'/);
+});
+
+test('the commented-out stock block is prose, not configuration', () => {
+  // Every scaffolded profile carries `// presenter: { enabled: true, source:
+  // './capture/me.mp4', ... }` in a comment. Reading that as an existing block
+  // means refusing every profile cofisample itself wrote.
+  const src = bare("  name: 'x',\n  // presenter: { enabled: true, source: './capture/me.mp4',\n"
+    + "  //              corner: 'bottom-right', size: 0.22 },\n");
+  const out = addPresenterTake(src, { clip: './capture/presenter.mp4' });
+  assert.ok(out.source, out.refuse);
+  assert.match(out.source, /^\s*presenter: \{/m);
+  assert.match(out.source, /me\.mp4/, 'the comment must survive untouched');
+});
+
+test('a profile that already configures a presenter is left alone', () => {
+  // Their block, their decision. Refusing costs them one line; overwriting
+  // could drop a corner, a size or a shape they chose deliberately.
+  const src = bare("  name: 'x',\n  presenter: { enabled: false, corner: 'top-left' },\n");
+  const out = addPresenterTake(src, { clip: './capture/presenter.mp4' });
+  assert.ok(!out.source, 'must not edit a live presenter block');
+  assert.match(out.refuse, /presenter/);
+  assert.match(out.refuse, /capture\/presenter\.mp4/, 'the refusal has to name the fix');
+});
+
+test('the result is still the file it was, plus one key', () => {
+  // The paranoia this module is built on: a profile is hand-written JS with
+  // long comment blocks and optional hooks after the last key.
+  const src = bare("  name: 'x',\n  narration: { enabled: true },\n"
+    + '  // async preflight({ url, log }) { /* throw to abort */ },\n');
+  const out = addPresenterTake(src, { clip: './capture/presenter.mp4' });
+  assert.ok(out.source, out.refuse);
+  assert.match(out.source, /name: 'x',/);
+  assert.match(out.source, /narration: \{ enabled: true \},/);
+  assert.match(out.source, /async preflight/);
+  assert.ok(out.source.trimEnd().endsWith('};'), 'the export must still close');
+});
+
+test('a clip path with a quote in it is refused, not escaped into the file', () => {
+  // This writes JS. A path is user data — it arrives from --out — and the one
+  // thing that must never happen is a profile that no longer parses.
+  const out = addPresenterTake(bare(), { clip: "./capture/it's.mp4" });
+  assert.ok(!out.source, 'a quote in the path must not reach the file');
+  assert.match(out.refuse, /quote/i);
 });

@@ -17,6 +17,7 @@
  *    name rather than timing out anonymously.
  */
 
+import { clearCover } from '../core/click-cover.mjs';
 import { glideClick, glideTo, showCursor, centerOf } from '../core/cursor.mjs';
 import { isSpecific } from '../core/selector-rank.mjs';
 // Every `timeout` in a beats.json is in SECONDS. It used to be milliseconds
@@ -74,10 +75,17 @@ async function visible(page, sel, beat, timeout = 20000) {
  * usually a real authoring mistake — the beat clicks something that needs a
  * prior step (fill a field, pick an item) that the walkthrough never performs.
  */
-async function clickable(loc, beat, sel, timeout = 5000) {
+async function clickable(loc, beat, sel, timeout = 5000, log = undefined) {
   const deadline = Date.now() + timeout;
   for (;;) {
-    if (await loc.isEnabled()) return loc;
+    if (await loc.isEnabled()) {
+      // Enabled is not the same as reachable. An overlay left open by an
+      // earlier beat passes every check Playwright makes BEFORE the click and
+      // then eats the whole 15s timeout — eleven beats of a Bootstrap tour
+      // went missing to one un-dismissed search modal. See core/click-cover.mjs.
+      await clearCover(loc.page(), loc, { beat, log });
+      return loc;
+    }
     if (Date.now() >= deadline) {
       throw new Error(
         `beat "${beat.id}": ${sel} is disabled and stayed disabled for ` +
@@ -103,6 +111,44 @@ export function clickNeedle(beat = {}) {
   return null;
 }
 
+/**
+ * The element a click aims at, or null once the budget is spent.
+ *
+ * Two strategies, and BOTH are retried. The first is the beat's own selector
+ * narrowed by its label; the second is any button carrying that label, for when
+ * an nth-child path has gone stale (a toolbar reordered, a tab became `.on`) —
+ * explore clicked by label, so capture must too, or Graph films as success and
+ * the view never opens.
+ *
+ * The retrying is the point. `count()` is a snapshot, and a snapshot cannot
+ * tell "absent" from "not rendered yet". A tour of Devin reloaded its signup
+ * screen between two presses and the frame at the moment of the third shows
+ * the heading with a spinner where the buttons go: "Sign up" was reported as
+ * "nothing matches button.inline-flex" — a control 200ms from existing. `goto`
+ * waits for domcontentloaded and, unless the beat carries a selector, nothing
+ * beyond it; an SPA hydrates well after that.
+ *
+ * A control that is genuinely gone still fails, with the same message, one
+ * budget later. That is the trade: five seconds of a capture against a beat
+ * that films nothing and takes its dependants down with it.
+ */
+export async function findTarget(scope, { sel, needle, waitMs = 5000, step = 150 }) {
+  const deadline = Date.now() + waitMs;
+  for (;;) {
+    const primary = needle
+      ? scope.locator(sel).filter({ hasText: needle }).first()
+      : scope.locator(sel).first();
+    if (await primary.count() > 0) return primary;
+    if (needle) {
+      const byLabel = scope.locator('button, [role="button"]').filter({ hasText: needle }).first();
+      if (await byLabel.count() > 0) return byLabel;
+    }
+    const left = deadline - Date.now();
+    if (left <= 0) return null;
+    await new Promise((r) => { setTimeout(r, Math.min(step, left)); });
+  }
+}
+
 export const builtinActions = {
   /** Hold on the current view. The simplest beat: let a caption breathe. */
   async hold(page, { beat, pacing }) {
@@ -125,16 +171,12 @@ export const builtinActions = {
     const sel = needSelector(beat, 'click');
     const scope = scopeFor(page, beat);
     const needle = clickNeedle(beat);
-    let loc = needle
-      ? scope.locator(sel).filter({ hasText: needle }).first()
-      : scope.locator(sel).first();
-    if (await loc.count() === 0 && needle) {
-      // The nth-child path went stale (toolbar reordered, a tab became `.on`).
-      // Explore clicked by label; capture must too, or Graph films as success
-      // and the view never opens.
-      loc = scope.locator('button, [role="button"]').filter({ hasText: needle }).first();
-    }
-    if (await loc.count() === 0) {
+    const loc = await findTarget(scope, {
+      sel,
+      needle,
+      waitMs: timeoutMs(beat.appearTimeout, 5, beat, 'appearTimeout'),
+    });
+    if (!loc) {
       if (beat.optional) {
         log(`  skipped ${beat.label || sel} — not on this screen`);
         return;
@@ -143,7 +185,7 @@ export const builtinActions = {
       throw new Error(`beat "${beat.id}": nothing matches ${sel}${where}` +
         (needle ? ` with text "${needle}"` : ''));
     }
-    await clickable(loc, beat, sel, timeoutMs(beat.enableTimeout, 5, beat, 'enableTimeout'));
+    await clickable(loc, beat, sel, timeoutMs(beat.enableTimeout, 5, beat, 'enableTimeout'), log);
     await glideClick(page, cursor, loc, beat.label || sel, beat.glideMs ?? 650);
     if (beat.expect) await visible(page, beat.expect, beat, timeoutMs(beat.timeout, 20, beat));
     log(`  clicked ${beat.label || sel}`);
@@ -232,7 +274,7 @@ export const builtinActions = {
     if (await tab.count() === 0) {
       throw new Error(`beat "${beat.id}": no ${sel} with text "${beat.text}"`);
     }
-    await clickable(tab, beat, sel, timeoutMs(beat.enableTimeout, 5, beat, 'enableTimeout'));
+    await clickable(tab, beat, sel, timeoutMs(beat.enableTimeout, 5, beat, 'enableTimeout'), log);
     await glideClick(page, cursor, tab, `${beat.text} tab`, beat.glideMs ?? 700);
     if (beat.expect) await visible(page, beat.expect, beat, timeoutMs(beat.timeout, 15, beat));
     log(`  switched to ${beat.text}`);

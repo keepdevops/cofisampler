@@ -354,3 +354,109 @@ export function setNarrationVoice(source, { provider, voice } = {}) {
   for (const e of edits) out = out.slice(0, e.start) + e.text + out.slice(e.end);
   return { source: out };
 }
+
+/**
+ * Walk from an opening brace to its match, honouring strings and comments.
+ *
+ * The same walk `narrationBlock` does, lifted out so the export's own braces
+ * can be found the same careful way. Returns null on an unterminated object
+ * rather than guessing where it ended — this file inserts text at that index.
+ */
+function matchBrace(source, open) {
+  let i = open;
+  let depth = 0;
+  while (i < source.length) {
+    const c = source[i];
+    if (c === '"' || c === "'" || c === '`') { i = skipString(source, i); continue; }
+    if (c === '/' && source[i + 1] === '/') {
+      const nl = source.indexOf('\n', i);
+      i = nl === -1 ? source.length : nl;
+      continue;
+    }
+    if (c === '/' && source[i + 1] === '*') {
+      const close = source.indexOf('*/', i + 2);
+      i = close === -1 ? source.length : close + 2;
+      continue;
+    }
+    if (c === '{') { depth++; i++; continue; }
+    if (c === '}') { depth--; i++; if (depth === 0) return i - 1; continue; }
+    i++;
+  }
+  return null;
+}
+
+/**
+ * Point a profile's presenter at the take that was just recorded.
+ *
+ * INSERTION, not replacement, which is why this does not go through
+ * setNarrationVoice's machinery: `scaffold` ships the presenter block commented
+ * out, so there is nothing to edit. `present` wrote four takes into one
+ * profile's capture/ with no configuration naming any of them, and
+ * presenterConfig in cli.mjs enables the layer only for an explicit
+ * `--presenter FILE` — so a recorded take reached no video at all.
+ *
+ * Refuses whenever a LIVE presenter block already exists. That is the user's
+ * own configuration, carrying a corner, a size and a shape they chose, and
+ * rewriting it to point somewhere else is the kind of guess this whole module
+ * exists to avoid. A commented-out block is prose and does not count: reading
+ * the stock one as configuration would refuse every profile cofisample wrote.
+ *
+ * @param {string} source
+ * @param {{ clip?: string }} take  path to write into `presenter.source`
+ * @returns {{ source: string }|{ refuse: string }}  Mutually exclusive.
+ */
+export function addPresenterTake(source, { clip } = {}) {
+  const line = (c) => `presenter: { enabled: true, source: '${c}' },`;
+  if (typeof clip !== 'string' || clip.trim() === '') {
+    return { refuse: 'profile.mjs: no take path given, so nothing was changed.' };
+  }
+  // This writes JavaScript, and the path arrives from `--out`. A quote or a
+  // backslash in it would end the literal early and leave a profile that no
+  // longer parses — which is worse than any amount of hand-editing.
+  if (/['"\\\n\r]/.test(clip)) {
+    return {
+      refuse: 'profile.mjs: the take path contains a quote, backslash or newline, so it was '
+        + `left alone rather than written into a string literal. Add it yourself:\n    ${line('…')}`,
+    };
+  }
+
+  const spans = commentSpans(source);
+  const keyRe = /\bpresenter\s*:/g;
+  let m;
+  while ((m = keyRe.exec(source))) {
+    if (inSpans(spans, m.index)) continue;
+    return {
+      refuse: 'profile.mjs: this profile already configures a presenter, so it was left '
+        + `alone. Point it at the take yourself:\n    ${line(clip)}`,
+    };
+  }
+
+  const exp = /export\s+default\s*\{/g;
+  let open = -1;
+  while ((m = exp.exec(source))) {
+    if (!inSpans(spans, m.index)) { open = m.index + m[0].length - 1; break; }
+  }
+  if (open === -1) {
+    return {
+      refuse: 'profile.mjs: no `export default {` found, so nothing was changed. '
+        + `Add this to the profile yourself:\n    ${line(clip)}`,
+    };
+  }
+  const close = matchBrace(source, open);
+  if (close === null) {
+    return {
+      refuse: 'profile.mjs: the exported object does not close, so nothing was changed. '
+        + `Add this to the profile yourself:\n    ${line(clip)}`,
+    };
+  }
+
+  const eol = detectEol(source);
+  const block = [
+    '',
+    '  // Written by `cofisample present` after a take. Delete this block to drop the',
+    '  // picture-in-picture; record again to replace the clip.',
+    `  ${line(clip)}`,
+    '',
+  ].join(eol);
+  return { source: source.slice(0, close) + block + source.slice(close) };
+}

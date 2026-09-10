@@ -98,3 +98,19 @@ test('/api/voices reports every provider, and never omits an unusable one', asyn
     assert.ok(Array.isArray(p.voices));
   }
 });
+
+test('/api/connect refuses a typed name that cannot be a profile directory', async () => {
+  // The DERIVED name is sanitised (`hostname.replace(/[^a-z0-9]+/gi, '-')`); a
+  // typed one used to go straight through, and it becomes both a directory and,
+  // later, a store filename. So the web path could scaffold `profiles/grok
+  // movies/` successfully and only fail 40s into the first tour, leaving a
+  // profile that can never build. Refused where the name is accepted instead.
+  const res = await fetch(`${base}/api/connect`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ url: 'http://127.0.0.1:1/', name: 'grok movies' }),
+  });
+  assert.equal(res.status, 400);
+  const body = await res.json();
+  assert.match(body.error || '', /try "grok-movies"/);
+});

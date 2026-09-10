@@ -57,13 +57,23 @@
       <details id="advanced" class="opts">
         <summary>Advanced</summary>
         <div id="startup" class="startup" hidden></div>
-        <div class="row wrap" id="advstages">
-          <button data-stage="capture">Record the app</button>
-          <button data-stage="degap" class="ghost">Cut silence</button>
-          <button data-stage="overlay" class="ghost">Add captions</button>
-          <button data-stage="narrate" class="ghost">Speak it</button>
-          <button data-stage="render" class="ghost">Export</button>
-        </div>
+        <!-- The five stages Make video runs, as their own disclosure rather
+             than a bare row: every group inside Advanced is a named panel that
+             carries its own sentence, so none of them has to be explained by a
+             paragraph sixty lines away. -->
+        <details class="opts" id="stepbox">
+          <summary>Run one step at a time</summary>
+          <div class="row wrap" id="advstages">
+            <button data-stage="capture">Record the app</button>
+            <button data-stage="degap" class="ghost">Cut silence</button>
+            <button data-stage="overlay" class="ghost">Add captions</button>
+            <button data-stage="narrate" class="ghost">Speak it</button>
+            <button data-stage="render" class="ghost">Export</button>
+          </div>
+          <p class="muted small">Record / Cut silence / Add captions / Speak it /
+            Export are the same steps Make video runs, one at a time. Each hands
+            off to the next through work/, so run them in order after a change.</p>
+        </details>
         <!-- Re-voice an existing cut without re-capturing or re-rendering.
              The provider list comes from /api/voices, which never omits an
              uninstalled engine — it disables it and says why instead.
@@ -139,36 +149,42 @@
             </div>
           </div>
         </details>
-        <div class="row wrap" id="agentrow">
-          <label class="pick">Walks
-            <input id="agentlaps" type="number" min="1" max="5" step="1" value="3">
-          </label>
-          <label class="pick check">
-            <input id="agentbuild" type="checkbox"> Make a video each walk
-          </label>
-          <button id="doagentrun" class="ghost">Walk the app again</button>
-          <button id="dounlearn" class="ghost">Forget lessons</button>
-        </div>
-        <p class="muted small">Walk the app again overwrites beats.json at the
-          length you picked (Re-cut to) and deletes the last video in work/ and
-          dist/. Forget lessons does the same after wiping what cofisample learned
-          about this app — the previous store is kept as a .bak.
-          Record / Cut silence / Add captions / Speak it / Export are the same
-          steps Make video runs, one at a time.</p>
+        <details class="opts" id="walkbox">
+          <summary>Walk the app again</summary>
+          <div class="row wrap" id="agentrow">
+            <label class="pick">Walks
+              <input id="agentlaps" type="number" min="1" max="5" step="1" value="3">
+            </label>
+            <label class="pick check">
+              <input id="agentbuild" type="checkbox"> Make a video each walk
+            </label>
+            <button id="doagentrun" class="ghost">Walk the app again</button>
+            <button id="dounlearn" class="ghost">Forget lessons</button>
+          </div>
+          <p class="muted small">Walk the app again overwrites beats.json at the
+            length you picked (Re-cut to) and deletes the last video in work/ and
+            dist/. Forget lessons does the same after wiping what cofisample
+            learned about this app — the previous store is kept as a .bak.</p>
+        </details>
 
-        <h2>Record yourself</h2>
-        <div class="row wrap">
-          <label class="pick">Camera
-            <select id="camera" aria-label="Camera"><option value="">default</option></select>
-          </label>
-          <label class="pick">Microphone
-            <select id="mic" aria-label="Microphone"><option value="">default</option></select>
-          </label>
-          <button id="docheck" class="ghost">Check camera &amp; mic</button>
-          <button id="dopresent">Record a take</button>
-        </div>
-        <details id="takeopts" class="opts">
-          <summary>Take settings<span id="optsum" class="muted small"></span></summary>
+        <!-- #optsum rides this summary rather than a nested "Take settings"
+             one: once Record yourself is a disclosure of its own, a second
+             disclosure inside it buys nothing and costs a level of depth. The
+             warning about a skipped pre-flight now shows where you will see it.
+             The two output areas live under the buttons that write them —
+             #checkout is Check camera & mic, #takeout is Record a take. -->
+        <details class="opts" id="presentbox">
+          <summary>Record yourself<span id="optsum" class="muted small"></span></summary>
+          <div class="row wrap">
+            <label class="pick">Camera
+              <select id="camera" aria-label="Camera"><option value="">default</option></select>
+            </label>
+            <label class="pick">Microphone
+              <select id="mic" aria-label="Microphone"><option value="">default</option></select>
+            </label>
+            <button id="docheck" class="ghost">Check camera &amp; mic</button>
+            <button id="dopresent">Record a take</button>
+          </div>
           <div class="row wrap">
             <label class="pick">Countdown
               <input id="countdown" type="number" min="0" max="30" step="1" value="3">
@@ -191,10 +207,10 @@
             <b>R</b> starts over, <b>Esc</b> abandons the lot. Skipping the
             pre-flight records without proving the microphone is live, which is the
             one failure that looks like a success.</p>
+          <p id="devnote" class="muted small"></p>
+          <div id="checkout" class="checkout"></div>
+          <div id="takeout" class="status"></div>
         </details>
-        <p id="devnote" class="muted small"></p>
-        <div id="checkout" class="checkout"></div>
-        <div id="takeout" class="status"></div>
         <div id="status" class="status"></div>
       </details>
     </section>

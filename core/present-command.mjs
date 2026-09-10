@@ -8,9 +8,10 @@
  * has not been named yet.
  */
 
-import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
-import { basename, dirname, extname, join, resolve } from 'node:path';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { runPresent } from './present.mjs';
+import { addPresenterTake } from './profile-edit.mjs';
 import { listDevices, resolveDevices } from './present-devices.mjs';
 import { runCheck } from './preflight.mjs';
 import { cuesFromTimeline } from './subtitles.mjs';
@@ -146,5 +147,49 @@ export async function presentCommand(opts) {
     mkdirSync(dirname(latest), { recursive: true });
     copyFileSync(written, latest);
   }
+  pointProfileAtTake(profile, latest, log);
   return result;
+}
+
+/**
+ * Write the take into the profile, so something actually composites it.
+ *
+ * Nothing did. `scaffold` ships the presenter block commented out, so
+ * `profile.presenter.enabled` is false and `source` is null, and
+ * presenterConfig in cli.mjs turns the layer on only for an explicit
+ * `--presenter FILE`. One real profile ended the morning with four takes in its
+ * capture/ and no configuration naming any of them: the recording was made,
+ * copied, reported on, and then reached no video at all.
+ *
+ * AFTER the take lands, for the reason `revoice --save` writes a voice only
+ * after the render succeeds — a profile pointing at a clip that was never
+ * recorded fails every later build. Reached only on the success path above; a
+ * throw from runPresent skips it.
+ *
+ * Relative to the profile directory, because an absolute path is this machine's
+ * and a profile is shared. Never fatal: the take is a person's performance and
+ * survives a refused edit — the refusal is logged, naming the line to paste,
+ * and everything else about the run stands.
+ */
+function pointProfileAtTake(profile, latest, log) {
+  if (!profile?.dir || !latest) return;
+  const file = join(profile.dir, 'profile.mjs');
+  if (!existsSync(file)) return;
+  // Posix separators: this string goes into a profile that may be read on
+  // another platform, and `./capture\presenter.mp4` is not a path there.
+  const rel = `./${relative(profile.dir, latest).split(sep).join('/')}`;
+  let out;
+  try {
+    out = addPresenterTake(readFileSync(file, 'utf8'), { clip: rel });
+  } catch (err) {
+    log(`  ⚠ could not read ${file} to record the take in it — ${err.message}`);
+    return;
+  }
+  if (out.refuse) { log(`  ⚠ ${out.refuse}`); return; }
+  try {
+    writeFileSync(file, out.source);
+    log(`  · profile.mjs now composites this take — presenter.source = ${rel}`);
+  } catch (err) {
+    log(`  ⚠ could not write ${file} — ${err.message}. The take itself is safe at ${latest}`);
+  }
 }

@@ -343,13 +343,68 @@ export function planTour(opts = {}) {
     };
     const leaving = [];
 
-    const emitClicks = (list, { defer = true, arrivalId = arrival?.id } = {}) => {
+    // Both paths below hand out `-back-` ids, so the counter is shared: a
+    // screen with a link AND a second button press must not name two returns
+    // the same, or `needs` points at whichever one came last.
+    let backs = 0;
+    // A silent reload of the screen this block belongs to. Returns its id, so
+    // the press that follows can say it depends on it.
+    const emitReturn = () => {
+      backs += 1;
+      const id = `${n}-back-${backs}`;
+      out.push({
+        id,
+        chapter: screen.name,
+        caption: screen.name,
+        action: 'goto',
+        url: screen.url,
+        hold: 1.6,
+        position: 'bottom',
+        // Silent. This is plumbing, and it inherits the screen's name as its
+        // caption — which the narrator then reads aloud over a 1.6s reload.
+        // "Build fast, responsive sites with Bootstrap" ran 0.37s past its
+        // window even at 1.35x. The caption stays: it re-announces where the
+        // video has landed, and costs no time to read.
+        narration: false,
+        // Above the press it exists for, so fit never keeps the press and drops
+        // the arrival — `needs` carries that too, and both say the same thing.
+        weight: 45 - i - k,
+      });
+      return id;
+    };
+
+    // `returnBetween` puts a reload between siblings that are anchored to the
+    // SAME probe. The href rule below catches a link; it cannot catch a
+    // <button> that navigates by script, because there is no href to read. A
+    // tour of Devin planned three on one screen — "Continue with GitHub" left
+    // for an OAuth page and the two behind it failed with "nothing matches
+    // button.relative", controls that exist, on the page just abandoned.
+    //
+    // Guessing which buttons navigate is exactly what the href rule refuses to
+    // do, and the invariant needs no guess: arrival guarantees the probed
+    // screen is up for the FIRST press only.
+    //
+    // Between, not after. A lone press is the common case on most screens and
+    // has never been seen to strand a block, so it does not pay 1.6s for a
+    // reload nobody needs. A link keeps its trailing return — that rule is
+    // about leaving the block on its own screen, and it is not weakened here.
+    const emitClicks = (list, { defer = true, arrivalId = arrival?.id, returnBetween = false } = {}) => {
       if (defer) {
         const stay = [];
         for (const b of list) (leavesPage(b) ? leaving : stay).push(b);
         list = stay;
       }
-      for (const button of list) {
+      let from = arrivalId;
+      for (const [index, button] of list.entries()) {
+        // Nothing to go back to: a screen reached by pressing through a flow
+        // has no URL of its own. Same answer the link path gives — press the
+        // first, and name the rest rather than filming beats that can only fail.
+        if (returnBetween && index > 0 && !screen.url) {
+          notes.push(`not pressed: "${button.text || button.selector}" is anchored to `
+            + `${screen.name}, and "${list[0].text || list[0].selector}" may have left it — `
+            + 'which has no URL of its own to come back to');
+          continue;
+        }
         k += 1;
         const click = anchored(button, {
           id: k === 1 ? `${n}-do` : `${n}-do-${k}`,
@@ -362,7 +417,7 @@ export function planTour(opts = {}) {
         });
         if (!click) continue;
         click.label = button.text || click.selector;
-        if (arrivalId) click.needs = arrivalId;
+        if (from) click.needs = from;
         pressLabels.add(bareLabel(button.text || '').toLowerCase());
         const place = placeOf(button);
         if (place) pressedAt.add(place);
@@ -377,6 +432,7 @@ export function planTour(opts = {}) {
           ...(AGENT_WORK.test(bareLabel(button.text || ''))
             ? { timeout: AGENT_RESULT_TIMEOUT } : {}),
         }));
+        if (returnBetween && screen.url && index < list.length - 1) from = emitReturn();
       }
     };
 
@@ -411,7 +467,11 @@ export function planTour(opts = {}) {
     }
     emitClicks(starters);
     if (isWorkSurface(probe)) emitType(true);
-    emitClicks(rest);
+    // The one list of siblings that is state-free: several ordinary buttons on
+    // one screen, in ranking order. Openers, commits, starters and teardowns
+    // are arcs — open → type → save is three beats that share the state a
+    // reload would throw away — so they are emitted without returns.
+    emitClicks(rest, { returnBetween: true });
     if (isWorkSurface(probe)) {
       const scrollable = (probe?.scrollables || [])[0];
       if (scrollable?.selector) {
@@ -467,25 +527,7 @@ export function planTour(opts = {}) {
       }
       emitClicks([button], { defer: false, arrivalId: returned || arrival?.id });
       if (!screen.url) return;
-      returned = `${n}-back-${index + 1}`;
-      out.push({
-        id: returned,
-        chapter: screen.name,
-        caption: screen.name,
-        action: 'goto',
-        url: screen.url,
-        hold: 1.6,
-        position: 'bottom',
-        // Silent. This is plumbing, and it inherits the screen's name as its
-        // caption — which the narrator then reads aloud over a 1.6s reload.
-        // "Build fast, responsive sites with Bootstrap" ran 0.37s past its
-        // window even at 1.35x. The caption stays: it re-announces where the
-        // video has landed, and costs no time to read.
-        narration: false,
-        // Above the press it exists for, so fit never keeps the press and drops
-        // the arrival — `needs` carries that too, and both say the same thing.
-        weight: 45 - i - k,
-      });
+      returned = emitReturn();
     });
     return out;
   };

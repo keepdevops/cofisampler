@@ -20,6 +20,7 @@ import { describe } from './agent-strategy.mjs';
 import { parseLlmUrl, parseLlmModel } from './llm/config.mjs';
 import { parseAppUrl } from './app-url.mjs';
 import { vetOption } from './server-run.mjs';
+import { checkProfileName } from './profile-name.mjs';
 
 /**
  * Every registered application, with what its video amounts to.
@@ -92,6 +93,13 @@ export async function appsRoute(req, url, ctx) {
     // the driver spec, the scaffolded video.url, and the profile NAME, which
     // is `new URL(...).hostname` and comes out empty for a scheme-less host.
     body.url = parseAppUrl(body.url);
+    // Before the probe, because this is the one thing that can be wrong without
+    // the app being up — and because the name becomes the directory scaffolded
+    // below. A typed name used to go straight through, so `profiles/grok
+    // movies/` was created and only the first tour's recall() found out.
+    if (body.name !== undefined && body.name !== null && body.name !== '') {
+      checkProfileName(body.name, 'connect');
+    }
     const chosen = driverFromConnect(body);
     // A native app has no hostname worth naming a profile after — 127.0.0.1
     // became the title card "127-0-0-1" over a JSON dump. Look at it already

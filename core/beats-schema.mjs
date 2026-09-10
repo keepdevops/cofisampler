@@ -127,6 +127,7 @@ export const ACTIONS = {
     expect: sel('confirm the click landed by waiting for this'),
     timeout: secs('how long to wait for `expect`'),
     enableTimeout: secs('how long to wait for a disabled control to enable'),
+    appearTimeout: secs('how long to wait for the control to render (default 5)'),
     glideMs: num('cursor travel time in milliseconds'),
     optional: bool('skip instead of failing when the control is not on this screen'),
   },
