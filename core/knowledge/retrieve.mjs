@@ -157,14 +157,18 @@ export const MIN_SCORE = 0.05;
  *
  * @param idx   from index()
  * @param text  a label, heading or question — whatever the caller holds
- * @param opts { k = 5, kind, min = MIN_SCORE } — kind narrows to one sort of
- *   record; min is the noise floor, 0 to take everything that scored at all
+ * @param opts { k = 5, kind, kinds, min = MIN_SCORE } — kind narrows to one sort
+ *   of record; kinds is an allowlist of several; min is the noise floor, 0 to
+ *   take everything that scored at all
  * @returns [{ ...record, score }] — never longer than k, never below min
  */
 export function query(idx, text, opts = {}) {
   const k = Number.isFinite(opts.k) ? opts.k : 5;
   const min = Number.isFinite(opts.min) ? opts.min : MIN_SCORE;
-  const docs = (idx?.docs || []).filter((d) => !opts.kind || d.record?.kind === opts.kind);
+  const allow = opts.kinds
+    ? new Set(opts.kinds)
+    : (opts.kind ? new Set([opts.kind]) : null);
+  const docs = (idx?.docs || []).filter((d) => !allow || allow.has(d.record?.kind));
   const terms = tokenise(text);
   if (docs.length === 0 || (terms.length === 0 && !String(text ?? '').trim())) return [];
 
@@ -197,4 +201,14 @@ export function query(idx, text, opts = {}) {
     .sort((a, b) => (b.score - a.score) || (a.i - b.i))
     .slice(0, k)
     .map(({ i, ...hit }) => hit);
+}
+
+/** Phrase-only lookup over an index built from recordsFrom. */
+export function queryPhrases(idx, text, opts = {}) {
+  return query(idx, text, { ...opts, kinds: ['phrase'] });
+}
+
+/** Claim-only lookup. */
+export function queryClaims(idx, text, opts = {}) {
+  return query(idx, text, { ...opts, kinds: ['claim'] });
 }

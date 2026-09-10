@@ -1,6 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 import { composeScript, chapterScreens, flowOf } from './script-command.mjs';
+import { rememberDialogue } from './dialogue-memory.mjs';
 
 const probe = {
   url: 'http://localhost:3000/',
@@ -61,6 +65,22 @@ test('the writer is handed the flow and every beat chaptered', async () => {
   assert.deepEqual(out.flow, ['Home', 'Orchestrator']);
   assert.deepEqual(calls[0].flow, ['Home', 'Orchestrator']);
   assert.equal(calls[0].plan.every((b) => b.chapter), true);
+});
+
+test('dialogue memory pack is passed to the writer when profileName is set', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'cofisample-script-mem-'));
+  try {
+    rememberDialogue('cofi-mem', [
+      { text: 'Everything lives under Projects', kind: 'narration' },
+    ], { dir });
+    const { writer, calls } = stubWriter(() => ({ lines: [] }));
+    await composeScript({
+      probe, beats, writer, name: 'Cofi', profileName: 'cofi-mem', learnedDir: dir,
+    });
+    assert.ok(calls[0].avoid.some((t) => /projects/i.test(t)));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('the chapter default lands on the beats even with no LLM', async () => {

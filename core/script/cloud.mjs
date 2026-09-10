@@ -153,6 +153,36 @@ function flowLine(flow) {
   return ['', `FLOW (the screens this video walks, in order): ${names.join(' → ')}`];
 }
 
+/** Mid/long-term dialogue memory for the prompt. */
+function memoryLines(opts) {
+  const blocks = [];
+  const avoid = (opts.avoid || []).filter(Boolean);
+  const claims = (opts.claims || []).filter(Boolean);
+  const stockBan = (opts.stockBan || []).filter(Boolean);
+  if (avoid.length) {
+    blocks.push(
+      '',
+      'AVOID THESE PHRASES (already used in earlier scripts of this app — do not reuse):',
+      ...avoid.map((t) => `- ${t}`),
+    );
+  }
+  if (claims.length) {
+    blocks.push(
+      '',
+      'ALREADY CLAIMED (do not contradict; do not restate as if new):',
+      ...claims.map((t) => `- ${t}`),
+    );
+  }
+  if (stockBan.length) {
+    blocks.push(
+      '',
+      'STOCK BANS (cross-app boilerplate — never use these stems):',
+      ...stockBan.map((t) => `- ${t}`),
+    );
+  }
+  return blocks;
+}
+
 /**
  * The second pass, when lines came back over their word budget.
  *
@@ -213,6 +243,7 @@ export async function write(opts = {}) {
     ] : []),
     ...helpLine(opts.appHelp),
     ...flowLine(opts.flow),
+    ...memoryLines(opts),
     '',
     'PLAN (beats already recorded, in order):',
     JSON.stringify(opts.plan ?? [], null, 2),

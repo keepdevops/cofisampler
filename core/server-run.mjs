@@ -69,6 +69,10 @@ export const STAGES = {
   // Both rewrite beats.json (keeping a .bak), which is why neither is part of
   // `build` — see cli.mjs.
   script: { argv: ['script'], opts: ['writer', 'llm', 'llm-url', 'llm-model', 'settle', 'dry-run'] },
+  voiceover: {
+    argv: ['voiceover'],
+    opts: ['writer', 'llm', 'llm-url', 'llm-model', 'settle', 'dry-run', 'speak', 'save'],
+  },
   fit: { argv: ['fit'], opts: ['target', 'dry-run'] },
   // Revoice an existing cut in new provider/voice/rate choices. Wipe and
   // re-narrate without re-capturing or re-rendering. `save` tells the CLI to
@@ -185,6 +189,7 @@ export const OPTIONS = {
   // comment on the `revoice` stage above) — a boolean, so a truthy string is
   // refused rather than read as consent to edit a file the panel never named.
   save: bool('save'),
+  speak: bool('speak'),
   // Whether to also encode hero.webm and hero.av1.webm, not only hero.mp4 —
   // see the comment on the `revoice` stage above.
   all: bool('all'),

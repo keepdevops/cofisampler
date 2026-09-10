@@ -24,6 +24,9 @@ import { resolveWriter } from './script/index.mjs';
 import { applyScript, beatPlan } from './script/apply.mjs';
 import { overBudget, spokenWords } from './word-budget.mjs';
 import { llmConfigFrom, llmEngineFrom } from './llm/config.mjs';
+import {
+  recallDialogue, rememberDialogue, stripEchoNarration,
+} from './dialogue-memory.mjs';
 
 export const BACKUP_SUFFIX = '.bak';
 
@@ -138,6 +141,14 @@ export async function composeScript(opts = {}) {
   // this the writer sees only the screen it started on and stamps that screen's
   // words across the whole video — every scene captioned "Invoices" because the
   // home page's h1 said so. Keyed by chapter, which is already the screen name.
+  // Mid/long-term dialogue memory for this profile. Absence of a store is fine
+  // (empty pack). Corrupt phrases/claims throw from loadLearned — fail loudly.
+  const learnedName = opts.profileName || null;
+  const learnedOpts = opts.learnedDir ? { dir: opts.learnedDir } : {};
+  const pack = learnedName
+    ? recallDialogue(learnedName, learnedOpts)
+    : { avoid: opts.avoid || [], claims: opts.claims || [], stockBan: opts.stockBan || [] };
+
   const ctx = {
     digest,
     digests: opts.digests || null,
@@ -147,6 +158,9 @@ export async function composeScript(opts = {}) {
     // writer is resolved rather than to the cloud one only: the offline writer is
     // the default, and it is the one whose lines are thinnest without it.
     appHelp: opts.appHelp || null,
+    avoid: pack.avoid,
+    claims: pack.claims,
+    stockBan: pack.stockBan,
     log,
     llm,
     engine: opts.engine,
@@ -161,13 +175,20 @@ export async function composeScript(opts = {}) {
     : { beats: merged.beats, notes: [], changed: 0 };
   for (const n of repaired.notes) log(`  · ${n}`);
 
+  // Short-term anti-echo across the finished plan (heuristic already does this
+  // inside its pass; cloud relies on the prompt — strip catches both).
+  const stripped = stripEchoNarration(repaired.beats);
+  for (const n of stripped.notes) log(`  · ${n}`);
+
   return {
-    beats: repaired.beats,
-    notes: [...merged.notes, ...repaired.notes],
+    beats: stripped.beats,
+    notes: [...merged.notes, ...repaired.notes, ...stripped.notes],
     changed: merged.changed,
     writer: writer.name,
     digest,
     flow,
+    dialogueLines: stripped.lines,
+    pack,
   };
 }
 
@@ -210,10 +231,13 @@ export async function scriptCommand(opts = {}) {
   });
 
   const before = profile.spec.beats;
+  const learnedDir = flags['learned-dir'] || undefined;
   const out = await composeScript({
     probe, beats: before, name: profile.name, writer: flags.writer, log,
     llm: llmConfigFrom(flags),
     engine: llmEngineFrom(flags),
+    profileName: profile.name,
+    learnedDir,
   });
 
   if (out.changed === 0) {
@@ -238,6 +262,13 @@ export async function scriptCommand(opts = {}) {
 
   writeFileSync(profile.beatsPath,
     `${JSON.stringify({ ...profile.spec, beats: out.beats }, null, 2)}\n`);
+
+  // Mid-term memory only after a successful beats write — never on dry-run.
+  // I/O / corrupt store / bad name throw; do not swallow.
+  rememberDialogue(profile.name, out.dialogueLines || [], {
+    dir: learnedDir,
+    digest: out.digest,
+  });
 
   log(`✓ wrote ${profile.beatsPath}  (previous kept as ${backup})`);
   log('  next:  cofisample build --profile .');

@@ -42,6 +42,8 @@ import { reportUncleanBuild } from './core/capture.mjs';
 import { probeUrl } from './core/probe.mjs';
 import { scaffoldProfile, proposeBeats } from './core/scaffold.mjs';
 import { composeScript, scriptCommand } from './core/script-command.mjs';
+import { voiceoverCommand } from './core/voiceover-command.mjs';
+import { rememberDialogue } from './core/dialogue-memory.mjs';
 import { llmConfigFrom, llmEngineFrom } from './core/llm/config.mjs';
 import { tourCommand, fitCommand, walkFlagsFromProfile } from './core/tour-command.mjs';
 import { agentCommand } from './core/agent-command.mjs';
@@ -268,9 +270,12 @@ async function main() {
         probe: found, beats: proposal.beats, name, writer: flags.writer, log,
         llm: llmConfigFrom(flags),
         engine: llmEngineFrom(flags),
+        profileName: name,
       });
       proposal.beats = written.beats;
       proposal.notes.push(...written.notes);
+      proposal.dialogueLines = written.dialogueLines;
+      proposal.dialogueDigest = written.digest;
     }
     // Awaited BEFORE the object literal: `command: nativeCommand(...)` put a
     // Promise straight into the generated profile, which stringifies to
@@ -288,6 +293,9 @@ async function main() {
       driver: driverSpec(driver, flags,
         { port: config.port || process.env.COFISAMPLE_BRIDGE_PORT }, command),
     });
+    if (proposal.dialogueLines?.length) {
+      rememberDialogue(name, proposal.dialogueLines, { digest: proposal.dialogueDigest });
+    }
     const entry = addApp(out.dir, name);
     log(`\u2713 registered "${entry.name}" \u2014 ${entry.dir}`);
     log('');
@@ -322,6 +330,10 @@ async function main() {
         flags,
         { port: flags['bridge-port'] }),
     });
+
+    if (out.dialogueLines?.length) {
+      rememberDialogue(out.name, out.dialogueLines, { digest: out.dialogueDigest });
+    }
 
     // The written read, beside the video it describes. Never fatal: the profile
     // and beats are the primary artifacts and a failed write of the secondary
@@ -522,6 +534,11 @@ async function main() {
   // would be a surprise of the worst kind.
   if (command === 'script') {
     await scriptCommand({ profile, flags, log });
+    return;
+  }
+
+  if (command === 'voiceover') {
+    await voiceoverCommand({ profile, flags, log });
     return;
   }
 

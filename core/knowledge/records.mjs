@@ -97,5 +97,31 @@ export function recordsFrom(store) {
     });
   }
 
+  for (const [key, rec] of Object.entries(store?.phrases || {})) {
+    if (!rec?.text) continue;
+    out.push({
+      id: `phrase:${key}`,
+      kind: 'phrase',
+      app,
+      text: rec.text,
+      phraseKind: rec.kind ?? 'narration',
+      uses: rec.uses ?? 0,
+      screen: rec.screen ?? null,
+    });
+  }
+
+  for (const [key, rec] of Object.entries(store?.claims || {})) {
+    if (!rec?.text) continue;
+    out.push({
+      id: `claim:${key}`,
+      kind: 'claim',
+      app,
+      text: rec.text,
+      source: rec.source ?? null,
+      uses: rec.uses ?? 0,
+      screen: rec.screen ?? null,
+    });
+  }
+
   return out;
 }

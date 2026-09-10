@@ -127,6 +127,22 @@ export const COMMANDS = {
       'dry-run': { type: 'boolean', doc: 'print the rewrite without saving it' },
     },
   },
+  voiceover: {
+    group: 'pipeline',
+    summary: 'draft narration beat-by-beat with short/mid/long dialogue memory',
+    flags: {
+      profile: PROFILE,
+      url: { type: 'url', arg: 'URL', doc: "override the profile's video.url" },
+      writer: { arg: 'W', doc: 'dialogue writer: heuristic, cloud, or auto' },
+      llm: LLM_ENGINE,
+      'llm-url': LLM_URL,
+      'llm-model': LLM_MODEL,
+      settle: { type: 'number', arg: 'N', doc: 'seconds to let the app render first (default 1.5)' },
+      'dry-run': { type: 'boolean', doc: 'print lines; do not remember or save' },
+      speak: { type: 'boolean', doc: 'note that TTS preview is via narrate after --save' },
+      save: { type: 'boolean', doc: 'write accepted narrations into beats.json (keeps .bak)' },
+    },
+  },
   fit: {
     group: 'pipeline',
     summary: 'make an existing video longer or shorter, without re-recording',

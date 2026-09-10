@@ -16,6 +16,10 @@
  * given confident sentences about nothing.
  */
 
+import {
+  createWorkingSet, noteLine, echoes, phraseKey,
+} from '../dialogue-memory.mjs';
+
 export const name = 'heuristic';
 
 export function available() {
@@ -336,10 +340,12 @@ export async function write(opts = {}) {
   // but the headings a beat talks about must come from the screen it is on.
   const perScreen = opts.digests || {};
   const lines = [];
-  // A tour's home screen supplies the pitch to the opening card AND to the
-  // first screen's beat, which lands as the same sentence twice, five seconds
-  // apart. Saying a line once is the floor for sounding written.
-  const said = new Set();
+  // Short-term memory for this write. Mid-term avoid/stockBan from dialogue
+  // memory are seeded so a re-script does not reopen with the same lines.
+  const ws = createWorkingSet();
+  for (const prior of [...(opts.avoid || []), ...(opts.stockBan || [])]) {
+    if (prior) noteLine(ws, { text: String(prior), kind: 'narration' });
+  }
 
   plan.forEach((beat, i) => {
     const local = perScreen[beat.chapter] || d;
@@ -359,18 +365,10 @@ export async function write(opts = {}) {
     });
 
     if (typeof patch.narration === 'string') {
-      // Containment, not equality. The opening card says "Ledgerly. Close your
-      // books without a spreadsheet." and the first screen says "Close your
-      // books without a spreadsheet." — different strings, same sentence, and
-      // an equality check hears them as two lines.
-      const key = patch.narration.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ')
-        .replace(/\s+/g, ' ').trim();
-      const echo = [...said].some((prior) => prior.includes(key) || key.includes(prior));
-      // Dropping it is right rather than paraphrasing: with no narration the
-      // beat speaks its caption (see subtitles.mjs spokenText), which is the
-      // screen's name — short, accurate, and not a repeat.
-      if (echo) delete patch.narration;
-      else said.add(key);
+      // Containment / trigram via dialogue-memory.echoes — same spirit as the
+      // old said Set. Dropping beats caption (subtitles.mjs spokenText).
+      if (echoes(ws, patch.narration)) delete patch.narration;
+      else noteLine(ws, { text: patch.narration, kind: 'narration', beatId: beat.id });
     }
     // A beat's window sets how much can be said in it. Trimming to whole
     // sentences first keeps the line a line; only a budget too small for even
@@ -378,6 +376,9 @@ export async function write(opts = {}) {
     if (typeof patch.narration === 'string' && Number.isFinite(Number(beat.words))) {
       patch.narration = toBudget(patch.narration, Number(beat.words));
       if (!patch.narration) delete patch.narration;
+    }
+    if (typeof patch.caption === 'string' && phraseKey(patch.caption)) {
+      noteLine(ws, { text: patch.caption, kind: 'caption', beatId: beat.id });
     }
     if (Object.keys(patch).length > 0) lines.push({ id: beat.id, ...patch });
   });

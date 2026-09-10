@@ -297,6 +297,8 @@ export async function tourCommand(opts = {}) {
   }
 
   // Dialogue LAST, and to the budgets the fit produced.
+  let dialogueLines = null;
+  let dialogueDigest = null;
   if (flags.writer) {
     try {
       const written = await composeScript({
@@ -309,10 +311,13 @@ export async function tourCommand(opts = {}) {
         budgets: budgets(beats, pacing),
         digests: Object.fromEntries(screens.map((s) => [s.name, s.digest])),
         appHelp: help?.text || null,
+        profileName: name,
         log,
       });
       beats = written.beats;
       notes.push(...written.notes);
+      dialogueLines = written.dialogueLines || null;
+      dialogueDigest = written.digest || null;
     } catch (err) {
       const msg = String(err.message || err).split('\n')[0];
       log(`  · dialogue skipped — ${msg}`);
@@ -327,6 +332,8 @@ export async function tourCommand(opts = {}) {
   return {
     beats, notes, screens, pacing, name, title: productTitle, dropped,
     seconds: estimate(beats, pacing).seconds,
+    dialogueLines,
+    dialogueDigest,
     // The written read of the site, from data the walk already collected and
     // the planner discards. Returned rather than written here for the same
     // reason the profile is: cli.mjs owns the filesystem, and this stays

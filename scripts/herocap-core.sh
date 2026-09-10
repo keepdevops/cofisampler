@@ -222,6 +222,7 @@ Change the cut without re-recording:
                       lightest beats — 45, 1:30, 2m
   revoice             swap the narration voice and re-render — no re-capture
   script              re-read the app and rewrite every caption and narration
+  voiceover           draft narration beat-by-beat with dialogue memory
   present             play the finished cut fullscreen and record you narrating
 
 Connect an application (no profile needed):

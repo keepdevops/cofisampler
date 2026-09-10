@@ -281,6 +281,7 @@ Change the cut without re-recording:
   fit --target LEN    make it shorter or longer: squeezes holds, then drops the
                       lightest beats — 45, 1:30, 2m
   script              re-read the app and rewrite every caption and narration
+  voiceover           draft narration beat-by-beat with dialogue memory
   present             play the finished cut fullscreen and record you narrating
 
 Connect an application (no profile needed):

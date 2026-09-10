@@ -29,11 +29,23 @@ const STORE = {
       text: 'def main():\n    pass\n', seen: 1,
     },
   },
+  phrases: {
+    'everything lives under projects': {
+      text: 'Everything lives under Projects', kind: 'narration', uses: 2,
+    },
+  },
+  claims: {
+    'deploy starts a swarm': {
+      text: 'Deploy starts a swarm', source: 'help', uses: 1,
+    },
+  },
 };
 
 test('every section becomes records, tagged by kind', () => {
   const kinds = new Set(recordsFrom(STORE).map((r) => r.kind));
-  assert.deepEqual([...kinds].sort(), ['anchor', 'beat', 'control', 'flow', 'sample', 'screen']);
+  assert.deepEqual([...kinds].sort(), [
+    'anchor', 'beat', 'claim', 'control', 'flow', 'phrase', 'sample', 'screen',
+  ]);
 });
 
 test('a record carries the evidence a caller has to act on', () => {
