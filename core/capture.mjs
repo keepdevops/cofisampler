@@ -22,7 +22,8 @@ import { join } from 'node:path';
 import { launchRecorder } from './browser.mjs';
 import { installCursor } from './cursor.mjs';
 import { resolveActions } from '../actions/builtin.mjs';
-import { collectCopy } from './evidence.mjs';
+import { collectCopy, digestEvidence } from './evidence.mjs';
+import { createEffectRecorder, writeEffects } from './capture-effects.mjs';
 import { collectControls } from './probe-controls.mjs';
 import { collectorArgs } from './descriptor.mjs';
 import { offeredControls } from './repair.mjs';
@@ -118,12 +119,28 @@ export async function runCapture(profile, opts = {}) {
   // not on anything worth watching) as { from, to, reason } in recording
   // seconds. degap.mjs cuts them and re-times every beat, so no action here has
   // to shorten a wait for the sake of the edit.
-  const timeline = { video, profile: profile.name, beats: [], gaps: [], failures: [] };
+  // One id for this take, stamped on timeline.json AND effects.json, so
+  // `script --from-take` can refuse effects left over from a different take.
+  const run = new Date().toISOString();
+  const timeline = { video, profile: profile.name, run, beats: [], gaps: [], failures: [] };
   const cursor = { x: video.width / 2, y: video.height / 2 };
   const since = () => (Date.now() - startedAt) / 1000;
   // Scratch shared across beats, for a handoff one beat sets up for a later one
   // — e.g. arming a response watcher BEFORE the click that triggers it.
   const state = {};
+  const effects = createEffectRecorder({
+    read: async () => digestEvidence({
+      url: page.url(),
+      copy: await page.evaluate(collectCopy, pageHelpers()),
+      ...(await page.evaluate(collectControls, collectorArgs({ maxPerKind: 20 }))),
+    }),
+    wait: (ms) => page.waitForTimeout(ms),
+    settleMs: Math.round((pacing?.settle ?? 0.45) * 1000),
+    since,
+    gaps: timeline.gaps,
+    log,
+    run,
+  });
 
   // Write the timeline after EVERY beat, not only at the end. A capture is a
   // multi-minute process; if it is killed (a signal, a closed terminal, an
@@ -134,6 +151,7 @@ export async function runCapture(profile, opts = {}) {
   const flush = () => {
     try {
       writeFileSync(timelinePath, `${JSON.stringify(timeline, null, 2)}\n`);
+      writeEffects(out, effects.file, log);
     } catch (err) {
       log(`  ⚠ could not write ${timelinePath}: ${err.message}`);
     }
@@ -200,6 +218,8 @@ export async function runCapture(profile, opts = {}) {
 
     for (let i = 0; i < beats.length; i++) {
       const beat = beats[i];
+      // Before `start`: the read is dead air between beats, not this beat's slot.
+      await effects.before(beat);
       const start = since();
       let error = null;
       log(`▸ ${beat.id}  (${beat.action})`);
@@ -281,6 +301,7 @@ export async function runCapture(profile, opts = {}) {
       }
 
       timeline.beats.push(timelineBeat(beat, { start, end: since(), box, fromBox, toBox, error }));
+      await effects.after(beat);
       flush();
     }
 

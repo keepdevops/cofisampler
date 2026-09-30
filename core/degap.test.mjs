@@ -97,3 +97,8 @@ test('no gaps means no changes', () => {
   assert.equal(g.length, 0);
   assert.equal(shiftTime(50, g), 50);
 });
+
+test('retime keeps the run id, which effects.json is checked against', () => {
+  const tl = { run: 'r1', beats: [{ id: 'a', start: 0, end: 2 }], duration: 2 };
+  assert.equal(retime(tl, [{ from: 0.5, to: 1 }]).run, 'r1');
+});
