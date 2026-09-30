@@ -21,6 +21,7 @@
 
 ## Global Constraints
 
+- Labels are split **by position**, never by word lists: "Verb [modifiers] Noun"; pure-number words dropped; navigation verb is `open`. No NLP dependency.
 - Caption soft limit 52 chars, hard 72 (`core/script/apply.mjs` — unchanged).
 - A `--from-take` rewrite may write only `caption`, `narration`, `chapter`; `typeText` is refused.
 - Hand-edit sidecar: `profiles/<p>/dialogue.generated.json`, `{ [beatId]: { caption, narration, chapter } }` of 12-hex-char sha256 hashes.
@@ -39,7 +40,9 @@
 2. **A field that was absent before** (no narration, falls back to caption) is free to fill — it is not a hand edit, nothing human is lost → pinned in Task 4 (`absent prior field is writable`).
 3. **Capture killed mid-take** must leave `effects.json` and `timeline.json` agreeing on `run` → pinned in Task 5 (effects flushed with the timeline; recorder file stamped with run from construction).
 4. **A partial capture (`capture --only`)** then `--from-take` → refuse naming the unfilmed beats, not narrate half a video → pinned in Task 6.
-5. **Emoji-decorated press labels** (`"🚀 Launch Agent Swarm"`) must yield verb `launch`, not `🚀` → pinned in Task 9.
+5. **Emoji-decorated press labels** (`"🚀 Launch Agent Swarm"`) must yield verb `launch`, noun `swarm`, modifiers `['agent']` — not verb `🚀` → pinned in Task 9.
+
+Also watched (pinned, lower risk): two unrelated items swapping in one beat must not pair as a state change unless they share a word (Task 1, `unrelated items do not pair`); "Agent 3" must merge with "Agent 4" as noun `agent` (Task 9).
 
 ---
 
@@ -82,7 +85,7 @@
   - `EFFECT_KINDS: string[]` = `['headings','buttons','tabs','nav']`
   - `shapeKey(s: string): string`
   - `pathOf(url: string): string`
-  - `diffDigests(before: object, after: object, noisePair?: [object, object] | null): Effect | null` where `Effect = { appeared?: {[kind]: string[]}, disappeared?: {[kind]: string[]}, counts?: {[label]: 'a→b'}, text?: string[], url?: { from, to } }`
+  - `diffDigests(before: object, after: object, noisePair?: [object, object] | null): Effect | null` where `Effect = { appeared?: {[kind]: string[]}, disappeared?: {[kind]: string[]}, counts?: {[label]: 'a→b'}, states?: {[label]: 'a→b'}, text?: string[], url?: { from, to } }`
   - `effectWords(effect: Effect | null): string`
 
 - [ ] **Step 1: Write the failing tests**
@@ -118,6 +121,28 @@ test('a button that goes away is reported under disappeared.buttons', () => {
 test('a number changing inside the same label is a count, not add+remove', () => {
   const after = { ...base, headings: ['Agents (3)', 'Graph'] };
   assert.deepEqual(diffDigests(base, after), { counts: { Agents: '2→3' } });
+});
+
+test('a changed modifier on a kept noun is a state change', () => {
+  assert.deepEqual(
+    diffDigests({ headings: ['Agent 1 · Idle'] }, { headings: ['Agent 1 · Running'] }),
+    { states: { 'Agent 1': 'Idle→Running' } });
+});
+
+test('a toggle label is a state change on what it toggles', () => {
+  assert.deepEqual(
+    diffDigests({ buttons: ['Enable sync'] }, { buttons: ['Disable sync'] }),
+    { states: { sync: 'Enable→Disable' } });
+});
+
+test('unrelated items do not pair as a state', () => {
+  assert.deepEqual(diffDigests({ headings: ['Graph'] }, { headings: ['Run log'] }),
+    { appeared: { headings: ['Run log'] }, disappeared: { headings: ['Graph'] } });
+});
+
+test('a digits-only difference stays a count, never a state', () => {
+  assert.deepEqual(diffDigests({ headings: ['Agent 1 · Idle'] }, { headings: ['Agent 2 · Idle'] }),
+    { counts: { 'Agent · Idle': '1→2' } });
 });
 
 test('a url change is reported from→to', () => {
@@ -164,6 +189,7 @@ test('effectWords says what changed in plain words', () => {
   assert.equal(effectWords(e),
     'shows Run log; Agents 2→3; says "Swarm running."; goes to /runs');
   assert.equal(effectWords(null), 'nothing visible changed');
+  assert.equal(effectWords({ states: { 'Agent 1': 'Idle→Running' } }), 'Agent 1 Idle→Running');
 });
 ```
 
@@ -195,6 +221,15 @@ Expected: FAIL — `Cannot find module './effect.mjs'`.
  * anything that moved between those two reads is noise, compared by SHAPE —
  * digits collapsed — because a clock never shows the same value twice and an
  * exact-match noise list would never match it.
+ *
+ * ── Counts and states ─────────────────────────────────────────────────────
+ *
+ * An item that went and an item that came are often ONE item that changed.
+ * Digits only ("Agents (2)" → "Agents (3)") is a count. Same words around one
+ * changed run of at most two words ("Agent 1 · Idle" → "Agent 1 · Running",
+ * "Enable sync" → "Disable sync") is a state: the noun stayed and its modifier
+ * moved. Found by position, not by a list of status words — a list would be one
+ * product's vocabulary wearing a general rule's clothes.
  */
 
 export const EFFECT_KINDS = ['headings', 'buttons', 'tabs', 'nav'];
@@ -216,6 +251,27 @@ const list = (d, k) => (Array.isArray(d?.[k]) ? d[k].map(String) : []);
 const nums = (s) => (String(s).match(/\d+/g) || []).join(',');
 /** "Agents (3)" → "Agents": the label a count belongs to. */
 const countLabel = (s) => String(s).replace(/[([]?\d+[)\]]?/g, '').replace(/\s+/g, ' ').trim() || String(s);
+
+const words = (s) => String(s).split(/[\s·|:–—/]+/).filter(Boolean);
+
+/**
+ * The same thing with one modifier changed, or null. Shared words either side
+ * of one differing run; the run is at most two words on each side, and at
+ * least one word is shared — otherwise "Graph" → "Run log" would be a "state".
+ */
+function statePair(a, b) {
+  const x = words(a);
+  const y = words(b);
+  let i = 0;
+  while (i < x.length && i < y.length && x[i] === y[i]) i += 1;
+  let j = 0;
+  while (j < x.length - i && j < y.length - i && x[x.length - 1 - j] === y[y.length - 1 - j]) j += 1;
+  const from = x.slice(i, x.length - j);
+  const to = y.slice(i, y.length - j);
+  const shared = [...x.slice(0, i), ...x.slice(x.length - j)];
+  if (!shared.length || !from.length || !to.length || from.length > 2 || to.length > 2) return null;
+  return { label: shared.join(' '), from: from.join(' '), to: to.join(' ') };
+}
 
 /** Every shape that moved between two reads of an untouched page. */
 function changedShapes(pair) {
@@ -248,6 +304,7 @@ export function diffDigests(before = {}, after = {}, noisePair = null) {
   const appeared = {};
   const disappeared = {};
   const counts = {};
+  const states = {};
 
   for (const k of EFFECT_KINDS) {
     const was = list(before, k);
@@ -263,6 +320,17 @@ export function diffDigests(before = {}, after = {}, noisePair = null) {
       gone = gone.filter((x) => x !== g);
       came = came.filter((x) => x !== c);
       if (!quiet.has(shapeKey(c))) counts[countLabel(c)] = `${nums(g)}→${nums(c)}`;
+    }
+    // Then states: counts first, so a number changing is never read as a word.
+    for (const c of [...came]) {
+      const g = gone.find((x) => statePair(x, c));
+      if (!g) continue;
+      const pair = statePair(g, c);
+      gone = gone.filter((x) => x !== g);
+      came = came.filter((x) => x !== c);
+      if (pair && !quiet.has(shapeKey(c)) && !quiet.has(shapeKey(g))) {
+        states[pair.label] = `${pair.from}→${pair.to}`;
+      }
     }
     gone = gone.filter((x) => !quiet.has(shapeKey(x)));
     came = came.filter((x) => !quiet.has(shapeKey(x)));
@@ -282,6 +350,7 @@ export function diffDigests(before = {}, after = {}, noisePair = null) {
   if (Object.keys(appeared).length) out.appeared = appeared;
   if (Object.keys(disappeared).length) out.disappeared = disappeared;
   if (Object.keys(counts).length) out.counts = counts;
+  if (Object.keys(states).length) out.states = states;
   if (text.length) out.text = text;
   if (url) out.url = url;
   return Object.keys(out).length ? out : null;
@@ -295,6 +364,7 @@ export function effectWords(effect) {
   const parts = [];
   if (flat(effect.appeared).length) parts.push(`shows ${flat(effect.appeared).join(', ')}`);
   for (const [label, move] of Object.entries(effect.counts || {})) parts.push(`${label} ${move}`);
+  for (const [label, move] of Object.entries(effect.states || {})) parts.push(`${label} ${move}`);
   if (effect.text?.length) parts.push(`says ${effect.text.map((t) => `"${t}"`).join(' ')}`);
   if (effect.url) parts.push(`goes to ${pathOf(effect.url.to)}`);
   if (flat(effect.disappeared).length) parts.push(`hides ${flat(effect.disappeared).join(', ')}`);
@@ -305,7 +375,7 @@ export function effectWords(effect) {
 - [ ] **Step 4: Run to verify pass**
 
 Run: `node --test core/effect.test.mjs`
-Expected: PASS, 11 tests.
+Expected: PASS, 15 tests.
 
 - [ ] **Step 5: Commit**
 
@@ -1261,6 +1331,11 @@ test('appeared things are named, three at most', () => {
   assert.equal(out.narration, 'Launch brings up Run log, Agent 1, Agent 2.');
 });
 
+test('a state change says what the thing became', () => {
+  assert.equal(effectLine({ target: 'Launch', effect: { states: { 'Agent 1': 'Idle→Running' } } }).narration,
+    'Launch turns Agent 1 from Idle to Running.');
+});
+
 test('no effect, or a null one, claims nothing', () => {
   assert.deepEqual(effectLine({ target: 'Refresh', effect: null }), {});
   assert.deepEqual(effectLine({ target: 'Refresh' }), {});
@@ -1298,6 +1373,7 @@ test('the system prompt tells the model to narrate effects and claim nothing on 
   const { SYSTEM } = await import('./cloud.mjs');
   assert.match(SYSTEM, /"effect"/);
   assert.match(SYSTEM, /null.*claim no outcome/s);
+  assert.match(SYSTEM, /"states"/);
 });
 ```
 
@@ -1332,10 +1408,14 @@ export function effectLine(beat = {}) {
   const who = String(beat.target || 'It').trim();
   const shown = EFFECT_KINDS.flatMap((k) => e.appeared?.[k] || []).slice(0, 3);
   const [label, move] = Object.entries(e.counts || {})[0] || [];
+  const [thing, change] = Object.entries(e.states || {})[0] || [];
   let line = null;
   if (label) {
     const [from, to] = String(move).split('→');
     line = `${who} takes ${label} from ${from} to ${to}`;
+  } else if (thing) {
+    const [from, to] = String(change).split('→');
+    line = `${who} turns ${thing} from ${from} to ${to}`;
   } else if (shown.length) {
     line = `${who} brings up ${shown.join(', ')}`;
   } else if (e.text?.length) {
@@ -1366,7 +1446,8 @@ In `core/script/cloud.mjs` change `const SYSTEM =` to `export const SYSTEM =` an
 7. A plan entry may carry "effect" — what the page actually showed after that
    beat ran, measured on the recording. When it is present, the narration says
    what the effect shows, in the application's own words: cause, then the
-   effect. When "effect" is null, the beat changed nothing visible: claim no
+   effect. "states" is a thing whose condition changed ("Agent 1":
+   "Idle→Running") — say what it became. When "effect" is null, the beat changed nothing visible: claim no
    outcome for it, and describe only what was pressed.
 ```
 
@@ -1713,8 +1794,8 @@ git commit -m "script --from-take: rewrite dialogue from the filmed effects, kee
 **Interfaces:**
 - Consumes: `bareLabel` (`core/refusals.mjs:289`); `loadLearned`, `saveLearned` (`core/learned-store.mjs`); `diffDigests`, `effectWords` (Task 1); `chapterScreens`.
 - Produces:
-  - `Capability = { id, verb, object, where, needs, effect, source: 'explore'|'take', evidence: { beatId?, screen, run }, seen, lastSeen }`
-  - `splitLabel(label): { verb, object }`
+  - `Capability = { id, verb, noun, modifiers, variants, object, where, needs, effect, source: 'explore'|'take', evidence: { beatId?, screen, run }, seen, lastSeen }`
+  - `parseLabel(label, { press?: boolean }): { verb: string|null, noun: string|null, modifiers: string[], object: string }`
   - `fromNavigation(screen: { name, text?, from?, effect? }, run): Capability`
   - `fromEffect(beat, effect, run): Capability | null`
   - `capabilitiesFromTake(beats, effectsFile): Capability[]`
@@ -1732,20 +1813,34 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import {
-  splitLabel, fromNavigation, fromEffect, capabilitiesFromTake, mergeCapabilities, rememberCapabilities,
+  parseLabel, fromNavigation, fromEffect, capabilitiesFromTake, mergeCapabilities, rememberCapabilities,
 } from './capability.mjs';
 import { loadLearned } from './learned-store.mjs';
 
 const RUN = '2026-09-30T10:00:00.000Z';
 
-test('emoji-decorated labels still yield the verb', () => {
-  assert.deepEqual(splitLabel('🚀 Launch Agent Swarm'), { verb: 'launch', object: 'Agent Swarm' });
-  assert.deepEqual(splitLabel('+ Add Agent'), { verb: 'add', object: 'Agent' });
+test('a press label splits by position: verb, modifiers, head noun', () => {
+  assert.deepEqual(parseLabel('🚀 Launch Agent Swarm', { press: true }),
+    { verb: 'launch', noun: 'swarm', modifiers: ['agent'], object: 'Agent Swarm' });
+  assert.deepEqual(parseLabel('+ Add Advanced Agent', { press: true }),
+    { verb: 'add', noun: 'agent', modifiers: ['advanced'], object: 'Advanced Agent' });
+});
+
+test('numbers are not nouns; a one-word press has a verb and no noun', () => {
+  assert.equal(parseLabel('Open Agent 3', { press: true }).noun, 'agent');
+  assert.deepEqual(parseLabel('Launch', { press: true }),
+    { verb: 'launch', noun: null, modifiers: [], object: '' });
+});
+
+test('a navigation label has no verb in it — every word is the thing', () => {
+  assert.deepEqual(parseLabel('Reflective Loop'),
+    { verb: 'open', noun: 'loop', modifiers: ['reflective'], object: 'Reflective Loop' });
 });
 
 test('a navigation capability is "open <label>" where it was pressed', () => {
   const c = fromNavigation({ name: 'Runs', text: 'Runs', from: 'Home', effect: { url: { from: '/', to: '/runs' } } }, RUN);
   assert.equal(c.verb, 'open');
+  assert.equal(c.noun, 'runs');
   assert.equal(c.object, 'Runs');
   assert.equal(c.where, 'Home');
   assert.equal(c.source, 'explore');
@@ -1756,6 +1851,8 @@ test('a take capability comes from the press label and its chapter', () => {
   const c = fromEffect({ id: 'go', label: '🚀 Launch Agent Swarm', chapter: 'Graph', needs: 'to-2' },
     { appeared: { headings: ['Run log'] } }, RUN);
   assert.equal(c.verb, 'launch');
+  assert.equal(c.noun, 'swarm');
+  assert.deepEqual(c.modifiers, ['agent']);
   assert.equal(c.where, 'Graph');
   assert.equal(c.needs, 'to-2');
   assert.deepEqual(c.evidence, { beatId: 'go', screen: 'Graph', run: RUN });
@@ -1771,6 +1868,22 @@ test('capabilitiesFromTake skips errors and carries chapters forward', () => {
   const out = capabilitiesFromTake(beats, fx);
   assert.equal(out.length, 1);
   assert.equal(out[0].where, 'Graph');
+});
+
+test('same verb and noun merge across modifiers; a different noun does not', () => {
+  const merged = mergeCapabilities({}, [
+    fromEffect({ id: 'a', label: 'Launch Swarm', chapter: 'G' }, null, RUN),
+    fromEffect({ id: 'b', label: 'Launch Agent Swarm', chapter: 'G' }, null, RUN),
+    fromEffect({ id: 'c', label: 'Export CSV', chapter: 'G' }, null, RUN),
+    fromEffect({ id: 'd', label: 'Export PDF', chapter: 'G' }, null, RUN),
+    fromEffect({ id: 'e', label: 'Open Agent 3', chapter: 'G' }, null, RUN),
+    fromEffect({ id: 'f', label: 'Open Agent 4', chapter: 'G' }, null, RUN),
+  ]);
+  const byId = Object.fromEntries(Object.values(merged).map((c) => [c.id, c]));
+  assert.deepEqual(Object.keys(byId).sort(),
+    ['g|export|csv', 'g|export|pdf', 'g|launch|swarm', 'g|open|agent']);
+  assert.deepEqual(byId['g|launch|swarm'].variants, ['agent']);
+  assert.equal(byId['g|open|agent'].seen, 2);
 });
 
 test('merge bumps seen and keeps the newer non-null effect', () => {
@@ -1798,11 +1911,12 @@ Append to `core/knowledge/records.test.mjs`:
 ```js
 test('capabilities are projected and searchable by their effect words', () => {
   const recs = recordsFrom({ app: 'a', capabilities: {
-    'g|launch|swarm': { verb: 'launch', object: 'Swarm', where: 'G', effect: { appeared: { headings: ['Run log'] } }, seen: 2 },
+    'g|launch|swarm': { verb: 'launch', noun: 'swarm', variants: ['agent'], object: 'Agent Swarm', where: 'G', effect: { appeared: { headings: ['Run log'] } }, seen: 2 },
   } });
   const c = recs.find((r) => r.kind === 'capability');
   assert.equal(c.id, 'capability:g|launch|swarm');
   assert.ok(c.text.includes('shows Run log'));
+  assert.ok(c.text.includes('swarm') && c.text.includes('agent'));
 });
 ```
 
@@ -1825,43 +1939,73 @@ Expected: FAIL.
  * already compares before and after) and the take's effects (the payoff presses
  * explore deliberately never makes).
  *
- * Verb and object come from the control's own label through bareLabel(), first
- * word as verb. No vocabulary list: an industry's nouns in a general rule is a
- * branch for a named app wearing a disguise (see core/refusals.mjs). Navigation
- * labels carry no verb ("Reflective Loop"), so navigation is always "open".
+ * ── Nouns and modifiers, by position ────────────────────────────────────────
+ *
+ * UI labels read "Verb [modifiers] Noun": "Launch Agent Swarm", "Add Advanced
+ * Agent". So the first word of a PRESS label is the verb, the last word left is
+ * the head noun, and the words between are modifiers. Navigation labels carry
+ * no verb ("Reflective Loop"), so navigation is always "open" and every word is
+ * the thing. Pure numbers are dropped: "Agent 3" and "Agent 4" are both agents.
+ *
+ * Position cannot tell an adjective ("Advanced") from a noun used as one
+ * ("Agent" in "Agent Swarm"); both play the same role in a label, which is why
+ * the field is `modifiers`. No word list and no tagger: an industry's nouns in a
+ * general rule is a branch for a named app wearing a disguise (see
+ * core/refusals.mjs), and taggers are unreliable on title-case fragments.
+ *
+ * Capabilities merge on where + verb + NOUN, so "Launch Swarm" and "Launch Agent
+ * Swarm" are one thing the app does, with `variants` recording the modifiers
+ * seen; "Export CSV" and "Export PDF" stay two.
  */
 import { bareLabel } from './refusals.mjs';
 import { loadLearned, saveLearned } from './learned-store.mjs';
 import { chapterScreens } from './script-command.mjs';
 
-export function splitLabel(label) {
-  const words = bareLabel(label).replace(/^[^\p{L}\p{N}]+/u, '').split(/\s+/).filter(Boolean);
-  return { verb: (words[0] || '').toLowerCase(), object: words.slice(1).join(' ') };
+export function parseLabel(label, { press = false } = {}) {
+  const all = bareLabel(label).replace(/^[^\p{L}\p{N}]+/u, '').split(/\s+/).filter(Boolean);
+  const verb = press ? (all[0] || '').toLowerCase() || null : 'open';
+  const rest = press ? all.slice(1) : all;
+  const object = rest.join(' ');
+  const wordsOnly = rest.filter((w) => !/^\d+$/.test(w)).map((w) => w.toLowerCase());
+  return {
+    verb,
+    noun: wordsOnly.length ? wordsOnly[wordsOnly.length - 1] : null,
+    modifiers: wordsOnly.slice(0, -1),
+    object,
+  };
 }
 
-const keyOf = (where, verb, object) =>
-  [where, verb, object].map((x) => String(x ?? '').toLowerCase().trim()).join('|');
+const keyOf = (where, verb, thing) =>
+  [where, verb, thing].map((x) => String(x ?? '').toLowerCase().trim()).join('|');
 const day = (run) => String(run || '').slice(0, 10) || null;
 
-export function fromNavigation(screen, run) {
-  const object = bareLabel(screen.text || screen.name).trim();
-  const where = screen.from ?? null;
+function record(parsed, { where, needs, effect, source, evidence, run }) {
   return {
-    id: keyOf(where, 'open', object), verb: 'open', object, where, needs: null,
-    effect: screen.effect ?? null, source: 'explore',
-    evidence: { screen: screen.name, run }, seen: 1, lastSeen: day(run),
+    id: keyOf(where, parsed.verb, parsed.noun ?? parsed.object),
+    verb: parsed.verb, noun: parsed.noun, modifiers: parsed.modifiers,
+    variants: parsed.modifiers.length ? [parsed.modifiers.join(' ')] : [],
+    object: parsed.object, where, needs, effect: effect ?? null, source,
+    evidence, seen: 1, lastSeen: day(run),
   };
+}
+
+export function fromNavigation(screen, run) {
+  const parsed = parseLabel(screen.text || screen.name);
+  const where = screen.from ?? null;
+  return record(parsed, {
+    where, needs: null, effect: screen.effect, source: 'explore',
+    evidence: { screen: screen.name, run }, run,
+  });
 }
 
 export function fromEffect(beat, effect, run) {
-  const { verb, object } = splitLabel(beat.label || beat.text || '');
-  if (!verb) return null;
+  const parsed = parseLabel(beat.label || beat.text || '', { press: true });
+  if (!parsed.verb) return null;
   const where = beat.chapter ?? null;
-  return {
-    id: keyOf(where, verb, object), verb, object, where, needs: beat.needs ?? null,
-    effect: effect ?? null, source: 'take',
-    evidence: { beatId: beat.id, screen: where, run }, seen: 1, lastSeen: day(run),
-  };
+  return record(parsed, {
+    where, needs: beat.needs ?? null, effect, source: 'take',
+    evidence: { beatId: beat.id, screen: where, run }, run,
+  });
 }
 
 export function capabilitiesFromTake(beats, fx) {
@@ -1877,7 +2021,10 @@ export function mergeCapabilities(section = {}, records = []) {
     const prev = out[r.id];
     out[r.id] = prev
       ? { ...prev, seen: (prev.seen || 0) + 1, lastSeen: r.lastSeen, evidence: r.evidence,
-        effect: r.effect ?? prev.effect ?? null }
+        effect: r.effect ?? prev.effect ?? null,
+        // Every modifier this thing has been seen with — "agent" for "Launch
+        // Agent Swarm" when the record began as plain "Launch Swarm".
+        variants: [...new Set([...(prev.variants || []), ...(r.variants || [])])] }
       : r;
   }
   return out;
@@ -1905,8 +2052,11 @@ export function rememberCapabilities(app, records, opts = {}) {
       kind: 'capability',
       app,
       // Findable by the verb, the thing, the screen, and what it did.
-      text: [rec?.verb, rec?.object, rec?.where, rec?.effect ? effectWords(rec.effect) : null].filter(Boolean),
+      text: [rec?.verb, rec?.noun, ...(rec?.variants || []), rec?.object, rec?.where,
+        rec?.effect ? effectWords(rec.effect) : null].filter(Boolean),
       verb: rec?.verb ?? null,
+      noun: rec?.noun ?? null,
+      variants: rec?.variants ?? [],
       object: rec?.object ?? null,
       where: rec?.where ?? null,
       effect: rec?.effect ?? null,
@@ -1991,12 +2141,14 @@ git commit -m "capability: record what the app can do from navigation and the ta
 ```js
 test('capabilities are listed with what they did', () => {
   const md = analysisMarkdown({ name: 'x', screens: [], capabilities: [
-    { verb: 'launch', object: 'Swarm', where: 'Graph', effect: { appeared: { headings: ['Run log'] } }, source: 'take' },
-    { verb: 'open', object: 'Runs', where: 'Home', effect: null, source: 'explore' },
+    { verb: 'launch', noun: 'swarm', variants: ['agent'], object: 'Agent Swarm', where: 'Graph', effect: { appeared: { headings: ['Run log'] } }, source: 'take' },
+    { verb: 'open', noun: 'runs', variants: [], object: 'Runs', where: 'Home', effect: null, source: 'explore' },
+    { verb: 'launch', noun: null, variants: [], object: '', where: 'Graph', effect: null, source: 'take' },
   ] });
   assert.match(md, /## Capabilities/);
-  assert.match(md, /\| Graph \| launch Swarm \| shows Run log \|/);
-  assert.match(md, /\| Home \| open Runs \| nothing visible changed \|/);
+  assert.match(md, /\| Graph \| launch swarm \(agent\) \| shows Run log \|/);
+  assert.match(md, /\| Home \| open runs \| nothing visible changed \|/);
+  assert.match(md, /\| Graph \| launch \| nothing visible changed \|/);
 });
 
 test('no capabilities is said out loud, not left blank', () => {
@@ -2021,7 +2173,12 @@ function capabilityTable(capabilities = []) {
       + '`cofisample script --from-take`._';
   }
   return ['| Where | Does | Effect |', '|---|---|---|',
-    ...capabilities.map((c) => `| ${c.where || '—'} | ${[c.verb, c.object].filter(Boolean).join(' ')} | ${effectWords(c.effect)} |`),
+    ...capabilities.map((c) => {
+      // The thing first, then the modifiers it was seen with: "launch swarm (agent)".
+      const does = [c.verb, c.noun ?? (c.object || null)].filter(Boolean).join(' ')
+        + (c.variants?.length ? ` (${c.variants.join(', ')})` : '');
+      return `| ${c.where || '—'} | ${does} | ${effectWords(c.effect)} |`;
+    }),
   ].join('\n');
 }
 ```
@@ -2112,5 +2269,7 @@ git commit -m "analysis: list capabilities; document effects.json and script --f
 | sidecar written by `tour --writer` and `script` | 4 |
 | flags in `flags.mjs`, validators in `OPTIONS` refusing `-`-leading | 8 |
 | capability record shape, navigation + take producers, merge, learned-store section, `recordsFrom` | 9 |
+| nouns and modifiers by position; merge on where + verb + noun; `variants` | 9, 10 |
+| state changes (adjective case) in effects, writers | 1, 7 |
 | analysis.md Capabilities | 10 |
 | real run, poster check, degapped duration | 10 |

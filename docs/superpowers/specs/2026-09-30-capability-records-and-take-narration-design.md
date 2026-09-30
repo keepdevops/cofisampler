@@ -26,6 +26,7 @@ Discovery and narration share one missing fact: **what an action did.**
 | Scope | Both discovery and narration, via **capability records** |
 | Where payoff effects come from | **Capture** records them; nothing is pressed twice. Explore contributes navigation effects for free |
 | Spec boundary | Effects + narration-from-take + capability records here. **Planning from capabilities is a later spec**, designed from real records |
+| Nouns and adjectives | **Structural**: a label reads "Verb [modifiers] Noun"; last non-numeric word is the head noun, words between are `modifiers`. No word lists, no NLP dependency. Effects report a changed modifier on a kept noun as a **state** change |
 | Rewriting dialogue after the take | **Explicit command** `script --from-take`, writes `beats.json`, **hand edits kept**. `build` never rewrites a profile |
 
 ## Data flow
@@ -63,8 +64,17 @@ observable changed:
   text:   [],                       // new lede / emptyState / status lines
   url:    { from, to } | null,
   counts: { [label]: 'from→to' },   // e.g. { agents: '2→3' }
+  states: { [label]: 'from→to' },   // e.g. { 'Agent 1': 'Idle→Running' }
 }
 ```
+
+**States — the adjective case.** When an item disappears and another appears
+in the same kind, sharing at least one word and differing in one contiguous
+run of at most two words ("Agent 1 · Idle" → "Agent 1 · Running", "Enable
+sync" → "Disable sync"), the pair is one item whose modifier changed:
+`states: { 'Agent 1': 'Idle→Running' }`, not an add and a remove. Pairs whose
+only difference is digits are `counts` and are matched first. Noise applies to
+states exactly as to counts.
 
 Operates on `digestEvidence` output, so every case is testable without a
 browser. `noise` is a digest-shaped set of fields to subtract (see Noise).
@@ -101,7 +111,7 @@ state-changing beat.
 The record shape and its two constructors:
 
 ```js
-{ id, verb, object, where, needs, effect,
+{ id, verb, noun, modifiers, variants, object, where, needs, effect,
   source: 'explore' | 'take',
   evidence: { beatId?, screen, run },
   seen, lastSeen }
@@ -111,11 +121,24 @@ The record shape and its two constructors:
   reached it, `where` = the screen it was pressed on, effect = the navigation
   diff explore already computed).
 - `fromEffect(beat, effect, screen)` — from a captured effect.
-- `verb` / `object` are split from the control's own label via `bareLabel()`,
-  first word as verb. No vocabulary list, no industry nouns — the rule in
+- `parseLabel(label, { press })` splits the control's own label (through
+  `bareLabel()`, leading icons stripped) **by position**, because UI labels
+  read "Verb [modifiers] Noun":
+  - press labels: first word is the `verb`; navigation labels: verb is `open`
+    ("Reflective Loop" has no verb in it);
+  - pure-number words are dropped ("Agent 3" is about agents);
+  - the last remaining word is the head `noun`; words between verb and noun are
+    `modifiers`; `object` keeps the original words for display;
+  - a one-word press label ("Launch") has a verb and no noun.
+  It cannot tell an adjective ("Advanced") from a noun used as a modifier
+  ("Agent" in "Agent Swarm"); both play the same role in a label, which is why
+  the field is `modifiers`. No vocabulary list, no industry nouns — the rule in
   CLAUDE.md about `VIEW_ONLY` applies here too.
-- Merge key `where + verb + object`; a repeat sighting bumps `seen` and
-  replaces `effect` with the newer non-null one.
+- Merge key `where + verb + noun` (object when there is no noun), so "Launch
+  Swarm" and "Launch Agent Swarm" are one capability, while "Export CSV" and
+  "Export PDF" stay two. Modifiers seen across sightings accumulate in
+  `variants`. A repeat sighting bumps `seen` and replaces `effect` with the
+  newer non-null one.
 
 ### Learned store
 
@@ -126,8 +149,9 @@ through the existing `remember` call in `tour-command.mjs:walkApp`;
 `script --from-take` writes take capabilities.
 
 `core/analysis.mjs` gains a **Capabilities** section listing the records for
-this app — verb, object, where, and effect in words — so `dist/analysis.md`
-becomes an inventory, not only a screen list.
+this app — where, verb + noun with its variants, and effect in words — so
+`dist/analysis.md` becomes an inventory of the things the app manages, not
+only a screen list.
 
 ### `core/script/from-take.mjs` — the `--from-take` path
 
@@ -146,11 +170,12 @@ becomes an inventory, not only a screen list.
 ### Writers
 
 - **cloud** — prompt gains an `EFFECT` block per beat and one rule: *a press
-  beat's narration says what its effect shows; when its effect is null, claim
-  no outcome.* Rule 1 ("only what the evidence supports") now has an outcome to
+  beat's narration says what its effect shows, including a state change
+  ("Idle → Running"); when its effect is null, claim no outcome.* Rule 1 ("only what the evidence supports") now has an outcome to
   cite.
 - **heuristic** — composes from the effect in the app's own words
-  ("Launch adds Agent 3 to the graph."); falls back to today's behaviour when
+  ("Launch adds Agent 3 to the graph.", "Launch turns Agent 1 from Idle to
+  Running."); falls back to today's behaviour when
   there is no effect.
 - **Null effect on a press** is reported, not narrated around:
   `20-press-2: "Launch" changed nothing visible — the take may be broken`.
@@ -223,9 +248,10 @@ TDD, refusals first.
 
 - `core/effect.test.mjs` — identical digests → `null`; count change; URL
   change; appeared/disappeared per kind; noise subtraction removes a ticking
-  heading.
-- `core/capability.test.mjs` — `fromNavigation`, `fromEffect`, merge by key,
-  `seen` bump, verb/object split through `bareLabel` (emoji, icon prefixes).
+  heading; a state change pairs; digits-only difference stays a count.
+- `core/capability.test.mjs` — `fromNavigation`, `fromEffect`, merge by
+  `where + verb + noun` with `variants`, `seen` bump, `parseLabel` (emoji and
+  icon prefixes, numbers dropped, one-word press, navigation → `open`).
 - `core/capture-effects.test.mjs` — which beat actions are probed; `{ error }`
   on probe throw without rethrow; file written after every beat.
 - `core/script/from-take.test.mjs` — every Failures row; `typeText` never
