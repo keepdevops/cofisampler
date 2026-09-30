@@ -56,6 +56,7 @@ import { startServer } from './core/server.mjs';
 import { captureLogin } from './core/login.mjs';
 import { doctor } from './core/doctor.mjs';
 import { parseArgs } from './core/args.mjs';
+import { saveGenerated, markAllGenerated } from './core/script/generated.mjs';
 import { COMMAND_NAMES, RENDER_FORWARD, usage, commandHelp } from './core/flags.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -330,6 +331,9 @@ async function main() {
         flags,
         { port: flags['bridge-port'] }),
     });
+    // Every line of a fresh tour is a writer's. Recorded now so a later
+    // `script --from-take` can tell them from the ones a person edits next.
+    saveGenerated(scaffolded.dir, markAllGenerated(out.beats));
 
     if (out.dialogueLines?.length) {
       rememberDialogue(out.name, out.dialogueLines, { digest: out.dialogueDigest });

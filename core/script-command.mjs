@@ -18,6 +18,7 @@
  */
 
 import { copyFileSync, existsSync, writeFileSync } from 'node:fs';
+import { loadGenerated, saveGenerated, recordGenerated } from './script/generated.mjs';
 import { probeUrl } from './probe.mjs';
 import { digestEvidence, evidenceIsUsable } from './evidence.mjs';
 import { resolveWriter } from './script/index.mjs';
@@ -193,7 +194,7 @@ export async function composeScript(opts = {}) {
 }
 
 /** What actually changed, beat by beat — the only honest summary of a rewrite. */
-function reportDiff(before, after, log) {
+export function reportDiff(before, after, log) {
   for (const [i, was] of before.entries()) {
     const now = after[i];
     if (was.caption !== now.caption) {
@@ -209,6 +210,21 @@ function reportDiff(before, after, log) {
       log(`  ${String(now.id).padEnd(12)} types    "${was.text ?? ''}" → "${now.text ?? ''}"`);
     }
   }
+}
+
+/**
+ * Write beats.json with its .bak, then record which lines a writer produced.
+ * Backup first, so an interrupted run leaves the original recoverable rather
+ * than a half-written file and no copy of it.
+ * @returns the backup path
+ */
+export function saveBeats(profile, before, after) {
+  const backup = `${profile.beatsPath}${BACKUP_SUFFIX}`;
+  if (existsSync(profile.beatsPath)) copyFileSync(profile.beatsPath, backup);
+  writeFileSync(profile.beatsPath,
+    `${JSON.stringify({ ...profile.spec, beats: after }, null, 2)}\n`);
+  saveGenerated(profile.dir, recordGenerated(loadGenerated(profile.dir) || {}, before, after));
+  return backup;
 }
 
 /**
@@ -255,13 +271,7 @@ export async function scriptCommand(opts = {}) {
     return { changed: out.changed, notes: out.notes, path: null };
   }
 
-  // The backup is written BEFORE the rewrite, so an interrupted run leaves the
-  // original recoverable rather than a half-written file and no copy of it.
-  const backup = `${profile.beatsPath}${BACKUP_SUFFIX}`;
-  if (existsSync(profile.beatsPath)) copyFileSync(profile.beatsPath, backup);
-
-  writeFileSync(profile.beatsPath,
-    `${JSON.stringify({ ...profile.spec, beats: out.beats }, null, 2)}\n`);
+  const backup = saveBeats(profile, before, out.beats);
 
   // Mid-term memory only after a successful beats write — never on dry-run.
   // I/O / corrupt store / bad name throw; do not swallow.
