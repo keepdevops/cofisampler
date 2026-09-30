@@ -59,6 +59,38 @@ test('per-chapter digests come from the last filmed digest on that chapter', () 
   assert.deepEqual(digestsByChapter(beats, effects), { Home: { headings: ['Home'] } });
 });
 
+test('per-chapter digests with distinct digests across chapters and error handling', () => {
+  const multiBeats = [
+    { id: 'a', action: 'hold', chapter: 'Home' },
+    { id: 'b', action: 'click', label: 'X' },
+    { id: 'c', action: 'click', label: 'Y' },
+    { id: 'd', action: 'hold', chapter: 'Runs' },
+    { id: 'e', action: 'click', label: 'Z' },
+  ];
+  const multiEffects = {
+    run: 'r1',
+    driver: 'cdp',
+    home: { headings: ['H0'] },
+    beats: {
+      b: { effect: null, digest: { headings: ['B'] } },
+      c: { effect: null, digest: { headings: ['C'] } },
+      e: { error: 'boom' },
+    },
+  };
+  // Last recorded digest on Home is c's; Runs has only error entry e, falls back to home
+  assert.deepEqual(digestsByChapter(multiBeats, multiEffects), {
+    Home: { headings: ['C'] },
+    Runs: { headings: ['H0'] },
+  });
+  // planEffects ignores e (error entry)
+  assert.deepEqual(planEffects(multiBeats, multiEffects), {
+    b: null,
+    c: null,
+  });
+  // inertPresses ignores e
+  assert.deepEqual(inertPresses(multiBeats, multiEffects).map((b) => b.id), ['b', 'c']);
+});
+
 test('planEffects keeps null (inert) apart from absent (not probed)', () => {
   assert.deepEqual(planEffects(beats, effects), {
     go: { appeared: { headings: ['Run log'] } }, dud: null,
