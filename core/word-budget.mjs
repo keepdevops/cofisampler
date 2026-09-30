@@ -11,19 +11,29 @@
 import { estimate } from './duration.mjs';
 
 /**
- * The word budget each beat's dialogue has, at this length.
- *
- * This is how a length target reaches the SCRIPT. A 30-second cut and a
- * 2-minute cut of the same app should not carry the same narration, and a
- * writer handed a per-beat budget writes to it instead of being sped up
- * afterwards to 1.35x by narrate.mjs.
+ * Words that fit in a slot of this many seconds. 0.6s is left as air, so a
+ * line does not start on the cut and run into the next beat.
  */
+export function wordsFor(seconds, rate = 170) {
+  const usable = Math.max(0, Number(seconds) - 0.6);
+  return Math.max(0, Math.floor((usable * rate) / 60));
+}
+
 export function budgets(beats, pacing, rate = 170) {
   const { perBeat } = estimate(beats, pacing);
-  return Object.fromEntries(perBeat.map((b) => {
-    const usable = Math.max(0, b.seconds - 0.6);
-    return [b.id, Math.max(0, Math.floor((usable * rate) / 60))];
-  }));
+  return Object.fromEntries(perBeat.map((b) => [b.id, wordsFor(b.seconds, rate)]));
+}
+
+/**
+ * Budgets from what was FILMED, not predicted.
+ *
+ * After a take the real length of every beat is known, so the duration model's
+ * estimate is strictly worse. Reads timeline.json as it stands — degapped or
+ * not, its slots are the ones the captions will be laid on.
+ */
+export function takeBudgets(timeline, rate = 170) {
+  return Object.fromEntries((timeline?.beats || [])
+    .map((b) => [b.id, wordsFor(Number(b.end) - Number(b.start), rate)]));
 }
 
 /** What a beat actually says out loud — narration, or the caption it falls back to. */
