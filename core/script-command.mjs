@@ -251,6 +251,12 @@ export async function scriptCommand(opts = {}) {
   const { profile, flags = {} } = opts;
   if (!profile) throw new Error('script: no profile given');
 
+  // From the take: no browser, no re-probe — the evidence is what was filmed.
+  if (flags['from-take']) {
+    const { scriptFromTake } = await import('./script/from-take.mjs');
+    return scriptFromTake({ profile, flags, log });
+  }
+
   const url = flags.url || profile.spec.video.url;
   log(`▸ reading ${url}`);
   const probe = await probeUrl(url, {

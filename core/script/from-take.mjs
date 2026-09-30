@@ -1,0 +1,99 @@
+// core/script/from-take.mjs
+// @ts-check
+/**
+ * `cofisample script --from-take` — rewrite the dialogue from what was filmed.
+ *
+ *   cofisample capture --profile .
+ *   cofisample script  --profile . --from-take --dry-run   # read the diff first
+ *   cofisample script  --profile . --from-take
+ *   cofisample overlay / narrate / render                  # no re-capture
+ *
+ * Explicit and never part of `build`: it rewrites beats.json, and a build that
+ * edited a profile's source would be a surprise of the worst kind. Lines a
+ * person edited are kept (core/script/generated.mjs); typed text is never
+ * touched, because it was already typed on camera.
+ */
+import { takeBudgets } from '../word-budget.mjs';
+import { llmConfigFrom, llmEngineFrom } from '../llm/config.mjs';
+import { rememberDialogue } from '../dialogue-memory.mjs';
+import { composeScript, reportDiff, saveBeats } from '../script-command.mjs';
+import { loadTake, digestsByChapter, planEffects, inertPresses } from './take.mjs';
+import { loadGenerated, keepHandEdits, GENERATED_FILE } from './generated.mjs';
+
+export function parseBeatIds(value, beats) {
+  if (value == null || value === '') return [];
+  const ids = String(value).split(',').map((x) => x.trim()).filter(Boolean);
+  const valid = beats.map((b) => b.id);
+  const unknown = ids.filter((id) => !valid.includes(id));
+  if (unknown.length) {
+    throw new Error(`--overwrite-beats: ${unknown.join(', ')} is not a beat — valid: ${valid.join(', ')}`);
+  }
+  return ids;
+}
+
+export async function scriptFromTake(opts = {}) {
+  const { profile, flags = {} } = opts;
+  const log = opts.log || ((m) => process.stdout.write(`${m}\n`));
+  const compose = opts.compose || composeScript;
+  const before = profile.spec.beats;
+  const learnedDir = opts.learnedDir || flags['learned-dir'] || undefined;
+
+  // Every refusal before any work: a bad id or a stale take must cost nothing.
+  const overwriteBeats = parseBeatIds(flags['overwrite-beats'], before);
+  const generated = loadGenerated(profile.dir);
+  const { effects, timeline } = loadTake(profile.work, before);
+
+  for (const b of inertPresses(before, effects)) {
+    log(`  ⚠ ${b.id}: "${b.label || b.text || b.action}" changed nothing visible — the take may be broken`);
+  }
+  if (!generated && !flags.overwrite && !overwriteBeats.length) {
+    log(`  · no ${GENERATED_FILE} — every existing line is treated as hand-edited; `
+      + 'pass --overwrite (or --overwrite-beats IDS) to let the writer replace them');
+  }
+
+  const out = await compose({
+    // Already a digest: the first read capture made, before anything was pressed.
+    digest: effects.home,
+    digests: digestsByChapter(before, effects),
+    effects: planEffects(before, effects),
+    budgets: takeBudgets(timeline),
+    applyOptions: { fromTake: true },
+    beats: before,
+    name: profile.name,
+    writer: flags.writer,
+    log,
+    llm: llmConfigFrom(flags),
+    engine: llmEngineFrom(flags),
+    profileName: profile.name,
+    learnedDir,
+  });
+
+  const guarded = keepHandEdits(before, out.beats, generated, {
+    overwrite: !!flags.overwrite, overwriteBeats,
+  });
+  for (const k of guarded.kept) log(`  · kept ${k} (hand-edited)`);
+  const changed = guarded.beats.filter((b, i) => JSON.stringify(b) !== JSON.stringify(before[i])).length;
+
+  if (changed === 0) {
+    log('▸ nothing rewritten from the take');
+    return { changed: 0, kept: guarded.kept, notes: out.notes, path: null };
+  }
+  log(`▸ ${changed} of ${before.length} beat(s) rewritten from the take by ${out.writer}:`);
+  reportDiff(before, guarded.beats, log);
+  for (const n of out.notes) log(`  · ${n}`);
+
+  if (flags['dry-run']) {
+    log('▸ --dry-run: nothing written');
+    return { changed, kept: guarded.kept, notes: out.notes, path: null };
+  }
+
+  const backup = saveBeats(profile, before, guarded.beats);
+  // Only the lines that survived — a kept hand edit is not something the writer said.
+  const said = new Set(guarded.beats.flatMap((b) => [b.caption, b.narration]).filter((x) => typeof x === 'string'));
+  rememberDialogue(profile.name, (out.dialogueLines || []).filter((l) => said.has(l.text)), {
+    dir: learnedDir, digest: out.digest,
+  });
+  log(`✓ wrote ${profile.beatsPath}  (previous kept as ${backup})`);
+  log('  next:  cofisample overlay && cofisample narrate && cofisample render   (no re-capture)');
+  return { changed, kept: guarded.kept, notes: out.notes, path: profile.beatsPath };
+}

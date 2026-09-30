@@ -125,6 +125,9 @@ export const COMMANDS = {
       'llm-model': LLM_MODEL,
       settle: { type: 'number', arg: 'N', doc: 'seconds to let the app render first (default 1.5)' },
       'dry-run': { type: 'boolean', doc: 'print the rewrite without saving it' },
+      'from-take': { type: 'boolean', doc: 'rewrite from what the last capture filmed (work/effects.json), no re-probe' },
+      overwrite: { type: 'boolean', doc: 'with --from-take: also replace lines a person edited' },
+      'overwrite-beats': { arg: 'IDS', doc: 'with --from-take: replace these beats\' lines even if hand-edited (comma-separated)' },
     },
   },
   voiceover: {

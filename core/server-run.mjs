@@ -68,7 +68,7 @@ export const STAGES = {
   // Re-read the app and rewrite the dialogue, and re-length an existing cut.
   // Both rewrite beats.json (keeping a .bak), which is why neither is part of
   // `build` — see cli.mjs.
-  script: { argv: ['script'], opts: ['writer', 'llm', 'llm-url', 'llm-model', 'settle', 'dry-run'] },
+  script: { argv: ['script'], opts: ['writer', 'llm', 'llm-url', 'llm-model', 'settle', 'dry-run', 'from-take', 'overwrite', 'overwrite-beats'] },
   voiceover: {
     argv: ['voiceover'],
     opts: ['writer', 'llm', 'llm-url', 'llm-model', 'settle', 'dry-run', 'speak', 'save'],
@@ -207,6 +207,15 @@ export const OPTIONS = {
     try { return ['--llm-model', parseLlmModel(v)]; } catch (err) { return err.message; }
   },
   settle: numIn('settle', 0, 60),
+  // Booleans: a truthy string is refused rather than read as consent to
+  // rewrite a profile's dialogue.
+  'from-take': bool('from-take'),
+  overwrite: bool('overwrite'),
+  // Beat ids become argv. The first character is outside `-` so a value like
+  // "--profile" can never survive, and empty ids ("a,,b") are refused.
+  'overwrite-beats': (v) => (typeof v === 'string' && /^[a-z0-9][a-z0-9-]*(,[a-z0-9][a-z0-9-]*)*$/i.test(v)
+    ? ['--overwrite-beats', v]
+    : `wants beat ids separated by commas (got "${v}")`),
 
   // ── render ───────────────────────────────────────────────────────────────
   'no-audio': bool('no-audio'),
