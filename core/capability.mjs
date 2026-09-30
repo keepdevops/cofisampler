@@ -35,7 +35,11 @@ import { chapterScreens } from './script-command.mjs';
  * @param {{ press?: boolean }} [opts]
  */
 export function parseLabel(label, { press = false } = {}) {
-  const all = bareLabel(label).replace(/^[^\p{L}\p{N}]+/u, '').split(/\s+/).filter(Boolean);
+  // Letters and digits only, per word: "Inbox (12)" and "Inbox (13)" are one
+  // inbox, and "Swarm!" is "swarm" — a badge or a bang in the merge key splits
+  // one thing the app does into one record per count it was seen with.
+  const all = bareLabel(label).split(/\s+/)
+    .map((w) => w.replace(/[^\p{L}\p{N}]/gu, '')).filter(Boolean);
   const verb = press ? (all[0] || '').toLowerCase() || null : 'open';
   const rest = press ? all.slice(1) : all;
   const object = rest.join(' ');
@@ -71,7 +75,17 @@ export function fromNavigation(screen, run) {
   });
 }
 
+/**
+ * The actions whose label names a thing the app does. Deliberately not `type`:
+ * its text is what cofisample typed — a search, or a password — and a
+ * capability is persisted in the learned store, so parsing it would write
+ * credentials to disk as "hunter2 secret, seen once". Nor awaitResult or
+ * waits: they watch, and their label is a description, not a control.
+ */
+const PRESSES = new Set(['click', 'check', 'choose', 'selectOption', 'connect']);
+
 export function fromEffect(beat, effect, run) {
+  if (!PRESSES.has(beat?.action)) return null;
   const parsed = parseLabel(beat.label || beat.text || '', { press: true });
   if (!parsed.verb) return null;
   const where = beat.chapter ?? null;
@@ -83,7 +97,7 @@ export function fromEffect(beat, effect, run) {
 
 export function capabilitiesFromTake(beats, fx) {
   return chapterScreens(beats)
-    .filter((b) => fx?.beats?.[b.id] && !fx.beats[b.id].error)
+    .filter((b) => PRESSES.has(b.action) && fx?.beats?.[b.id] && !fx.beats[b.id].error)
     .map((b) => fromEffect(b, fx.beats[b.id].effect, fx.run))
     .filter(Boolean);
 }

@@ -28,7 +28,11 @@
  * product's vocabulary wearing a general rule's clothes.
  */
 
-export const EFFECT_KINDS = ['headings', 'buttons', 'tabs', 'nav'];
+// `items` is plain visible text (a status line, a result block) read by
+// collectItems in capture-effects.mjs: "Run report" turning "Ready." into
+// "Report generated for 40 invoices." changes no heading or button, and
+// without it the most common kind of result read as no effect at all.
+export const EFFECT_KINDS = ['headings', 'buttons', 'tabs', 'nav', 'items'];
 const TEXT_FIELDS = ['lede', 'emptyState', 'description'];
 
 /** Digits collapse, so "Agents (2)" and "Agents (3)" are one thing that changed. */
@@ -115,7 +119,9 @@ export function diffDigests(before = {}, after = {}, noisePair = null) {
       if (!g) continue;
       gone = gone.filter((x) => x !== g);
       came = came.filter((x) => x !== c);
-      if (!quiet.has(shapeKey(c))) counts[countLabel(c)] = `${nums(g)}→${nums(c)}`;
+      // Same shape, same numbers: only case or spacing moved ("Run" → "RUN").
+      // That is neither a count ("→" with nothing either side) nor a change.
+      if (nums(g) !== nums(c) && !quiet.has(shapeKey(c))) counts[countLabel(c)] = `${nums(g)}→${nums(c)}`;
     }
     // Then states: counts first, so a number changing is never read as a word.
     for (const c of [...came]) {

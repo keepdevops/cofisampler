@@ -96,7 +96,7 @@ test('a press that changed nothing is reported as a possibly broken take', async
   const logs = [];
   try {
     await scriptFromTake({ profile, flags: { 'dry-run': true }, log: (m) => logs.push(m), compose });
-    assert.ok(logs.some((m) => /go: "Launch" changed nothing visible — the take may be broken/.test(m)));
+    assert.ok(logs.some((m) => /go: "Launch" changed nothing cofisample could read on the page — check the take/.test(m)));
   } finally { rmSync(profile.dir, { recursive: true, force: true }); }
 });
 
@@ -203,5 +203,26 @@ test('only lines that were saved are remembered; a kept hand edit is not', async
     const phrases = loadLearned('ft', { dir: learnedDir }).phrases;
     assert.ok(phrases[phraseKey('new go')]);
     assert.ok(!phrases[phraseKey('new open')]);
+  } finally { rmSync(profile.dir, { recursive: true, force: true }); }
+});
+
+test('a capability write that throws costs a warning, not the rewrite', async () => {
+  const profile = profileWith({ generated: {} });
+  const learnedDir = join(profile.dir, 'learned');
+  const logs = [];
+  // What rememberCapabilities does on an unwritable store: saveLearned's mkdir
+  // over a file. Injected, because a whole unwritable dir also fails
+  // rememberDialogue, which throws on purpose ("as today" in the spec).
+  const rememberCapabilities = () => {
+    throw new Error(`EEXIST: file already exists, mkdir '${learnedDir}'`);
+  };
+  try {
+    const res = await scriptFromTake({
+      profile, flags: { overwrite: true }, log: (m) => logs.push(m), compose, learnedDir, rememberCapabilities,
+    });
+    assert.equal(res.path, profile.beatsPath);
+    assert.equal(JSON.parse(readFileSync(profile.beatsPath, 'utf8')).beats[1].caption, 'new go');
+    assert.ok(logs.some((m) => /⚠ could not remember capabilities in the learned store: EEXIST/.test(m)), logs.join('\n'));
+    assert.ok(logs.some((m) => /✓ wrote/.test(m)));
   } finally { rmSync(profile.dir, { recursive: true, force: true }); }
 });

@@ -4,8 +4,8 @@
  *
  * Quotes the app, as the rest of heuristic.mjs does: the control's own label,
  * and the words that appeared after it was pressed. An effect of null means the
- * press changed nothing visible, and nothing is claimed for it — from-take
- * reports that beat as a possibly broken take instead.
+ * press changed nothing cofisample could read, and nothing is claimed for it —
+ * from-take asks for that take to be checked instead.
  */
 import { EFFECT_KINDS, pathOf } from '../effect.mjs';
 import { clip, sentence } from './prose.mjs';

@@ -97,3 +97,23 @@ test('effectWords says what changed in plain words', () => {
   assert.equal(effectWords(null), 'nothing visible changed');
   assert.equal(effectWords({ states: { 'Agent 1': 'Idle→Running' } }), 'Agent 1 Idle→Running');
 });
+
+test('plain result text is an item: the old line goes, the new one comes', () => {
+  const before = { ...base, items: ['Ready.'] };
+  const after = { ...base, items: ['Report generated for 40 invoices.'] };
+  assert.deepEqual(diffDigests(before, after), {
+    appeared: { items: ['Report generated for 40 invoices.'] },
+    disappeared: { items: ['Ready.'] },
+  });
+});
+
+test('items take counts and noise like any other kind', () => {
+  assert.deepEqual(diffDigests({ items: ['3 invoices'] }, { items: ['4 invoices'] }),
+    { counts: { invoices: '3→4' } });
+  const clock = [{ items: ['Updated 10:01'] }, { items: ['Updated 10:02'] }];
+  assert.equal(diffDigests({ items: ['Updated 10:02'] }, { items: ['Updated 10:03'] }, clock), null);
+});
+
+test('a case-only change is neither a count nor a change', () => {
+  assert.equal(diffDigests({ buttons: ['Run'] }, { buttons: ['RUN'] }), null);
+});

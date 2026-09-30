@@ -23,7 +23,7 @@ import { launchRecorder } from './browser.mjs';
 import { installCursor } from './cursor.mjs';
 import { resolveActions } from '../actions/builtin.mjs';
 import { collectCopy, digestEvidence } from './evidence.mjs';
-import { createEffectRecorder, writeEffects } from './capture-effects.mjs';
+import { createEffectRecorder, writeEffects, collectItems } from './capture-effects.mjs';
 import { collectControls } from './probe-controls.mjs';
 import { collectorArgs } from './descriptor.mjs';
 import { offeredControls } from './repair.mjs';
@@ -129,10 +129,14 @@ export async function runCapture(profile, opts = {}) {
   // — e.g. arming a response watcher BEFORE the click that triggers it.
   const state = {};
   const effects = createEffectRecorder({
-    read: async () => digestEvidence({
-      url: page.url(),
-      copy: await page.evaluate(collectCopy, pageHelpers()),
-      ...(await page.evaluate(collectControls, collectorArgs({ maxPerKind: 20 }))),
+    read: async () => ({
+      ...digestEvidence({
+        url: page.url(),
+        copy: await page.evaluate(collectCopy, pageHelpers()),
+        ...(await page.evaluate(collectControls, collectorArgs({ maxPerKind: 20 }))),
+      }),
+      // Plain result text: see collectItems for why the digest alone missed it.
+      items: await page.evaluate(collectItems, pageHelpers()),
     }),
     wait: (ms) => page.waitForTimeout(ms),
     settleMs: Math.round((pacing?.settle ?? 0.45) * 1000),
@@ -263,6 +267,13 @@ export async function runCapture(profile, opts = {}) {
       // timeline, so the captions after it drifted out of sync with the video.
       await page.waitForTimeout(Math.round((beat.hold || 3) * 1000));
 
+      // Read the effect NOW, while what the press opened is still on screen.
+      // leaveOpenDialog below dismisses a form-opener's dialog, and reading
+      // after it compared the page to itself: the dialog, the one thing the
+      // press did, was gone and the beat read as inert. The recorder files its
+      // own read as a gap, so degap cuts it wherever it sits.
+      await effects.after(beat);
+
       // Form-opener clicks leave the overlay up for the hold (that is the shot).
       // Dismiss afterwards unless the next beat is already Cancel or Save.
       const nextLabel = beats[i + 1]?.text || beats[i + 1]?.label || '';
@@ -301,7 +312,6 @@ export async function runCapture(profile, opts = {}) {
       }
 
       timeline.beats.push(timelineBeat(beat, { start, end: since(), box, fromBox, toBox, error }));
-      await effects.after(beat);
       flush();
     }
 

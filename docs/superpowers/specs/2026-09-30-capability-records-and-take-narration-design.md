@@ -178,7 +178,7 @@ only a screen list.
   Running."); falls back to today's behaviour when
   there is no effect.
 - **Null effect on a press** is reported, not narrated around:
-  `20-press-2: "Launch" changed nothing visible — the take may be broken`.
+  `20-press-2: "Launch" changed nothing cofisample could read on the page — check the take`.
 
 ### `core/script/apply.mjs` — `fromTake` mode
 

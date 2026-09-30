@@ -146,7 +146,13 @@ async function walkApp(flags, { name, refuse, kind, log, learnedOpts }) {
   // What the walk found the app can do, beside what it learned about controls.
   // Screen 0 is the front door: nothing was pressed to reach it.
   const run = new Date().toISOString();
-  rememberCapabilities(name, (out.screens || []).slice(1).map((s) => fromNavigation(s, run)), learnedOpts || {});
+  // Logged, not thrown, matching remember() above: a store that cannot take a
+  // record must not cost a tour that already walked the app.
+  try {
+    rememberCapabilities(name, (out.screens || []).slice(1).map((s) => fromNavigation(s, run)), learnedOpts || {});
+  } catch (err) {
+    log(`  ⚠ could not remember capabilities in the learned store: ${err.message}`);
+  }
   return out;
 }
 

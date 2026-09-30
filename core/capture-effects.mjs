@@ -21,8 +21,62 @@ import { diffDigests } from './effect.mjs';
 export const EFFECTS_FILE = 'effects.json';
 const CHANGES = new Set(['click', 'check', 'choose', 'selectOption', 'connect', 'awaitResult']);
 
+// `type` submits unless told not to (builtin.type presses Enter when
+// `submit !== false`), so a type beat is a press unless it says otherwise —
+// testing `submit === true` skipped the default case, which is the common one.
 export function changesState(beat) {
-  return CHANGES.has(beat?.action) || (beat?.action === 'type' && beat.submit === true);
+  return CHANGES.has(beat?.action) || (beat?.action === 'type' && beat.submit !== false);
+}
+
+/**
+ * Short visible text that is not a heading or a control — a status line, a
+ * result block, a row. In-page: handed to page.evaluate with pageHelpers(), so
+ * every constant is declared inside and visible()/deepQueryAll arrive as source.
+ *
+ * Exists because a result is usually plain text. The demo's "Run report" turns
+ * `<div id="out">Ready.</div>` into "Report generated for 40 invoices." and the
+ * digest (headings, buttons, tabs, nav, lede) saw none of it: the press read as
+ * inert and from-take called a working take broken.
+ *
+ * Structure only, never words: live regions first (the page SAYING this is a
+ * result), then leaf blocks outside <main>, then inside it. Outside-main comes
+ * before inside because a page with a <main> keeps its content there — rows,
+ * often dozens — while a lone line beside it is a status; with main first, a
+ * 40-row list fills the cap and the one line that changed is never read.
+ * Chrome (nav, header, footer) is excluded as being about the site, not this
+ * screen; headings and controls are excluded as the digest already has them.
+ *
+ * @param {{ visibleSrc?: string, deepQuerySrc?: string }} [helpers]  pageHelpers()
+ * @returns {string[]}
+ */
+export function collectItems({ visibleSrc, deepQuerySrc } = {}) {
+  const MAX_ITEMS = 60;
+  const MIN_LEN = 2;
+  const MAX_LEN = 160;
+  const LIVE = '[role="status"], [role="alert"], [aria-live], output';
+  const SKIP = 'h1, h2, h3, h4, h5, h6, a, button, input, select, textarea, label, summary, '
+    + '[role="button"], [role="link"], [role="tab"], nav, header, footer, [role="navigation"], '
+    + 'script, style, noscript, template';
+  const visible = new Function(`return (${visibleSrc})`)();
+  const deepQueryAll = new Function(`return (${deepQuerySrc})`)();
+  const clean = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+  const ownText = (el) => clean(Array.from(el.childNodes)
+    .filter((n) => n.nodeType === 3).map((n) => n.textContent).join(' '));
+
+  const out = [];
+  const take = (el, requireOwn) => {
+    if (out.length >= MAX_ITEMS || el.closest(SKIP) || !visible(el)) return;
+    if (requireOwn && !ownText(el)) return;
+    const t = clean(el.innerText ?? el.textContent);
+    if (t.length < MIN_LEN || t.length > MAX_LEN || out.includes(t)) return;
+    out.push(t);
+  };
+  const main = document.querySelector('main, [role="main"]');
+  const all = deepQueryAll(document.body, '*');
+  for (const el of deepQueryAll(document.body, LIVE)) take(el, false);
+  for (const el of all) if (!main || !main.contains(el)) take(el, true);
+  if (main) for (const el of all) if (main.contains(el)) take(el, true);
+  return out;
 }
 
 /**

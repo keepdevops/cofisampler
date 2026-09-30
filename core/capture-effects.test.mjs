@@ -28,8 +28,10 @@ test('which beats change state', () => {
   for (const action of ['hover', 'scroll', 'hold', 'goto', 'tabTo', 'waitFor']) {
     assert.equal(changesState({ action }), false, action);
   }
-  assert.equal(changesState({ action: 'type' }), false);
+  // builtin.type presses Enter unless `submit: false`, so the default submits.
+  assert.equal(changesState({ action: 'type' }), true);
   assert.equal(changesState({ action: 'type', submit: true }), true);
+  assert.equal(changesState({ action: 'type', submit: false }), false);
 });
 
 test('a hover is never probed', async () => {

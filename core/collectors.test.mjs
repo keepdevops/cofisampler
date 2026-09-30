@@ -55,7 +55,7 @@ const COLLECTORS = ['probe.mjs', 'probe-controls.mjs', 'explore-nav.mjs', 'explo
  * Wider than COLLECTORS: consent walls, dialog buttons and the page's own
  * copy are collected too, and they were carrying their own visible() as well.
  */
-const IN_PAGE = [...COLLECTORS, 'consent.mjs', 'dialog.mjs', 'evidence.mjs', 'explore-walk.mjs'];
+const IN_PAGE = [...COLLECTORS, 'capture-effects.mjs', 'consent.mjs', 'dialog.mjs', 'evidence.mjs', 'explore-walk.mjs'];
 
 /** A descriptor with every key present, for the assertions below. */
 const whole = () => Object.fromEntries(DESCRIPTOR_KEYS.map((k) => [k, null]));

@@ -21,3 +21,10 @@ test('no effect, or a null one, claims nothing', () => {
   assert.deepEqual(effectLine({ target: 'Refresh', effect: null }), {});
   assert.deepEqual(effectLine({ target: 'Refresh' }), {});
 });
+
+test('an item that appeared is named in the narration', () => {
+  const out = effectLine({ target: 'Run report', effect: {
+    appeared: { items: ['Report generated for 40 invoices.'] }, disappeared: { items: ['Ready.'] },
+  } });
+  assert.match(out.narration, /Report generated for 40 invoices/);
+});

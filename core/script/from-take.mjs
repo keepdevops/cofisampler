@@ -45,7 +45,7 @@ export async function scriptFromTake(opts = {}) {
   const { effects, timeline } = loadTake(profile.work, before);
 
   for (const b of inertPresses(before, effects)) {
-    log(`  ⚠ ${b.id}: "${b.label || b.text || b.action}" changed nothing visible — the take may be broken`);
+    log(`  ⚠ ${b.id}: "${b.label || b.text || b.action}" changed nothing cofisample could read on the page — check the take`);
   }
   if (!generated && !flags.overwrite && !overwriteBeats.length) {
     log(`  · no ${GENERATED_FILE} — every existing line is treated as hand-edited; `
@@ -94,7 +94,15 @@ export async function scriptFromTake(opts = {}) {
   rememberDialogue(profile.name, (out.dialogueLines || []).filter((l) => said.has(l.text)), {
     dir: learnedDir, digest: out.digest,
   });
-  rememberCapabilities(profile.name, capabilitiesFromTake(before, effects), learnedDir ? { dir: learnedDir } : {});
+  // Logged, not thrown, as learned-cycle.mjs remember() does: beats.json is
+  // already written, and a store that cannot take a record must not turn a
+  // finished rewrite into a failed command. Injectable only so that is testable.
+  const rememberCaps = opts.rememberCapabilities || rememberCapabilities;
+  try {
+    rememberCaps(profile.name, capabilitiesFromTake(before, effects), learnedDir ? { dir: learnedDir } : {});
+  } catch (err) {
+    log(`  ⚠ could not remember capabilities in the learned store: ${err.message}`);
+  }
   log(`✓ wrote ${profile.beatsPath}  (previous kept as ${backup})`);
   log('  next:  cofisample overlay && cofisample narrate && cofisample render   (no re-capture)');
   return { changed, kept: guarded.kept, notes: out.notes, path: profile.beatsPath };
