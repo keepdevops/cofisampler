@@ -273,6 +273,26 @@ test('several presses with no help do not narrate one sentence twice', async () 
   assert.equal(new Set(shapes).size, shapes.length, `templates repeated: ${shapes.join(' | ')}`);
 });
 
+test('a connect beat names the two nodes, not "wire it up"', async () => {
+  const l = byId((await write({
+    digest,
+    plan: [{ id: '20-connect', action: 'connect', from: 'Coordinator', to: 'Researcher' }],
+  })).lines)['20-connect'];
+  assert.equal(l.caption, 'Coordinator → Researcher');
+  assert.match(l.narration, /Coordinator/);
+  assert.match(l.narration, /Researcher/);
+  assert.doesNotMatch(l.narration, /wire it up/i);
+});
+
+test('a model pick names the field and the value', async () => {
+  const l = byId((await write({
+    digest,
+    plan: [{ id: '15-model', action: 'selectOption', target: 'Agent model', option: 'Qwen 2.5' }],
+  })).lines)['15-model'];
+  assert.equal(l.caption, 'Agent model: Qwen 2.5');
+  assert.match(l.narration, /Qwen 2\.5/);
+});
+
 test('the same tour written twice produces the same lines', async () => {
   // The varied fallbacks are chosen by beat index, never at random: this
   // writer's value is that its output is reproducible and checkable by eye.

@@ -178,6 +178,11 @@ export function beatPlan(beats = []) {
     else if (b.text && b.action !== 'type') line.target = b.text;
     if (b.chapter) line.chapter = b.chapter;
     if (b.caption) line.currentCaption = b.caption;
+    if (b.action === 'connect') {
+      line.from = b.fromLabel || b.from;
+      line.to = b.toLabel || b.to;
+    }
+    if (b.option) line.option = b.option;
     return line;
   });
 }

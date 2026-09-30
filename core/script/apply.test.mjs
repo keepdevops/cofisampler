@@ -129,6 +129,33 @@ test('the plan shows a writer what beats do, never how they find things', () => 
   assert.equal(JSON.stringify(plan).includes('input'), false);
 });
 
+test('a connect beat is shown as named ends, not selectors', () => {
+  const plan = beatPlan([{
+    id: '20-connect', action: 'connect',
+    from: '#a-out', to: '#b-in',
+    fromLabel: 'Coordinator', toLabel: 'Researcher',
+    caption: 'Wire it up.',
+  }]);
+  assert.deepEqual(plan[0], {
+    id: '20-connect', action: 'connect',
+    from: 'Coordinator', to: 'Researcher',
+    currentCaption: 'Wire it up.',
+  });
+  assert.equal(JSON.stringify(plan).includes('#a-out'), false);
+});
+
+test('a selectOption beat is shown as the field and the chosen value', () => {
+  const plan = beatPlan([{
+    id: '15-model', action: 'selectOption',
+    selector: 'select#m', option: 'Qwen 2.5', label: 'Agent model',
+  }]);
+  assert.deepEqual(plan[0], {
+    id: '15-model', action: 'selectOption',
+    target: 'Agent model', option: 'Qwen 2.5',
+  });
+  assert.equal(JSON.stringify(plan).includes('select#m'), false);
+});
+
 test('fromTake refuses typeText — the query was already typed on camera', () => {
   const testBeats = [{ id: 'ask', action: 'type', text: 'invoices', caption: 'Search' }];
   const out = applyScript(testBeats, { lines: [{ id: 'ask', typeText: 'unpaid invoices', caption: 'Find unpaid ones' }] }, { fromTake: true });

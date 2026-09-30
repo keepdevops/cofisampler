@@ -54,6 +54,19 @@ test('the payoff outranks every other single thing a lap can find', () => {
   assert.equal(POINTS.payoff, best);
 });
 
+test('a filmed named wire and a model pick score, and dropped echoes cost', () => {
+  const { score, breakdown } = scoreLap({ wires: 1, models: 2, effects: 3, echoes: 1 });
+  assert.equal(score,
+    POINTS.wire + 2 * POINTS.modelPick + 3 * POINTS.effect + POINTS.echo);
+  assert.deepEqual(breakdown.map((b) => b.what), ['wires', 'models', 'effects', 'echoes']);
+});
+
+test('path terms that found something count as progress, echoes do not', () => {
+  const found = progressOf(scoreLap({ screens: 4, wires: 1, models: 1, effects: 1 }).breakdown);
+  assert.equal(found, POINTS.wire + POINTS.modelPick + POINTS.effect);
+  assert.equal(progressOf(scoreLap({ echoes: 4, dropped: 1 }).breakdown), 0);
+});
+
 // ── refusing bad evidence rather than scoring it as zero ────────────────────
 
 test('a count that is not a whole number is refused, naming the field', () => {

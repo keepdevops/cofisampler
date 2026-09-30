@@ -259,6 +259,29 @@ function writeBeat(beat, d, ctx) {
     };
   }
 
+  if (beat.action === 'connect') {
+    const from = beat.from;
+    const to = beat.to;
+    if (!from || !to) return {};
+    return {
+      caption: clip(`${from} → ${to}`, 52),
+      narration: sentence(`${from} hands work to ${to}`),
+    };
+  }
+
+  if (beat.action === 'selectOption' || beat.action === 'choose') {
+    const field = beat.target;
+    const value = beat.option;
+    if (!value) return {};
+    const who = field ? `${field}: ${value}` : String(value);
+    return {
+      caption: clip(who, 52),
+      narration: field
+        ? sentence(`${field} is ${value}`)
+        : sentence(`Choose ${value}`),
+    };
+  }
+
   if (beat.action === 'scroll') {
     const topic = first(headings[1], headings[0]);
     const says = sectionFor(d, topic);

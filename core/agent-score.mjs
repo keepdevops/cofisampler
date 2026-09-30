@@ -54,6 +54,11 @@ export const POINTS = {
   // A beat that failed on camera. The most expensive thing here: it is the one
   // failure that ships as a broken take rather than as a smaller video.
   captureFailure: -6,
+  // Path beam (one filmed graph per lap): named wires, model values, take effects.
+  wire: 4,
+  modelPick: 3,
+  effect: 2,
+  echo: -1,
 };
 
 /** The evidence fields, so a typo in a caller is a refusal and not a zero. */
@@ -67,6 +72,10 @@ export const FIELDS = {
   refused: 'refused',
   dropped: 'dropped',
   captureFailures: 'captureFailure',
+  wires: 'wire',
+  models: 'modelPick',
+  effects: 'effect',
+  echoes: 'echo',
 };
 
 /** A count, or a message naming the field — never a coerced zero. */
@@ -83,7 +92,7 @@ function countOf(field, value) {
  * Score one lap from what it found.
  *
  * @param lap { screens, newScreens, presses, payoffs, flows, inert, refused,
- *              dropped, captureFailures } — plain counts, all optional
+ *              dropped, captureFailures, wires, models, effects, echoes } — plain counts, all optional
  * @returns { score, breakdown: [{ what, count, each, points }] }
  * @throws on an unknown field, or a count that is not a whole number ≥ 0
  */
@@ -130,7 +139,7 @@ export const PLATEAU_LAPS = 2;
  * EVERY lap, because two new screens a lap is a flat score, and a flat score
  * read as no progress. What has to stall is discovery, not the total.
  */
-const NEW_KNOWLEDGE = new Set(['newScreens', 'flows', 'presses', 'payoffs']);
+const NEW_KNOWLEDGE = new Set(['newScreens', 'flows', 'presses', 'payoffs', 'wires', 'models', 'effects']);
 
 /** How much of a lap's score came from finding something new. */
 export function progressOf(breakdown = []) {
