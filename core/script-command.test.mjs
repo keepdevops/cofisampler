@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { composeScript, chapterScreens, flowOf } from './script-command.mjs';
+import { composeScript, chapterScreens, flowOf, saveBeats } from './script-command.mjs';
 import { rememberDialogue } from './dialogue-memory.mjs';
 
 const probe = {
@@ -161,4 +161,40 @@ test('a local LLM url and model reach the writer, not only process.env', async (
     llm: { url: 'http://127.0.0.1:8092/v1', model: 'qwen2.5' },
   });
   assert.deepEqual(calls[0].llm, { url: 'http://127.0.0.1:8092/v1', model: 'qwen2.5' });
+});
+
+import { hashLine, GENERATED_FILE } from './script/generated.mjs';
+
+function tmpProfile(beats) {
+  const dir = mkdtempSync(join(tmpdir(), 'save-beats-'));
+  const beatsPath = join(dir, 'beats.json');
+  const spec = { video: { url: 'http://x' } };
+  writeFileSync(beatsPath, `${JSON.stringify({ ...spec, beats }, null, 2)}\n`);
+  return { dir, beatsPath, spec };
+}
+
+test('saveBeats writes the .bak, the new beats, and hashes only what changed', () => {
+  const before = [{ id: 'a', caption: 'Old' }, { id: 'b', caption: 'Same' }];
+  const after = [{ id: 'a', caption: 'New' }, { id: 'b', caption: 'Same' }];
+  const profile = tmpProfile(before);
+  try {
+    const backup = saveBeats(profile, before, after);
+    assert.ok(existsSync(backup));
+    assert.equal(JSON.parse(readFileSync(backup, 'utf8')).beats[0].caption, 'Old');
+    assert.equal(JSON.parse(readFileSync(profile.beatsPath, 'utf8')).beats[0].caption, 'New');
+    assert.deepEqual(JSON.parse(readFileSync(join(profile.dir, GENERATED_FILE), 'utf8')),
+      { a: { caption: hashLine('New') } });
+  } finally { rmSync(profile.dir, { recursive: true, force: true }); }
+});
+
+test('saveBeats with a corrupt sidecar throws BEFORE touching beats.json or making a .bak', () => {
+  const before = [{ id: 'a', caption: 'Old' }];
+  const profile = tmpProfile(before);
+  try {
+    writeFileSync(join(profile.dir, GENERATED_FILE), '{nope');
+    const original = readFileSync(profile.beatsPath);
+    assert.throws(() => saveBeats(profile, before, [{ id: 'a', caption: 'New' }]), /--overwrite/);
+    assert.deepEqual(readFileSync(profile.beatsPath), original);
+    assert.equal(existsSync(`${profile.beatsPath}.bak`), false);
+  } finally { rmSync(profile.dir, { recursive: true, force: true }); }
 });

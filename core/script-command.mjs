@@ -219,11 +219,13 @@ export function reportDiff(before, after, log) {
  * @returns the backup path
  */
 export function saveBeats(profile, before, after) {
+  // Load first: a corrupt sidecar must refuse BEFORE the dialogue is overwritten.
+  const prev = loadGenerated(profile.dir) || {};
   const backup = `${profile.beatsPath}${BACKUP_SUFFIX}`;
   if (existsSync(profile.beatsPath)) copyFileSync(profile.beatsPath, backup);
   writeFileSync(profile.beatsPath,
     `${JSON.stringify({ ...profile.spec, beats: after }, null, 2)}\n`);
-  saveGenerated(profile.dir, recordGenerated(loadGenerated(profile.dir) || {}, before, after));
+  saveGenerated(profile.dir, recordGenerated(prev, before, after));
   return backup;
 }
 
