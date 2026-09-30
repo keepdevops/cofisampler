@@ -48,7 +48,7 @@ streamed response, a bespoke drag gesture.
 `work/` is the contract between stages, not function calls:
 
 ```
-capture  → work/base.webm, work/timeline.json
+capture  → work/base.webm, work/timeline.json, work/effects.json
 degap    → work/base.degapped.mp4, re-timed timeline.json (degapped: true)
 overlay  → work/overlays/*.png, filters.txt, chapters.json
 narrate  → work/narration.m4a + narration.json, dist/hero.srt + .vtt
@@ -72,6 +72,15 @@ bypassed — the new narration is measured against the same cut the old one was.
 It renders mp4 only unless `--all`; WebM and AV1 are for publishing, which is
 `build`. `--save` writes the voice into the profile, and only after the render
 succeeds.
+
+`script --from-take` rewrites dialogue from `work/effects.json` — what each
+state-changing beat was filmed doing — instead of re-probing the app. It refuses
+effects whose `run` differs from `timeline.json`'s, and a take that did not film
+every beat. It never changes typed text (already on camera), and never replaces
+a line a person edited: writers record hashes in `dialogue.generated.json`
+beside the profile, and a profile without one is treated as entirely
+hand-edited until `--overwrite` / `--overwrite-beats`. Then overlay → narrate →
+render; no re-capture. Like `script`, it is never part of `build`.
 
 ## The seam repeated four times
 

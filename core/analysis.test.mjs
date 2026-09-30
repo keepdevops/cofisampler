@@ -148,3 +148,19 @@ test('what was skipped is listed once, however often the walk met it', () => {
   });
   assert.equal((md.match(/Rent — pressing it changed nothing/g) || []).length, 1);
 });
+
+test('capabilities are listed with what they did', () => {
+  const md = analysisMarkdown({ name: 'x', screens: [], capabilities: [
+    { verb: 'launch', noun: 'swarm', variants: ['agent'], object: 'Agent Swarm', where: 'Graph', effect: { appeared: { headings: ['Run log'] } }, source: 'take' },
+    { verb: 'open', noun: 'runs', variants: [], object: 'Runs', where: 'Home', effect: null, source: 'explore' },
+    { verb: 'launch', noun: null, variants: [], object: '', where: 'Graph', effect: null, source: 'take' },
+  ] });
+  assert.match(md, /## Capabilities/);
+  assert.match(md, /\| Graph \| launch swarm \(agent\) \| shows Run log \|/);
+  assert.match(md, /\| Home \| open runs \| nothing visible changed \|/);
+  assert.match(md, /\| Graph \| launch \| nothing visible changed \|/);
+});
+
+test('no capabilities is said out loud, not left blank', () => {
+  assert.match(analysisMarkdown({ name: 'x', screens: [] }), /None recorded yet/);
+});

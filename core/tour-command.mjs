@@ -343,7 +343,10 @@ export async function tourCommand(opts = {}) {
     // the planner discards. Returned rather than written here for the same
     // reason the profile is: cli.mjs owns the filesystem, and this stays
     // testable without one.
-    analysis: analysisMarkdown({ name, url: flags.url, screens, skipped, policy: { refuse, kind } }),
+    analysis: analysisMarkdown({
+      name, url: flags.url, screens, skipped, policy: { refuse, kind },
+      capabilities: Object.values(recall(name, opts.learnedOpts || {}, () => {}).store.capabilities || {}),
+    }),
   };
 }
 

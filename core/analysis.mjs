@@ -23,6 +23,7 @@
 
 import { mayOperate } from './refusals.mjs';
 import { workBoost } from './refusals-score.mjs';
+import { effectWords } from './effect.mjs';
 
 /** Nothing found is said out loud, so "empty" and "broken" cannot look alike. */
 const NONE = '— none —';
@@ -131,11 +132,27 @@ function conversionSurface(screens, policy) {
   return lines(out);
 }
 
+/** What the app was seen to do. Empty is said, so "none" and "broken" differ. */
+function capabilityTable(capabilities = []) {
+  if (!capabilities.length) {
+    return '_None recorded yet — navigation appears after a tour, payoff effects after '
+      + '`cofisample script --from-take`._';
+  }
+  return ['| Where | Does | Effect |', '|---|---|---|',
+    ...capabilities.map((c) => {
+      // The thing first, then the modifiers it was seen with: "launch swarm (agent)".
+      const does = [c.verb, c.noun ?? (c.object || null)].filter(Boolean).join(' ')
+        + (c.variants?.length ? ` (${c.variants.join(', ')})` : '');
+      return `| ${c.where || '—'} | ${does} | ${effectWords(c.effect)} |`;
+    }),
+  ].join('\n');
+}
+
 /**
- * @param opts { name, url, screens, skipped, policy }
+ * @param opts { name, url, screens, skipped, policy, capabilities }
  * @returns markdown
  */
-export function analysisMarkdown({ name, url, screens = [], skipped = [], policy = {} } = {}) {
+export function analysisMarkdown({ name, url, screens = [], skipped = [], policy = {}, capabilities = [] } = {}) {
   const kind = policy.kind || 'own-app';
   return `# ${name || 'site'} — what the walk found
 
@@ -151,6 +168,10 @@ ${screenTable(screens)}
 ## Navigation
 
 ${navigation(screens)}
+
+## Capabilities
+
+${capabilityTable(capabilities)}
 
 ## Primary call to action
 
