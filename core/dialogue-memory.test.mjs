@@ -14,7 +14,7 @@ import {
   phraseKey, createWorkingSet, noteLine, echoes, contradict,
   observePhrase, observeClaim, maybeClaim,
   recallDialogue, rememberDialogue, forgetDialogue,
-  deriveDialoguePatterns,
+  deriveDialoguePatterns, stripEchoNarration,
   PHRASE_CAP, CLAIM_CAP, AVOID_LIMIT, STOCK_BAN_LIMIT,
 } from './dialogue-memory.mjs';
 import { loadLearned, saveLearned, savePatternsDoc, loadPatternsDoc } from './learned-store.mjs';
@@ -33,6 +33,38 @@ test('echoes catches containment across beats', () => {
   noteLine(ws, { text: 'Ledgerly. Close your books without a spreadsheet.', kind: 'narration' });
   assert.equal(echoes(ws, 'Close your books without a spreadsheet.'), true);
   assert.equal(echoes(ws, 'Open the Projects screen.'), false);
+});
+
+test('stripEchoNarration keeps a narration that expands its own caption', () => {
+  const { beats, notes } = stripEchoNarration([
+    { id: 'deploy', caption: 'Deploy', narration: 'Deploy pushes the build to staging.' },
+    { id: 'run', caption: 'Run report brings up Report generated for 40',
+      narration: 'Run report brings up Report generated for 40 invoices.' },
+  ]);
+  assert.equal(beats[0].narration, 'Deploy pushes the build to staging.');
+  assert.equal(beats[1].narration, 'Run report brings up Report generated for 40 invoices.');
+  assert.deepEqual(notes, []);
+});
+
+test('stripEchoNarration drops a narration that only restates its own caption', () => {
+  const { beats, notes } = stripEchoNarration([
+    { id: 'a', caption: 'Everything lives under Projects', narration: 'Everything lives under Projects.' },
+  ]);
+  assert.equal(beats[0].narration, undefined);
+  assert.equal(beats[0].caption, 'Everything lives under Projects');
+  assert.match(notes[0], /a: narration only restates its caption/);
+});
+
+test('stripEchoNarration still drops a narration that echoes an earlier beat', () => {
+  const { beats, notes } = stripEchoNarration([
+    { id: 'a', caption: 'Ledgerly', narration: 'Close your books without a spreadsheet.' },
+    { id: 'b', caption: 'Invoices', narration: 'Close your books without a spreadsheet.' },
+    { id: 'c', caption: 'Reports', narration: 'Ledgerly, again.' },
+  ]);
+  assert.equal(beats[1].narration, undefined);
+  assert.equal(beats[2].narration, undefined);
+  assert.match(notes.join('\n'), /b: narration echoed an earlier line/);
+  assert.match(notes.join('\n'), /c: narration echoed an earlier line/);
 });
 
 test('noteLine skips empty text', () => {

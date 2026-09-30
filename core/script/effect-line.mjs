@@ -17,20 +17,30 @@ export function effectLine(beat = {}) {
   const shown = EFFECT_KINDS.flatMap((k) => e.appeared?.[k] || []).slice(0, 3);
   const [label, move] = Object.entries(e.counts || {})[0] || [];
   const [thing, change] = Object.entries(e.states || {})[0] || [];
+  // Two different lines, not one clipped twice. The caption is the EFFECT —
+  // what a muted viewer needs to read — and the narration is cause and effect.
+  // Clipping the narration into the caption cut it mid-phrase ("…for 40") and
+  // made the caption a prefix of what was spoken.
   let line = null;
+  let short = null;
   if (label) {
     const [from, to] = String(move).split('→');
     line = `${who} takes ${label} from ${from} to ${to}`;
+    short = `${label}: ${from} → ${to}`;
   } else if (thing) {
     const [from, to] = String(change).split('→');
     line = `${who} turns ${thing} from ${from} to ${to}`;
+    short = `${thing}: ${from} → ${to}`;
   } else if (shown.length) {
     line = `${who} brings up ${shown.join(', ')}`;
+    short = shown.join(', ');
   } else if (e.text?.length) {
     line = `${who}: ${e.text[0]}`;
+    short = e.text[0];
   } else if (e.url) {
     line = `${who} opens ${pathOf(e.url.to)}`;
+    short = `Opens ${pathOf(e.url.to)}`;
   }
   if (!line) return {};
-  return { caption: clip(line.replace(/[.!?…]+$/, ''), 52), narration: sentence(line) };
+  return { caption: clip(short, 52), narration: sentence(line) };
 }

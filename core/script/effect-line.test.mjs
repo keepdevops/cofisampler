@@ -4,7 +4,7 @@ import { effectLine } from './effect-line.mjs';
 
 test('a count says what moved', () => {
   assert.deepEqual(effectLine({ target: 'Add Agent', effect: { counts: { Agents: '2→3' } } }),
-    { caption: 'Add Agent takes Agents from 2 to 3', narration: 'Add Agent takes Agents from 2 to 3.' });
+    { caption: 'Agents: 2 → 3', narration: 'Add Agent takes Agents from 2 to 3.' });
 });
 
 test('appeared things are named, three at most', () => {
@@ -13,8 +13,8 @@ test('appeared things are named, three at most', () => {
 });
 
 test('a state change says what the thing became', () => {
-  assert.equal(effectLine({ target: 'Launch', effect: { states: { 'Agent 1': 'Idle→Running' } } }).narration,
-    'Launch turns Agent 1 from Idle to Running.');
+  assert.deepEqual(effectLine({ target: 'Launch', effect: { states: { 'Agent 1': 'Idle→Running' } } }),
+    { caption: 'Agent 1: Idle → Running', narration: 'Launch turns Agent 1 from Idle to Running.' });
 });
 
 test('no effect, or a null one, claims nothing', () => {
@@ -27,4 +27,25 @@ test('an item that appeared is named in the narration', () => {
     appeared: { items: ['Report generated for 40 invoices.'] }, disappeared: { items: ['Ready.'] },
   } });
   assert.match(out.narration, /Report generated for 40 invoices/);
+});
+
+test('the caption is the effect itself, never a clipped copy of the narration', () => {
+  const out = effectLine({ target: 'Run report', effect: {
+    appeared: { items: ['Report generated for 40 invoices.'] }, disappeared: { items: ['Ready.'] },
+  } });
+  assert.equal(out.caption, 'Report generated for 40 invoices.');
+  assert.equal(out.narration, 'Run report brings up Report generated for 40 invoices.');
+});
+
+test('a long effect is clipped on a word inside the caption only', () => {
+  const long = 'Quarterly revenue report generated for all forty outstanding invoices';
+  const out = effectLine({ target: 'Run report', effect: { appeared: { items: [long] } } });
+  assert.ok(out.caption.length <= 52, out.caption);
+  assert.ok(long.startsWith(out.caption), out.caption);
+  assert.equal(out.narration, `Run report brings up ${long}.`);
+});
+
+test('a url or text effect gets its own short caption', () => {
+  assert.equal(effectLine({ target: 'Open', effect: { url: { from: 'http://x/', to: 'http://x/runs' } } }).caption, 'Opens /runs');
+  assert.equal(effectLine({ target: 'Save', effect: { text: ['Saved.'] } }).caption, 'Saved.');
 });

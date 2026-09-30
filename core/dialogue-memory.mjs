@@ -354,18 +354,29 @@ export function stripEchoNarration(beats = []) {
   const notes = [];
   const out = beats.map((b) => {
     const next = { ...b };
-    if (typeof next.caption === 'string' && next.caption.trim()) {
-      noteLine(ws, { text: next.caption, kind: 'caption', beatId: next.id, screen: next.chapter });
-    }
+    const caption = typeof next.caption === 'string' && next.caption.trim() ? next.caption : null;
     if (typeof next.narration === 'string' && next.narration.trim()) {
+      // Checked against EARLIER beats only, and before this beat's own caption
+      // is noted. Noting the caption first made every narration that expands
+      // its caption — "Deploy" → "Deploy pushes the build to staging." — read
+      // as an echo, because echoes() treats containment as repetition. That is
+      // the pattern the writers are asked for, and it was being thrown away.
       if (echoes(ws, next.narration)) {
         notes.push(`${next.id}: narration echoed an earlier line — dropped (caption remains)`);
+        delete next.narration;
+      } else if (caption && phraseKey(next.narration) === phraseKey(caption)) {
+        // Saying the caption aloud adds nothing: spokenText already falls back
+        // to the caption when there is no narration.
+        notes.push(`${next.id}: narration only restates its caption — dropped (caption remains)`);
         delete next.narration;
       } else {
         noteLine(ws, {
           text: next.narration, kind: 'narration', beatId: next.id, screen: next.chapter,
         });
       }
+    }
+    if (caption) {
+      noteLine(ws, { text: caption, kind: 'caption', beatId: next.id, screen: next.chapter });
     }
     return next;
   });

@@ -216,3 +216,22 @@ test('composeScript puts each beat\'s effect on its plan entry and honours fromT
   assert.deepEqual(seen.find((p) => p.id === 'ask').effect, { text: ['Found 3'] });
   assert.equal(out.beats[0].text, 'invoices');
 });
+
+test('leftover beats are those still identical after echo strip, not just what the writer skipped', async () => {
+  const { writer } = stubWriter(() => ({ lines: [
+    { id: 'a', caption: 'Invoices tab' },
+  ] }));
+  const plan = [
+    { id: 'a', action: 'hold', caption: 'Invoices', narration: 'There is more under Invoices.' },
+    { id: 'b', action: 'hold', caption: 'Again', narration: 'There is more under Invoices.' },
+  ];
+  const logs = [];
+  const out = await composeScript({
+    digest: { title: 'Cofi', headings: ['A', 'B', 'C'] },
+    beats: plan, writer, log: (m) => logs.push(m),
+  });
+  assert.equal(out.beats[1].narration, undefined);
+  assert.match(out.notes.join('\n'), /b: narration echoed an earlier line/);
+  assert.ok(!/left as they were:.*b/.test(out.notes.join('\n')), out.notes.join('\n'));
+  assert.equal(logs.filter((m) => /left as they were/.test(m)).length, 0);
+});

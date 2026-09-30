@@ -127,6 +127,18 @@ async function retryTight(writer, beats, room, ctx, extra = {}) {
  *         outcome: generic captions are poor, but confident captions about an
  *         app nobody managed to look at are worse.
  */
+function leftoverAfter(before, after) {
+  const now = new Map(after.map((b) => [b.id, b]));
+  return before.filter((b) => {
+    const n = now.get(b.id);
+    if (!n) return false;
+    return b.caption === n.caption
+      && b.narration === n.narration
+      && b.chapter === n.chapter
+      && b.text === n.text;
+  }).map((b) => b.id);
+}
+
 export async function composeScript(opts = {}) {
   const log = opts.log || (() => {});
   const digest = opts.digest || digestEvidence(opts.probe || {});
@@ -185,6 +197,8 @@ export async function composeScript(opts = {}) {
   const repaired = words
     ? await retryTight(writer, merged.beats, words, ctx, { effects: opts.effects, applyOptions: opts.applyOptions })
     : { beats: merged.beats, notes: [], changed: 0 };
+  const leftoverRe = /\d+ beat\(s\) left as they were:/;
+  for (const n of merged.notes.filter((n) => !leftoverRe.test(n))) log(`  · ${n}`);
   for (const n of repaired.notes) log(`  · ${n}`);
 
   // Short-term anti-echo across the finished plan (heuristic already does this
@@ -192,9 +206,21 @@ export async function composeScript(opts = {}) {
   const stripped = stripEchoNarration(repaired.beats);
   for (const n of stripped.notes) log(`  · ${n}`);
 
+  // applyScript's leftover list is what the writer skipped. Echo strip can
+  // still drop a narration on those beats, so the honest list is against the
+  // finished lines (or reportDiff lies next to the note).
+  const notes = [...merged.notes, ...repaired.notes, ...stripped.notes]
+    .filter((n) => !leftoverRe.test(n));
+  const leftover = leftoverAfter(beats, stripped.beats);
+  if (leftover.length) {
+    const msg = `${leftover.length} beat(s) left as they were: ${leftover.join(', ')}`;
+    log(`  · ${msg}`);
+    notes.push(msg);
+  }
+
   return {
     beats: stripped.beats,
-    notes: [...merged.notes, ...repaired.notes, ...stripped.notes],
+    notes,
     changed: merged.changed,
     writer: writer.name,
     digest,
@@ -277,13 +303,11 @@ export async function scriptCommand(opts = {}) {
 
   if (out.changed === 0) {
     log('▸ nothing to rewrite — the evidence supported no line this run');
-    for (const n of out.notes) log(`  · ${n}`);
     return { changed: 0, notes: out.notes, path: null };
   }
 
   log(`▸ ${out.changed} of ${before.length} beat(s) rewritten by ${out.writer}:`);
   reportDiff(before, out.beats, log);
-  for (const n of out.notes) log(`  · ${n}`);
 
   if (flags['dry-run']) {
     log('▸ --dry-run: nothing written');

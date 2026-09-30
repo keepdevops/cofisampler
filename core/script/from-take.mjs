@@ -18,6 +18,7 @@ import { llmConfigFrom, llmEngineFrom } from '../llm/config.mjs';
 import { rememberDialogue } from '../dialogue-memory.mjs';
 import { capabilitiesFromTake, rememberCapabilities } from '../capability.mjs';
 import { composeScript, reportDiff, saveBeats } from '../script-command.mjs';
+import { syncTimelineDialogue } from '../timeline-dialogue.mjs';
 import { loadTake, digestsByChapter, planEffects, inertPresses } from './take.mjs';
 import { loadGenerated, keepHandEdits, GENERATED_FILE } from './generated.mjs';
 
@@ -81,7 +82,6 @@ export async function scriptFromTake(opts = {}) {
   }
   log(`▸ ${changed} of ${before.length} beat(s) rewritten from the take by ${out.writer}:`);
   reportDiff(before, guarded.beats, log);
-  for (const n of out.notes) log(`  · ${n}`);
 
   if (flags['dry-run']) {
     log('▸ --dry-run: nothing written');
@@ -89,6 +89,17 @@ export async function scriptFromTake(opts = {}) {
   }
 
   const backup = saveBeats(profile, before, guarded.beats);
+  // overlay and narrate never read beats.json — they burn and speak the copy
+  // capture froze into the timeline. Without this the promised "no re-capture"
+  // renders the OLD dialogue and nothing says so. Thrown, not logged: a stale
+  // timeline is exactly the silent mismatch the work/ guards exist to refuse.
+  try {
+    syncTimelineDialogue(profile.work, guarded.beats);
+  } catch (err) {
+    throw new Error(`script --from-take: ${profile.beatsPath} was written, but the take was not `
+      + `updated (${err.message}) — overlay and narrate would render the old dialogue; `
+      + 're-run capture, or fix the error and re-run script --from-take');
+  }
   // Only the lines that survived — a kept hand edit is not something the writer said.
   const said = new Set(guarded.beats.flatMap((b) => [b.caption, b.narration]).filter((x) => typeof x === 'string'));
   rememberDialogue(profile.name, (out.dialogueLines || []).filter((l) => said.has(l.text)), {

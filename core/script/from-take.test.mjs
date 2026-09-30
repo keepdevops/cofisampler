@@ -60,6 +60,12 @@ test('generated lines are rewritten; beats.json keeps a .bak; sidecar updated', 
     const gen = JSON.parse(readFileSync(join(profile.dir, GENERATED_FILE), 'utf8'));
     assert.equal(gen.go.caption, hashLine('new go'));
     assert.ok(out.kept.includes('open caption'));
+    // overlay and narrate read only timeline.json — the rewrite must reach it,
+    // or "no re-capture" renders the old dialogue.
+    const tl = JSON.parse(readFileSync(join(profile.work, 'timeline.json'), 'utf8'));
+    assert.equal(tl.beats.find((b) => b.id === 'go').caption, 'new go');
+    assert.equal(tl.beats.find((b) => b.id === 'open').caption, 'Cofi');
+    assert.equal(tl.beats.find((b) => b.id === 'go').start, 4);
     const { loadLearned } = await import('../learned-store.mjs');
     const caps = loadLearned('ft', { dir: join(profile.dir, 'learned') }).capabilities;
     assert.ok(Object.values(caps).some((c) => c.verb === 'launch' && c.source === 'take'));
@@ -70,8 +76,10 @@ test('--dry-run writes nothing', async () => {
   const profile = profileWith({ generated: { go: { caption: hashLine('Launch it') } } });
   try {
     const before = readFileSync(profile.beatsPath, 'utf8');
+    const tlBefore = readFileSync(join(profile.work, 'timeline.json'), 'utf8');
     await scriptFromTake({ profile, flags: { 'dry-run': true }, log: () => {}, compose });
     assert.equal(readFileSync(profile.beatsPath, 'utf8'), before);
+    assert.equal(readFileSync(join(profile.work, 'timeline.json'), 'utf8'), tlBefore);
     assert.ok(!existsSync(`${profile.beatsPath}.bak`));
   } finally { rmSync(profile.dir, { recursive: true, force: true }); }
 });
@@ -167,6 +175,31 @@ test('--overwrite replaces every caption when there is no sidecar', async () => 
   try {
     await scriptFromTake({ profile, flags: { overwrite: true }, log: () => {}, compose, learnedDir: join(profile.dir, 'learned') });
     assert.deepEqual(captionsOf(profile), { open: 'new open', go: 'new go', ask: 'new ask' });
+  } finally { rmSync(profile.dir, { recursive: true, force: true }); }
+});
+
+test('every note is printed once — the real compose logs it, the command does not repeat it', async () => {
+  const profile = profileWith();
+  // One note from each stage: applyScript (a line for a beat that does not
+  // exist) and the echo pass (a narration that repeats an earlier beat).
+  const writer = {
+    name: 'fake',
+    write: async () => ({ lines: [
+      { id: 'open', narration: 'Everything starts here.' },
+      { id: 'go', narration: 'Everything starts here.' },
+      { id: 'ghost', caption: 'Nobody' },
+    ] }),
+  };
+  const logs = [];
+  try {
+    await scriptFromTake({
+      profile, flags: { overwrite: true, 'dry-run': true }, log: (m) => logs.push(m),
+      compose: (o) => composeScript({ ...o, writer }),
+    });
+    const notes = logs.filter((m) => m.startsWith('  · '));
+    assert.ok(notes.some((m) => /no beat "ghost"/.test(m)), notes.join('\n'));
+    assert.ok(notes.some((m) => /go: narration echoed an earlier line/.test(m)), notes.join('\n'));
+    assert.deepEqual(notes.filter((m, i) => notes.indexOf(m) !== i), [], 'printed twice');
   } finally { rmSync(profile.dir, { recursive: true, force: true }); }
 });
 
