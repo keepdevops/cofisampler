@@ -79,3 +79,13 @@ test('a typed sample is findable by editor, not only by its bytes', () => {
 test('the app name rides along, so records from several apps stay separable', () => {
   assert.ok(recordsFrom(STORE).every((r) => r.app === 'demo'));
 });
+
+test('capabilities are projected and searchable by their effect words', () => {
+  const recs = recordsFrom({ app: 'a', capabilities: {
+    'g|launch|swarm': { verb: 'launch', noun: 'swarm', variants: ['agent'], object: 'Agent Swarm', where: 'G', effect: { appeared: { headings: ['Run log'] } }, seen: 2 },
+  } });
+  const c = recs.find((r) => r.kind === 'capability');
+  assert.equal(c.id, 'capability:g|launch|swarm');
+  assert.ok(c.text.includes('shows Run log'));
+  assert.ok(c.text.includes('swarm') && c.text.includes('agent'));
+});

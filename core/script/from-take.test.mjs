@@ -60,6 +60,9 @@ test('generated lines are rewritten; beats.json keeps a .bak; sidecar updated', 
     const gen = JSON.parse(readFileSync(join(profile.dir, GENERATED_FILE), 'utf8'));
     assert.equal(gen.go.caption, hashLine('new go'));
     assert.ok(out.kept.includes('open caption'));
+    const { loadLearned } = await import('../learned-store.mjs');
+    const caps = loadLearned('ft', { dir: join(profile.dir, 'learned') }).capabilities;
+    assert.ok(Object.values(caps).some((c) => c.verb === 'launch' && c.source === 'take'));
   } finally { rmSync(profile.dir, { recursive: true, force: true }); }
 });
 

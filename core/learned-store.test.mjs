@@ -125,6 +125,7 @@ test('every section survives a round trip', () => {
         lastUsed: '2026-09-10',
       },
     },
+    capabilities: { 'g|launch|swarm': { verb: 'launch', noun: 'swarm', seen: 1 } },
   };
   saveLearned(store, { dir });
   const back = loadLearned('wide', { dir });

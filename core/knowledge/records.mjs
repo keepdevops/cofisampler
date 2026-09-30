@@ -12,6 +12,8 @@
  * about cofisample's store, and this knows nothing about scoring.
  */
 
+import { effectWords } from '../effect.mjs';
+
 /** Everything a screen says about itself, for matching against. */
 const screenText = (name, rec) => [name, ...(rec?.headings || []), ...(rec?.copy || [])];
 
@@ -123,5 +125,22 @@ export function recordsFrom(store) {
     });
   }
 
+  for (const [key, rec] of Object.entries(store?.capabilities || {})) {
+    out.push({
+      id: `capability:${key}`,
+      kind: 'capability',
+      app,
+      // Findable by the verb, the thing, the screen, and what it did.
+      text: [rec?.verb, rec?.noun, ...(rec?.variants || []), rec?.object, rec?.where,
+        rec?.effect ? effectWords(rec.effect) : null].filter(Boolean),
+      verb: rec?.verb ?? null,
+      noun: rec?.noun ?? null,
+      variants: rec?.variants ?? [],
+      object: rec?.object ?? null,
+      where: rec?.where ?? null,
+      effect: rec?.effect ?? null,
+      seen: rec?.seen ?? 0,
+    });
+  }
   return out;
 }

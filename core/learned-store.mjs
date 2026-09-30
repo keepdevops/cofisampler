@@ -30,6 +30,7 @@ export const LEARNED_DIR = join(REGISTRY_DIR, 'learned');
  *   samples   a field → what it actually held, so the next tour types that
  *   phrases   normalised text → caption/narration lines already spoken
  *   claims    normalised text → factual assertions grounded in evidence
+ *   capabilities  where|verb|object → what a control was seen to do (core/capability.mjs)
  *
  * Sections are added here and nowhere else. A section missing from a file on
  * disk reads as empty rather than as an error: the store follows the user
@@ -41,6 +42,7 @@ export const LEARNED_DIR = join(REGISTRY_DIR, 'learned');
  */
 export const SECTIONS = [
   'controls', 'screens', 'anchors', 'beats', 'flows', 'samples', 'phrases', 'claims',
+  'capabilities',
 ];
 
 /** Sections whose corruption must throw rather than mapOr → {}. */

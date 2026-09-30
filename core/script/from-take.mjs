@@ -16,6 +16,7 @@
 import { takeBudgets } from '../word-budget.mjs';
 import { llmConfigFrom, llmEngineFrom } from '../llm/config.mjs';
 import { rememberDialogue } from '../dialogue-memory.mjs';
+import { capabilitiesFromTake, rememberCapabilities } from '../capability.mjs';
 import { composeScript, reportDiff, saveBeats } from '../script-command.mjs';
 import { loadTake, digestsByChapter, planEffects, inertPresses } from './take.mjs';
 import { loadGenerated, keepHandEdits, GENERATED_FILE } from './generated.mjs';
@@ -93,6 +94,7 @@ export async function scriptFromTake(opts = {}) {
   rememberDialogue(profile.name, (out.dialogueLines || []).filter((l) => said.has(l.text)), {
     dir: learnedDir, digest: out.digest,
   });
+  rememberCapabilities(profile.name, capabilitiesFromTake(before, effects), learnedDir ? { dir: learnedDir } : {});
   log(`✓ wrote ${profile.beatsPath}  (previous kept as ${backup})`);
   log('  next:  cofisample overlay && cofisample narrate && cofisample render   (no re-capture)');
   return { changed, kept: guarded.kept, notes: out.notes, path: profile.beatsPath };

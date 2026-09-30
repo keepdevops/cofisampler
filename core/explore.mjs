@@ -26,6 +26,7 @@ import { chromium } from 'playwright-core';
 import { resolveExecutable } from './browser.mjs';
 import { probePage, DEFAULT_SETTLE_MS } from './probe.mjs';
 import { digestEvidence } from './evidence.mjs';
+import { diffDigests } from './effect.mjs';
 import { dismissConsent } from './consent.mjs';
 import { assertOpenDoor } from './access.mjs';
 import { collectNav, judgeTarget, isAdvance } from './explore-nav.mjs';
@@ -366,6 +367,7 @@ export async function exploreApp(url, opts = {}) {
       }
 
       let beforeSig;
+      let beforeProbe;
       let beforeUrl;
       try {
         // Go back BEFORE measuring. Measuring first would compare this target's
@@ -378,9 +380,10 @@ export async function exploreApp(url, opts = {}) {
         }
         // Where the page stood before this target was tried, so a control that
         // did nothing can be reported as such rather than as a duplicate screen.
-        beforeSig = signature(await probePage(page, {
+        beforeProbe = await probePage(page, {
           ...opts, url: page.url(), settleMs: 0, log: () => {},
-        }));
+        });
+        beforeSig = signature(beforeProbe);
         beforeUrl = page.url();
 
         if (t.kind === 'goto') {
@@ -457,6 +460,10 @@ export async function exploreApp(url, opts = {}) {
         steps,
         probe,
         digest: digestEvidence(probe),
+        // Where it was pressed and what it changed — the comparison this loop
+        // always made to classify the target, kept instead of discarded.
+        from: screens.find((s) => signature(s.probe) === beforeSig)?.name ?? null,
+        effect: diffDigests(digestEvidence(beforeProbe), digestEvidence(probe)),
       };
       screens.push(arrived);
       lessonsInto(lessons, { label: t.text, selector: t.selector, outcome: 'ok' });

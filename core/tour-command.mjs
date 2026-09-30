@@ -27,6 +27,7 @@ import { DRIVER_NAMES, driverNamed } from './driver/index.mjs';
 import { planTour } from './plan.mjs';
 import { analysisMarkdown } from './analysis.mjs';
 import { recall, remember } from './learned-cycle.mjs';
+import { fromNavigation, rememberCapabilities } from './capability.mjs';
 import { rottenStrategies } from './learned-records.mjs';
 import { index as indexKnowledge } from './knowledge/retrieve.mjs';
 import { recordsFrom } from './knowledge/records.mjs';
@@ -142,6 +143,10 @@ async function walkApp(flags, { name, refuse, kind, log, learnedOpts }) {
     opts: learnedOpts,
     log,
   });
+  // What the walk found the app can do, beside what it learned about controls.
+  // Screen 0 is the front door: nothing was pressed to reach it.
+  const run = new Date().toISOString();
+  rememberCapabilities(name, (out.screens || []).slice(1).map((s) => fromNavigation(s, run)), learnedOpts || {});
   return out;
 }
 
