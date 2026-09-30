@@ -325,6 +325,7 @@ test('script --from-take options are vetted, and a dash-leading id list is refus
   assert.throws(() => vetOption('from-take', 'true'));
   assert.equal(vetOption('overwrite', true), true);
   assert.equal(vetOption('overwrite-beats', '20-to-1-2,20-see-1'), '20-to-1-2,20-see-1');
+  assert.equal(vetOption('overwrite-beats', 'Go-1'), 'Go-1');
   assert.throws(() => vetOption('overwrite-beats', '--profile'), /beat ids/);
   assert.throws(() => vetOption('overwrite-beats', 'a,,b'), /beat ids/);
   assert.ok(STAGES.script.opts.includes('from-take'));

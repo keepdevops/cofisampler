@@ -6,6 +6,9 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { scriptFromTake, parseBeatIds } from './from-take.mjs';
 import { hashLine, GENERATED_FILE } from './generated.mjs';
+import { composeScript } from '../script-command.mjs';
+import { loadLearned } from '../learned-store.mjs';
+import { phraseKey } from '../dialogue-memory.mjs';
 
 const beats = [
   { id: 'open', action: 'hold', chapter: 'Home', caption: 'Cofi' },
@@ -98,4 +101,104 @@ test('parseBeatIds refuses an id that is not a beat, listing valid ones', () => 
   assert.deepEqual(parseBeatIds('go,ask', beats), ['go', 'ask']);
   assert.deepEqual(parseBeatIds(undefined, beats), []);
   assert.throws(() => parseBeatIds('go,nope', beats), /nope.*valid: open, go, ask/);
+});
+
+// ── refusals cost nothing ───────────────────────────────────────────────────
+const noCompose = async () => { throw new Error('compose must not run'); };
+
+async function refused(profile, flags, pattern) {
+  const before = readFileSync(profile.beatsPath, 'utf8');
+  await assert.rejects(
+    scriptFromTake({ profile, flags, log: () => {}, compose: noCompose, learnedDir: join(profile.dir, 'learned') }),
+    pattern,
+  );
+  assert.equal(readFileSync(profile.beatsPath, 'utf8'), before);
+  assert.ok(!existsSync(`${profile.beatsPath}.bak`));
+}
+
+test('refusal: an unknown --overwrite-beats id costs nothing', async () => {
+  const profile = profileWith();
+  try { await refused(profile, { 'overwrite-beats': 'go,nope' }, /nope.*valid/); }
+  finally { rmSync(profile.dir, { recursive: true, force: true }); }
+});
+
+test('refusal: a corrupt sidecar costs nothing', async () => {
+  const profile = profileWith();
+  writeFileSync(join(profile.dir, GENERATED_FILE), '{nope');
+  try { await refused(profile, {}, /dialogue\.generated\.json/); }
+  finally { rmSync(profile.dir, { recursive: true, force: true }); }
+});
+
+test('refusal: a take from a different run costs nothing', async () => {
+  const profile = profileWith();
+  const p = join(profile.work, 'effects.json');
+  writeFileSync(p, JSON.stringify({ ...JSON.parse(readFileSync(p, 'utf8')), run: 'r0' }));
+  try { await refused(profile, {}, /different take/); }
+  finally { rmSync(profile.dir, { recursive: true, force: true }); }
+});
+
+test('refusal: a partial take costs nothing', async () => {
+  const profile = profileWith();
+  const p = join(profile.work, 'timeline.json');
+  const tl = JSON.parse(readFileSync(p, 'utf8'));
+  tl.beats = tl.beats.filter((b) => b.id !== 'ask');
+  writeFileSync(p, JSON.stringify(tl));
+  try { await refused(profile, {}, /ask not filmed/); }
+  finally { rmSync(profile.dir, { recursive: true, force: true }); }
+});
+
+// ── override paths, no sidecar ──────────────────────────────────────────────
+const captionsOf = (profile) => Object.fromEntries(
+  JSON.parse(readFileSync(profile.beatsPath, 'utf8')).beats.map((b) => [b.id, b.caption]));
+
+test('--overwrite-beats replaces only the named beat when there is no sidecar', async () => {
+  const profile = profileWith();
+  try {
+    await scriptFromTake({ profile, flags: { 'overwrite-beats': 'go' }, log: () => {}, compose, learnedDir: join(profile.dir, 'learned') });
+    assert.deepEqual(captionsOf(profile), { open: 'Cofi', go: 'new go', ask: 'Search' });
+  } finally { rmSync(profile.dir, { recursive: true, force: true }); }
+});
+
+test('--overwrite replaces every caption when there is no sidecar', async () => {
+  const profile = profileWith();
+  try {
+    await scriptFromTake({ profile, flags: { overwrite: true }, log: () => {}, compose, learnedDir: join(profile.dir, 'learned') });
+    assert.deepEqual(captionsOf(profile), { open: 'new open', go: 'new go', ask: 'new ask' });
+  } finally { rmSync(profile.dir, { recursive: true, force: true }); }
+});
+
+test('typed text survives even --overwrite: the real compose refuses typeText from a take', async () => {
+  const profile = profileWith();
+  const writer = {
+    name: 'fake',
+    write: async () => ({ lines: [{ id: 'ask', typeText: 'other', caption: 'Asked' }] }),
+  };
+  try {
+    await scriptFromTake({
+      profile, flags: { overwrite: true }, log: () => {},
+      compose: (o) => composeScript({ ...o, writer }),
+      learnedDir: join(profile.dir, 'learned'),
+    });
+    const ask = JSON.parse(readFileSync(profile.beatsPath, 'utf8')).beats.find((b) => b.id === 'ask');
+    assert.equal(ask.text, 'invoices');
+    assert.equal(ask.caption, 'Asked');
+  } finally { rmSync(profile.dir, { recursive: true, force: true }); }
+});
+
+test('only lines that were saved are remembered; a kept hand edit is not', async () => {
+  const profile = profileWith({ generated: { go: { caption: hashLine('Launch it') } } });
+  const learnedDir = join(profile.dir, 'learned');
+  const withLines = async (o) => ({
+    ...(await compose(o)),
+    dialogueLines: [
+      { text: 'new go', kind: 'caption', beatId: 'go' },
+      { text: 'new open', kind: 'caption', beatId: 'open' },
+    ],
+  });
+  try {
+    await scriptFromTake({ profile, flags: {}, log: () => {}, compose: withLines, learnedDir });
+    const phrases = loadLearned('ft', { dir: learnedDir }).phrases;
+    assert.ok(phrases[phraseKey('new go')]);
+    assert.ok(!phrases[phraseKey('new open')]);
+  } finally { rmSync(profile.dir, { recursive: true, force: true }); }
 });
