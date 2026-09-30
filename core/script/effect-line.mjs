@@ -1,0 +1,36 @@
+// @ts-check
+/**
+ * The offline writer's line for a beat whose effect was filmed.
+ *
+ * Quotes the app, as the rest of heuristic.mjs does: the control's own label,
+ * and the words that appeared after it was pressed. An effect of null means the
+ * press changed nothing visible, and nothing is claimed for it — from-take
+ * reports that beat as a possibly broken take instead.
+ */
+import { EFFECT_KINDS, pathOf } from '../effect.mjs';
+import { clip, sentence } from './prose.mjs';
+
+export function effectLine(beat = {}) {
+  const e = beat.effect;
+  if (!e) return {};
+  const who = String(beat.target || 'It').trim();
+  const shown = EFFECT_KINDS.flatMap((k) => e.appeared?.[k] || []).slice(0, 3);
+  const [label, move] = Object.entries(e.counts || {})[0] || [];
+  const [thing, change] = Object.entries(e.states || {})[0] || [];
+  let line = null;
+  if (label) {
+    const [from, to] = String(move).split('→');
+    line = `${who} takes ${label} from ${from} to ${to}`;
+  } else if (thing) {
+    const [from, to] = String(change).split('→');
+    line = `${who} turns ${thing} from ${from} to ${to}`;
+  } else if (shown.length) {
+    line = `${who} brings up ${shown.join(', ')}`;
+  } else if (e.text?.length) {
+    line = `${who}: ${e.text[0]}`;
+  } else if (e.url) {
+    line = `${who} opens ${pathOf(e.url.to)}`;
+  }
+  if (!line) return {};
+  return { caption: clip(line.replace(/[.!?…]+$/, ''), 52), narration: sentence(line) };
+}

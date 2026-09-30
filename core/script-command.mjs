@@ -59,6 +59,19 @@ export function flowOf(beats = []) {
 }
 
 /**
+ * Word budgets and filmed effects onto plan entries. `effect: null` is kept on
+ * purpose — it tells the writer the press did nothing visible, which is
+ * different from a beat that was never measured (no key at all).
+ */
+function withTakeFacts(plan, words, effects) {
+  for (const b of plan) {
+    if (words && words[b.id] != null) b.words = words[b.id];
+    if (effects && Object.hasOwn(effects, b.id)) b.effect = effects[b.id];
+  }
+  return plan;
+}
+
+/**
  * One retry for the lines that came back too long — never a loop.
  *
  * Re-asking the writer is cheap; re-probing the app is not, and rewriting every
@@ -67,12 +80,11 @@ export function flowOf(beats = []) {
  * second pass that comes back longer still is a worse answer, not a failure, and
  * failing the run over it would lose a script that is merely imperfect.
  */
-async function retryTight(writer, beats, room, ctx) {
+async function retryTight(writer, beats, room, ctx, extra = {}) {
   const tight = overBudget(beats, room);
   if (tight.length === 0) return { beats, notes: [], changed: 0 };
 
-  const plan = beatPlan(tight);
-  for (const b of plan) if (room[b.id] != null) b.words = room[b.id];
+  const plan = withTakeFacts(beatPlan(tight), room, extra.effects);
 
   let second;
   try {
@@ -83,7 +95,7 @@ async function retryTight(writer, beats, room, ctx) {
     return { beats, notes: [`retry for ${tight.length} long line(s) failed: ${err.message}`], changed: 0 };
   }
 
-  const redone = applyScript(beats, second).beats;
+  const redone = applyScript(beats, second, extra.applyOptions).beats;
   const byId = new Map(redone.map((b) => [b.id, b]));
   let changed = 0;
   const notes = [];
@@ -117,7 +129,7 @@ async function retryTight(writer, beats, room, ctx) {
  */
 export async function composeScript(opts = {}) {
   const log = opts.log || (() => {});
-  const digest = digestEvidence(opts.probe || {});
+  const digest = opts.digest || digestEvidence(opts.probe || {});
 
   const usable = evidenceIsUsable(digest);
   if (!usable.ok) throw new Error(`script: ${usable.reason}`);
@@ -130,9 +142,8 @@ export async function composeScript(opts = {}) {
   // them a 30-second cut and a 2-minute cut of the same app carry identical
   // narration, and narrate.mjs is left to speed the long one up to 1.35x.
   const beats = chapterScreens(opts.beats || []);
-  const plan = beatPlan(beats);
   const words = opts.budgets || null;
-  if (words) for (const b of plan) if (words[b.id] != null) b.words = words[b.id];
+  const plan = withTakeFacts(beatPlan(beats), words, opts.effects);
 
   // The screen sequence the tour walked, so the writer can carry one story
   // across it instead of writing each beat as if it were the only one.
@@ -167,12 +178,12 @@ export async function composeScript(opts = {}) {
     engine: opts.engine,
   };
   const script = await writer.write({ ...ctx, plan });
-  const merged = applyScript(beats, script);
+  const merged = applyScript(beats, script, opts.applyOptions);
 
   // AFTER writing, not instead of it: the pipeline order stays
   // explore → plan → fit → write, and this is a repair inside the writing step.
   const repaired = words
-    ? await retryTight(writer, merged.beats, words, ctx)
+    ? await retryTight(writer, merged.beats, words, ctx, { effects: opts.effects, applyOptions: opts.applyOptions })
     : { beats: merged.beats, notes: [], changed: 0 };
   for (const n of repaired.notes) log(`  · ${n}`);
 

@@ -64,7 +64,7 @@ const SCHEMA = {
   additionalProperties: false,
 };
 
-const SYSTEM = `You write the script for a short product video of a real web application.
+export const SYSTEM = `You write the script for a short product video of a real web application.
 
 You are given EVIDENCE — text actually observed on the page — and a PLAN of beats
 already recorded in order. Write one line per beat, in the plan's order.
@@ -109,6 +109,13 @@ Rules, in order of importance:
    "revolutionize", "game-changing", "empower". Write plainly.
 6. typeText is "" unless the beat's action is "type". When it is, write a short
    realistic query for this specific application.
+7. A plan entry may carry "effect" — what the page actually showed after that
+   beat ran, measured on the recording. When it is present, the narration says
+   what the effect shows, in the application's own words: cause, then the
+   effect. "states" is a thing whose condition changed ("Agent 1":
+   "Idle→Running") — say what it became. When "effect" is null, the beat
+   changed nothing visible: claim no outcome for it, and describe only what
+   was pressed.
 
 The beats are one story, not six independent labels. Across the whole plan:
 

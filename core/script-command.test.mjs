@@ -198,3 +198,21 @@ test('saveBeats with a corrupt sidecar throws BEFORE touching beats.json or maki
     assert.equal(existsSync(`${profile.beatsPath}.bak`), false);
   } finally { rmSync(profile.dir, { recursive: true, force: true }); }
 });
+
+test('composeScript puts each beat\'s effect on its plan entry and honours fromTake', async () => {
+  let seen = null;
+  const writer = {
+    name: 'fake', available: () => true, unavailableReason: () => '',
+    write: async (o) => { seen = o.plan; return { lines: [{ id: 'ask', typeText: 'other', caption: 'Asked' }] }; },
+  };
+  const beats = [{ id: 'ask', action: 'type', text: 'invoices' }, { id: 'go', action: 'click', label: 'Go' }];
+  const out = await composeScript({
+    digest: { title: 'Cofi', headings: ['A', 'B', 'C'] },
+    beats, writer,
+    effects: { go: null, ask: { text: ['Found 3'] } },
+    applyOptions: { fromTake: true },
+  });
+  assert.equal(seen.find((p) => p.id === 'go').effect, null);
+  assert.deepEqual(seen.find((p) => p.id === 'ask').effect, { text: ['Found 3'] });
+  assert.equal(out.beats[0].text, 'invoices');
+});
