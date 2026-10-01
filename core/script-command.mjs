@@ -23,6 +23,7 @@ import { probeUrl } from './probe.mjs';
 import { digestEvidence, evidenceIsUsable } from './evidence.mjs';
 import { resolveWriter } from './script/index.mjs';
 import { applyScript, beatPlan } from './script/apply.mjs';
+import { splitAlternatives, rankBeats, rankContext } from './script/rank.mjs';
 import { overBudget, spokenWords } from './word-budget.mjs';
 import { llmConfigFrom, llmEngineFrom } from './llm/config.mjs';
 import {
@@ -191,8 +192,10 @@ export async function composeScript(opts = {}) {
     llm,
     engine: opts.engine,
   };
-  const script = await writer.write({ ...ctx, plan });
-  const merged = applyScript(beats, script, opts.applyOptions);
+  const written = await writer.write({ ...ctx, plan });
+  // Candidates leave before the whitelist and are checked by its own rules.
+  const split = splitAlternatives(written, beats, opts.applyOptions);
+  const merged = applyScript(beats, split.script, opts.applyOptions);
 
   // AFTER writing, not instead of it: the pipeline order stays
   // explore → plan → fit → write, and this is a repair inside the writing step.
@@ -203,15 +206,23 @@ export async function composeScript(opts = {}) {
   for (const n of merged.notes.filter((n) => !leftoverRe.test(n))) log(`  · ${n}`);
   for (const n of repaired.notes) log(`  · ${n}`);
 
+  // Choose, per field, between the existing line, the writer's primary and its
+  // alternatives (core/script/rank.mjs). Before the echo pass, which stays the
+  // final guard; hand-edit protection still runs after composeScript returns.
+  const ranked = rankBeats(beats, repaired.beats, split.alternatives, (b) => rankContext(b, {
+    words, effects: opts.effects, digests: opts.digests, digest, plan, stockBan: pack.stockBan,
+  }));
+  for (const n of [...split.notes, ...ranked.notes]) log(`  · ${n}`);
+
   // Short-term anti-echo across the finished plan (heuristic already does this
   // inside its pass; cloud relies on the prompt — strip catches both).
-  const stripped = stripEchoNarration(repaired.beats);
+  const stripped = stripEchoNarration(ranked.beats);
   for (const n of stripped.notes) log(`  · ${n}`);
 
   // applyScript's leftover list is what the writer skipped. Echo strip can
   // still drop a narration on those beats, so the honest list is against the
   // finished lines (or reportDiff lies next to the note).
-  const notes = [...merged.notes, ...repaired.notes, ...stripped.notes]
+  const notes = [...merged.notes, ...repaired.notes, ...split.notes, ...ranked.notes, ...stripped.notes]
     .filter((n) => !leftoverRe.test(n));
   const leftover = leftoverAfter(beats, stripped.beats);
   if (leftover.length) {

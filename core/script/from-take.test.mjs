@@ -205,9 +205,16 @@ test('every note is printed once — the real compose logs it, the command does 
 
 test('typed text survives even --overwrite: the real compose refuses typeText from a take', async () => {
   const profile = profileWith();
+  // The beats sit in chapter Home, whose digest is the one `go` recorded, so the
+  // fixture's home headings never reach them. Ground the new caption in it
+  // ('Run log' is under four characters a word, so it can not ground anything).
+  writeFileSync(join(profile.work, 'effects.json'), JSON.stringify({
+    run: 'r1', driver: 'cdp', home: { title: 'Cofi', headings: ['Home', 'Agents', 'Runs'] },
+    beats: { go: { effect: { appeared: { headings: ['Run log'] } }, digest: { headings: ['Run log', 'Agents'] } } },
+  }));
   const writer = {
     name: 'fake',
-    write: async () => ({ lines: [{ id: 'ask', typeText: 'other', caption: 'Asked' }] }),
+    write: async () => ({ lines: [{ id: 'ask', typeText: 'other', caption: 'Asked about Agents' }] }),
   };
   try {
     await scriptFromTake({
@@ -217,7 +224,7 @@ test('typed text survives even --overwrite: the real compose refuses typeText fr
     });
     const ask = JSON.parse(readFileSync(profile.beatsPath, 'utf8')).beats.find((b) => b.id === 'ask');
     assert.equal(ask.text, 'invoices');
-    assert.equal(ask.caption, 'Asked');
+    assert.equal(ask.caption, 'Asked about Agents');
   } finally { rmSync(profile.dir, { recursive: true, force: true }); }
 });
 
@@ -307,6 +314,20 @@ test('undo via .bak then re-run WITHOUT --overwrite reproduces the first run', a
     const logs = [];
     await scriptFromTake({ profile, flags: {}, log: (m) => logs.push(m), compose: real, learnedDir });
     assert.ok(!logs.some((m) => /hand-edited/.test(m)), logs.join('\n'));
+    assert.deepEqual(JSON.parse(readFileSync(profile.beatsPath, 'utf8')), JSON.parse(first));
+  } finally { rmSync(profile.dir, { recursive: true, force: true }); }
+});
+
+test('undo then re-run still reproduces the first run with ranking on', async () => {
+  const profile = profileWith({ generated: { open: { caption: hashLine('Cofi') }, go: { caption: hashLine('Launch it') }, ask: { caption: hashLine('Search') } } });
+  const learnedDir = join(profile.dir, 'learned');
+  const real = (o) => composeScript({ ...o, writer: 'heuristic' });
+  try {
+    await scriptFromTake({ profile, flags: {}, log: () => {}, compose: real, learnedDir });
+    const first = readFileSync(profile.beatsPath, 'utf8');
+    copyFileSync(`${profile.beatsPath}.bak`, profile.beatsPath);
+    profile.spec = JSON.parse(readFileSync(profile.beatsPath, 'utf8'));
+    await scriptFromTake({ profile, flags: {}, log: () => {}, compose: real, learnedDir });
     assert.deepEqual(JSON.parse(readFileSync(profile.beatsPath, 'utf8')), JSON.parse(first));
   } finally { rmSync(profile.dir, { recursive: true, force: true }); }
 });

@@ -41,7 +41,7 @@ const collapse = (s) => String(s).replace(/\s+/g, ' ').trim();
  * @returns { patch, notes } — patch is the fields to apply (possibly empty),
  *          notes explain everything that was refused and why.
  */
-function checkLine(line, beat, opts = {}) {
+export function checkLine(line, beat, opts = {}) {
   const patch = {};
   const notes = [];
   const id = beat.id;

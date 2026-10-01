@@ -16,7 +16,7 @@
  * they target the offline writer's own English templates. See the spec's
  * "Language and scope" for the limits.
  */
-import { CAPTION_SOFT } from './apply.mjs';
+import { CAPTION_SOFT, checkLine } from './apply.mjs';
 import { PRESS_LINES, PRESS_CAPTIONS } from './heuristic.mjs';
 import { effectWords, EFFECT_KINDS } from '../effect.mjs';
 
@@ -204,4 +204,53 @@ export function rankBeats(before, after, alternatives, ctxFor) {
     return next;
   });
   return { beats, notes };
+}
+
+/**
+ * Take `alternatives` off each line before applyScript sees it — applyScript is
+ * a whitelist and would report the key as ignored — and hold every candidate to
+ * the same per-field rules as a primary, so none can bypass the whitelist.
+ */
+export function splitAlternatives(script, beats, applyOptions = {}) {
+  const byId = new Map(beats.map((b) => [b.id, b]));
+  /** @type {Map<string, any[]>} */
+  const alternatives = new Map();
+  /** @type {string[]} */
+  const notes = [];
+  const lines = (script?.lines || []).map((line) => {
+    if (!line || typeof line !== 'object' || !('alternatives' in line)) return line;
+    const { alternatives: alts, ...rest } = line;
+    const beat = byId.get(line.id);
+    if (!Array.isArray(alts) || !beat) {
+      if (beat) notes.push(`${line.id}: alternatives ignored — not a list (a writer bug; the primary line stands)`);
+      return rest;
+    }
+    const ok = [];
+    for (const a of alts) {
+      if (!a || typeof a !== 'object') continue;
+      const { patch, notes: n } = checkLine({ id: line.id, caption: a.caption, narration: a.narration }, beat, applyOptions);
+      notes.push(...n);
+      const kept = {};
+      if ('caption' in patch) kept.caption = patch.caption;
+      if ('narration' in patch) kept.narration = patch.narration;
+      if (Object.keys(kept).length) ok.push(kept);
+    }
+    if (ok.length) alternatives.set(line.id, ok);
+    return rest;
+  });
+  return { script: { ...script, lines }, alternatives, notes };
+}
+
+/** What a beat's lines are judged against. */
+/** @param {any} beat @param {any} [src] */
+export function rankContext(beat, src = {}) {
+  const { words, effects, digests, digest, plan, stockBan } = src;
+  const effect = effects?.[beat.id] ?? null;
+  const label = (plan || []).find((p) => p.id === beat.id)?.target;
+  return {
+    words: words?.[beat.id],
+    effect,
+    evidence: evidenceWords({ digest: digests?.[beat.chapter] || digest, effect, label }),
+    stockBan: stockBan || [],
+  };
 }

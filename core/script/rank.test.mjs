@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { words, significant, evidenceWords, scoreLine, explain, POINTS } from './rank.mjs';
+import { splitAlternatives, words, significant, evidenceWords, scoreLine, explain, POINTS } from './rank.mjs';
 
 const ev = (...xs) => new Set(xs);
 const checks = (r) => r.breakdown.map((b) => b.check);
@@ -231,4 +231,24 @@ test('false narration: existing ungrounded clipped line loses to silent primary'
   // 0 > -3, primary wins, no note because primary wins
   assert.equal(out.beats[0].narration, false);
   assert.equal(out.notes.length, 0);
+});
+
+test('splitAlternatives strips the key and validates each candidate like a primary', () => {
+  const beats = [{ id: 'a', action: 'click' }];
+  const script = { lines: [{ id: 'a', caption: 'P', alternatives: [
+    { caption: 'x'.repeat(90) },          // over the hard limit: refused
+    { caption: 'Edit Agent', narration: 'Edit brings up Edit Agent.' },
+    { typeText: 'nope' },                 // not a caption/narration: ignored
+  ] }] };
+  const out = splitAlternatives(script, beats, {});
+  assert.deepEqual(out.script.lines[0], { id: 'a', caption: 'P' });
+  assert.deepEqual(out.alternatives.get('a'), [{ caption: 'Edit Agent', narration: 'Edit brings up Edit Agent.' }]);
+  assert.ok(out.notes.some((n) => /a: caption is 90 chars/.test(n)));
+});
+
+test('malformed alternatives are ignored with a note, the primary survives', () => {
+  const out = splitAlternatives({ lines: [{ id: 'a', caption: 'P', alternatives: 'oops' }] }, [{ id: 'a' }], {});
+  assert.equal(out.script.lines[0].caption, 'P');
+  assert.equal(out.alternatives.size, 0);
+  assert.ok(out.notes.some((n) => /a: alternatives ignored/.test(n)));
 });

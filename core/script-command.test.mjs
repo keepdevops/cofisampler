@@ -233,5 +233,30 @@ test('leftover beats are those still identical after echo strip, not just what t
   assert.equal(out.beats[1].narration, undefined);
   assert.match(out.notes.join('\n'), /b: narration echoed an earlier line/);
   assert.ok(!/left as they were:.*b/.test(out.notes.join('\n')), out.notes.join('\n'));
-  assert.equal(logs.filter((m) => /left as they were/.test(m)).length, 0);
+  // 'a' is now legitimately left as it was: neither 'Invoices' nor 'Invoices tab'
+  // is grounded, so the tie keeps the existing caption. The point is that 'b'
+  // — changed by the echo strip — is not reported as untouched.
+  const left = logs.filter((m) => /left as they were/.test(m));
+  assert.deepEqual(left.map((m) => m.replace(/^.*were: /, '')), ['a']);
+});
+
+test('composeScript ranks the writer\'s candidates and logs why, once', async () => {
+  const logs = [];
+  const writer = {
+    name: 'fake',
+    write: async () => ({ lines: [{
+      id: 'go',
+      caption: 'Edit Agent, Lower these to reduce projected memory',
+      alternatives: [{ caption: 'Edit Agent' }],
+    }] }),
+  };
+  const out = await composeScript({
+    digest: { title: 'Cofi', headings: ['A', 'B', 'C'] },
+    beats: [{ id: 'go', action: 'click', label: '✎ Edit', caption: '✎ Edit — done.' }],
+    writer, log: (m) => logs.push(m),
+    effects: { go: { appeared: { items: ['Edit Agent', 'Lower these to reduce projected memory (KV cache).'] } } },
+  });
+  assert.equal(out.beats[0].caption, 'Edit Agent');
+  assert.ok(!logs.some((m) => /ignored "alternatives"/.test(m)), logs.join('\n'));
+  assert.equal(logs.filter((m) => /go caption: "Edit Agent"/.test(m)).length, 1);
 });
