@@ -169,3 +169,19 @@ test('without fromTake typeText still writes a type beat', () => {
   const out = applyScript(testBeats, { lines: [{ id: 'ask', typeText: 'unpaid invoices' }] });
   assert.equal(out.beats[0].text, 'unpaid invoices');
 });
+
+test('beatPlan never hands a writer a selector or a positional node name for a wire', () => {
+  const plan = beatPlan([
+    { id: 'named', action: 'connect', from: '#o', to: '#i', fromLabel: 'Loader', toLabel: 'Model' },
+    { id: 'raw', action: 'connect', from: 'div.h:nth-of-type(2)', to: '#i',
+      fromLabel: 'div.h:nth-of-type(2)', toLabel: 'node@540,140' },
+    { id: 'bare', action: 'connect', from: '#o', to: '#i' },
+  ]);
+  assert.equal(plan[0].from, 'Loader');
+  assert.equal(plan[0].to, 'Model');
+  for (const p of plan.slice(1)) {
+    assert.equal('from' in p, false, JSON.stringify(p));
+    assert.equal('to' in p, false, JSON.stringify(p));
+  }
+  assert.doesNotMatch(JSON.stringify(plan), /nth-of-type|node@|#o|#i/);
+});

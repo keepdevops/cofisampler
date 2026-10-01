@@ -18,6 +18,7 @@ import { pickConnection } from './probe-controls.mjs';
 
 import { mayOperate, NOISE, bareLabel } from './refusals.mjs';
 import { operable } from './descriptor.mjs';
+import { spokenLabel } from './spoken-label.mjs';
 
 /** Three+ radios in one group is a picker grid, not a pair of tabs. */
 const PICKER_GROUP = 3;
@@ -330,12 +331,14 @@ export function controlBeats(probe = {}, opts = {}) {
     seen.add(wireKey);
     const suffix = connectN === 0 ? '' : `-${connectN}`;
     connectN += 1;
+    // An icon-only node is named by its position for identity; on screen that
+    // reads "node@312,140 → Model", so an unnamed end falls back to the verb.
+    const fromName = spokenLabel(pair.from.node, pair.from.selector);
+    const toName = spokenLabel(pair.to.node, pair.to.selector);
     out.push({
       id: `${n}-connect${suffix}`,
       chapter,
-      caption: pair.from.node && pair.to.node
-        ? `${pair.from.node} → ${pair.to.node}`
-        : 'Wire it up.',
+      caption: fromName && toName ? `${fromName} → ${toName}` : 'Wire it up.',
       action: 'connect',
       from: pair.from.selector,
       to: pair.to.selector,

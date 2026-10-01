@@ -143,6 +143,10 @@ export function probeFromScreens(screens = []) {
   };
 }
 
+/**
+ * @param {{ build?: boolean, beats?: any[], effects?: any[], echoes?: number }} [opts]
+ * @returns {{ wires: number, models: number, effects: number, echoes: number }}
+ */
 export function pathCounts({ build, beats = [], effects = [], echoes = 0 } = {}) {
   // Wires and model picks are on the beat list whether a camera ran.
   // Effects and echoes are take-only — they do not exist without --build.

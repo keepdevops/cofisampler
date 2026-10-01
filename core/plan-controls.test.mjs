@@ -203,6 +203,19 @@ test('a connection beat names both ends', () => {
   assert.match(c.caption, /Loader → Model/);
 });
 
+test('an icon-only node is never captioned by its position', () => {
+  const beats = controlBeats({
+    ports: [
+      { selector: '#o', side: 'source', node: 'node@312,140', disabled: false },
+      { selector: '#i', side: 'target', node: 'Model', disabled: false },
+    ],
+  });
+  const c = beats.find((b) => b.action === 'connect');
+  assert.equal(c.caption, 'Wire it up.');
+  // The label stays: path-attempt keys stored graphs by it.
+  assert.equal(c.fromLabel, 'node@312,140');
+});
+
 test('the same wire is not dragged twice across two screens', () => {
   // The node editor is reachable from more than one screen, so controlBeats
   // runs over the same ports again with the same `seen`. Every other control

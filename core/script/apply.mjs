@@ -13,6 +13,8 @@
  * Pure — no I/O — so the validation rules are directly testable.
  */
 
+import { spokenLabel } from '../spoken-label.mjs';
+
 /** What fits on a caption card at a glance. Past this it is a paragraph. */
 export const CAPTION_SOFT = 52;
 
@@ -179,8 +181,13 @@ export function beatPlan(beats = []) {
     if (b.chapter) line.chapter = b.chapter;
     if (b.caption) line.currentCaption = b.caption;
     if (b.action === 'connect') {
-      line.from = b.fromLabel || b.from;
-      line.to = b.toLabel || b.to;
+      // `from`/`to` are SELECTORS — the very thing this function withholds — and
+      // a label can be one too, or a positional "node@x,y". Only a real name is
+      // handed over; an unnamed end is left out and the writer words around it.
+      const from = spokenLabel(b.fromLabel, b.from);
+      const to = spokenLabel(b.toLabel, b.to);
+      if (from) line.from = from;
+      if (to) line.to = to;
     }
     if (b.option) line.option = b.option;
     return line;
