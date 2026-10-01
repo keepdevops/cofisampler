@@ -78,6 +78,7 @@ export default {
   narration: {
     enabled: true,
     provider: 'local',
+    voice: 'af_sarah',
   },
 
   // A webcam clip composited into a corner. Each beat may set its own corner

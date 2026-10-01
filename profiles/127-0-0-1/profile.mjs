@@ -42,7 +42,7 @@ export default {
   // disagreement refuses: a renamed title or an added tab is fine. Delete this
   // to turn the check off.
   fingerprint: {
-    "title": "CofiSwarm — Local Multi-Agent LLM Workbench",
+    "title": "Cofiswarm — Local Multi-Agent LLM Workbench",
     "ready": "#root",
     "nav": []
   },
