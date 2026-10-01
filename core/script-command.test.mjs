@@ -183,7 +183,7 @@ test('saveBeats writes the .bak, the new beats, and hashes only what changed', (
     assert.equal(JSON.parse(readFileSync(backup, 'utf8')).beats[0].caption, 'Old');
     assert.equal(JSON.parse(readFileSync(profile.beatsPath, 'utf8')).beats[0].caption, 'New');
     assert.deepEqual(JSON.parse(readFileSync(join(profile.dir, GENERATED_FILE), 'utf8')),
-      { a: { caption: hashLine('New') } });
+      { a: { caption: [hashLine('New')] } });
   } finally { rmSync(profile.dir, { recursive: true, force: true }); }
 });
 

@@ -231,11 +231,18 @@ function rankPhrases(phrases = {}) {
 export function recallDialogue(name, opts = {}) {
   const store = loadLearned(name, opts);
   const doc = loadPatternsDoc(opts);
-  const avoid = rankPhrases(store.phrases)
+  // A take never counts its own script against itself. Without this, undoing a
+  // `script --from-take` and running it again lost every line it had written —
+  // the first run remembered them, and the writer then avoided its own words.
+  // Lines from OTHER scripts still count: that is what the memory is for.
+  const own = (r) => !!opts.exceptRun && r?.runId === opts.exceptRun;
+  const phrases = Object.fromEntries(
+    Object.entries(store.phrases || {}).filter(([, r]) => !own(r)));
+  const avoid = rankPhrases(phrases)
     .slice(0, opts.limit ?? AVOID_LIMIT)
     .map((p) => p.text);
   const claims = Object.values(store.claims || {})
-    .filter((c) => c?.text)
+    .filter((c) => c?.text && !own(c))
     .sort((a, b) => String(b.lastUsed || '').localeCompare(String(a.lastUsed || '')))
     .map((c) => c.text);
   const stockBan = (doc.dialogueStock || [])
@@ -255,7 +262,9 @@ export function rememberDialogue(name, lines = [], opts = {}) {
   const digest = opts.digest || {};
   const pack = recallDialogue(name, opts);
   const at = today();
-  const rid = runIdNow();
+  // The take's run id when there is one, so recall can tell this take's own
+  // script from earlier ones; otherwise the moment it was remembered.
+  const rid = opts.runId || runIdNow();
   let added = 0;
   const notes = [];
 

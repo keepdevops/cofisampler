@@ -27,6 +27,19 @@ export function hashLine(value) {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 12);
 }
 
+/**
+ * How many hashes a field remembers. A line is the writer's if a writer EVER
+ * wrote it — not only most recently — so undoing a rewrite by restoring
+ * beats.json.bak leaves a line the writer may still replace. Only keeping the
+ * latest hash made every restored line read as a hand edit, and a re-run after
+ * an undo silently rewrote nothing. Bounded, because a hand edit must still be
+ * recognisable as one after many rewrites.
+ */
+export const HISTORY = 8;
+
+/** A stored value as a list: one hash (the older format) or several. @param {unknown} v */
+const hashesOf = (v) => (Array.isArray(v) ? v : (typeof v === 'string' ? [v] : []));
+
 /** @param {any} raw @param {string} path */
 function validate(raw, path) {
   const fix = `— delete ${path} and pass --overwrite to take ownership of every line`;
@@ -38,7 +51,8 @@ function validate(raw, path) {
       throw new Error(`${path}: ${id} is not an object ${fix}`);
     }
     for (const [f, h] of Object.entries(fields)) {
-      if (!GUARDED.includes(f) || typeof h !== 'string') {
+      const ok = typeof h === 'string' || (Array.isArray(h) && h.length > 0 && h.every((x) => typeof x === 'string'));
+      if (!GUARDED.includes(f) || !ok) {
         throw new Error(`${path}: ${id}.${f} is not a hash of a guarded field ${fix}`);
       }
     }
@@ -93,7 +107,10 @@ export function recordGenerated(prev = {}, before = [], after = []) {
   for (const b of after) {
     for (const f of GUARDED) {
       if (b[f] === undefined || b[f] === was.get(b.id)?.[f]) continue;
-      out[b.id] = { ...(out[b.id] || {}), [f]: hashLine(b[f]) };
+      const h = hashLine(b[f]);
+      // Newest last; a repeat moves to the end rather than appearing twice.
+      const list = [...hashesOf(out[b.id]?.[f]).filter((x) => x !== h), h].slice(-HISTORY);
+      out[b.id] = { ...(out[b.id] || {}), [f]: list };
     }
   }
   return out;
@@ -103,8 +120,9 @@ export function recordGenerated(prev = {}, before = [], after = []) {
  * Put back every field a person owns.
  *
  * A field is free when it was absent before (nothing human is lost), when the
- * operator said --overwrite / --overwrite-beats, or when it still hashes to
- * what a writer last wrote. Everything else is restored and reported.
+ * operator said --overwrite / --overwrite-beats, or when it hashes to a line a
+ * writer wrote (any of the last HISTORY). Everything else is restored and
+ * reported.
  *
  * @param {any[]} before @param {any[]} after @param {Record<string, any>|null} generated
  * @param {{ overwrite?: boolean, overwriteBeats?: string[] }} [opts]
@@ -120,7 +138,7 @@ export function keepHandEdits(before, after, generated, opts = {}) {
     const next = { ...b };
     for (const f of GUARDED) {
       if (next[f] === prior[f] || prior[f] === undefined) continue;
-      if (generated?.[b.id]?.[f] === hashLine(prior[f])) continue;
+      if (hashesOf(generated?.[b.id]?.[f]).includes(hashLine(prior[f]))) continue;
       next[f] = prior[f];
       kept.push(`${b.id} ${f}`);
     }

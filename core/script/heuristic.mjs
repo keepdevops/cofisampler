@@ -339,6 +339,7 @@ export function toBudget(text, words) {
 export async function write(opts = {}) {
   const d = opts.digest || {};
   const plan = opts.plan || [];
+  const log = opts.log || (() => {});
   const headings = (d.headings || []).filter((h) => h && h.length >= 3);
   const product = productName(d, opts.name);
 
@@ -376,7 +377,12 @@ export async function write(opts = {}) {
     if (typeof patch.narration === 'string') {
       // Containment / trigram via dialogue-memory.echoes — same spirit as the
       // old said Set. Dropping beats caption (subtitles.mjs spokenText).
-      if (echoes(ws, patch.narration)) delete patch.narration;
+      if (echoes(ws, patch.narration)) {
+        // Said, not silent: a dropped line falls back to the caption, and a
+        // silent drop is how a re-run once lost every line it had written.
+        log(`  · ${beat.id}: narration repeats a line already used — dropped (caption remains)`);
+        delete patch.narration;
+      }
       else noteLine(ws, { text: patch.narration, kind: 'narration', beatId: beat.id });
     }
     // A beat's window sets how much can be said in it. Trimming to whole

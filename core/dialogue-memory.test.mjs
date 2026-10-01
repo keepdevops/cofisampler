@@ -182,3 +182,15 @@ test('CLAIM_CAP is finite and PHRASE_CAP covers a long video', () => {
   assert.ok(PHRASE_CAP >= 200);
   assert.ok(CLAIM_CAP >= 80);
 });
+
+test('a take never counts its own lines against itself', () => {
+  const name = 'take-scope';
+  rememberDialogue(name, [{ text: 'Launch brings up Run log.', kind: 'narration', beatId: 'go' }], { dir, runId: 'take-1' });
+  rememberDialogue(name, [{ text: 'An older script said this.', kind: 'narration', beatId: 'x' }], { dir, runId: 'take-0' });
+  const same = recallDialogue(name, { dir, exceptRun: 'take-1' });
+  assert.ok(!same.avoid.includes('Launch brings up Run log.'));
+  assert.ok(same.avoid.includes('An older script said this.'));
+  // Without a take to except, everything still counts — other scripts keep
+  // their anti-repetition.
+  assert.ok(recallDialogue(name, { dir }).avoid.includes('Launch brings up Run log.'));
+});

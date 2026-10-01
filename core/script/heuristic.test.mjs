@@ -353,3 +353,22 @@ test('help is never borrowed from a control with a different label', async () =>
   assert.doesNotMatch(l.narration, /Pushes this workspace live/);
   assert.match(l.narration, /Deploy again/, 'and it falls back rather than going silent');
 });
+
+test('a wire between unnamed nodes writes no selector and no coordinates', async () => {
+  const { beatPlan } = await import('./apply.mjs');
+  const plan = beatPlan([{
+    id: '40-wire', action: 'connect', chapter: 'Graph',
+    from: 'div.cf-node__handle.source:nth-of-type(2)', to: '[data-handleid="in-3"]',
+    fromLabel: 'div.cf-node__handle.source:nth-of-type(2)', toLabel: 'node@540,140',
+  }]);
+  const out = await write({ digest: { title: 'CofiSwarm', headings: ['Graph'] }, plan });
+  assert.doesNotMatch(JSON.stringify(out.lines), /nth-of-type|data-handleid|node@/);
+});
+
+test('a line dropped because an earlier script used it is reported, not silent', async () => {
+  const logs = [];
+  const plan = [{ id: 'go', action: 'click', target: 'Launch', effect: { appeared: { headings: ['Run log'] } } }];
+  await write({ digest: { title: 'Cofi', headings: ['Home'] }, plan,
+    avoid: ['Launch brings up Run log.'], log: (m) => logs.push(m) });
+  assert.ok(logs.some((m) => /go: narration repeats a line already used — dropped/.test(m)), logs.join('\n'));
+});

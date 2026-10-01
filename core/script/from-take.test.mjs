@@ -1,7 +1,7 @@
 // core/script/from-take.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync, readFileSync, mkdirSync, existsSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync, readFileSync, mkdirSync, existsSync, copyFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { scriptFromTake, parseBeatIds } from './from-take.mjs';
@@ -58,7 +58,7 @@ test('generated lines are rewritten; beats.json keeps a .bak; sidecar updated', 
     assert.equal(saved.find((b) => b.id === 'open').caption, 'Cofi');
     assert.ok(existsSync(`${profile.beatsPath}.bak`));
     const gen = JSON.parse(readFileSync(join(profile.dir, GENERATED_FILE), 'utf8'));
-    assert.equal(gen.go.caption, hashLine('new go'));
+    assert.equal(gen.go.caption.at(-1), hashLine('new go'));
     assert.ok(out.kept.includes('open caption'));
     // overlay and narrate read only timeline.json — the rewrite must reach it,
     // or "no re-capture" renders the old dialogue.
@@ -257,5 +257,56 @@ test('a capability write that throws costs a warning, not the rewrite', async ()
     assert.equal(JSON.parse(readFileSync(profile.beatsPath, 'utf8')).beats[1].caption, 'new go');
     assert.ok(logs.some((m) => /⚠ could not remember capabilities in the learned store: EEXIST/.test(m)), logs.join('\n'));
     assert.ok(logs.some((m) => /✓ wrote/.test(m)));
+  } finally { rmSync(profile.dir, { recursive: true, force: true }); }
+});
+
+test('a beat that failed in the take keeps its dialogue and is reported once', async () => {
+  const profile = profileWith({ generated: { go: { caption: hashLine('Launch it') } } });
+  const tlPath = join(profile.work, 'timeline.json');
+  const tl = JSON.parse(readFileSync(tlPath, 'utf8'));
+  tl.failures = [{ id: 'go', error: 'nothing matches' }];
+  writeFileSync(tlPath, JSON.stringify(tl));
+  const logs = [];
+  try {
+    await scriptFromTake({ profile, flags: {}, log: (m) => logs.push(m), compose, learnedDir: join(profile.dir, 'learned') });
+    const saved = JSON.parse(readFileSync(profile.beatsPath, 'utf8')).beats;
+    assert.equal(saved.find((b) => b.id === 'go').caption, 'Launch it');
+    assert.equal(logs.filter((m) => /failed in the take/.test(m)).length, 1);
+    assert.ok(logs.some((m) => /failed in the take.*go/.test(m)));
+    assert.ok(!logs.some((m) => /go: .*changed nothing/.test(m)));
+  } finally { rmSync(profile.dir, { recursive: true, force: true }); }
+});
+
+test('undo then re-run on the same take reproduces the first run exactly', async () => {
+  // Live: the second run silently lost all 13 effect lines, because the first
+  // run had remembered them and the avoid-list blocked the writer's own lines.
+  const profile = profileWith();
+  const learnedDir = join(profile.dir, 'learned');
+  const real = (o) => composeScript({ ...o, writer: 'heuristic' });
+  try {
+    await scriptFromTake({ profile, flags: { overwrite: true }, log: () => {}, compose: real, learnedDir });
+    const first = readFileSync(profile.beatsPath, 'utf8');
+    assert.match(first, /Run log/, 'the first run narrated the effect');
+    copyFileSync(`${profile.beatsPath}.bak`, profile.beatsPath);
+    profile.spec = JSON.parse(readFileSync(profile.beatsPath, 'utf8'));
+    await scriptFromTake({ profile, flags: { overwrite: true }, log: () => {}, compose: real, learnedDir });
+    assert.deepEqual(JSON.parse(readFileSync(profile.beatsPath, 'utf8')), JSON.parse(first));
+  } finally { rmSync(profile.dir, { recursive: true, force: true }); }
+});
+
+test('undo via .bak then re-run WITHOUT --overwrite reproduces the first run', async () => {
+  const profile = profileWith({ generated: { open: { caption: hashLine('Cofi') }, go: { caption: hashLine('Launch it') }, ask: { caption: hashLine('Search') } } });
+  const learnedDir = join(profile.dir, 'learned');
+  const real = (o) => composeScript({ ...o, writer: 'heuristic' });
+  try {
+    await scriptFromTake({ profile, flags: {}, log: () => {}, compose: real, learnedDir });
+    const first = readFileSync(profile.beatsPath, 'utf8');
+    assert.match(first, /Run log/);
+    copyFileSync(`${profile.beatsPath}.bak`, profile.beatsPath);
+    profile.spec = JSON.parse(readFileSync(profile.beatsPath, 'utf8'));
+    const logs = [];
+    await scriptFromTake({ profile, flags: {}, log: (m) => logs.push(m), compose: real, learnedDir });
+    assert.ok(!logs.some((m) => /hand-edited/.test(m)), logs.join('\n'));
+    assert.deepEqual(JSON.parse(readFileSync(profile.beatsPath, 'utf8')), JSON.parse(first));
   } finally { rmSync(profile.dir, { recursive: true, force: true }); }
 });

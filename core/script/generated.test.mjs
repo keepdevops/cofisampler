@@ -52,9 +52,9 @@ test('--overwrite rewrites everything; --overwrite-beats only those ids', () => 
 test('recordGenerated hashes only what changed, keeping prior entries', () => {
   const prev = { b: { chapter: 'h1' } };
   const rec = recordGenerated(prev, before, after);
-  assert.equal(rec.a.caption, hashLine('New A'));
+  assert.equal(rec.a.caption.at(-1), hashLine('New A'));
   assert.equal(rec.b.chapter, 'h1');
-  assert.equal(rec.b.caption, hashLine('New B'));
+  assert.equal(rec.b.caption.at(-1), hashLine('New B'));
 });
 
 test('markAllGenerated covers every defined guarded field', () => {
@@ -72,5 +72,32 @@ test('save → load round-trips; absent file is null; corrupt file throws naming
     assert.throws(() => loadGenerated(dir), /delete .*dialogue\.generated\.json.*--overwrite/);
     writeFileSync(join(dir, GENERATED_FILE), JSON.stringify({ a: { caption: 7 } }));
     assert.throws(() => loadGenerated(dir), /a\.caption/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('a line a writer wrote earlier is still the writer\'s after an undo', () => {
+  // run 1 replaced "Tour line" with "Take line"; undo restored "Tour line".
+  const after1 = recordGenerated(markAllGenerated([{ id: 'a', caption: 'Tour line' }]),
+    [{ id: 'a', caption: 'Tour line' }], [{ id: 'a', caption: 'Take line' }]);
+  const undone = [{ id: 'a', caption: 'Tour line' }];
+  const out = keepHandEdits(undone, [{ id: 'a', caption: 'Take line' }], after1);
+  assert.equal(out.beats[0].caption, 'Take line');
+  assert.deepEqual(out.kept, []);
+});
+
+test('a true hand edit is still protected with history', () => {
+  const gen = recordGenerated(markAllGenerated([{ id: 'a', caption: 'Tour line' }]),
+    [{ id: 'a', caption: 'Tour line' }], [{ id: 'a', caption: 'Take line' }]);
+  const out = keepHandEdits([{ id: 'a', caption: 'Typed by a person' }], [{ id: 'a', caption: 'New' }], gen);
+  assert.equal(out.beats[0].caption, 'Typed by a person');
+});
+
+test('an old single-hash sidecar still loads and still matches', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gen-old-'));
+  try {
+    writeFileSync(join(dir, GENERATED_FILE), JSON.stringify({ a: { caption: hashLine('Old') } }));
+    const gen = loadGenerated(dir);
+    const out = keepHandEdits([{ id: 'a', caption: 'Old' }], [{ id: 'a', caption: 'New' }], gen);
+    assert.equal(out.beats[0].caption, 'New');
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

@@ -170,7 +170,9 @@ export async function composeScript(opts = {}) {
   const learnedName = opts.profileName || null;
   const learnedOpts = opts.learnedDir ? { dir: opts.learnedDir } : {};
   const pack = learnedName
-    ? recallDialogue(learnedName, learnedOpts)
+    // memoryRun: the take this script is written from, whose own lines must
+    // not be avoided (see recallDialogue). Absent for a fresh probe.
+    ? recallDialogue(learnedName, { ...learnedOpts, exceptRun: opts.memoryRun })
     : { avoid: opts.avoid || [], claims: opts.claims || [], stockBan: opts.stockBan || [] };
 
   const ctx = {

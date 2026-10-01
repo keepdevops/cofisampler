@@ -19,7 +19,9 @@ import { rememberDialogue } from '../dialogue-memory.mjs';
 import { capabilitiesFromTake, rememberCapabilities } from '../capability.mjs';
 import { composeScript, reportDiff, saveBeats } from '../script-command.mjs';
 import { syncTimelineDialogue } from '../timeline-dialogue.mjs';
-import { loadTake, digestsByChapter, planEffects, inertPresses } from './take.mjs';
+import {
+  loadTake, digestsByChapter, planEffects, inertPresses, failedIds, keepFailed,
+} from './take.mjs';
 import { loadGenerated, keepHandEdits, GENERATED_FILE } from './generated.mjs';
 
 export function parseBeatIds(value, beats) {
@@ -45,7 +47,14 @@ export async function scriptFromTake(opts = {}) {
   const generated = loadGenerated(profile.dir);
   const { effects, timeline } = loadTake(profile.work, before);
 
-  for (const b of inertPresses(before, effects)) {
+  // Failures first, and once: a beat that failed is not "a press that changed
+  // nothing", and its dialogue stays as it was (see keepFailed in take.mjs).
+  const failed = failedIds(timeline);
+  if (failed.size) {
+    log(`  ⚠ ${failed.size} beat(s) failed in the take — their dialogue is left as it was; `
+      + `re-capture to rewrite them: ${[...failed].join(', ')}`);
+  }
+  for (const b of inertPresses(before, effects, failed)) {
     log(`  ⚠ ${b.id}: "${b.label || b.text || b.action}" changed nothing cofisample could read on the page — check the take`);
   }
   if (!generated && !flags.overwrite && !overwriteBeats.length) {
@@ -57,7 +66,7 @@ export async function scriptFromTake(opts = {}) {
     // Already a digest: the first read capture made, before anything was pressed.
     digest: effects.home,
     digests: digestsByChapter(before, effects),
-    effects: planEffects(before, effects),
+    effects: planEffects(before, effects, failed),
     budgets: takeBudgets(timeline),
     applyOptions: { fromTake: true },
     beats: before,
@@ -68,12 +77,14 @@ export async function scriptFromTake(opts = {}) {
     engine: llmEngineFrom(flags),
     profileName: profile.name,
     learnedDir,
+    memoryRun: effects.run,
   });
 
   const guarded = keepHandEdits(before, out.beats, generated, {
     overwrite: !!flags.overwrite, overwriteBeats,
   });
   for (const k of guarded.kept) log(`  · kept ${k} (hand-edited)`);
+  guarded.beats = keepFailed(before, guarded.beats, failed);
   const changed = guarded.beats.filter((b, i) => JSON.stringify(b) !== JSON.stringify(before[i])).length;
 
   if (changed === 0) {
@@ -103,7 +114,8 @@ export async function scriptFromTake(opts = {}) {
   // Only the lines that survived — a kept hand edit is not something the writer said.
   const said = new Set(guarded.beats.flatMap((b) => [b.caption, b.narration]).filter((x) => typeof x === 'string'));
   rememberDialogue(profile.name, (out.dialogueLines || []).filter((l) => said.has(l.text)), {
-    dir: learnedDir, digest: out.digest,
+    // Under the take's run id, so a re-run of this take recalls them as its own.
+    dir: learnedDir, digest: out.digest, runId: effects.run,
   });
   // Logged, not thrown, as learned-cycle.mjs remember() does: beats.json is
   // already written, and a store that cannot take a record must not turn a

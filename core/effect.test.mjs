@@ -117,3 +117,24 @@ test('items take counts and noise like any other kind', () => {
 test('a case-only change is neither a count nor a change', () => {
   assert.equal(diffDigests({ buttons: ['Run'] }, { buttons: ['RUN'] }), null);
 });
+
+test('a readout that only changes numbers is not an effect', () => {
+  // Real telemetry from a live take: these became captions like
+  // "~. GB projected · budget GB: 28,0,36 → 28,3,36".
+  assert.equal(diffDigests(
+    { items: ['~31.5 GB projected · budget 28.0 GB', '30,976'] },
+    { items: ['~31.5 GB projected · budget 28.3 GB', '31,488'] },
+  ), null);
+});
+
+test('a single number on a named label is still a count', () => {
+  assert.deepEqual(diffDigests({ headings: ['Agents (2)'] }, { headings: ['Agents (3)'] }),
+    { counts: { Agents: '2→3' } });
+});
+
+test('a numeric readout does not hide a real effect beside it', () => {
+  assert.deepEqual(diffDigests(
+    { items: ['Memory 30,976 MB'] },
+    { items: ['Memory 31,488 MB', 'Edit Agent'] },
+  ), { appeared: { items: ['Edit Agent'] } });
+});

@@ -50,6 +50,9 @@ export function pathOf(url) {
 const list = (d, k) => (Array.isArray(d?.[k]) ? d[k].map(String) : []);
 const nums = (s) => (String(s).match(/\d+/g) || []).join(',');
 /** "Agents (3)" → "Agents": the label a count belongs to. */
+const oneNumber = (s) => (String(s).match(/\d+/g) || []).length === 1;
+/** "Agents (2)" → "Agents (3)": one number each side, and a word naming it. */
+const isCount = (g, c) => oneNumber(g) && oneNumber(c) && /\p{L}{2,}/u.test(countLabel(c));
 const countLabel = (s) => String(s).replace(/[([]?\d+[)\]]?/g, '').replace(/\s+/g, ' ').trim() || String(s);
 
 const words = (s) => String(s).split(/[\s·|:–—/]+/).filter(Boolean);
@@ -121,7 +124,14 @@ export function diffDigests(before = {}, after = {}, noisePair = null) {
       came = came.filter((x) => x !== c);
       // Same shape, same numbers: only case or spacing moved ("Run" → "RUN").
       // That is neither a count ("→" with nothing either side) nor a change.
-      if (nums(g) !== nums(c) && !quiet.has(shapeKey(c))) counts[countLabel(c)] = `${nums(g)}→${nums(c)}`;
+      // A READOUT — several numbers, or numbers with no word to name them —
+      // is not an effect either: a live take turned memory telemetry into the
+      // caption "~. GB projected · budget GB: 28,0,36 → 28,3,36" over the panel
+      // the press actually opened. Consumed here so it cannot resurface as an
+      // add and a remove; only "one number on a named thing" is a count.
+      if (nums(g) !== nums(c) && isCount(g, c) && !quiet.has(shapeKey(c))) {
+        counts[countLabel(c)] = `${nums(g)}→${nums(c)}`;
+      }
     }
     // Then states: counts first, so a number changing is never read as a word.
     for (const c of [...came]) {

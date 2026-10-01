@@ -77,18 +77,55 @@ export function digestsByChapter(beats, effects) {
   return out;
 }
 
-export function planEffects(beats, effects) {
+/** The beats capture recorded as failed — their footage is not the beat. */
+export function failedIds(timeline) {
+  return new Set((timeline?.failures || []).map((f) => f?.id).filter(Boolean));
+}
+
+/**
+ * A failed beat's effect describes a take that went wrong — a control that was
+ * never found, a result that never came — so it is not handed to the writer.
+ */
+export function planEffects(beats, effects, failed = new Set()) {
   const out = {};
   for (const b of beats) {
+    if (failed.has(b.id)) continue;
     const e = recorded(effects, b.id);
     if (e) out[b.id] = e.effect ?? null;
   }
   return out;
 }
 
-export function inertPresses(beats, effects) {
+/**
+ * Presses that changed nothing readable. Not an awaitResult (it presses
+ * nothing; its result is the press's), and not a failed beat — "changed
+ * nothing" would misdiagnose a press that never happened. Failures are
+ * reported as failures by the caller.
+ */
+export function inertPresses(beats, effects, failed = new Set()) {
   return beats.filter((b) => {
+    if (b.action === 'awaitResult' || failed.has(b.id)) return false;
     const e = recorded(effects, b.id);
     return e && e.effect === null;
+  });
+}
+
+/**
+ * Put back a failed beat's dialogue. A take where the beat failed is no
+ * evidence for rewriting it — narrating "Save to file" over footage where the
+ * button was never found is the one line that is certainly wrong.
+ */
+export function keepFailed(before, after, failed = new Set()) {
+  if (!failed.size) return after;
+  const was = new Map(before.map((b) => [b.id, b]));
+  return after.map((b) => {
+    if (!failed.has(b.id) || !was.has(b.id)) return b;
+    const prior = was.get(b.id);
+    const next = { ...b };
+    for (const f of ['caption', 'narration', 'chapter']) {
+      if (prior[f] === undefined) delete next[f];
+      else next[f] = prior[f];
+    }
+    return next;
   });
 }

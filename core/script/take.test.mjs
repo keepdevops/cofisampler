@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { loadTake, digestsByChapter, planEffects, inertPresses } from './take.mjs';
+import { loadTake, digestsByChapter, planEffects, inertPresses, failedIds, keepFailed } from './take.mjs';
 
 const beats = [
   { id: 'open', action: 'hold', chapter: 'Home' },
@@ -96,4 +96,32 @@ test('planEffects keeps null (inert) apart from absent (not probed)', () => {
     go: { appeared: { headings: ['Run log'] } }, dud: null,
   });
   assert.deepEqual(inertPresses(beats, effects).map((b) => b.id), ['dud']);
+});
+
+test('failed beats come from the timeline', () => {
+  assert.deepEqual([...failedIds({ failures: [{ id: 'b' }, { id: 'c' }] })], ['b', 'c']);
+  assert.deepEqual([...failedIds({})], []);
+});
+
+test('awaitResult and failed beats are never "changed nothing" presses', () => {
+  const bs = [
+    { id: 'p', action: 'click', label: 'Go' },
+    { id: 'w', action: 'awaitResult' },
+    { id: 'f', action: 'click', label: 'Save' },
+  ];
+  const fx = { beats: { p: { effect: null }, w: { effect: null }, f: { effect: null } } };
+  assert.deepEqual(inertPresses(bs, fx, new Set(['f'])).map((b) => b.id), ['p']);
+});
+
+test('a failed beat hands no effect to the writer', () => {
+  const bs = [{ id: 'p', action: 'click' }, { id: 'f', action: 'click' }];
+  const fx = { beats: { p: { effect: { text: ['ok'] } }, f: { effect: { text: ['half'] } } } };
+  assert.deepEqual(planEffects(bs, fx, new Set(['f'])), { p: { text: ['ok'] } });
+});
+
+test('keepFailed puts back a failed beat\'s dialogue and leaves the rest', () => {
+  const before = [{ id: 'p', caption: 'Old P' }, { id: 'f', caption: 'Old F', narration: 'Old spoken.' }];
+  const after = [{ id: 'p', caption: 'New P' }, { id: 'f', caption: 'New F' }];
+  assert.deepEqual(keepFailed(before, after, new Set(['f'])),
+    [{ id: 'p', caption: 'New P' }, { id: 'f', caption: 'Old F', narration: 'Old spoken.' }]);
 });
