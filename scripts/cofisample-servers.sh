@@ -154,7 +154,10 @@ hc_up() {
       # No dynamic port reassignment, unlike web/serve: a llama-server that
       # can't bind the configured port should fail loudly, not silently move —
       # the whole point of a fixed, well-known door for --llm llama-server.
-      nohup "$bin" -m "$model" --port "$port" --host 127.0.0.1 >"$log" 2>&1 &
+      # llama.cpp's default context is 128k; the KV cache for that on Metal
+      # is ~16GB and the process is killed before it listens. Cap it.
+      local ctx="${COFISAMPLE_LLAMA_CTX:-4096}"
+      nohup "$bin" -m "$model" --port "$port" --host 127.0.0.1 -c "$ctx" >"$log" 2>&1 &
       ;;
     *) hc_die "unknown server \"$which\" — one of: web, serve, llama" ;;
   esac

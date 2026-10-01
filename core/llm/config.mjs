@@ -47,9 +47,15 @@ export function llmConfigFrom(flags = {}) {
   return out;
 }
 
-/** Name the compatible engine when a URL is given and --llm is not. */
+/**
+ * Name the engine. A URL picks compatible. `--llm-path` with neither a name
+ * nor a URL picks llama-server — that door is NAMED, so `'auto'` never
+ * reaches it and `--llm-path` used to throw "no engine is configured"
+ * even when `cofisample up llama` was the intended local path.
+ */
 export function llmEngineFrom(flags = {}) {
   if (flags.llm) return flags.llm;
   if (trim(flags['llm-url'] || flags.llmUrl)) return 'compatible';
+  if (flags['llm-path']) return 'llama-server';
   return undefined;
 }

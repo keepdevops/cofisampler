@@ -50,6 +50,7 @@
  */
 
 import { recall, reinforce } from './learned-cycle.mjs';
+import { loadLearned, saveLearned } from './learned-store.mjs';
 import { refusalsFrom } from './learned.mjs';
 import { workBoost } from './refusals.mjs';
 import { tourCommand } from './tour-command.mjs';
@@ -57,6 +58,13 @@ import {
   scoreLap, explain, plateaued, progressOf, PLATEAU_GAIN, PLATEAU_LAPS,
 } from './agent-score.mjs';
 import { adapt, describe } from './agent-strategy.mjs';
+import { graphKey } from './path-graph.mjs';
+import {
+  attemptId, pickCandidate, mergeAttempt, lockAttempt, rememberBeam,
+  hasUnseen, pathCounts, isPathLoser, probeFromScreens,
+} from './path-attempt.mjs';
+import { rankPathBeam } from './path-propose.mjs';
+import { llmConfigFrom, llmEngineFrom } from './llm/config.mjs';
 
 /** Laps to run when none was asked for. */
 export const DEFAULT_LAPS = 3;
@@ -92,6 +100,23 @@ export function lapsFrom(value) {
       + 'Each lap walks the whole application.');
   }
   return n;
+}
+
+function today() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function refuseList(flags = {}) {
+  const raw = flags.refuse;
+  if (Array.isArray(raw)) return raw.filter(Boolean);
+  return String(raw || '').split(',').map((s) => s.trim()).filter(Boolean);
+}
+
+function persistAttempts(name, learnedOpts, fn) {
+  const store = loadLearned(name, learnedOpts);
+  store.attempts = fn(store.attempts || {});
+  saveLearned(store, learnedOpts);
+  return store.attempts;
 }
 
 /**
@@ -176,7 +201,11 @@ function reportLap(lap, log) {
   if (c.refused.length > 0) log(`  − now refused: ${c.refused.join(', ')}`);
   if (c.inert.length > 0) log(`  − pressed and nothing changed: ${c.inert.join(', ')}`);
   if (lap.failures.length > 0) log(`  − failed on camera: ${lap.failures.join(', ')}`);
-  if (c.screens.length === 0 && c.flows.length === 0 && c.working.length === 0) {
+  const pathed = (lap.evidence?.wires || 0) + (lap.evidence?.models || 0);
+  if (pathed > 0 && lap.graphKey && lap.graphKey !== '∅') {
+    log(`  + path ${lap.graphKey}`);
+  }
+  if (c.screens.length === 0 && c.flows.length === 0 && c.working.length === 0 && pathed === 0) {
     log('  · nothing new — this lap covered ground the store already had');
   }
 }
@@ -217,16 +246,19 @@ export async function agentCommand(opts = {}) {
   for (let n = 1; n <= want; n += 1) {
     log('');
     log(`▸ lap ${n} of ${want}`);
-    // Recalled without logging: the tour inside this lap recalls the same store
-    // and says what it is leaving alone, and hearing it twice per lap reads as
-    // two different decisions.
     const before = stateOf(recall(name, learnedOpts, () => {}).store);
     if (n > 1) {
       log(`  starting from ${before.screens.length} known screen(s), `
         + `${before.flows.length} flow(s), ${before.refusals.length} refusal(s)`);
     }
 
-    // The tour does its own recall → walk → remember. See the header.
+    if (flags['prefer-attempt']) {
+      persistAttempts(name, learnedOpts, (a) => lockAttempt(a, flags['prefer-attempt']));
+    }
+    const picked = pickCandidate(loadLearned(name, learnedOpts).attempts);
+    lapFlags = { ...lapFlags, graph: picked.graph };
+    log(`  path ${graphKey(picked.graph)}`);
+
     toured = await tour({ flags: lapFlags, log, learnedOpts });
     const after = stateOf(recall(name, learnedOpts, () => {}).store);
 
@@ -257,24 +289,64 @@ export async function agentCommand(opts = {}) {
         ? '  ✓ built' : `  ✗ build did not come out clean (${failures.length} failure(s))`);
     }
 
-    const { changed, evidence } = lapEvidence(before, after, {
+    const { changed, evidence: baseEv } = lapEvidence(before, after, {
       screens: (toured.screens || []).length,
       dropped: toured.dropped || 0,
       captureFailures: failures.length,
     });
+    const path = pathCounts({
+      build: Boolean(flags.build && wrote && opts.build),
+      beats: toured.beats || [],
+      effects: [],
+      echoes: toured.echoes || 0,
+    });
+    const evidence = { ...baseEv, ...path };
     const { score, breakdown } = scoreLap(evidence);
+    const progress = progressOf(breakdown);
+    const lost = isPathLoser(progress, path, picked.graph);
+    const beam = await rankPathBeam({
+      enabled: Boolean(flags['llm-path']),
+      probe: probeFromScreens(toured.screens),
+      attempts: loadLearned(name, learnedOpts).attempts,
+      refuse: refuseList(flags),
+      llm: llmEngineFrom(flags),
+      config: llmConfigFrom(flags),
+      engines: opts.engines || [],
+      log,
+    });
+    persistAttempts(name, learnedOpts, (a) => rememberBeam(
+      mergeAttempt(a, {
+        graph: picked.graph,
+        score,
+        breakdown,
+        beatIds: (toured.beats || []).map((b) => b.id),
+        lastSeen: today(),
+        lost,
+      }),
+      beam,
+    ));
+    if (flags.prefer) {
+      if (failures.length > 0) {
+        throw new Error(
+          `agent: --prefer refuses a lap that failed on camera (${failures.join(', ')}). `
+          + 'Re-run without --prefer, or film a clean take.');
+      }
+      persistAttempts(name, learnedOpts, (a) => lockAttempt(a, attemptId(picked.graph)));
+      if (!flags.build) {
+        log('  · lock is unfilmed — pass --build to put the path on camera');
+      }
+    }
     const lap = {
       lap: n,
       score,
       breakdown,
-      // How much of the score was NEW knowledge. What the plateau is judged on,
-      // and kept on the lap so a report can say why the loop stopped.
-      progress: progressOf(breakdown),
+      progress,
       evidence,
       changed,
       failures,
       dir: wrote,
       seconds: toured.seconds,
+      graphKey: graphKey(picked.graph),
     };
     laps.push(lap);
     reportLap(lap, log);
@@ -309,11 +381,15 @@ export async function agentCommand(opts = {}) {
     // different approach and still found nothing — otherwise the loop reports the
     // app as exhausted when what ran out was its own imagination.
     if (plateaued(laps.map((l) => l.progress)) && !lap.adapted) {
-      stopped = 'plateau';
-      log(`▸ stopping: ${PLATEAU_LAPS} laps in a row found less than ${PLATEAU_GAIN} `
-        + `points' worth of anything new${deferrals > 0 ? ', including one under a '
-          + 'different approach' : ''} — the store has what this app is going to give`);
-      break;
+      if (hasUnseen(loadLearned(name, learnedOpts).attempts)) {
+        log('  ▸ still have unscored graphs — filming the next candidate');
+      } else {
+        stopped = 'plateau';
+        log(`▸ stopping: ${PLATEAU_LAPS} laps in a row found less than ${PLATEAU_GAIN} `
+          + `points' worth of anything new${deferrals > 0 ? ', including one under a '
+            + 'different approach' : ''} — the store has what this app is going to give`);
+        break;
+      }
     }
     if (lap.adapted) deferrals += 1;
   }

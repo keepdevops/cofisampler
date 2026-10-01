@@ -56,7 +56,7 @@ export const TOPICS = [
       'Named connectors skip both flags for a known backend:',
       '  --llm ollama          Ollama at http://localhost:11434/v1 by default',
       '                        (COFISAMPLE_OLLAMA_URL overrides; COFISAMPLE_LLM_MODEL required)',
-      '  --llm llama-server    a llama-server at http://localhost:9001/v1 by default',
+      '  --llm llama-server    a llama-server at http://127.0.0.1:9001/v1 by default',
       '                        (COFISAMPLE_LLAMA_URL overrides)',
       '  --llm matrix-safe     a matrix-safe control plane, default http://localhost:8765',
       '                        (COFISAMPLE_MATRIX_SAFE_URL overrides). --llm-model names',

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { resolveLLM, anyLLM, modelOf, ENGINE_NAMES } from './index.mjs';
-import { toObject, schemaHint } from './http.mjs';
+import { toObject, schemaHint, messageContent } from './http.mjs';
 import * as compatible from './compatible.mjs';
 
 const KEYS = ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'COFISAMPLE_LLM_URL', 'COFISAMPLE_LLM_MODEL', 'COFISAMPLE_LLM_KEY'];
@@ -132,6 +132,15 @@ test('a custom engine missing the contract is refused, not half-used', () => {
 
 test('plain JSON parses', () => {
   assert.deepEqual(toObject('{"a":1}', 'test'), { a: 1 });
+});
+
+test('multipart and reasoning-only replies still yield the text', () => {
+  assert.equal(messageContent([{ type: 'text', text: '{"a":1}' }]), '{"a":1}');
+  assert.equal(
+    messageContent({ content: '', reasoning_content: '{"a":2}' }),
+    '{"a":2}',
+  );
+  assert.equal(messageContent('{"a":3}'), '{"a":3}');
 });
 
 test('a fenced reply is recovered — small models love a code fence', () => {

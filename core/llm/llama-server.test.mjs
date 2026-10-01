@@ -26,6 +26,12 @@ test('always available — a baked-in default, checked with nothing configured',
   });
 });
 
+test('default door is 127.0.0.1 — up llama binds that, not ::1 via localhost', () => {
+  bare(() => {
+    assert.match(llamaServer.DEFAULT_URL, /^http:\/\/127\.0\.0\.1:\d+\/v1$/);
+  });
+});
+
 async function withStub(handler, fn) {
   const s = createServer(handler);
   await new Promise((r) => s.listen(0, '127.0.0.1', r));

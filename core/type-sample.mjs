@@ -26,7 +26,9 @@ export const GREETING = 'Hello from cofisample';
 export const CODE_HOST = /(cm-content|monaco|ace_|CodeMirror|contenteditable)/i;
 
 /** A box whose job is to take a query, not a name. */
-const PROMPTISH = /prompt|message|query|instruction|chat/i;
+const PROMPTISH = /prompt|message|query|instruction|chat|composer/i;
+/** A filter/search, not the work the video exists to send. */
+const SEARCHISH = /search|filter|find\b/i;
 
 /**
  * Which field to type into when a screen has several.
@@ -56,9 +58,11 @@ export function pickTypeInput(inputs = [], policy = null) {
   }
   if (enabled.length === 0) return null;
   const score = (i) => {
-    const blob = [i.placeholder, i.name, i.label, i.selector, i.tag].join(' ');
+    const blob = [i.placeholder, i.name, i.label, i.selector, i.tag, i.type, i.ariaLabel].join(' ');
     let s = 0;
     if (i.tag === 'textarea') s += 3;
+    if (i.type === 'search') s -= 6;
+    if (SEARCHISH.test(blob)) s -= 6;
     if (PROMPTISH.test(blob)) s += 4;
     return s;
   };
@@ -109,14 +113,19 @@ function excerpt(had, { repair = false } = {}) {
  */
 export function sampleInput(input = {},
   /** @type {{ repair?: boolean, knowledge?: object|null }} */ { repair = false, knowledge = null } = {}) {
-  const live = String(input.text || input.value || '');
-  // A live code document is what later screens (Graph connect) were probed
+  let live = String(input.text || input.value || '');
+  const hint = String(input.placeholder || '').trim();
+  if (hint && live.trim() === hint) live = '';
+  const blob = [input.placeholder, input.name, input.label, input.selector, input.tag, input.type, input.ariaLabel].join(' ');
+  const filter = SEARCHISH.test(blob) || input.type === 'search';
+  // A live code document is what later screens (graph connect) were probed
   // against. A prompt in the store ("Generate a sequence diagram") must not
   // replace it — that is how 27 chars overwrote 149 of PlantUML. Knowledge
-  // still fills an empty editor.
+  // still fills an empty editor, except a search/filter: a remembered sample
+  // for a shared input class must not fill the filter.
   const source = (looksLikeCode(input) && live.trim())
     ? live
-    : (fromKnowledge(knowledge, input) || (looksLikeCode(input) ? live : ''));
+    : ((filter ? null : fromKnowledge(knowledge, input)) || (looksLikeCode(input) ? live : ''));
   if (!source.trim()) return GREETING;
   return excerpt(source, { repair }) || GREETING;
 }

@@ -243,7 +243,7 @@ function writeBeat(beat, d, ctx) {
     // trailing ellipsis belong to the placeholder, though, not to the query —
     // "Search invoices…" is an instruction; "invoices" is what a person types.
     // "Search invoices by client" → "invoices by client" reads as a query.
-    // "Ask the coordinator team anything" → "the coordinator team anything"
+    // "Ask the team anything" → "the team anything"
     // does not: a determiner after the verb means the rest is a sentence
     // fragment, not something a person would type into a box.
     const stripped = prompt.replace(/^(search|type|ask|enter|find)\b[\s.…:]*/i, '').trim();

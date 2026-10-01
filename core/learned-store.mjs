@@ -32,6 +32,8 @@ export const LEARNED_DIR = join(REGISTRY_DIR, 'learned');
  *   claims    normalised text → factual assertions grounded in evidence
  *   capabilities  where|verb|object → what a control was seen to do (core/capability.mjs)
  *
+ *   attempts     graphKey → scored path-beam candidate (core/path-attempt.mjs)
+ *
  * Sections are added here and nowhere else. A section missing from a file on
  * disk reads as empty rather than as an error: the store follows the user
  * rather than the checkout, so every upgrade meets files written before it.
@@ -42,11 +44,12 @@ export const LEARNED_DIR = join(REGISTRY_DIR, 'learned');
  */
 export const SECTIONS = [
   'controls', 'screens', 'anchors', 'beats', 'flows', 'samples', 'phrases', 'claims',
-  'capabilities',
+  'capabilities', 'attempts',
 ];
 
 /** Sections whose corruption must throw rather than mapOr → {}. */
 export const DIALOGUE_SECTIONS = ['phrases', 'claims'];
+export const ATTEMPT_SECTION = 'attempts';
 
 /** A map, or an empty one. Hand-edits produce arrays and strings; readers index by key. */
 const mapOr = (value) => (
@@ -73,6 +76,27 @@ export function dialogueMapOr(value, section, path) {
       throw new Error(
         `learned: ${path} ${section}["${key}"] needs a string "text" field. ` +
         `Fix or delete that entry.`);
+    }
+  }
+  return value;
+}
+
+/**
+ * Path-beam attempts: absence → {}; wrong shape or entry without graphKey → throw.
+ */
+export function attemptMapOr(value, path) {
+  if (value == null) return {};
+  if (typeof value !== 'object' || Array.isArray(value)) {
+    const kind = Array.isArray(value) ? 'an array' : typeof value;
+    throw new Error(
+      `learned: ${path} attempts must be an object map keyed by graphKey, `
+      + `not ${kind}. Fix the section or delete it and re-run agent.`);
+  }
+  for (const [key, rec] of Object.entries(value)) {
+    if (!rec || typeof rec !== 'object' || Array.isArray(rec) || typeof rec.graphKey !== 'string') {
+      throw new Error(
+        `learned: ${path} attempts["${key}"] needs a string "graphKey" field. `
+        + `Fix or delete that entry.`);
     }
   }
   return value;
@@ -118,7 +142,9 @@ export function loadLearned(app, opts = {}) {
       s,
       DIALOGUE_SECTIONS.includes(s)
         ? dialogueMapOr(parsed?.[s], s, path)
-        : mapOr(parsed?.[s]),
+        : s === ATTEMPT_SECTION
+          ? attemptMapOr(parsed?.[s], path)
+          : mapOr(parsed?.[s]),
     ])),
   };
 }

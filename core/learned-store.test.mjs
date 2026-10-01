@@ -126,6 +126,7 @@ test('every section survives a round trip', () => {
       },
     },
     capabilities: { 'g|launch|swarm': { verb: 'launch', noun: 'swarm', seen: 1 } },
+    attempts: { '∅': { graphKey: '∅', score: 0, locked: false, seen: 1 } },
   };
   saveLearned(store, { dir });
   const back = loadLearned('wide', { dir });
@@ -167,6 +168,21 @@ test('corrupt claims refuse the same way', () => {
   writeFileSync(join(dir, 'bad-claims.json'),
     JSON.stringify({ app: 'bad-claims', claims: 'nope' }));
   assert.throws(() => loadLearned('bad-claims', { dir }), /bad-claims\.json.*claims/);
+});
+
+test('corrupt attempts refuse rather than wipe a locked graph', () => {
+  writeFileSync(join(dir, 'bad-attempts.json'),
+    JSON.stringify({ app: 'bad-attempts', attempts: [] }));
+  assert.throws(() => loadLearned('bad-attempts', { dir }), /bad-attempts\.json.*attempts/);
+});
+
+test('an attempt without graphKey refuses with the key to fix', () => {
+  writeFileSync(join(dir, 'bad-att-entry.json'),
+    JSON.stringify({
+      app: 'bad-att-entry',
+      attempts: { x: { score: 1 } },
+    }));
+  assert.throws(() => loadLearned('bad-att-entry', { dir }), /bad-att-entry\.json.*attempts/);
 });
 
 test('patterns doc keeps dialogueStock when control patterns are rewritten', () => {

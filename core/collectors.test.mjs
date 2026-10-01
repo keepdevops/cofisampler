@@ -223,6 +223,22 @@ test('every in-page file that judges reachability rebuilds covered() rather than
   }
 });
 
+test('graph ports may be opacity 0 until hover', () => {
+  // Shared visible() treats opacity <= 0.05 as hidden. Node editors fade
+  // handles in on hover; that must not drop them from the probe.
+  const src = read('probe-controls.mjs');
+  assert.match(src, /portShown/, 'ports need their own visibility, not visible()');
+});
+
+test('an unlabeled graph node still owns its ports', () => {
+  // node.innerText is often empty (icon-only boxes). Treating that as
+  // "no node" dropped every [class*=handle] that was not a named library
+  // class, so proposeBeam never saw a wire.
+  const src = read('probe-controls.mjs');
+  assert.match(src, /node@\$\{/,
+    'nodeOf must name an unlabeled node by position, not return null');
+});
+
 test('probe.mjs reports what owns the page, because signature() cannot ask the browser', () => {
   // The one wiring in this change that `npm test` cannot execute: probePage
   // needs a browser. Pinned as text the way the collectors above are, because
@@ -819,6 +835,13 @@ test('aria-expanded stays tri-state', () => {
   assert.equal(readControl(el('button', { 'aria-expanded': 'false' }), DESCRIPTOR_ATTRS).ariaExpanded, 'false');
   assert.equal(readControl(el('button', { 'aria-expanded': 'true' }), DESCRIPTOR_ATTRS).ariaExpanded, 'true');
   assert.equal(readControl(el('button'), DESCRIPTOR_ATTRS).ariaExpanded, null);
+});
+
+test('placeholder is collected as a hint, not omitted', () => {
+  // Absent from the schema, two inputs that share a class look identical and
+  // pickTypeInput cannot prefer a prompt over a search.
+  assert.equal(readControl(el('input', { placeholder: 'Search…' }), DESCRIPTOR_ATTRS).placeholder, 'Search…');
+  assert.equal(readControl(el('input'), DESCRIPTOR_ATTRS).placeholder, null);
 });
 
 test('a control outside a form says so, rather than saying nothing', () => {

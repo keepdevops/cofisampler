@@ -276,6 +276,7 @@ export async function tourCommand(opts = {}) {
     // pressed and watched do nothing was still chosen as the screen's press —
     // a beat that can only fail verification and film as a broken take.
     lessons: lessons || [],
+    graph: flags.graph || null,
   });
   const pacing = { settle: 0.45, captionFade: 0.35, typeDelay: 45 };
 

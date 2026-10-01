@@ -261,11 +261,11 @@ export function collectControls(
     ...extra,
   });
 
-  const take = (nodes, extra) => {
+  const take = (nodes, extra, opts = {}) => {
     const out = [];
     const seen = new Set();
     for (const el of nodes) {
-      if (!visible(el)) continue;
+      if (!opts.evenHidden && !visible(el)) continue;
       const item = base(el, extra ? extra(el) : {});
       // Any candidate works as the identity here: every one of them was proved
       // to match exactly one element, so two distinct controls can never share
@@ -308,11 +308,38 @@ export function collectControls(
   const PORTS = `${PORTS_LIB},${PORTS_GUESS}`;
 
   /** Which node a port belongs to, so a connection beat can name both ends. */
+  // Handles are often opacity:0 until hover. visible() treats that as hidden.
+  const portShown = (el) => {
+    const r = el.getBoundingClientRect?.();
+    if (!r || r.width < 4 || r.height < 4) return false;
+    const s = getComputedStyle(el);
+    if (s.visibility === 'hidden' || s.display === 'none') return false;
+    return !el.closest('[aria-hidden="true"], [inert]');
+  };
+
   const nodeOf = (el) => {
-    const node = el.closest(
-      '.react-flow__node, .rete-node, .litegraph .node, .drawflow-node, [data-nodeid], [class*="node"]');
-    if (!node) return null;
-    return clean(node.innerText) || node.getAttribute('data-nodeid') || null;
+    const NODE = '.react-flow__node, .rete-node, .litegraph .node, .drawflow-node, [data-nodeid], [class*="node"]';
+    // [class*=node] also matches cf-node__handle / *-node-handle. Start at
+    // the parent so the port is not its own node.
+    // No \b: class tokens are often foo__handle, and `_` is a word character.
+    const start = /handle|port|connector|socket|slot|endpoint/i
+      .test(String(el.className || ''))
+      ? el.parentElement
+      : el;
+    const node = start?.closest(NODE);
+    if (!node || node === el) return null;
+    const named = clean(node.innerText)
+      || node.getAttribute('data-nodeid')
+      || node.getAttribute('data-id');
+    if (named) return named;
+    // Icon-only boxes have empty innerText. That is still a node — returning
+    // null here dropped every generic [class*=handle] that was not a named
+    // library class, and no connection was ever planned.
+    const box = node.getBoundingClientRect?.();
+    if (box && (box.width || box.height)) {
+      return `node@${Math.round(box.left)},${Math.round(box.top)}`;
+    }
+    return 'node';
   };
 
   return {
@@ -377,6 +404,7 @@ export function collectControls(
      * input on the left or top.
      */
     ports: take(q(PORTS).filter((el) => {
+      if (!portShown(el)) return false;
       const r = el.getBoundingClientRect?.();
       if (!r) return false;
       // A port is small and roughly square. Without this, every element whose
@@ -396,9 +424,16 @@ export function collectControls(
         const pos = (el.getAttribute('data-handlepos') || '').toLowerCase();
         if (pos === 'right' || pos === 'bottom') return 'source';
         if (pos === 'left' || pos === 'top') return 'target';
+        const host = el.parentElement?.closest(
+          '.react-flow__node, .rete-node, .litegraph .node, .drawflow-node, [data-nodeid], [class*="node"]');
+        if (host && host !== el) {
+          const nr = host.getBoundingClientRect();
+          const pr = el.getBoundingClientRect();
+          return (pr.left + pr.width / 2) >= (nr.left + nr.width / 2) ? 'source' : 'target';
+        }
         return null;
       })(),
-    })),
+    }), { evenHidden: true }),
   };
 }
 /* c8 ignore stop */

@@ -20,7 +20,9 @@ export const name = 'llama-server';
 export const DEFAULT_MODEL = null;
 
 const DEFAULT_PORT = process.env.COFISAMPLE_LLAMA_PORT || '9001';
-const DEFAULT_URL = `http://localhost:${DEFAULT_PORT}/v1`;
+// 127.0.0.1, not localhost: `up llama` binds --host 127.0.0.1, and Node
+// fetch('http://localhost:…') on Darwin often hits ::1 and fails.
+export const DEFAULT_URL = `http://127.0.0.1:${DEFAULT_PORT}/v1`;
 
 const baseUrl = (config = {}) => config.url || process.env.COFISAMPLE_LLAMA_URL || DEFAULT_URL;
 const model = (config = {}) => config.model || process.env.COFISAMPLE_LLM_MODEL || null;
@@ -75,5 +77,5 @@ export async function complete(opts = {}) {
       `llm(${name}): hit its token limit before finishing.\n`
       + '  Raise the server\'s context or output limit, or use a smaller task.');
   }
-  return toObject(choice?.message?.content, name);
+  return toObject(choice?.message, name);
 }

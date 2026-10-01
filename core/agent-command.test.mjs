@@ -24,8 +24,8 @@ import { POINTS } from './agent-score.mjs';
 const tempDir = () => mkdtempSync(join(tmpdir(), 'cofisample-agent-'));
 
 /** A screen as both explorers report one — the shape planTour reads. */
-const screen = (name) => ({
-  name, signature: `sig-${name}`, digest: { title: name, headings: [name] }, probe: {},
+const screen = (name, probe = {}) => ({
+  name, signature: `sig-${name}`, digest: { title: name, headings: [name] }, probe,
 });
 
 /**
@@ -43,7 +43,7 @@ function fakeTour(plan, opts = {}) {
     const known = recall(flags.name, learnedOpts, () => {});
     // What this lap was handed. The assertion the whole loop exists for.
     seen.push(stateOf(known.store));
-    const screens = step.screens.map(screen);
+    const screens = step.screens.map((n) => screen(n, step.probe || {}));
     remember(known.store, {
       screens,
       lessons: step.lessons || [],
@@ -53,7 +53,7 @@ function fakeTour(plan, opts = {}) {
       name: flags.name,
       title: flags.name,
       screens,
-      beats: [{ id: '01-open' }],
+      beats: step.beats || [{ id: '01-open' }],
       notes: [],
       dropped: step.dropped || 0,
       seconds: 60,
@@ -482,4 +482,135 @@ test('a run with no scaffold at all is not warned about a profile', async () => 
     tour,
   });
   assert.equal(/nothing was written/.test(lines.join('\n')), false);
+});
+
+const GRAPH_PORTS = {
+  ports: [
+    { selector: '#o1', side: 'source', node: 'Loader', disabled: false },
+    { selector: '#i1', side: 'target', node: 'Transform', disabled: false },
+    { selector: '#o2', side: 'source', node: 'Coder', disabled: false },
+    { selector: '#i2', side: 'target', node: 'Reviewer', disabled: false },
+  ],
+};
+
+test('a planned wire is not reported as covering old ground', async () => {
+  const dir = tempDir();
+  const lines = [];
+  const wire = [{ action: 'connect', fromLabel: 'Loader', toLabel: 'Transform' }];
+  await agentCommand({
+    flags: { url: 'http://x', name: 'app', laps: 2 },
+    learnedOpts: { dir },
+    log: (m) => lines.push(m),
+    tour: fakeTour([
+      { screens: ['Home'], probe: GRAPH_PORTS, beats: wire },
+      { screens: ['Home'], probe: GRAPH_PORTS, beats: wire },
+    ]).tour,
+  });
+  const text = lines.join('\n');
+  assert.match(text, /path Loader→Transform/);
+  assert.equal(/nothing new/.test(text), false);
+});
+
+test('each lap films one graph; later laps pick an unseen candidate', async () => {
+  const dir = tempDir();
+  const w = flagWatchingTour([
+    { screens: ['Home', 'Agents'], probe: GRAPH_PORTS },
+    { screens: ['Home', 'Agents'], probe: GRAPH_PORTS },
+    { screens: ['Home', 'Agents'], probe: GRAPH_PORTS },
+  ]);
+  const out = await agentCommand({
+    flags: { url: 'http://x', name: 'app', laps: 3 },
+    learnedOpts: { dir }, log: () => {}, tour: w.tour,
+  });
+  assert.equal(out.laps[0].graphKey, '∅');
+  assert.ok(w.flags[1].graph.wires.length, 'lap 2 should film a named wire');
+  assert.notEqual(
+    JSON.stringify(w.flags[1].graph.wires),
+    JSON.stringify(w.flags[2].graph.wires),
+    'one candidate per lap',
+  );
+  const keys = Object.keys(recall('app', { dir }).store.attempts);
+  assert.ok(keys.length >= 2, 'beam remembered');
+});
+
+test('--prefer-attempt with an unknown id is refused, listing none', async () => {
+  const dir = tempDir();
+  await assert.rejects(() => agentCommand({
+    flags: { url: 'http://x', name: 'app', laps: 1, 'prefer-attempt': 'nope' },
+    learnedOpts: { dir }, log: () => {}, tour: fakeTour([{ screens: ['Home'] }]).tour,
+  }), /prefer-attempt: nope.*\(none\)/);
+});
+
+test('--prefer locks this lap\'s attempt', async () => {
+  const dir = tempDir();
+  await agentCommand({
+    flags: { url: 'http://x', name: 'app', laps: 1, prefer: true },
+    learnedOpts: { dir }, log: () => {}, tour: fakeTour([{ screens: ['Home', 'Agents'] }]).tour,
+  });
+  const recs = Object.values(recall('app', { dir }).store.attempts);
+  assert.equal(recs.filter((r) => r.locked).length, 1);
+  assert.equal(recs[0].graphKey, '∅');
+});
+
+test('--prefer refuses if this lap failed on camera', async () => {
+  const dir = tempDir();
+  await assert.rejects(() => agentCommand({
+    flags: { url: 'http://x', name: 'app', laps: 1, prefer: true },
+    learnedOpts: { dir }, log: () => {},
+    tour: fakeTour([{ screens: ['Home'] }]).tour,
+    scaffold: () => '/tmp/p',
+    build: () => ({ ok: false, failures: ['30-do'] }),
+  }), /prefer.*camera/);
+});
+
+test('agent without --llm-path never resolves an LLM', async () => {
+  const dir = tempDir();
+  let n = 0;
+  const engines = [{
+    name: 'spy',
+    available: () => { n += 1; return true; },
+    complete: async () => { n += 1; return { ranks: [] }; },
+  }];
+  await agentCommand({
+    flags: { url: 'http://x', name: 'app', laps: 1 },
+    learnedOpts: { dir }, log: () => {},
+    tour: fakeTour([{ screens: ['Home', 'Agents'], probe: GRAPH_PORTS }]).tour,
+    engines,
+  });
+  assert.equal(n, 0);
+});
+
+test('--llm-path remembers the model order after dropping invented keys', async () => {
+  const dir = tempDir();
+  const later = 'Loader→Reviewer';
+  const engines = [{
+    name: 'ranker',
+    available: () => true,
+    complete: async () => ({ ranks: ['ghost', later], why: 'film the review wire' }),
+  }];
+  await agentCommand({
+    flags: { url: 'http://x', name: 'app', laps: 1, 'llm-path': true, llm: { name: 'ranker', complete: engines[0].complete } },
+    learnedOpts: { dir }, log: () => {},
+    tour: fakeTour([{ screens: ['Home', 'Agents'], probe: GRAPH_PORTS }]).tour,
+    engines,
+  });
+  const keys = Object.keys(recall('app', { dir }).store.attempts);
+  const live = keys.filter((k) => k !== '∅');
+  assert.equal(live[0], later);
+  assert.equal(live.includes('ghost'), false);
+});
+
+test('unseen graphs keep the loop walking past a discovery plateau', async () => {
+  const dir = tempDir();
+  const { tour } = fakeTour([
+    { screens: ['Home', 'Agents'], probe: GRAPH_PORTS },
+    { screens: ['Home', 'Agents'], probe: GRAPH_PORTS },
+    { screens: ['Home', 'Agents'], probe: GRAPH_PORTS },
+  ]);
+  const out = await agentCommand({
+    flags: { url: 'http://x', name: 'app', laps: 3 },
+    learnedOpts: { dir }, log: () => {}, tour,
+  });
+  assert.equal(out.stopped, 'laps');
+  assert.equal(out.laps.length, 3);
 });

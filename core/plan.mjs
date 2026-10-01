@@ -218,6 +218,7 @@ export function planTour(opts = {}) {
     refuse: opts.refuse || [],
     kind: opts.kind || 'own-app',
     knowledge: opts.knowledge || null,
+    graph: opts.graph || null,
   };
   // A press must happen while ITS screen is on screen. Emitting every press at
   // the END of the video is what the first version did, and three of four beats

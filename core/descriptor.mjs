@@ -62,6 +62,9 @@ export const DESCRIPTOR_ATTRS = [
   // so these two attributes are the only thing that says what it does.
   ['rel', 'rel'],
   ['aria-label', 'ariaLabel'],
+  // What to type: a hint, not a value. Without it, two inputs that share a
+  // class look identical and pickTypeInput cannot prefer a prompt over a search.
+  ['placeholder', 'placeholder'],
 ];
 
 /**
@@ -91,6 +94,7 @@ export const DESCRIPTOR_KEYS = [
  * @property {string|null} type
  * @property {string|null} rel
  * @property {string|null} ariaLabel
+ * @property {string|null} placeholder
  * @property {boolean} inForm
  * @property {string[]} formInputTypes   input types of the enclosing form
  *

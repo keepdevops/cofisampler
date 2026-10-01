@@ -56,7 +56,7 @@ export const STAGES = {
   // to accept the flags or the UI cannot keep that promise.
   agent: {
     argv: ['agent'],
-    opts: ['laps', 'target', 'writer', 'llm', 'llm-url', 'llm-model', 'settle', 'driver', 'build', 'read-help', 'force'],
+    opts: ['laps', 'target', 'writer', 'llm', 'llm-url', 'llm-model', 'settle', 'driver', 'build', 'read-help', 'force', 'prefer', 'prefer-attempt', 'llm-path'],
   },
   // Wipe the learned store for this app. Not a flag on `agent` because walking
   // and forgetting are different decisions, and a checkbox next to "walk again"
@@ -158,6 +158,10 @@ export const OPTIONS = {
   // "true" the string is refused rather than read as consent to spend five
   // minutes of ffmpeg per lap.
   build: bool('build'),
+  prefer: bool('prefer'),
+  'prefer-attempt': (v) => (typeof v === 'string' && /^[a-z0-9][a-z0-9-]*$/.test(v)
+    ? ['--prefer-attempt', v] : `wants an attempt id like "a1b2c3d4e5f6" (got "${v}")`),
+  'llm-path': bool('llm-path'),
   // Overwrite beats.json (and shed work/ + dist/). A boolean, so a truthy
   // string is refused rather than read as consent to discard hand-edited captions.
   force: bool('force'),

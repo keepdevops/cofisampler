@@ -387,6 +387,18 @@ COMMANDS.agent.flags = {
   // Opt-in: capture needs a browser and render needs ffmpeg, and every lap's
   // screens, flows and lessons are written without either.
   build: { type: 'boolean', doc: 'also capture and render each lap (needs a browser and ffmpeg)' },
+  prefer: { type: 'boolean', doc: 'lock this lap\'s path-beam graph after it is scored' },
+  'prefer-attempt': {
+    arg: 'ID',
+    doc: 'lock a remembered attempt (12-hex id) before this run films',
+  },
+  // Opt-in. The model only ranks graphKeys the probe already produced; dispose
+  // still drops invalid keys, refusals and lost attempts. Not --llm-explore —
+  // that flag finds screens, and agent-strategy must not turn this one on.
+  'llm-path': {
+    type: 'boolean',
+    doc: 'let llama-server rank path-beam graphs (or --llm / --llm-url); code still validates every key',
+  },
 };
 
 export const COMMAND_NAMES = Object.keys(COMMANDS);

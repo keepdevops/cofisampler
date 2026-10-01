@@ -53,12 +53,19 @@ export async function pressAdvance(page, settleMs, refuse = [], tried = [], poli
     return deepQueryAll(document, 'button, [role="button"], a')
       .map((el) => /** @type {HTMLElement & { disabled?: boolean }} */ (el))
       .filter((el) => visible(el))
-      .map((el) => ({
-        text: (el.innerText || '').split('\n')[0].replace(/\s+/g, ' ').trim(),
-        tag: el.tagName.toLowerCase(),
-        disabled: disabled(el),
-        covered: covered(el),
-      }))
+      .map((el) => {
+        const lines = (el.innerText || '').split('\n').map((s) => s.trim()).filter(Boolean);
+        let text = lines[0] || '';
+        // The corridor arrow is often its own line ("Workspace Prompt" / "→").
+        // First-line-only made isAdvance miss it, so pressAdvance never moved.
+        if (lines[1] && /^[→\-–—]+$/.test(lines[1])) text = `${text} ${lines[1]}`;
+        return {
+          text: text.replace(/\s+/g, ' ').trim(),
+          tag: el.tagName.toLowerCase(),
+          disabled: disabled(el),
+          covered: covered(el),
+        };
+      })
       .filter((c) => c.text);
   }, pageHelpers());
 
@@ -102,7 +109,7 @@ export async function pressForward(
     return null;   // a page mid-navigation; the caller simply stops here
   }
   const done = new Set(tried.map((t) => String(t).toLowerCase()));
-  const hit = targets.find((t) => t.kind === 'forward'
+  const hit = targets.find((t) => (t.kind === 'forward' || t.kind === 'card')
     && isPlaceName(t.text)
     && !done.has(String(t.text).toLowerCase())
     && !isForbidden(t.text)

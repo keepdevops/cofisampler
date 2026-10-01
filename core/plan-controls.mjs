@@ -159,6 +159,40 @@ function pickSelects(list = [], /** @type {import('./refusals.mjs').Policy} */ p
   return out;
 }
 
+function pickSelectsFor(list = [], policy, graph) {
+  if (graph?.models?.length) {
+    const out = [];
+    for (const m of graph.models) {
+      const s = list.find((c) => usable(c, policy) && (c.text === m.field || c.label === m.field));
+      if (!s) continue;
+      const opts = (s.options || []).map((o) => (typeof o === 'string' ? o : o?.text));
+      if (!opts.includes(m.value)) continue;
+      out.push({ control: s, option: m.value });
+    }
+    return out;
+  }
+  return pickSelects(list, policy);
+}
+
+function portName(p) {
+  return p.node || p.text || p.selector;
+}
+
+function pairForWire(ports, wire) {
+  const u = (ports || []).filter((p) => p.selector && !p.disabled && !p.covered);
+  const from = u.find((p) => portName(p) === wire.from);
+  const to = u.find((p) => p !== from && portName(p) === wire.to);
+  return from && to ? { from, to } : null;
+}
+
+function connectPairs(ports, graph) {
+  if (graph?.wires?.length) {
+    return graph.wires.map((w) => pairForWire(ports, w)).filter(Boolean);
+  }
+  const one = pickConnection(ports);
+  return one ? [one] : [];
+}
+
 /**
  * Beats for everything this screen can be operated with.
  *
@@ -252,7 +286,7 @@ export function controlBeats(probe = {}, opts = {}) {
     });
   }
 
-  for (const picked of pickSelects(fresh(probe.selects), policy)) {
+  for (const picked of pickSelectsFor(fresh(probe.selects), policy, opts.graph)) {
     out.push({
       id: `${n}-select-${step}`,
       chapter,
@@ -284,14 +318,16 @@ export function controlBeats(probe = {}, opts = {}) {
   // Keyed on the PAIR, not on "a connection was filmed": a different pair on a
   // later screen is a different thing to show and should still be planned. The
   // two ends are sorted so the same wire cannot come back the other way round.
-  const pair = pickConnection(probe.ports);
-  const wireKey = pair
-    ? `connect:${[pair.from.selector, pair.to.selector].sort().join('|')}`
-    : null;
-  if (pair && !seen.has(wireKey)) {
+  const pairs = connectPairs(probe.ports, opts.graph);
+  let connectN = 0;
+  for (const pair of pairs) {
+    const wireKey = `connect:${[pair.from.selector, pair.to.selector].sort().join('|')}`;
+    if (seen.has(wireKey)) continue;
     seen.add(wireKey);
+    const suffix = connectN === 0 ? '' : `-${connectN}`;
+    connectN += 1;
     out.push({
-      id: `${n}-connect`,
+      id: `${n}-connect${suffix}`,
       chapter,
       caption: pair.from.node && pair.to.node
         ? `${pair.from.node} → ${pair.to.node}`

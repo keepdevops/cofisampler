@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { signature, screenName, needsHome, preferDirected, skipSiblingPicker } from './explore.mjs';
-import { judgeTarget, isAdvance, isPlaceName, pickExclusiveMember, pickAdvance } from './explore-nav.mjs';
+import { judgeTarget, isAdvance, isPlaceName, pickExclusiveMember, pickAdvance, isCardCopy } from './explore-nav.mjs';
 
 /**
  * `signature()` is the dedupe key for the whole tour: explore.mjs,
@@ -379,6 +379,17 @@ test('a second picker card is skipped once one card is already a screen', () => 
   assert.equal(skipSiblingPicker({ kind: 'card', text: 'Hierarchical' }, screens), true);
   assert.equal(skipSiblingPicker({ kind: 'forward', text: 'Workspace Prompt' }, screens), false);
   assert.equal(skipSiblingPicker({ kind: 'card', text: 'Fan-Out' }, []), false);
+  assert.equal(
+    skipSiblingPicker({ kind: 'card', text: 'Workspace Prompt', fromHere: true }, screens),
+    false,
+    'the next step on this page is not another picker sibling',
+  );
+});
+
+test('a toolbar sharing btn class is not a card; a title plus a blurb is', () => {
+  assert.equal(isCardCopy('Workspace Prompt\n→'), false);
+  assert.equal(isCardCopy('Auto-tune to fit budget'), false);
+  assert.equal(isCardCopy('Orchestrator\nCentral manager that decomposes goals and delegates.'), true);
 });
 
 test('a trailing arrow is the corridor; Save and Launch are work on this screen', () => {

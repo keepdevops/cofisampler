@@ -145,7 +145,7 @@ test('every option a stage declares has a validator', () => {
 test('every validator refuses a value that could read as a flag', () => {
   // Not every option takes a string, so this only asserts the string ones —
   // but those are the ones that could carry "--profile /etc" into argv.
-  const stringy = ['voice', 'presenter', 'asr-model', 'only', 'llm-url', 'llm-model'];
+  const stringy = ['voice', 'presenter', 'asr-model', 'only', 'llm-url', 'llm-model', 'prefer-attempt'];
   for (const opt of stringy) {
     assert.throws(() => stageArgs([opt], { [opt]: '--profile' }),
       /wants|must be/, `${opt} accepted a flag-shaped value`);
@@ -200,6 +200,18 @@ test('--build is present-or-absent, not a truthy string', () => {
   assert.throws(() => stageArgs(STAGES.agent.opts, { build: 'true' }), /must be true or false/);
   assert.throws(() => stageArgs(STAGES.agent.opts, { build: '--profile' }),
     /must be true or false/);
+});
+
+test('--llm-path is present-or-absent, not a truthy string', () => {
+  assert.deepEqual(stageArgs(STAGES.agent.opts, { 'llm-path': true }), ['--llm-path']);
+  assert.throws(() => stageArgs(STAGES.agent.opts, { 'llm-path': 'true' }), /must be true or false/);
+});
+
+test('--prefer-attempt is an id, never a flag-shaped value', () => {
+  assert.deepEqual(stageArgs(STAGES.agent.opts, { 'prefer-attempt': 'abc123def456' }),
+    ['--prefer-attempt', 'abc123def456']);
+  assert.throws(() => stageArgs(STAGES.agent.opts, { 'prefer-attempt': '--profile' }),
+    /attempt id/);
 });
 
 test('a rate or tempo outside what a voice can do is refused', () => {

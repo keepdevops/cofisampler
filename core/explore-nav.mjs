@@ -37,6 +37,21 @@ const LOW_VALUE = /(settings|preferences|profile|account|billing|admin|help|supp
 const ADVANCE = /^(continue|next|proceed|configure|review|get started)\b|→\s*$/i;
 
 /**
+ * A picker card is a title plus a sentence of explanation.
+ *
+ * Shared `btn` / `cf-btn` on a toolbar is three-plus siblings with distinct
+ * labels and is not a card grid. Treating it as one made "Workspace Prompt"
+ * a card, so skipSiblingPicker dropped it after Orchestrator and pressForward
+ * never saw a forward target.
+ */
+export function isCardCopy(innerText) {
+  const lines = String(innerText || '').split('\n').map((s) => s.trim()).filter(Boolean);
+  if (lines.length < 2) return false;
+  const rest = lines.slice(1).join(' ');
+  return rest.length >= 12 && !/^[→\-–—]+$/.test(rest);
+}
+
+/**
  * Navigation targets, in the page's own order.
  *
  * Runs in the browser, so it is self-contained — every constant it needs is
@@ -275,6 +290,14 @@ export function collectNav(
     for (const [cls, members] of groups) {
       const labels = new Set(members.map((m) => m.text));
       if (members.length < 3 || labels.size !== members.length) continue;
+      // Same body as isCardCopy — this function cannot import it.
+      const cardCopy = (el) => {
+        const lines = (el.innerText || '').split('\n').map((s) => s.trim()).filter(Boolean);
+        if (lines.length < 2) return false;
+        const rest = lines.slice(1).join(' ');
+        return rest.length >= 12 && !/^[→\-–—]+$/.test(rest);
+      };
+      if (!members.every((m) => cardCopy(m.el))) continue;
       const chosen = members.find((x) => {
         const on = x.el.getAttribute('aria-checked') === 'true'
           || x.el.getAttribute('aria-pressed') === 'true'

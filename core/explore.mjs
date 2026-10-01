@@ -135,6 +135,11 @@ export function preferDirected(a, b) {
  * product is the corridor after the choice, not a catalogue of the grid.
  */
 export function skipSiblingPicker(t, screens = []) {
+  // Corridor buttons collected from THIS screen (Workspace Prompt after
+  // Configure Agents) used to share kind=card with the picker, so this skipped
+  // them as "another Orchestrator". fromHere is the walk saying this is the next
+  // step, not a sibling in the grid.
+  if (t?.fromHere) return false;
   if (t?.kind !== 'card' && t?.kind !== 'option') return false;
   return screens.some((s) => s.kind === 'card' || s.kind === 'option');
 }

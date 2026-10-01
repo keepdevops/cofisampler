@@ -43,6 +43,12 @@ test('a URL without --llm picks the compatible engine, so env is not required', 
   assert.equal(llmEngineFrom({ llm: 'anthropic', 'llm-url': 'http://127.0.0.1:8092/v1' }), 'anthropic');
 });
 
+test('--llm-path with no engine named uses llama-server, not auto', () => {
+  assert.equal(llmEngineFrom({ 'llm-path': true }), 'llama-server');
+  assert.equal(llmEngineFrom({ 'llm-path': true, llm: 'ollama' }), 'ollama');
+  assert.equal(llmEngineFrom({ 'llm-path': true, 'llm-url': 'http://127.0.0.1:9001/v1' }), 'compatible');
+});
+
 test('an http(s) URL is accepted, including a path and a port', () => {
   assert.equal(parseLlmUrl('http://127.0.0.1:8092/v1'), 'http://127.0.0.1:8092/v1');
   assert.equal(parseLlmUrl('https://api.groq.com/openai/v1'), 'https://api.groq.com/openai/v1');
