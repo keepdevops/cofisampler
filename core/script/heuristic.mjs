@@ -18,6 +18,7 @@
 
 import { clip, sentence } from './prose.mjs';
 import { effectLine, effectCandidates } from './effect-line.mjs';
+import { EFFECT_KINDS } from '../effect.mjs';
 import {
   createWorkingSet, noteLine, echoes, phraseKey,
 } from '../dialogue-memory.mjs';
@@ -399,6 +400,16 @@ export async function write(opts = {}) {
         .filter((a) => typeof a.caption === 'string' || typeof a.narration === 'string')
       : [];
 
+    // Live gate 2026-10-01: short beats clip every cause→effect sentence to "…",
+    // so every candidate scored clipped −3 and a clipped line won. When the
+    // primary ends up clipped, one short whole line competes with it. Built
+    // BEFORE the primary is noted in `ws`, or the echo check would reject it
+    // for repeating the primary it is meant to replace.
+    const first = EFFECT_KINDS.flatMap((k) => beat.effect?.appeared?.[k] || [])[0];
+    const shortText = beat.effect ? (first && sentence(first)) : (beat.target && sentence(beat.target));
+    const shortBudgeted = shortText ? budgeted({ narration: shortText }, beat.words, ws) : {};
+    const shortAlt = typeof shortBudgeted.narration === 'string' ? shortBudgeted : null;
+
     if (typeof patch.narration === 'string') {
       // Containment / trigram via dialogue-memory.echoes — same spirit as the
       // old said Set. Dropping beats caption (subtitles.mjs spokenText).
@@ -417,6 +428,7 @@ export async function write(opts = {}) {
       patch.narration = toBudget(patch.narration, Number(beat.words));
       if (!patch.narration) delete patch.narration;
     }
+    if (typeof patch.narration === 'string' && patch.narration.endsWith('…') && shortAlt) alternatives.push(shortAlt);
     if (typeof patch.caption === 'string' && phraseKey(patch.caption)) {
       noteLine(ws, { text: patch.caption, kind: 'caption', beatId: beat.id });
     }

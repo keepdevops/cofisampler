@@ -74,6 +74,10 @@ narration is trimmed to the beat's word budget with `toBudget`, and the in-pass
 echo check applies. An alternative must not win by being the one candidate that
 skipped the budget.
 
+When the primary narration is still clipped (ends in "…") after budgeting, the writer adds one short alternative, `{ narration }`: the first appeared item of the effect as a sentence, else the beat's target as a sentence, budgeted and echo-checked like the rest. So `alternatives` can exist on a beat with no effect, but only when its narration was clipped.
+
+*2026-10-01, live gate:* the `effect` check and the short alternative both came from the live gate ("Edit Agent" tied "✎ Edit" and the existing line kept the tie; short beats clipped every sentence so a clipped line won). `rankBeats` also now emits no note when the winner's text is identical to the primary's.
+
 ## Scoring — `core/script/rank.mjs` (new, pure)
 
 `scoreLine(field, text, ctx) → { score, refused, breakdown: [{ check, points }] }`
@@ -96,6 +100,7 @@ skipped the budget.
 | list | both | **−2** | contains two or more distinct items from the effect's `appeared` lists — an item counts as present when its first three words appear, because captions hold clipped items — or splits into three or more parts on a list separator: ", " "、" "，" "; " |
 | glyph | both | **−2** | a token after the first that has no letter or digit and is not ordinary punctuation (— – - : , . ; ! ? …) — catches ✕ ● ↻ ℹ ✓ but not a leading icon on the app's own label |
 | stock | both | **−1** | matches one of the writer's template phrasings — derived from `PRESS_LINES` / `PRESS_CAPTIONS` in `heuristic.mjs` (exported, never copied) — or a dialogue-memory stock stem |
+| effect | both | **+1** | contains an appeared item, state or count of the beat's effect (items by the same first-three-words match as `list`; a state or count by its label, case-insensitive) |
 | refused | both | — | contains `node@<n>,<n>` or selector syntax (`:nth-`, `[data-`, `#id.class` runs): never chosen while any other candidate exists |
 
 ### Words

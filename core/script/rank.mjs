@@ -23,6 +23,10 @@ import { effectWords, EFFECT_KINDS } from '../effect.mjs';
 export const POINTS = {
   grounded: 2, named: 1, fits: 1, over: -2, clipped: -3,
   long: -1, list: -2, glyph: -2, stock: -1,
+  // Live gate 2026-10-01: "Edit Agent" (the heading the press opened) tied the
+  // button label "✎ Edit" at +2 and ties keep the existing line. A line that
+  // states what the press DID now beats one that only names the control.
+  effect: 1,
 };
 
 const SEGMENTER = new Intl.Segmenter(undefined, { granularity: 'word' });
@@ -68,19 +72,27 @@ function templatePattern(fn) {
 }
 const STOCK = [...PRESS_LINES, ...PRESS_CAPTIONS].map(templatePattern);
 
-/** Items from an effect present in text — matched by their first three words. */
-function itemsPresent(text, effect) {
+/** The appeared items of an effect present in text — matched by their first three words. */
+function presentItems(text, effect) {
   const items = EFFECT_KINDS.flatMap((k) => effect?.appeared?.[k] || []);
   const lower = text.toLocaleLowerCase();
-  let n = 0;
+  /** @type {string[]} */
+  const found = [];
   for (const item of new Set(items)) {
     const segs = [...SEGMENTER.segment(String(item))].filter((s) => s.isWordLike).slice(0, 3);
     if (!segs.length) continue;
     const last = segs[segs.length - 1];
     const prefix = String(item).slice(0, last.index + last.segment.length).toLocaleLowerCase();
-    if (lower.includes(prefix)) n += 1;
+    if (lower.includes(prefix)) found.push(item);
   }
-  return n;
+  return found;
+}
+
+/** Whether text names a state or count the press changed (case-insensitive label). */
+function statesPresent(text, effect) {
+  const lower = text.toLocaleLowerCase();
+  return [...Object.keys(effect?.states || {}), ...Object.keys(effect?.counts || {})]
+    .some((label) => label && lower.includes(label.toLocaleLowerCase()));
 }
 
 /**
@@ -109,7 +121,9 @@ export function scoreLine(field, text, ctx) {
   }
   if (/(…|\.\.\.)$/.test(t)) add('clipped');
   if (field === 'caption' && t.length > CAPTION_SOFT) add('long');
-  if (itemsPresent(t, ctx.effect) >= 2 || (field === 'caption' && t.split(LIST_SEPARATORS).length >= 3)) add('list');
+  const present = presentItems(t, ctx.effect);
+  if (present.length || statesPresent(t, ctx.effect)) add('effect');
+  if (present.length >= 2 || (field === 'caption' && t.split(LIST_SEPARATORS).length >= 3)) add('list');
   if (t.split(/\s+/).slice(1).some((tok) => tok && !/[\p{L}\p{N}]/u.test(tok) && /\p{So}/u.test(tok))) add('glyph');
   const stem = (ctx.stockBan || []).some((s) => s && t.toLocaleLowerCase().includes(String(s).toLocaleLowerCase()));
   if (english && (STOCK.some((re) => re.test(t)) || stem)) add('stock');
@@ -165,6 +179,9 @@ export function rankBeats(before, after, alternatives, ctxFor) {
       if (!winner) continue;
       next[field] = winner.value;
       if (winner.source === 'primary') continue;
+      // Live gate 2026-10-01: ~40 notes read `kept "X" over "X" — tie`. Same text
+      // as the primary means the choice did not matter, so say nothing.
+      if (winner.value === b[field]) continue;
       const won = scored.find((s) => s.candidate === winner);
       const primary = scored.find((s) => s.candidate.source === 'primary');
 

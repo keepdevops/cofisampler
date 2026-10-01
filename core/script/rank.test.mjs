@@ -39,8 +39,8 @@ test('the live title-plus-help caption scores 0, the title alone +2', () => {
   const evidence = evidenceWords({ effect });
   const glued = scoreLine('caption', 'Edit Agent, Lower these to reduce projected memory', { effect, evidence });
   const alone = scoreLine('caption', 'Edit Agent', { effect, evidence });
-  assert.equal(alone.score, 2);
-  assert.equal(glued.score, 0);
+  assert.equal(alone.score, 3); // grounded +2, effect +1 (ruling 1)
+  assert.equal(glued.score, 1);
   assert.ok(checks(glued).includes('list'), 'list counts an item by its first three words');
 });
 
@@ -167,7 +167,7 @@ test('rankBeats chooses per field and notes only non-primary choices', () => {
   assert.equal(out.beats[0].caption, 'Edit Agent');
   assert.equal(out.beats[0].narration, 'Edit brings up Edit Agent.');
   assert.equal(out.notes.length, 1);
-  assert.match(out.notes[0], /^a caption: "Edit Agent" \(\+2: grounded \+2\) over "Edit Agent, Lower these to reduce" \(/);
+  assert.match(out.notes[0], /^a caption: "Edit Agent" \(\+3: grounded \+2, effect \+1\) over "Edit Agent, Lower these to reduce" \(/);
 });
 
 test('a tie kept on the existing line says so', () => {
@@ -251,4 +251,36 @@ test('malformed alternatives are ignored with a note, the primary survives', () 
   assert.equal(out.script.lines[0].caption, 'P');
   assert.equal(out.alternatives.size, 0);
   assert.ok(out.notes.some((n) => /a: alternatives ignored/.test(n)));
+});
+
+// Task 6 — live gate 2026-10-01
+test('effect: a line stating what the press did outscores the button label', () => {
+  const effect = { appeared: { headings: ['Edit Agent'], items: ['Lower these to reduce projected memory (KV cache).'] } };
+  const ctx = { effect, evidence: evidenceWords({ effect, label: '✎ Edit' }) };
+  assert.equal(scoreLine('caption', 'Edit Agent', ctx).score, 3);
+  assert.equal(scoreLine('caption', '✎ Edit', ctx).score, 2);
+  const glued = scoreLine('caption', 'Edit Agent, Lower these to reduce projected memory', ctx);
+  assert.equal(glued.score, 1);
+  assert.deepEqual(checks(glued), ['grounded', 'effect', 'list']);
+  const won = rankField('caption', [
+    { source: 'existing', value: '✎ Edit' },
+    { source: 'primary', value: 'Edit Agent, Lower these to reduce projected memory' },
+    { source: 'alternative', value: 'Edit Agent' },
+  ], ctx);
+  assert.equal(won.winner.value, 'Edit Agent');
+});
+
+test('effect: a state or count label counts as stating the effect', () => {
+  const effect = { states: { 'Agent 1': 'Idle→Running' } };
+  const ctx = { effect, evidence: ev() };
+  assert.ok(checks(scoreLine('caption', 'Agent 1: Idle → Running', ctx)).includes('effect'));
+  assert.ok(!checks(scoreLine('caption', 'Something else', ctx)).includes('effect'));
+});
+
+test('no note when the winner is the same text as the primary', () => {
+  const ctxFor = () => ({ evidence: ev() });
+  const same = rankBeats([{ id: 'a', caption: 'Same' }], [{ id: 'a', caption: 'Same' }], new Map(), ctxFor);
+  assert.deepEqual(same.notes, []);
+  const diff = rankBeats([{ id: 'a', caption: 'Other' }], [{ id: 'a', caption: 'Same' }], new Map(), ctxFor);
+  assert.match(diff.notes[0], /— tie, existing wins$/);
 });

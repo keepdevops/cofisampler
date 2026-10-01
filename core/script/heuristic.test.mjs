@@ -389,6 +389,21 @@ test('a beat with an effect offers its items and its label line as alternatives'
 });
 
 test('a beat without an effect has no alternatives', async () => {
-  const out = await write({ digest: { title: 'Ledgerly', headings: ['Home'] }, plan: [{ id: 'go', action: 'click', target: 'Run report' }] });
+  const out = await write({ digest: { title: 'Ledgerly', headings: ['Home'] }, plan: [{ id: 'go', action: 'click', target: 'Run report', words: 40 }] });
   assert.equal(out.lines[0].alternatives, undefined);
+});
+
+// Live gate 2026-10-01: short beats clipped every sentence to "…", so a clipped line won.
+test('a clipped primary on a click beat gets a short alternative: the target', async () => {
+  const out = await write({ digest: { title: 'Cofi', headings: ['Home'] }, plan: [{ id: 'go', action: 'click', target: 'Orchestrator', words: 3 }] });
+  assert.match(out.lines[0].narration, /…$/);
+  assert.deepEqual(out.lines[0].alternatives, [{ narration: 'Orchestrator.' }]);
+});
+
+test('a clipped primary on an effect beat gets the first appeared item as an alternative', async () => {
+  const plan = [{ id: 'go', action: 'click', target: 'Run report', words: 5,
+    effect: { appeared: { items: ['Report generated for 40 invoices.', 'Export'] } } }];
+  const out = await write({ digest: { title: 'Ledgerly', headings: ['Home'] }, plan });
+  assert.match(out.lines[0].narration, /…$/);
+  assert.ok(out.lines[0].alternatives.some((a) => a.narration === 'Report generated for 40 invoices.'));
 });
