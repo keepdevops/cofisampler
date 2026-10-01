@@ -167,11 +167,39 @@ export function rankBeats(before, after, alternatives, ctxFor) {
       if (winner.source === 'primary') continue;
       const won = scored.find((s) => s.candidate === winner);
       const primary = scored.find((s) => s.candidate.source === 'primary');
-      if (!primary || !won) continue;
-      const tie = won.result.score === primary.result.score;
-      notes.push(winner.source === 'existing'
-        ? `${b.id} ${field}: kept ${quote(winner.value)} (${explain(won.result)}) over ${quote(primary.candidate.value)} (${explain(primary.result)})${tie ? ' — tie, existing wins' : ''}`
-        : `${b.id} ${field}: ${quote(winner.value)} (${explain(won.result)}) over ${quote(primary.candidate.value)} (${explain(primary.result)})`);
+
+      if (!won) continue;
+
+      // Primary absent AND winner is existing → no note (nothing changed).
+      if (!primary && winner.source === 'existing') {
+        continue;
+      }
+
+      // Primary absent AND winner is alternative → note "writer offered no primary".
+      if (!primary && winner.source === 'alternative') {
+        notes.push(`${b.id} ${field}: ${quote(winner.value)} (${explain(won.result)}) — the writer offered no primary`);
+        continue;
+      }
+
+      // If we reach here, primary must exist.
+      if (!primary) continue;
+
+      // Primary present but refused, and another candidate won → note ends with "— primary refused".
+      if (primary.result.refused) {
+        if (winner.source === 'existing') {
+          notes.push(`${b.id} ${field}: kept ${quote(winner.value)} (${explain(won.result)}) over ${quote(primary.candidate.value)} (${explain(primary.result)}) — primary refused`);
+        } else {
+          notes.push(`${b.id} ${field}: ${quote(winner.value)} (${explain(won.result)}) over ${quote(primary.candidate.value)} (${explain(primary.result)}) — primary refused`);
+        }
+      } else {
+        // Normal case: primary exists and is not refused. Check for tie.
+        const tie = won.result.score === primary.result.score;
+        if (winner.source === 'existing') {
+          notes.push(`${b.id} ${field}: kept ${quote(winner.value)} (${explain(won.result)}) over ${quote(primary.candidate.value)} (${explain(primary.result)})${tie ? ' — tie, existing wins' : ''}`);
+        } else {
+          notes.push(`${b.id} ${field}: ${quote(winner.value)} (${explain(won.result)}) over ${quote(primary.candidate.value)} (${explain(primary.result)})`);
+        }
+      }
     }
     return next;
   });

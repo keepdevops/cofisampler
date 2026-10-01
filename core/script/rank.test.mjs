@@ -182,3 +182,53 @@ test('rankBeats never adds a field the beat did not have and no candidate offers
   const out = rankBeats([{ id: 'c' }], [{ id: 'c', caption: 'X' }], new Map(), () => ({ evidence: ev() }));
   assert.deepEqual(out.beats[0], { id: 'c', caption: 'X' });
 });
+
+// Fix round 1: primary absent and refused handling
+test('when the writer offers no primary caption, an alternative notes the decision', () => {
+  const before = [{ id: 'a', caption: 'Old' }];
+  const after = [{ id: 'a' }];
+  const alts = new Map([['a', [{ caption: 'Edit Agent' }]]]);
+  const out = rankBeats(before, after, alts, () => ({ evidence: ev('agent') }));
+  assert.equal(out.beats[0].caption, 'Edit Agent');
+  assert.equal(out.notes.length, 1);
+  assert.match(out.notes[0], /^a caption: "Edit Agent" .* — the writer offered no primary$/);
+});
+
+test('when the writer offers no primary narration, existing wins silently', () => {
+  const before = [{ id: 'b', caption: 'Keep me' }];
+  const after = [{ id: 'b' }];
+  const out = rankBeats(before, after, new Map(), () => ({ evidence: ev() }));
+  assert.equal(out.beats[0].caption, 'Keep me');
+  assert.equal(out.notes.length, 0);
+});
+
+test('when the primary is refused, existing keeps it and notes the refusal', () => {
+  const before = [{ id: 'c', caption: 'Wire it up.' }];
+  const after = [{ id: 'c', caption: 'node@312,140 → Model' }];
+  const out = rankBeats(before, after, new Map(), () => ({ evidence: ev('model') }));
+  assert.equal(out.beats[0].caption, 'Wire it up.');
+  assert.equal(out.notes.length, 1);
+  assert.match(out.notes[0], /^c caption: kept "Wire it up\." .* — primary refused$/);
+  assert.ok(!out.notes[0].includes('tie'), 'does not mention tie when primary refused');
+});
+
+test('false narration: silent beats plain narration when both offer no budget', () => {
+  const before = [{ id: 'd', narration: false }];
+  const after = [{ id: 'd', narration: 'Plain words here.' }];
+  const out = rankBeats(before, after, new Map(), () => ({ evidence: ev() }));
+  // false scores 0, 'Plain words here.' has named +1 (no budget) = +1
+  // Primary wins with no note
+  assert.equal(out.beats[0].narration, 'Plain words here.');
+  assert.equal(out.notes.length, 0);
+});
+
+test('false narration: existing ungrounded clipped line loses to silent primary', () => {
+  const before = [{ id: 'e', narration: 'Something…' }];
+  const after = [{ id: 'e', narration: false }];
+  const out = rankBeats(before, after, new Map(), () => ({ evidence: ev() }));
+  // existing: 'Something…' → clipped -3 = -3
+  // primary: false → score 0
+  // 0 > -3, primary wins, no note because primary wins
+  assert.equal(out.beats[0].narration, false);
+  assert.equal(out.notes.length, 0);
+});
