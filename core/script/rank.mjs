@@ -29,12 +29,13 @@ export const POINTS = {
   effect: 1,
 };
 
-const SEGMENTER = new Intl.Segmenter(undefined, { granularity: 'word' });
+// 'en', not the host locale: Turkish lowercases I to ı, so ranking would differ by machine.
+const SEGMENTER = new Intl.Segmenter('en', { granularity: 'word' });
 /** Scripts written without spaces: a 2-character word there carries meaning. */
 const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}]/u;
 const LIST_SEPARATORS = /, |、|，|; /;
 /** Selector syntax and the probe's positional node names: identities, not words. */
-const SELECTORISH = /node@-?\d+,-?\d+|:nth-(?:child|of-type)\(|\[(?:data|aria)-[\w-]+|#[A-Za-z][\w-]*\.[A-Za-z]|\b[a-z]+\.[a-z][\w-]*__[\w-]+|#[A-Za-z][\w-]*\s*>/;
+const SELECTORISH = /node@-?\d+,-?\d+|:nth-(?:child|of-type)\(|\[(?:data|aria)-[\w-]+|#[A-Za-z][\w-]*\.[A-Za-z]|\b[a-z]+\.[a-z][\w-]*__[\w-]+/;
 const ENGLISH = /^[\p{Script=Latin}\p{N}\p{P}\p{S}\p{M}\p{Cf}\s]+$/u;
 const SUBJECTLESS = /^(it|this|that)\b/i;
 
@@ -60,7 +61,7 @@ function strings(v, out = []) {
 /** @param {{ digest?: object, effect?: object|null, label?: string }} o */
 export function evidenceWords({ digest, effect, label } = {}) {
   const text = [...strings(digest), effect ? effectWords(effect) : '', label || ''].join(' ');
-  return new Set(words(text).filter(significant).map((w) => w.toLocaleLowerCase()));
+  return new Set(words(text).filter(significant).map((w) => w.toLocaleLowerCase('en')));
 }
 
 /** The template a function renders, as an anchored pattern. @param {(w: string) => string} fn */
@@ -72,27 +73,34 @@ function templatePattern(fn) {
 }
 const STOCK = [...PRESS_LINES, ...PRESS_CAPTIONS].map(templatePattern);
 
+/** Lowercased word-like segments of a text. @param {string} text */
+const wordSeq = (text) => words(text).map((w) => w.toLocaleLowerCase('en'));
+
+/**
+ * Whether `needle` words appear contiguously in `hay` words. Whole words, not
+ * substrings: a button "Run" is not in "running", "On" is not in "continue".
+ * @param {string[]} hay @param {string[]} needle
+ */
+function containsSeq(hay, needle) {
+  if (!needle.length) return false;
+  for (let i = 0; i + needle.length <= hay.length; i++) {
+    if (needle.every((w, j) => hay[i + j] === w)) return true;
+  }
+  return false;
+}
+
 /** The appeared items of an effect present in text — matched by their first three words. */
 function presentItems(text, effect) {
   const items = EFFECT_KINDS.flatMap((k) => effect?.appeared?.[k] || []);
-  const lower = text.toLocaleLowerCase();
-  /** @type {string[]} */
-  const found = [];
-  for (const item of new Set(items)) {
-    const segs = [...SEGMENTER.segment(String(item))].filter((s) => s.isWordLike).slice(0, 3);
-    if (!segs.length) continue;
-    const last = segs[segs.length - 1];
-    const prefix = String(item).slice(0, last.index + last.segment.length).toLocaleLowerCase();
-    if (lower.includes(prefix)) found.push(item);
-  }
-  return found;
+  const hay = wordSeq(text);
+  return [...new Set(items)].filter((item) => containsSeq(hay, wordSeq(item).slice(0, 3)));
 }
 
 /** Whether text names a state or count the press changed (case-insensitive label). */
 function statesPresent(text, effect) {
-  const lower = text.toLocaleLowerCase();
+  const hay = wordSeq(text);
   return [...Object.keys(effect?.states || {}), ...Object.keys(effect?.counts || {})]
-    .some((label) => label && lower.includes(label.toLocaleLowerCase()));
+    .some((label) => label && containsSeq(hay, wordSeq(label)));
 }
 
 /**
@@ -109,7 +117,7 @@ export function scoreLine(field, text, ctx) {
   const refused = SELECTORISH.test(t);
   const english = ENGLISH.test(t);
 
-  if (words(t).some((w) => significant(w) && ctx.evidence?.has(w.toLocaleLowerCase()))) add('grounded');
+  if (words(t).some((w) => significant(w) && ctx.evidence?.has(w.toLocaleLowerCase('en')))) add('grounded');
   if (field === 'narration') {
     const n = t.split(/\s+/).filter(Boolean).length;
     const budget = Number(ctx.words);
@@ -125,7 +133,7 @@ export function scoreLine(field, text, ctx) {
   if (present.length || statesPresent(t, ctx.effect)) add('effect');
   if (present.length >= 2 || (field === 'caption' && t.split(LIST_SEPARATORS).length >= 3)) add('list');
   if (t.split(/\s+/).slice(1).some((tok) => tok && !/[\p{L}\p{N}]/u.test(tok) && /\p{So}/u.test(tok))) add('glyph');
-  const stem = (ctx.stockBan || []).some((s) => s && t.toLocaleLowerCase().includes(String(s).toLocaleLowerCase()));
+  const stem = (ctx.stockBan || []).some((s) => s && t.toLocaleLowerCase('en').includes(String(s).toLocaleLowerCase('en')));
   if (english && (STOCK.some((re) => re.test(t)) || stem)) add('stock');
 
   return { score: breakdown.reduce((a, b) => a + b.points, 0), refused, breakdown };

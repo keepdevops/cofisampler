@@ -97,11 +97,11 @@ When the primary narration is still clipped (ends in "…") after budgeting, the
 | over | narration | **−2** | word count > `words` — `narrate` would speed it up to fit |
 | clipped | both | **−3** | ends in "…" (a writer or `toBudget` cut it) |
 | long | caption | **−1** | over 52 characters (the soft limit in `apply.mjs`) |
-| list | both | **−2** | contains two or more distinct items from the effect's `appeared` lists — an item counts as present when its first three words appear, because captions hold clipped items — or splits into three or more parts on a list separator: ", " "、" "，" "; " |
+| list | both | **−2** | contains two or more distinct items from the effect's `appeared` lists — an item counts as present when its first three words appear as whole words in order (not as a substring: "Run" is not in "running"), because captions hold clipped items — or splits into three or more parts on a list separator: ", " "、" "，" "; " |
 | glyph | both | **−2** | a token after the first that has no letter or digit and is not ordinary punctuation (— – - : , . ; ! ? …) — catches ✕ ● ↻ ℹ ✓ but not a leading icon on the app's own label |
 | stock | both | **−1** | matches one of the writer's template phrasings — derived from `PRESS_LINES` / `PRESS_CAPTIONS` in `heuristic.mjs` (exported, never copied) — or a dialogue-memory stock stem |
 | effect | both | **+1** | contains an appeared item, state or count of the beat's effect (items by the same first-three-words match as `list`; a state or count by its label, case-insensitive) |
-| refused | both | — | contains `node@<n>,<n>` or selector syntax (`:nth-`, `[data-`, `#id.class` runs): never chosen while any other candidate exists |
+| refused | both | — | contains `node@<n>,<n>` or selector syntax (`:nth-`, `[data-`, `#id.class` runs; breadcrumb text such as `Channels > #general > Settings` passes): never chosen while any other candidate exists |
 
 ### Words
 

@@ -234,13 +234,23 @@ export async function composeScript(opts = {}) {
   return {
     beats: stripped.beats,
     notes,
-    changed: merged.changed,
+    changed: countChanged(beats, stripped.beats),
     writer: writer.name,
     digest,
     flow,
     dialogueLines: stripped.lines,
     pack,
   };
+}
+
+/**
+ * Beats whose written fields differ, counted on the FINAL lines. Counting what
+ * the writer produced overstated it: ranking can keep the existing line, and a
+ * no-op run then reported a rewrite and replaced beats.json.bak with itself.
+ */
+function countChanged(before, after) {
+  const was = new Map(before.map((b) => [b.id, b]));
+  return after.filter((b) => ['caption', 'narration', 'chapter', 'text'].some((k) => was.get(b.id)?.[k] !== b[k])).length;
 }
 
 /** What actually changed, beat by beat — the only honest summary of a rewrite. */

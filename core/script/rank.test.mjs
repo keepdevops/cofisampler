@@ -284,3 +284,25 @@ test('no note when the winner is the same text as the primary', () => {
   const diff = rankBeats([{ id: 'a', caption: 'Other' }], [{ id: 'a', caption: 'Same' }], new Map(), ctxFor);
   assert.match(diff.notes[0], /— tie, existing wins$/);
 });
+
+test('effect items match whole words, not substrings', () => {
+  const effect = { appeared: { buttons: ['AI', 'Run'] } };
+  const out = scoreLine('caption', 'Email campaign is running', { effect, evidence: ev() });
+  assert.ok(!checks(out).includes('effect'), explain(out));
+  assert.ok(!checks(out).includes('list'), explain(out));
+  const on = scoreLine('caption', 'Press Save to continue.', { effect: { appeared: { buttons: ['On', 'Off'] } }, evidence: ev() });
+  assert.ok(!checks(on).includes('effect'), explain(on));
+  const yes = scoreLine('caption', 'Press Run now', { effect, evidence: ev() });
+  assert.ok(checks(yes).includes('effect'), explain(yes));
+});
+
+test('a state label still matches across the arrow spacing', () => {
+  const effect = { states: { 'Agent 1': 'Idle→Running' } };
+  assert.ok(checks(scoreLine('caption', 'Agent 1: Idle → Running', { effect, evidence: ev() })).includes('effect'));
+  assert.ok(!checks(scoreLine('caption', 'Agent 12 is idle', { effect, evidence: ev() })).includes('effect'));
+});
+
+test('breadcrumb text with an # segment is not a selector', () => {
+  assert.equal(scoreLine('caption', 'Channels > #general > Settings', { evidence: ev() }).refused, false);
+  assert.equal(scoreLine('caption', '#root.main > div', { evidence: ev() }).refused, true);
+});

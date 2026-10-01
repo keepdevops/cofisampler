@@ -260,3 +260,20 @@ test('composeScript ranks the writer\'s candidates and logs why, once', async ()
   assert.ok(!logs.some((m) => /ignored "alternatives"/.test(m)), logs.join('\n'));
   assert.equal(logs.filter((m) => /go caption: "Edit Agent"/.test(m)).length, 1);
 });
+
+test('composeScript counts only beats whose lines differ after ranking', async () => {
+  const same = { name: 'fake', write: async () => ({ lines: [{ id: 'go', caption: 'Edit Agent', narration: 'Edit Agent opens.' }] }) };
+  const beat = { id: 'go', action: 'click', label: 'Edit', caption: 'Edit Agent', narration: 'Edit Agent opens.' };
+  const out = await composeScript({ digest: { title: 'Cofi', headings: ['A', 'B', 'C'] }, beats: [beat], writer: same });
+  assert.equal(out.changed, 0);
+
+  const alt = { name: 'fake', write: async () => ({ lines: [{ id: 'go', alternatives: [{ caption: 'Edit Agent' }] }] }) };
+  const out2 = await composeScript({
+    digest: { title: 'Cofi', headings: ['A', 'B', 'C'] },
+    beats: [{ id: 'go', action: 'click', label: '✎ Edit', caption: '✎ Edit — done.' }],
+    writer: alt,
+    effects: { go: { appeared: { items: ['Edit Agent'] } } },
+  });
+  assert.equal(out2.beats[0].caption, 'Edit Agent');
+  assert.equal(out2.changed, 1);
+});

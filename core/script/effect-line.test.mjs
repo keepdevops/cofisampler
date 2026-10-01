@@ -56,3 +56,13 @@ test('effectCandidates: one per appeared item, at most three, in order', () => {
   assert.equal(out[0].narration, '✎ Edit brings up Edit Agent.');
   assert.deepEqual(effectCandidates({ target: 'X', effect: null }), []);
 });
+
+test('a leading bullet on an appeared item is not carried into the line', () => {
+  const item = '· First load can take a few minutes.';
+  const line = effectLine({ target: 'Load', effect: { appeared: { items: [item] } } });
+  assert.equal(line.caption, 'First load can take a few minutes.');
+  assert.equal(line.narration, 'Load brings up First load can take a few minutes.');
+  const [c] = effectCandidates({ target: 'Load', effect: { appeared: { items: ['• – First load'] } } });
+  assert.equal(c.caption, 'First load');
+  assert.equal(effectCandidates({ target: 'Go', effect: { appeared: { items: ['✎ Edit'] } } })[0].caption, '✎ Edit');
+});

@@ -10,11 +10,15 @@
 import { EFFECT_KINDS, pathOf } from '../effect.mjs';
 import { clip, sentence } from './prose.mjs';
 
+/** "· First load…" is a list marker the app drew, not words to say. Icons stay. */
+const unbullet = (t) => String(t).replace(/^\s*(?:[·•\-–—]\s+)+/, '').trim();
+const appearedItems = (e) => EFFECT_KINDS.flatMap((k) => e.appeared?.[k] || []).map(unbullet).filter(Boolean);
+
 export function effectLine(beat = {}) {
   const e = beat.effect;
   if (!e) return {};
   const who = String(beat.target || 'It').trim();
-  const shown = EFFECT_KINDS.flatMap((k) => e.appeared?.[k] || []).slice(0, 3);
+  const shown = appearedItems(e).slice(0, 3);
   const [label, move] = Object.entries(e.counts || {})[0] || [];
   const [thing, change] = Object.entries(e.states || {})[0] || [];
   // Two different lines, not one clipped twice. The caption is the EFFECT —
@@ -35,8 +39,8 @@ export function effectLine(beat = {}) {
     line = `${who} brings up ${shown.join(', ')}`;
     short = shown.join(', ');
   } else if (e.text?.length) {
-    line = `${who}: ${e.text[0]}`;
-    short = e.text[0];
+    line = `${who}: ${unbullet(e.text[0])}`;
+    short = unbullet(e.text[0]);
   } else if (e.url) {
     line = `${who} opens ${pathOf(e.url.to)}`;
     short = `Opens ${pathOf(e.url.to)}`;
@@ -55,6 +59,6 @@ export function effectCandidates(beat = {}) {
   const e = beat.effect;
   if (!e) return [];
   const who = String(beat.target || 'It').trim();
-  return EFFECT_KINDS.flatMap((k) => e.appeared?.[k] || []).slice(0, 3)
+  return appearedItems(e).slice(0, 3)
     .map((item) => ({ caption: clip(item, 52), narration: sentence(`${who} brings up ${item}`) }));
 }
