@@ -29,11 +29,9 @@ const SEGMENTER = new Intl.Segmenter(undefined, { granularity: 'word' });
 /** Scripts written without spaces: a 2-character word there carries meaning. */
 const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}]/u;
 const LIST_SEPARATORS = /, |、|，|; /;
-/** Ordinary punctuation and arrows — not glyph noise. */
-const PUNCT = /^[—–\-:,.;!?…→←↔]+$/;
 /** Selector syntax and the probe's positional node names: identities, not words. */
 const SELECTORISH = /node@-?\d+,-?\d+|:nth-(?:child|of-type)\(|\[(?:data|aria)-[\w-]+|#[A-Za-z][\w-]*\.[A-Za-z]|\b[a-z]+\.[a-z][\w-]*__[\w-]+|#[A-Za-z][\w-]*\s*>/;
-const ENGLISH = /^[\p{Script=Latin}\p{N}\p{P}\p{S}\s]+$/u;
+const ENGLISH = /^[\p{Script=Latin}\p{N}\p{P}\p{S}\p{M}\p{Cf}\s]+$/u;
 const SUBJECTLESS = /^(it|this|that)\b/i;
 
 /** @param {string} text */
@@ -111,8 +109,8 @@ export function scoreLine(field, text, ctx) {
   }
   if (/(…|\.\.\.)$/.test(t)) add('clipped');
   if (field === 'caption' && t.length > CAPTION_SOFT) add('long');
-  if (itemsPresent(t, ctx.effect) >= 2 || t.split(LIST_SEPARATORS).length >= 3) add('list');
-  if (t.split(/\s+/).slice(1).some((tok) => tok && !/[\p{L}\p{N}]/u.test(tok) && !PUNCT.test(tok))) add('glyph');
+  if (itemsPresent(t, ctx.effect) >= 2 || (field === 'caption' && t.split(LIST_SEPARATORS).length >= 3)) add('list');
+  if (t.split(/\s+/).slice(1).some((tok) => tok && !/[\p{L}\p{N}]/u.test(tok) && /\p{So}/u.test(tok))) add('glyph');
   const stem = (ctx.stockBan || []).some((s) => s && t.toLocaleLowerCase().includes(String(s).toLocaleLowerCase()));
   if (english && (STOCK.some((re) => re.test(t)) || stem)) add('stock');
 

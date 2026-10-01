@@ -103,3 +103,24 @@ test('explain prints the arithmetic', () => {
   assert.equal(explain({ score: 2, breakdown: [{ check: 'grounded', points: 2 }] }), '+2: grounded +2');
   assert.equal(POINTS.clipped, -3);
 });
+
+test('ENGLISH allows emoji variation selectors and combining accents', () => {
+  const withEmoji = scoreLine('narration', 'Display ⚙️ History doing its job.', { words: 9, evidence: ev() });
+  assert.ok(checks(withEmoji).includes('named'), 'emoji-text recognized as English');
+  const withAccent = scoreLine('narration', 'Café menu opens.', { words: 9, evidence: ev() });
+  assert.ok(checks(withAccent).includes('named'), 'accented text is English');
+});
+
+test('glyph only fires on pictographic/dingbat symbols, not punctuation or operators', () => {
+  assert.ok(!checks(scoreLine('caption', 'Save & close', { evidence: ev() })).includes('glyph'), '&');
+  assert.ok(!checks(scoreLine('caption', 'Agents + Tools', { evidence: ev() })).includes('glyph'), '+');
+  assert.ok(!checks(scoreLine('caption', 'Issue #12 > fixed', { evidence: ev() })).includes('glyph'), '#>');
+  assert.ok(!checks(scoreLine('caption', 'Agents: 2 → 3', { evidence: ev() })).includes('glyph'), '→');
+  assert.ok(checks(scoreLine('caption', '✓ Swarm online ✕, agents, ● ● ●', { evidence: ev() })).includes('glyph'), 'pictographic');
+  assert.ok(!checks(scoreLine('caption', '🚀 Launch Agent Swarm', { evidence: ev() })).includes('glyph'), 'leading emoji');
+});
+
+test('list: separator check applies to caption only; effect-item check applies to both', () => {
+  assert.ok(!checks(scoreLine('narration', 'First, it runs, then it stops.', { words: 12, evidence: ev() })).includes('list'), 'narration no list on commas');
+  assert.ok(checks(scoreLine('caption', 'First, it runs, then it stops.', { evidence: ev() })).includes('list'), 'caption has list on three items');
+});
