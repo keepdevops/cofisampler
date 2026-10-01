@@ -87,16 +87,55 @@ skipped the budget.
 
 | Check | Field | Points | Rule |
 |---|---|---|---|
-| grounded | both | **+2** | shares a word of ≥4 letters (case-insensitive) with `evidence` |
+| grounded | both | **+2** | shares a significant word with `evidence` (see Words, below) |
 | named | narration | **+1** | does not start with "It", "This" or "That" |
 | fits | narration | **+1** | word count ≤ `words` and not ending in "…" |
 | over | narration | **−2** | word count > `words` — `narrate` would speed it up to fit |
 | clipped | both | **−3** | ends in "…" (a writer or `toBudget` cut it) |
 | long | caption | **−1** | over 52 characters (the soft limit in `apply.mjs`) |
-| list | both | **−2** | contains two or more distinct items from the effect's `appeared` lists — an item counts as present when its first three words appear, because captions hold clipped items — or splits on ", " into three or more parts |
+| list | both | **−2** | contains two or more distinct items from the effect's `appeared` lists — an item counts as present when its first three words appear, because captions hold clipped items — or splits into three or more parts on a list separator: ", " "、" "，" "; " |
 | glyph | both | **−2** | a token after the first that has no letter or digit and is not ordinary punctuation (— – - : , . ; ! ? …) — catches ✕ ● ↻ ℹ ✓ but not a leading icon on the app's own label |
 | stock | both | **−1** | matches one of the writer's template phrasings — derived from `PRESS_LINES` / `PRESS_CAPTIONS` in `heuristic.mjs` (exported, never copied) — or a dialogue-memory stock stem |
 | refused | both | — | contains `node@<n>,<n>` or selector syntax (`:nth-`, `[data-`, `#id.class` runs): never chosen while any other candidate exists |
+
+### Words
+
+"Word" means a word-like segment from `Intl.Segmenter` (granularity `word`,
+built into Node, no word lists), never a split on spaces. That is what keeps
+`grounded` and `list` working for text without spaces: "报告已生成" segments to
+报告 | 已 | 生成 and "エージェントを編集" to エージェント | を | 編集.
+
+A segment is **significant** — counts towards `grounded` — when it is at least
+4 characters long, or at least 2 characters long and written in a script that
+does not separate words with spaces (Han, Hiragana, Katakana, Hangul, Thai —
+Unicode script properties, not a vocabulary). Comparison is case-insensitive
+(`toLocaleLowerCase`). The short-word floor exists so "the", "and", "は" or "已"
+never count as evidence.
+
+### Language and scope
+
+What the rules assume, stated so a reader can see where the scores stop meaning
+much:
+
+- **`named` and `stock` judge English lines.** They target the offline writer's
+  own output — English sentence templates — and English pronouns. A line in
+  another language never trips them: no penalty, no bonus.
+- **The 52-character caption limit (`long`) is a Latin-script width.** It
+  counts characters, and CJK characters are roughly twice as wide on screen, so
+  a CJK caption can overflow while scoring fine. Unchanged here; it is the same
+  limit `apply.mjs` already uses.
+- **The word budget counts words the way `core/word-budget.mjs` does** (split on
+  spaces), so `fits` / `over` follow the budget the rest of the pipeline uses.
+  For text without spaces that count is low, and `over` rarely fires. Changing
+  how budgets count is a pipeline change, not part of this spec.
+- **Evidence is the page's readable text.** A canvas or WebGL app, or one filmed
+  through a native driver (which records no effects), gives ranking little to
+  ground on; ties then keep the existing line, so it degrades to today's
+  behaviour rather than to something worse.
+- **The point values were tuned on two apps**, both English, browser-driven
+  and text-heavy: the bundled demo and the 127.0.0.1:3000 workbench. They are
+  stated opinions, not measurements across many apps, and are expected to
+  move when another app gives evidence.
 
 Every number is a stated opinion and lives in one table at the top of
 `rank.mjs`; changing one changes which lines win and the tests say which.
@@ -158,6 +197,9 @@ TDD, rules first.
   "✓ Swarm online ✕, agents, ● ● ●" loses to "Swarm online"; a stock template
   loses to a grounded line; an over-budget narration loses to one that fits;
   a `node@312,140` or selector line is never chosen;
+  `grounded` fires for "报告已生成" against evidence containing "报告", and not
+  for a shared "the" or "已"; "A、B、C" counts as a list;
+  `named` and `stock` leave a non-English line unscored;
   ties keep the existing line; `false` ties toward existing.
 - `core/script/effect-line.test.mjs` — `effectCandidates` yields one candidate
   per appeared item, at most three, in order.
