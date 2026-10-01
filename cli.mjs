@@ -160,12 +160,30 @@ async function nativeCommand(driver, config) {
  * A build that could not run at all (no Chromium, no ffmpeg) reports one failure
  * rather than none: a zero here would score as a clean lap.
  */
+function effectsFromTake(dir) {
+  const p = join(dir, 'work', 'effects.json');
+  if (!existsSync(p)) return [];
+  try {
+    const fx = JSON.parse(readFileSync(p, 'utf8'));
+    if (Array.isArray(fx)) return fx;
+    if (fx?.beats && typeof fx.beats === 'object') return Object.values(fx.beats);
+  } catch {
+    // A half-written take is no effects, not a failed lap — captureFailures
+    // already names what went wrong on camera.
+  }
+  return [];
+}
+
 function buildForAgent(dir) {
   const r = spawnSync(process.execPath, [join(HERE, 'cli.mjs'), 'build', '--profile', dir],
     { stdio: 'inherit' });
   const failures = statusFor(dir).timeline?.failures || [];
   const ok = !r.error && r.status === 0;
-  return { ok, failures: failures.length > 0 ? failures : (ok ? [] : ['build']) };
+  return {
+    ok,
+    failures: failures.length > 0 ? failures : (ok ? [] : ['build']),
+    effects: effectsFromTake(dir),
+  };
 }
 
 /**

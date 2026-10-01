@@ -16,28 +16,65 @@ function trim(v) {
   return String(v ?? '').trim();
 }
 
-function bothOrNeither(url, model) {
+/** llama.cpp default :8080, extra chat doors :8086–:8088, `up llama` on :9001. */
+export function isLlamaServerDoor(url) {
+  try {
+    const u = new URL(trim(url));
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
+    const host = u.hostname;
+    if (host !== '127.0.0.1' && host !== 'localhost') return false;
+    const port = u.port || (u.protocol === 'https:' ? '443' : '80');
+    return port === '8080' || port === '8086' || port === '8087'
+      || port === '8088' || port === '9001';
+  } catch {
+    return false;
+  }
+}
+
+function resolveLlm({ url, model, engine } = {}) {
   const u = trim(url);
   const m = trim(model);
-  if (!u && !m) return { url: '', model: '' };
+  const named = trim(engine);
+  const llama = named === 'llama-server' || (!named && isLlamaServerDoor(u));
+  const compatible = named === 'compatible' || (!llama && (u || m));
+  if (llama) {
+    return {
+      url: u,
+      model: m,
+      engine: 'llama-server',
+    };
+  }
+  if (!u && !m) return { url: '', model: '', engine: '' };
   if (!u || !m) {
     throw new Error('LLM needs both a server URL and a model name');
   }
-  return { url: u, model: m };
+  return { url: u, model: m, engine: compatible ? 'compatible' : named };
+}
+
+function spawnFrom(resolved) {
+  if (!resolved.url && resolved.engine !== 'llama-server') return {};
+  return {
+    ...(resolved.url ? { 'llm-url': resolved.url } : {}),
+    ...(resolved.model ? { 'llm-model': resolved.model } : {}),
+    llm: resolved.engine || 'compatible',
+  };
 }
 
 /** Args `/api/run` will pass through OPTIONS into argv. */
-export function llmSpawnArgs({ url, model } = {}) {
-  const both = bothOrNeither(url, model);
-  if (!both.url) return {};
-  return { 'llm-url': both.url, 'llm-model': both.model, llm: 'compatible' };
+export function llmSpawnArgs({ url, model, engine } = {}) {
+  return spawnFrom(resolveLlm({ url, model, engine }));
 }
 
 /** Body keys `/api/connect` already uses (camelCase, matching llmExplore). */
-export function llmConnectBody({ url, model } = {}) {
-  const both = bothOrNeither(url, model);
-  if (!both.url) return {};
-  return { llmUrl: both.url, llmModel: both.model, llm: 'compatible' };
+export function llmConnectBody({ url, model, engine } = {}) {
+  const resolved = resolveLlm({ url, model, engine });
+  const spawn = spawnFrom(resolved);
+  if (!spawn.llm) return {};
+  return {
+    ...(spawn['llm-url'] ? { llmUrl: spawn['llm-url'] } : {}),
+    ...(spawn['llm-model'] ? { llmModel: spawn['llm-model'] } : {}),
+    llm: spawn.llm,
+  };
 }
 
 export function loadLlm(storage) {
@@ -104,10 +141,10 @@ export function llmEmptyHint(missed) {
   const ms = (missed || []).find((m) => /matrix-safe/i.test(m.error || ''));
   if (ms) {
     return `matrix-safe is on :${ms.port} — that is agents, not a writer. `
-      + 'Start llama-server on :9000–:9090 and pick the chat model GET /v1/models lists.';
+      + 'Start llama-server on :8080, :8086–:8088 or :9000–:9090 and pick the chat model GET /v1/models lists.';
   }
-  return 'No LLM server answered on :8080 or :9000–:9090. Type llama.cpp as '
-    + 'http://127.0.0.1:8080/v1 and the GGUF id GET /v1/models lists. '
+  return 'No LLM server answered on :8080, :8086–:8088 or :9000–:9090. Type llama.cpp as '
+    + 'http://127.0.0.1:8080/v1 (or :8086–:8088) and the GGUF id GET /v1/models lists. '
     + 'A matrix-safe /api/agents port in that range is the swarm control plane, not /v1/chat/completions.';
 }
 
@@ -115,10 +152,22 @@ export function llmEmptyHint(missed) {
 export function llmPicks(servers) {
   const out = [];
   for (const s of servers || []) {
-    const models = [...(s.models || [])];
+    if (Number(s.port) === 8090) continue;
+    const listed = [...(s.models || [])];
+    const models = listed.filter((m) => !/\bembed/i.test(String(m.id)));
     if (s.preferred) {
       models.sort((a, b) => Number(b.id === s.preferred) - Number(a.id === s.preferred));
     }
+    if (!listed.length) {
+      out.push({
+        url: s.url,
+        model: '',
+        label: `llama.cpp · :${s.port}`,
+        preferred: false,
+      });
+      continue;
+    }
+    if (!models.length) continue;
     for (const m of models) {
       out.push({
         url: s.url,

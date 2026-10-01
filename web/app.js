@@ -398,6 +398,7 @@ function recutArgs() {
     target,
     url: $('#llmurl')?.value,
     model: $('#llmmodel')?.value,
+    engine: $('#llmengine')?.value,
   });
 }
 

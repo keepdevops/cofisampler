@@ -146,6 +146,19 @@ test('fewer than two usable ports is no connection', () => {
   ]), null);
 });
 
+test('an empty path pick does not invent a wire to score against ∅', () => {
+  const ports = [
+    { selector: '#o1', side: 'source', node: 'Loader', disabled: false },
+    { selector: '#i1', side: 'target', node: 'Transform', disabled: false },
+  ];
+  const invented = controlBeats({ ports }).filter((b) => b.action === 'connect');
+  const empty = controlBeats({ ports }, {
+    graph: { wires: [], models: [] },
+  }).filter((b) => b.action === 'connect');
+  assert.equal(invented.length, 1);
+  assert.equal(empty.length, 0);
+});
+
 test('a named graph is wired instead of pickConnection\'s first pair', () => {
   const ports = [
     { selector: '#o1', side: 'source', node: 'Loader', disabled: false },

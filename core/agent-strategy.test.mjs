@@ -30,6 +30,11 @@ test('a lap that learned nothing follows the app forward first', () => {
   assert.equal(step.flags.url, 'http://x', 'and carries the rest of the flags through');
 });
 
+test('a planned wire is progress — the ladder does not then flip --deep', () => {
+  assert.equal(adapt({}, { ...STALLED, wires: 1 }), null);
+  assert.equal(adapt({}, { ...STALLED, models: 1 }), null);
+});
+
 test('a lap that got somewhere changes nothing', () => {
   // The ladder is a response to a stall. A lap finding two new screens is
   // working, and moving its flags would throw away the reason it worked.
@@ -63,6 +68,7 @@ test('the ladder never reaches for a model on its own', () => {
     const step = adapt(flags, STALLED, { adapted });
     if (!step) break;
     assert.notEqual(step.flag, 'llm-explore');
+    assert.notEqual(step.flag, 'llm-path');
     assert.notEqual(step.flag, 'llm');
     adapted.add(step.flag);
     flags = step.flags;

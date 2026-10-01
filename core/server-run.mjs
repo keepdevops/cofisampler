@@ -199,7 +199,7 @@ export const OPTIONS = {
   all: bool('all'),
 
   // ── script ───────────────────────────────────────────────────────────────
-  llm: oneOf('llm', ['compatible', 'anthropic', 'openai', 'auto']),
+  llm: oneOf('llm', ['compatible', 'anthropic', 'openai', 'auto', 'llama-server', 'ollama', 'matrix-safe']),
   // A base URL cofisample POSTs chat/completions to. http(s) only — this becomes
   // argv, and a javascript: or --profile value must never reach spawn.
   'llm-url': (v) => {

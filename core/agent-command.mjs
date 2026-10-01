@@ -282,9 +282,11 @@ export async function agentCommand(opts = {}) {
     }
 
     let failures = [];
+    let takeEffects = [];
     if (wrote && opts.build) {
       const built = await opts.build(wrote);
       failures = built?.failures || [];
+      takeEffects = built?.effects || [];
       log(built?.ok && failures.length === 0
         ? '  ✓ built' : `  ✗ build did not come out clean (${failures.length} failure(s))`);
     }
@@ -297,7 +299,7 @@ export async function agentCommand(opts = {}) {
     const path = pathCounts({
       build: Boolean(flags.build && wrote && opts.build),
       beats: toured.beats || [],
-      effects: [],
+      effects: takeEffects,
       echoes: toured.echoes || 0,
     });
     const evidence = { ...baseEv, ...path };
@@ -318,6 +320,7 @@ export async function agentCommand(opts = {}) {
       mergeAttempt(a, {
         graph: picked.graph,
         score,
+        path,
         breakdown,
         beatIds: (toured.beats || []).map((b) => b.id),
         lastSeen: today(),

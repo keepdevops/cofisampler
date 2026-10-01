@@ -36,14 +36,15 @@
  * the same on lap 5 as on lap 1. Widening what cofisample NOTICES is the whole
  * business of this file; what it is willing to DO is not negotiable by a score.
  *
- * **`--llm-explore` is deliberately absent**, though it is the single most
- * effective answer to a stalled walk. Turning it on sends the screens of the
- * operator's application to a model vendor, and core/llm/index.mjs is explicit
- * that this must never happen by accident — `compatible.mjs` is tried before the
- * cloud engines precisely because an exported `ANTHROPIC_API_KEY` often is not a
- * decision. It also spends the operator's money. A score is not consent, so the
- * ladder cannot reach for it; every rung here is free and local, and asking a
- * model stays something a person types.
+ * **`--llm-explore` and `--llm-path` are deliberately absent**, though a model
+ * is often the most effective answer to a stalled walk. Turning either on
+ * sends the screens of the operator's application to a model, and
+ * core/llm/index.mjs is explicit that this must never happen by accident —
+ * `compatible.mjs` is tried before the cloud engines precisely because an
+ * exported `ANTHROPIC_API_KEY` often is not a decision. It also spends the
+ * operator's money. A score is not consent, so the ladder cannot reach for
+ * them; every rung here is free and local, and asking a model stays something
+ * a person types.
  */
 
 import { DEFAULT_MAX_SCREENS } from './explore.mjs';
@@ -70,6 +71,8 @@ const stalled = (ev = {}) => (
   Number(ev.newScreens || 0) === 0
   && Number(ev.flows || 0) === 0
   && Number(ev.payoffs || 0) === 0
+  && Number(ev.wires || 0) === 0
+  && Number(ev.models || 0) === 0
 );
 
 /**

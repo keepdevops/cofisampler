@@ -44,6 +44,7 @@ function tourBody() {
     noPress: !!$('#nopress')?.checked,
     deep: !!$('#deep')?.checked,
     llmExplore: !!$('#llmexplore')?.checked,
+    llmPath: !!$('#tourllmpath')?.checked,
     readHelp: !!$('#readhelp')?.checked,
     path: val('#path'),
     pathOnly: Boolean(val('#path')),
@@ -51,6 +52,7 @@ function tourBody() {
     ...llmConnectBody({
       url: $('#tourllmurl')?.value,
       model: $('#tourllmmodel')?.value,
+      engine: $('#tourllmengine')?.value,
     }),
   };
 }

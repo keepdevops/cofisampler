@@ -207,6 +207,33 @@ test('--llm-path is present-or-absent, not a truthy string', () => {
   assert.throws(() => stageArgs(STAGES.agent.opts, { 'llm-path': 'true' }), /must be true or false/);
 });
 
+test('Walk can spawn llama-server for path ranking, without implying --llm-explore', () => {
+  assert.deepEqual(stageArgs(STAGES.agent.opts, {
+    'llm-path': true,
+    llm: 'llama-server',
+    'llm-url': 'http://127.0.0.1:8080/v1',
+  }), ['--llm-path', '--llm', 'llama-server', '--llm-url', 'http://127.0.0.1:8080/v1']);
+  assert.ok(!STAGES.agent.opts.includes('llm-explore'));
+});
+
+test('Walk accepts llama-server on the :8086 chat door', () => {
+  assert.deepEqual(stageArgs(STAGES.agent.opts, {
+    'llm-path': true,
+    llm: 'llama-server',
+    'llm-url': 'http://127.0.0.1:8086/v1',
+    target: '1:00',
+    writer: 'auto',
+    force: true,
+  }), [
+    '--llm-path',
+    '--llm', 'llama-server',
+    '--llm-url', 'http://127.0.0.1:8086/v1',
+    '--target', '1:00',
+    '--writer', 'auto',
+    '--force',
+  ]);
+});
+
 test('--prefer-attempt is an id, never a flag-shaped value', () => {
   assert.deepEqual(stageArgs(STAGES.agent.opts, { 'prefer-attempt': 'abc123def456' }),
     ['--prefer-attempt', 'abc123def456']);

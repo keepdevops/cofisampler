@@ -160,6 +160,7 @@ function pickSelects(list = [], /** @type {import('./refusals.mjs').Policy} */ p
 }
 
 function pickSelectsFor(list = [], policy, graph) {
+  if (graph && !graph.models?.length) return [];
   if (graph?.models?.length) {
     const out = [];
     for (const m of graph.models) {
@@ -186,6 +187,9 @@ function pairForWire(ports, wire) {
 }
 
 function connectPairs(ports, graph) {
+  // An explicit empty pick (the agent's ∅) must not invent a wire — that
+  // scored a connection against a lap that claimed to film nothing.
+  if (graph && !graph.wires?.length) return [];
   if (graph?.wires?.length) {
     return graph.wires.map((w) => pairForWire(ports, w)).filter(Boolean);
   }

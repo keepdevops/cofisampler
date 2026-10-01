@@ -133,6 +133,13 @@
           <label>Model name or path
             <input id="llmmodel" type="text" placeholder="the model that server lists" autocomplete="off">
           </label>
+          <label>Engine
+            <select id="llmengine">
+              <option value="">from the URL</option>
+              <option value="llama-server">llama-server</option>
+              <option value="compatible">compatible (needs a model name)</option>
+            </select>
+          </label>
           <p class="muted small">Walks overwrite the last cut at the Re-cut length
             above, with new captions. Fill both fields to write them with this
             model; leave blank to stay offline. Same fields as Connect — the last
@@ -140,7 +147,8 @@
           <div class="agentchat" id="agentchat">
             <p class="muted small">Chat uses the URL and Model fields above — that
               exact GGUF id, not a guessed “strong” name. llama.cpp is usually
-              <code>http://127.0.0.1:8080/v1</code> and whatever <code>GET /v1/models</code> lists.</p>
+              <code>http://127.0.0.1:8080/v1</code> or <code>:8086</code>–<code>:8088</code>
+              and whatever <code>GET /v1/models</code> lists.</p>
             <p class="muted small" id="agentusing"></p>
             <div id="agentlog" class="agentlog" aria-live="polite"></div>
             <div class="row wrap">
@@ -279,9 +287,16 @@
             <label>Model name or path
               <input id="tourllmmodel" type="text" placeholder="the model that server lists" autocomplete="off">
             </label>
-            <p class="muted small">llama.cpp, Ollama, LM Studio, Groq, OpenRouter —
-              anything with <code>/v1/chat/completions</code>. A localhost URL
-              keeps screens on this machine. Leave blank to stay offline.</p>
+            <label>Engine
+              <select id="tourllmengine">
+                <option value="">from the URL</option>
+                <option value="llama-server">llama-server</option>
+                <option value="compatible">compatible (needs a model name)</option>
+              </select>
+            </label>
+            <p class="muted small">llama.cpp on :8080 / :8086–:8088 or <code>cofisample up llama</code>
+              on :9001 is llama-server (model optional). Other URLs stay compatible
+              and need a model name. Leave blank to stay offline.</p>
           </details>
           <details class="opts" id="tourmore">
             <summary>More options</summary>
@@ -307,6 +322,11 @@
             <label class="check">
               <input id="deep" type="checkbox" checked>
               Follow the flow forward, not just out from the home screen
+            </label>
+            <label class="check">
+              <input id="tourllmpath" type="checkbox">
+              Rank path graphs with the model
+              <span class="muted small">— <code>--llm-path</code>; does not turn on finding extra screens</span>
             </label>
             <label class="check">
               <input id="llmexplore" type="checkbox">

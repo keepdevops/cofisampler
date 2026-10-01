@@ -156,6 +156,7 @@ export async function appsRoute(req, url, ctx) {
         path: body.path || undefined,
         'path-only': !!body.pathOnly,
         'llm-explore': !!body.llmExplore,
+        'llm-path': !!body.llmPath,
         'read-help': !!body.readHelp,
         llm: body.llm || (body.llmUrl ? 'compatible' : undefined),
         'llm-url': body.llmUrl ? parseLlmUrl(body.llmUrl) : undefined,

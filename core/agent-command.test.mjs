@@ -363,6 +363,22 @@ test('a lap that could not write is not handed an earlier lap\'s profile to buil
   assert.deepEqual(builtFor, ['/tmp/lap-one'], 'lap 2 built something it did not write');
 });
 
+test("a take's effects count toward path evidence", async () => {
+  const dir = tempDir();
+  const out = await agentCommand({
+    flags: { url: 'http://x', name: 'app', laps: 1, build: true },
+    learnedOpts: { dir },
+    log: () => {},
+    tour: fakeTour([{ screens: ['Home'] }]).tour,
+    scaffold: () => '/tmp/p',
+    build: () => ({ ok: true, failures: [], effects: [{ kind: 'wired' }, null, { kind: 'x' }] }),
+  });
+  assert.equal(out.laps[0].evidence.effects, 2);
+  const rec = Object.values(recall('app', { dir }).store.attempts)
+    .find((r) => r.seen > 0);
+  assert.equal(rec.path.effects, 2);
+});
+
 test('beats that failed on camera count against the lap that filmed them', async () => {
   const dir = tempDir();
   const plan = [{ screens: ['Home', 'Agents'] }];

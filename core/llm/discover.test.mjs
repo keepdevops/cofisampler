@@ -56,10 +56,15 @@ test('a live /v1/models is a server; a closed port is named, not omitted', async
   }
 });
 
-test('the scan is :9000–:9090, not Ollama or the old 8xxx llama-server ports', () => {
-  assert.equal(LLM_PORTS[0], 9000);
+test('the scan includes llama.cpp :8080 and :8086–:8088, not embeddings :8090', () => {
+  assert.equal(LLM_PORTS.includes(8080), true);
+  assert.equal(LLM_PORTS.includes(8086), true);
+  assert.equal(LLM_PORTS.includes(8087), true);
+  assert.equal(LLM_PORTS.includes(8088), true);
+  assert.equal(LLM_PORTS.includes(8090), false);
+  assert.equal(LLM_PORTS[0], 8080);
   assert.equal(LLM_PORTS.at(-1), 9090);
-  assert.equal(LLM_PORTS.length, 91);
+  assert.equal(LLM_PORTS.includes(9000), true);
   assert.equal(LLM_PORTS.includes(8765), false);
   assert.equal(LLM_PORTS.includes(8092), false);
   assert.equal(LLM_PORTS.includes(11434), false);
@@ -96,6 +101,73 @@ test('discoverLlms uses COFISAMPLE_LLM_PORTS over the default band when set', as
   } finally {
     if (prev === undefined) delete process.env.COFISAMPLE_LLM_PORTS;
     else process.env.COFISAMPLE_LLM_PORTS = prev;
+    await new Promise((r) => s.close(r));
+  }
+});
+
+test('llama.cpp GET /health with status ok is a chat door even without /v1/models', async () => {
+  const s = createServer((req, res) => {
+    if (req.url === '/health') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ status: 'ok' }));
+      return;
+    }
+    res.writeHead(404).end();
+  });
+  await new Promise((r) => s.listen(0, '127.0.0.1', r));
+  const port = s.address().port;
+  try {
+    const out = await discoverLlms({ ports: [port], timeoutMs: 400 });
+    assert.equal(out.servers.length, 1);
+    assert.equal(out.servers[0].port, port);
+    assert.equal(out.servers[0].url, `http://127.0.0.1:${port}/v1`);
+    assert.deepEqual(out.servers[0].models, []);
+  } finally {
+    await new Promise((r) => s.close(r));
+  }
+});
+
+test('GET /v1/chat/completions that is not 404 is a chat door', async () => {
+  const s = createServer((req, res) => {
+    if (req.url === '/v1/chat/completions') {
+      res.writeHead(405, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ error: { message: 'POST only' } }));
+      return;
+    }
+    res.writeHead(404).end();
+  });
+  await new Promise((r) => s.listen(0, '127.0.0.1', r));
+  const port = s.address().port;
+  try {
+    const out = await discoverLlms({ ports: [port], timeoutMs: 400 });
+    assert.equal(out.servers.length, 1);
+    assert.equal(out.servers[0].port, port);
+  } finally {
+    await new Promise((r) => s.close(r));
+  }
+});
+
+test('an embeddings-only /v1/models is a miss, even when /health is ok', async () => {
+  const s = createServer((req, res) => {
+    if (req.url === '/v1/models') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ data: [{ id: 'nomic-embed-text-v1.5.f16.gguf' }] }));
+      return;
+    }
+    if (req.url === '/health') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ status: 'ok' }));
+      return;
+    }
+    res.writeHead(404).end();
+  });
+  await new Promise((r) => s.listen(0, '127.0.0.1', r));
+  const port = s.address().port;
+  try {
+    const out = await discoverLlms({ ports: [port], timeoutMs: 400 });
+    assert.equal(out.servers.length, 0);
+    assert.match(out.missed[0].error, /no chat models/);
+  } finally {
     await new Promise((r) => s.close(r));
   }
 });

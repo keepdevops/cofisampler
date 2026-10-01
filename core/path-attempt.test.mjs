@@ -57,6 +57,31 @@ test('empty store picks the empty graph', () => {
   assert.equal(graphKey(pickCandidate({}).graph), EMPTY_KEY);
 });
 
+test('pick prefers path evidence over a fit-dominated total score', () => {
+  const empty = { wires: [], models: [] };
+  const wired = { wires: [{ from: 'A', to: 'B' }], models: [] };
+  let store = {};
+  store = mergeAttempt(store, {
+    graph: empty, score: 5, path: { wires: 0, models: 0, effects: 0 },
+  });
+  store = mergeAttempt(store, {
+    graph: wired, score: -20, path: { wires: 1, models: 0, effects: 0 },
+  });
+  assert.equal(graphKey(pickCandidate(store).graph), graphKey(wired));
+  assert.equal(store[graphKey(wired)].path.wires, 1);
+});
+
+test('the first filmed score replaces a remembered placeholder, even when negative', () => {
+  let store = rememberCandidate({}, g);
+  store = mergeAttempt(store, { graph: g, score: -34, beatIds: ['20-connect'] });
+  assert.equal(store[graphKey(g)].score, -34);
+  assert.deepEqual(store[graphKey(g)].beatIds, ['20-connect']);
+  store = mergeAttempt(store, { graph: g, score: -40, beatIds: ['worse'] });
+  assert.equal(store[graphKey(g)].score, -34);
+  store = mergeAttempt(store, { graph: g, score: -10, beatIds: ['better'] });
+  assert.equal(store[graphKey(g)].score, -10);
+});
+
 test('rememberCandidate inserts unseen (seen 0) and does not overwrite a filmed one', () => {
   let store = rememberCandidate({}, g);
   assert.equal(store[graphKey(g)].seen, 0);

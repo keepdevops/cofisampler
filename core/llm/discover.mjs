@@ -6,23 +6,23 @@
  * named miss, not a silent skip — an empty picker with no reason looks like
  * discovery never ran.
  *
- * Scan is :9000–:9090 by default — the band local llama-server / matrix-safe
- * writers bind. A port that serves `/api/agents` is matrix-safe's control
- * plane: visible, not a writer. chat/completions is the llama-server in the
- * same range.
+ * Default scan: llama.cpp's stock :8080, the common extra chat doors
+ * :8086–:8088, then :9000–:9090 (`up llama` / matrix-safe writers). :8090
+ * is the usual embeddings listener — skipped even when it answers /health.
+ * A port that serves `/api/agents` is matrix-safe's control plane: visible,
+ * not a writer.
  *
  * Not probed: app ports (4180, 5173, 5180…). Those are pages to film, and a
  * Vite index.html is not a chat/completions server.
  *
- * The default band is a guess, not everyone's layout — a swarm of matrix
- * llama-server instances (e.g. CofiSwarm) commonly sits on 8080–8199 instead.
- * COFISAMPLE_LLM_PORTS overrides it: comma-separated ports and/or `lo-hi`
- * ranges, e.g. "8080-8199,11434". Malformed input throws naming the fix
- * rather than silently falling back to the default band, which would look
- * like a scan that ran and found nothing.
+ * The default list is a guess. COFISAMPLE_LLM_PORTS overrides it:
+ * comma-separated ports and/or `lo-hi` ranges, e.g. "8080-8199,11434".
+ * Malformed input throws naming the fix rather than silently falling back
+ * to the default, which would look like a scan that ran and found nothing.
  */
 
-export const LLM_PORTS = Array.from({ length: 91 }, (_, i) => 9000 + i);
+const BAND_9000 = Array.from({ length: 91 }, (_, i) => 9000 + i);
+export const LLM_PORTS = [8080, 8086, 8087, 8088, ...BAND_9000];
 
 export function parsePortSpec(spec) {
   const ports = [];
@@ -79,6 +79,30 @@ async function matrixSafeHint(origin, signal) {
   }
 }
 
+async function llamaHealth(origin, signal) {
+  try {
+    const res = await fetch(`${origin}/health`, { signal });
+    if (!res.ok) return false;
+    const body = await res.json();
+    return body?.status === 'ok';
+  } catch {
+    return false;
+  }
+}
+
+async function chatDoor(origin, signal) {
+  try {
+    const res = await fetch(`${origin}/v1/chat/completions`, { signal });
+    if (res.status === 404) return false;
+    // 405 is llama.cpp on GET. A page server's HTML 200 is not a chat door.
+    if (res.status === 405) return true;
+    const ct = res.headers.get('content-type') || '';
+    return /json/i.test(ct);
+  } catch {
+    return false;
+  }
+}
+
 async function probe(port, timeoutMs) {
   const origin = `http://127.0.0.1:${port}`;
   const url = `${origin}/v1`;
@@ -87,13 +111,20 @@ async function probe(port, timeoutMs) {
   try {
     const res = await fetch(`${url}/models`, { signal: ac.signal });
     if (res.ok) {
-      const models = parseModels(await res.json()).filter((m) => isChatModel(m.id));
+      const listed = parseModels(await res.json());
+      const models = listed.filter((m) => isChatModel(m.id));
       if (!models.length) return miss(port, 'no chat models');
       return { port, url, models };
+    }
+    if (await llamaHealth(origin, ac.signal) || await chatDoor(origin, ac.signal)) {
+      return { port, url, models: [] };
     }
     const hint = await matrixSafeHint(origin, ac.signal);
     return miss(port, hint || `HTTP ${res.status}`);
   } catch (err) {
+    if (await llamaHealth(origin, ac.signal) || await chatDoor(origin, ac.signal)) {
+      return { port, url, models: [] };
+    }
     const why = err.name === 'AbortError' ? 'no answer' : err.message;
     return miss(port, why);
   } finally {

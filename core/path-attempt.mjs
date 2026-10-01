@@ -24,6 +24,7 @@ function record(graph, extra = {}) {
   const key = graphKey(graph);
   return {
     score: 0,
+    path: { wires: 0, models: 0, effects: 0 },
     breakdown: [],
     run: null,
     beatIds: [],
@@ -53,13 +54,18 @@ export function mergeAttempt(store = {}, extra = {}) {
     return next;
   }
   const score = extra.score ?? prev.score;
-  const better = extra.score != null && extra.score > (prev.score ?? 0);
+  // rememberBeam seeds seen:0 / score:0. A real lap is often negative
+  // (fit dropped beats). That must still replace the placeholder.
+  const placeholder = (prev.seen || 0) === 0;
+  const better = extra.score != null
+    && (placeholder || extra.score > (prev.score ?? Number.NEGATIVE_INFINITY));
   next[key] = {
     ...prev,
     seen,
     lastSeen: extra.lastSeen ?? prev.lastSeen,
     ...(better ? {
       score,
+      path: extra.path ?? prev.path,
       breakdown: extra.breakdown ?? prev.breakdown,
       run: extra.run ?? prev.run,
       beatIds: extra.beatIds ?? prev.beatIds,
@@ -99,13 +105,25 @@ export function pickCandidate(store = {}) {
   }
   const unseen = live.filter((r) => (r.seen || 0) === 0);
   const pool = unseen.length ? unseen : live;
-  return pool.reduce((best, r) => ((r.score ?? 0) > (best.score ?? 0) ? r : best));
+  return pool.reduce((best, r) => (betterPick(r, best) ? r : best));
+}
+
+function pathOf(r) {
+  const p = r.path || {};
+  return Number(p.wires || 0) + Number(p.models || 0) + Number(p.effects || 0);
+}
+
+function betterPick(a, b) {
+  const pa = pathOf(a);
+  const pb = pathOf(b);
+  if (pa !== pb) return pa > pb;
+  return (a.score ?? 0) > (b.score ?? 0);
 }
 
 export function rememberCandidate(store = {}, graph) {
   const key = graphKey(graph);
   if (store[key]) return store;
-  return { ...store, [key]: record(graph, { seen: 0, score: 0 }) };
+  return { ...store, [key]: record(graph, { seen: 0, score: null }) };
 }
 
 export function rememberBeam(store = {}, beam = []) {
