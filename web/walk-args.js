@@ -35,7 +35,7 @@ export function lengthLabel(target, presets) {
  * they picked — without it a tour logs "no --target" and keeps the last
  * length. `writer` rewrites captions so the last narrative does not survive.
  */
-export function walkSpawnArgs({ laps, build, target, url, model } = {}) {
+export function walkSpawnArgs({ laps, build, target, url, model, llmPath } = {}) {
   if (!target) {
     throw new Error('Walk needs a length — pick one of the Re-cut chips');
   }
@@ -47,6 +47,7 @@ export function walkSpawnArgs({ laps, build, target, url, model } = {}) {
     target,
     writer: llm.llm ? 'auto' : 'heuristic',
     ...llm,
+    ...(llmPath ? { 'llm-path': true } : {}),
   };
 }
 

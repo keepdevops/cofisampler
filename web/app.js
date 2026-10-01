@@ -394,6 +394,7 @@ function recutArgs() {
   return walkSpawnArgs({
     laps: Number($('#agentlaps').value) || 3,
     build: !!$('#agentbuild').checked,
+    llmPath: !!$('#agentllmpath')?.checked,
     target,
     url: $('#llmurl')?.value,
     model: $('#llmmodel')?.value,

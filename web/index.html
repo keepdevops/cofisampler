@@ -158,13 +158,18 @@
             <label class="pick check">
               <input id="agentbuild" type="checkbox"> Make a video each walk
             </label>
+            <label class="pick check">
+              <input id="agentllmpath" type="checkbox"> Rank path graphs with the model
+            </label>
             <button id="doagentrun" class="ghost">Walk the app again</button>
             <button id="dounlearn" class="ghost">Forget lessons</button>
           </div>
           <p class="muted small">Walk the app again overwrites beats.json at the
             length you picked (Re-cut to) and deletes the last video in work/ and
             dist/. Forget lessons does the same after wiping what cofisample
-            learned about this app — the previous store is kept as a .bak.</p>
+            learned about this app — the previous store is kept as a .bak.
+            Rank path graphs uses the URL and model above (or llama-server);
+            the walk still only films keys the probe offered.</p>
         </details>
 
         <!-- #optsum rides this summary rather than a nested "Take settings"

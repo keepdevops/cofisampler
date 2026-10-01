@@ -46,6 +46,18 @@ test('walk args overwrite beats at that length and rewrite captions', () => {
   });
 });
 
+test('--llm-path is opt-in on Walk, never implied by an LLM writer', () => {
+  const off = walkSpawnArgs({ laps: 2, target: '1:00' });
+  assert.equal(off['llm-path'], undefined);
+  const on = walkSpawnArgs({ laps: 2, target: '1:00', llmPath: true });
+  assert.equal(on['llm-path'], true);
+  const withWriter = walkSpawnArgs({
+    laps: 2, target: '1:00',
+    url: 'http://127.0.0.1:8092/v1', model: 'qwen2.5',
+  });
+  assert.equal(withWriter['llm-path'], undefined);
+});
+
 test('an LLM server writes the new captions instead of keeping the last narrative', () => {
   const out = walkSpawnArgs({
     laps: 3,
