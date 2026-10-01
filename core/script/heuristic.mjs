@@ -141,14 +141,14 @@ function sectionFor(d, heading) {
  * output is reproducible and checkable by eye against the evidence it was given,
  * and a line that changes between two runs of the same tour is neither.
  */
-const PRESS_LINES = [
+export const PRESS_LINES = [
   (what) => `${what} — and that is the whole step`,
   (what) => `One press of ${what}, and the work starts`,
   (what) => `That is ${what} doing its job`,
   (what) => `${what}, and the app takes it from there`,
 ];
 
-const PRESS_CAPTIONS = [
+export const PRESS_CAPTIONS = [
   (what) => `One click: ${what}.`,
   (what) => `${what} — done.`,
   (what) => `Now: ${what}.`,

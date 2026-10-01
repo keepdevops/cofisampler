@@ -1,0 +1,128 @@
+// @ts-check
+/**
+ * Choose each beat's line by explained scores, instead of the last writer winning.
+ *
+ * The offline writer let an observed effect always replace the label line, and
+ * composeScript let the writer always replace the existing line. Nothing
+ * compared them, so a live take burned "Edit Agent, Lower these to reduce
+ * projected memory" into the picture when "Edit Agent" was the line.
+ *
+ * Every number below is a stated opinion — the agent-score.mjs style — tuned
+ * on two English, browser-driven apps and expected to move with evidence. A
+ * score is always returned with the arithmetic that produced it.
+ *
+ * Words come from Intl.Segmenter, never a split on spaces, so text without
+ * spaces (CJK, Thai) is judged too. `named` and `stock` judge English lines:
+ * they target the offline writer's own English templates. See the spec's
+ * "Language and scope" for the limits.
+ */
+import { CAPTION_SOFT } from './apply.mjs';
+import { PRESS_LINES, PRESS_CAPTIONS } from './heuristic.mjs';
+import { effectWords, EFFECT_KINDS } from '../effect.mjs';
+
+export const POINTS = {
+  grounded: 2, named: 1, fits: 1, over: -2, clipped: -3,
+  long: -1, list: -2, glyph: -2, stock: -1,
+};
+
+const SEGMENTER = new Intl.Segmenter(undefined, { granularity: 'word' });
+/** Scripts written without spaces: a 2-character word there carries meaning. */
+const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}]/u;
+const LIST_SEPARATORS = /, |、|，|; /;
+/** Ordinary punctuation and arrows — not glyph noise. */
+const PUNCT = /^[—–\-:,.;!?…→←↔]+$/;
+/** Selector syntax and the probe's positional node names: identities, not words. */
+const SELECTORISH = /node@-?\d+,-?\d+|:nth-(?:child|of-type)\(|\[(?:data|aria)-[\w-]+|#[A-Za-z][\w-]*\.[A-Za-z]|\b[a-z]+\.[a-z][\w-]*__[\w-]+|#[A-Za-z][\w-]*\s*>/;
+const ENGLISH = /^[\p{Script=Latin}\p{N}\p{P}\p{S}\s]+$/u;
+const SUBJECTLESS = /^(it|this|that)\b/i;
+
+/** @param {string} text */
+export function words(text) {
+  return [...SEGMENTER.segment(String(text ?? ''))].filter((s) => s.isWordLike).map((s) => s.segment);
+}
+
+/** @param {string} w */
+export function significant(w) {
+  const s = String(w);
+  return s.length >= 4 || (s.length >= 2 && UNSPACED.test(s));
+}
+
+/** Every string in a digest, however it is nested. @param {unknown} v @param {string[]} out */
+function strings(v, out = []) {
+  if (typeof v === 'string') out.push(v);
+  else if (Array.isArray(v)) for (const x of v) strings(x, out);
+  else if (v && typeof v === 'object') for (const x of Object.values(v)) strings(x, out);
+  return out;
+}
+
+/** @param {{ digest?: object, effect?: object|null, label?: string }} o */
+export function evidenceWords({ digest, effect, label } = {}) {
+  const text = [...strings(digest), effect ? effectWords(effect) : '', label || ''].join(' ');
+  return new Set(words(text).filter(significant).map((w) => w.toLocaleLowerCase()));
+}
+
+/** The template a function renders, as an anchored pattern. @param {(w: string) => string} fn */
+function templatePattern(fn) {
+  const MARK = '\u0000';
+  const body = fn(MARK).replace(/[.!?…]+$/, '')
+    .replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(MARK, '.+');
+  return new RegExp(`^${body}[.!?…]*$`, 'i');
+}
+const STOCK = [...PRESS_LINES, ...PRESS_CAPTIONS].map(templatePattern);
+
+/** Items from an effect present in text — matched by their first three words. */
+function itemsPresent(text, effect) {
+  const items = EFFECT_KINDS.flatMap((k) => effect?.appeared?.[k] || []);
+  const lower = text.toLocaleLowerCase();
+  let n = 0;
+  for (const item of new Set(items)) {
+    const segs = [...SEGMENTER.segment(String(item))].filter((s) => s.isWordLike).slice(0, 3);
+    if (!segs.length) continue;
+    const last = segs[segs.length - 1];
+    const prefix = String(item).slice(0, last.index + last.segment.length).toLocaleLowerCase();
+    if (lower.includes(prefix)) n += 1;
+  }
+  return n;
+}
+
+/**
+ * @param {'caption'|'narration'} field
+ * @param {string|false} text
+ * @param {{ words?: number, effect?: object|null, evidence: Set<string>, stockBan?: string[] }} ctx
+ */
+export function scoreLine(field, text, ctx) {
+  if (text === false) return { score: 0, refused: false, breakdown: [] };
+  const t = String(text ?? '').trim();
+  /** @type {{ check: string, points: number }[]} */
+  const breakdown = [];
+  const add = (/** @type {keyof typeof POINTS} */ check) => breakdown.push({ check, points: POINTS[check] });
+  const refused = SELECTORISH.test(t);
+  const english = ENGLISH.test(t);
+
+  if (words(t).some((w) => significant(w) && ctx.evidence?.has(w.toLocaleLowerCase()))) add('grounded');
+  if (field === 'narration') {
+    const n = t.split(/\s+/).filter(Boolean).length;
+    const budget = Number(ctx.words);
+    if (english && !SUBJECTLESS.test(t)) add('named');
+    if (Number.isFinite(budget) && budget > 0) {
+      if (n > budget) add('over');
+      else if (!/(…|\.\.\.)$/.test(t)) add('fits');
+    }
+  }
+  if (/(…|\.\.\.)$/.test(t)) add('clipped');
+  if (field === 'caption' && t.length > CAPTION_SOFT) add('long');
+  if (itemsPresent(t, ctx.effect) >= 2 || t.split(LIST_SEPARATORS).length >= 3) add('list');
+  if (t.split(/\s+/).slice(1).some((tok) => tok && !/[\p{L}\p{N}]/u.test(tok) && !PUNCT.test(tok))) add('glyph');
+  const stem = (ctx.stockBan || []).some((s) => s && t.toLocaleLowerCase().includes(String(s).toLocaleLowerCase()));
+  if (english && (STOCK.some((re) => re.test(t)) || stem)) add('stock');
+
+  return { score: breakdown.reduce((a, b) => a + b.points, 0), refused, breakdown };
+}
+
+const signed = (n) => (n > 0 ? `+${n}` : (n < 0 ? `−${-n}` : '0'));
+
+/** @param {{ score: number, breakdown: { check: string, points: number }[] }} r */
+export function explain(r) {
+  const parts = r.breakdown.map((b) => `${b.check} ${signed(b.points)}`).join(', ');
+  return parts ? `${signed(r.score)}: ${parts}` : signed(r.score);
+}
