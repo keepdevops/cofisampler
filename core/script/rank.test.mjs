@@ -124,3 +124,61 @@ test('list: separator check applies to caption only; effect-item check applies t
   assert.ok(!checks(scoreLine('narration', 'First, it runs, then it stops.', { words: 12, evidence: ev() })).includes('list'), 'narration no list on commas');
   assert.ok(checks(scoreLine('caption', 'First, it runs, then it stops.', { evidence: ev() })).includes('list'), 'caption has list on three items');
 });
+
+// Task 2: rankField and rankBeats
+import { rankField, rankBeats } from './rank.mjs';
+
+test('the best score wins; ties go existing → primary → alternatives', () => {
+  // The effect is what makes the glued caption a list (−2); without it the two
+  // would tie and the primary would keep it.
+  const ctx = { evidence: ev('agent'), effect: { appeared: { items: ['Edit Agent', 'Lower these to reduce projected memory'] } } };
+  const best = rankField('caption', [
+    { source: 'existing', value: '✎ Edit — done.' },
+    { source: 'primary', value: 'Edit Agent, Lower these to reduce' },
+    { source: 'alternative', value: 'Edit Agent' },
+  ], ctx);
+  assert.equal(best.winner.value, 'Edit Agent');
+  const tie = rankField('caption', [
+    { source: 'existing', value: 'Plain one' },
+    { source: 'primary', value: 'Plain two' },
+  ], ctx);
+  assert.equal(tie.winner.source, 'existing');
+});
+
+test('a refused candidate never wins while another exists', () => {
+  const r = rankField('caption', [
+    { source: 'existing', value: 'Wire it up.' },
+    { source: 'primary', value: 'node@312,140 → Model' },
+  ], { evidence: ev('model', 'node') });
+  assert.equal(r.winner.source, 'existing');
+});
+
+test('absent or empty values are not candidates', () => {
+  const r = rankField('caption', [{ source: 'existing', value: undefined }, { source: 'primary', value: '' }], { evidence: ev() });
+  assert.equal(r.winner, null);
+});
+
+test('rankBeats chooses per field and notes only non-primary choices', () => {
+  const before = [{ id: 'a', caption: '✎ Edit — done.', narration: 'One press of ✎ Edit…' }];
+  const after = [{ id: 'a', caption: 'Edit Agent, Lower these to reduce', narration: 'Edit brings up Edit Agent.' }];
+  const alts = new Map([['a', [{ caption: 'Edit Agent' }]]]);
+  const effect = { appeared: { items: ['Edit Agent', 'Lower these to reduce projected memory'] } };
+  const out = rankBeats(before, after, alts, () => ({ words: 9, evidence: ev('edit', 'agent'), effect }));
+  assert.equal(out.beats[0].caption, 'Edit Agent');
+  assert.equal(out.beats[0].narration, 'Edit brings up Edit Agent.');
+  assert.equal(out.notes.length, 1);
+  assert.match(out.notes[0], /^a caption: "Edit Agent" \(\+2: grounded \+2\) over "Edit Agent, Lower these to reduce" \(/);
+});
+
+test('a tie kept on the existing line says so', () => {
+  const before = [{ id: 'b', narration: 'One press of Launch…' }];
+  const after = [{ id: 'b', narration: 'Launch Agent Swarm brings…' }];
+  const out = rankBeats(before, after, new Map(), () => ({ words: 9, evidence: ev('launch') }));
+  assert.equal(out.beats[0].narration, 'One press of Launch…');
+  assert.match(out.notes[0], /b narration: kept "One press of Launch…" .* — tie, existing wins$/);
+});
+
+test('rankBeats never adds a field the beat did not have and no candidate offers', () => {
+  const out = rankBeats([{ id: 'c' }], [{ id: 'c', caption: 'X' }], new Map(), () => ({ evidence: ev() }));
+  assert.deepEqual(out.beats[0], { id: 'c', caption: 'X' });
+});

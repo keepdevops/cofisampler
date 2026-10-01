@@ -124,3 +124,56 @@ export function explain(r) {
   const parts = r.breakdown.map((b) => `${b.check} ${signed(b.points)}`).join(', ');
   return parts ? `${signed(r.score)}: ${parts}` : signed(r.score);
 }
+
+/**
+ * @param {'caption'|'narration'} field
+ * @param {{ source: string, value: string|false|undefined }[]} candidates — in tie-break order
+ */
+export function rankField(field, candidates, ctx) {
+  const live = candidates.filter((c) => c.value === false || (typeof c.value === 'string' && c.value.trim()));
+  const scored = live.map((candidate) => ({ candidate, result: scoreLine(field, candidate.value, ctx) }));
+  const allowed = scored.some((s) => !s.result.refused) ? scored.filter((s) => !s.result.refused) : scored;
+  let best = null;
+  // Strictly greater: the earliest candidate keeps a tie, so the order given
+  // (existing, primary, alternatives) is the tie-break and re-runs are stable.
+  for (const s of allowed) if (!best || s.result.score > best.result.score) best = s;
+  return { winner: best ? best.candidate : null, scored };
+}
+
+const quote = (v) => (v === false ? '(silent)' : `"${v}"`);
+
+/**
+ * @param {any[]} before the beats as they were
+ * @param {any[]} after  the writer's applied lines (the primaries)
+ * @param {Map<string, { caption?: string|false, narration?: string|false }[]>} alternatives
+ * @param {(beat: any) => any} ctxFor
+ */
+export function rankBeats(before, after, alternatives, ctxFor) {
+  const was = new Map(before.map((b) => [b.id, b]));
+  /** @type {string[]} */
+  const notes = [];
+  const beats = after.map((b) => {
+    const ctx = ctxFor(b);
+    const next = { ...b };
+    for (const field of /** @type {const} */ (['caption', 'narration'])) {
+      const candidates = [
+        { source: 'existing', value: was.get(b.id)?.[field] },
+        { source: 'primary', value: b[field] },
+        ...(alternatives.get(b.id) || []).map((a) => ({ source: 'alternative', value: a[field] })),
+      ];
+      const { winner, scored } = rankField(field, candidates, ctx);
+      if (!winner) continue;
+      next[field] = winner.value;
+      if (winner.source === 'primary') continue;
+      const won = scored.find((s) => s.candidate === winner);
+      const primary = scored.find((s) => s.candidate.source === 'primary');
+      if (!primary || !won) continue;
+      const tie = won.result.score === primary.result.score;
+      notes.push(winner.source === 'existing'
+        ? `${b.id} ${field}: kept ${quote(winner.value)} (${explain(won.result)}) over ${quote(primary.candidate.value)} (${explain(primary.result)})${tie ? ' — tie, existing wins' : ''}`
+        : `${b.id} ${field}: ${quote(winner.value)} (${explain(won.result)}) over ${quote(primary.candidate.value)} (${explain(primary.result)})`);
+    }
+    return next;
+  });
+  return { beats, notes };
+}
