@@ -372,3 +372,23 @@ test('a line dropped because an earlier script used it is reported, not silent',
     avoid: ['Launch brings up Run log.'], log: (m) => logs.push(m) });
   assert.ok(logs.some((m) => /go: narration repeats a line already used — dropped/.test(m)), logs.join('\n'));
 });
+
+test('a beat with an effect offers its items and its label line as alternatives', async () => {
+  const plan = [{ id: 'go', action: 'click', target: 'Run report', words: 12,
+    effect: { appeared: { items: ['Report generated for 40 invoices.', 'Export'] } } }];
+  const out = await write({ digest: { title: 'Ledgerly', headings: ['Home'] }, plan });
+  const line = out.lines[0];
+  assert.match(line.caption, /Report generated for 40 invoices/);
+  const caps = line.alternatives.map((a) => a.caption);
+  assert.ok(caps.includes('Report generated for 40 invoices.'));
+  assert.ok(caps.includes('Export'));
+  assert.ok(line.alternatives.some((a) => /Run report/.test(a.caption || a.narration || '')), 'the label line is kept');
+  for (const a of line.alternatives) {
+    if (typeof a.narration === 'string') assert.ok(a.narration.split(/\s+/).length <= 12, a.narration);
+  }
+});
+
+test('a beat without an effect has no alternatives', async () => {
+  const out = await write({ digest: { title: 'Ledgerly', headings: ['Home'] }, plan: [{ id: 'go', action: 'click', target: 'Run report' }] });
+  assert.equal(out.lines[0].alternatives, undefined);
+});

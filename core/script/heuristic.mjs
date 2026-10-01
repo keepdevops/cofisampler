@@ -17,7 +17,7 @@
  */
 
 import { clip, sentence } from './prose.mjs';
-import { effectLine } from './effect-line.mjs';
+import { effectLine, effectCandidates } from './effect-line.mjs';
 import {
   createWorkingSet, noteLine, echoes, phraseKey,
 } from '../dialogue-memory.mjs';
@@ -329,6 +329,21 @@ export function toBudget(text, words) {
 }
 
 /**
+ * An alternative gets what the primary gets: the beat's word budget and the
+ * in-pass echo check. A candidate must not win by being the one line that
+ * skipped the budget. Not noted in `ws` — it has not been said yet.
+ */
+function budgeted(a, words, ws) {
+  const out = {};
+  if (typeof a.caption === 'string' && a.caption.trim()) out.caption = a.caption;
+  if (typeof a.narration === 'string' && a.narration.trim() && !echoes(ws, a.narration)) {
+    const n = Number.isFinite(Number(words)) ? toBudget(a.narration, Number(words)) : a.narration;
+    if (n) out.narration = n;
+  }
+  return out;
+}
+
+/**
  * Write a script.
  *
  * @param opts { digest, plan, name, digests, appHelp } — a plan entry may carry
@@ -363,7 +378,7 @@ export async function write(opts = {}) {
 
     // An observed effect beats anything inferred from the page's labels: it is
     // what pressing the control was filmed doing.
-    const patch = { ...writeBeat(beat, local, {
+    const labelPatch = writeBeat(beat, local, {
       product,
       headings: localHeadings,
       isFirst: i === 0,
@@ -372,7 +387,17 @@ export async function write(opts = {}) {
       // tour that presses four things does not narrate one sentence four times.
       i,
       appHelp: opts.appHelp || null,
-    }), ...effectLine(beat) };
+    });
+    const effectPatch = effectLine(beat);
+    const patch = { ...labelPatch, ...effectPatch };
+    // When an effect replaced the label line, both stay in the running: the
+    // effect is evidence, not automatically the better sentence. Ranking
+    // (core/script/rank.mjs) decides; the primary is unchanged when it does not run.
+    const alternatives = Object.keys(effectPatch).length
+      ? [...effectCandidates(beat), { caption: labelPatch.caption, narration: labelPatch.narration }]
+        .map((a) => budgeted(a, beat.words, ws))
+        .filter((a) => typeof a.caption === 'string' || typeof a.narration === 'string')
+      : [];
 
     if (typeof patch.narration === 'string') {
       // Containment / trigram via dialogue-memory.echoes — same spirit as the
@@ -395,7 +420,9 @@ export async function write(opts = {}) {
     if (typeof patch.caption === 'string' && phraseKey(patch.caption)) {
       noteLine(ws, { text: patch.caption, kind: 'caption', beatId: beat.id });
     }
-    if (Object.keys(patch).length > 0) lines.push({ id: beat.id, ...patch });
+    if (Object.keys(patch).length > 0 || alternatives.length) {
+      lines.push({ id: beat.id, ...patch, ...(alternatives.length ? { alternatives } : {}) });
+    }
   });
   return { lines };
 }

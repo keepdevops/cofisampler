@@ -44,3 +44,17 @@ export function effectLine(beat = {}) {
   if (!line) return {};
   return { caption: clip(short, 52), narration: sentence(line) };
 }
+
+/**
+ * One candidate per item the press brought up — the single most specific line
+ * is often the right one ("Edit Agent"), and joining them is what produced
+ * "Edit Agent, Lower these to reduce projected memory". Ranking chooses
+ * (core/script/rank.mjs); this only offers.
+ */
+export function effectCandidates(beat = {}) {
+  const e = beat.effect;
+  if (!e) return [];
+  const who = String(beat.target || 'It').trim();
+  return EFFECT_KINDS.flatMap((k) => e.appeared?.[k] || []).slice(0, 3)
+    .map((item) => ({ caption: clip(item, 52), narration: sentence(`${who} brings up ${item}`) }));
+}

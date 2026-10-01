@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { effectLine } from './effect-line.mjs';
+import { effectLine, effectCandidates } from './effect-line.mjs';
 
 test('a count says what moved', () => {
   assert.deepEqual(effectLine({ target: 'Add Agent', effect: { counts: { Agents: '2→3' } } }),
@@ -48,4 +48,11 @@ test('a long effect is clipped on a word inside the caption only', () => {
 test('a url or text effect gets its own short caption', () => {
   assert.equal(effectLine({ target: 'Open', effect: { url: { from: 'http://x/', to: 'http://x/runs' } } }).caption, 'Opens /runs');
   assert.equal(effectLine({ target: 'Save', effect: { text: ['Saved.'] } }).caption, 'Saved.');
+});
+
+test('effectCandidates: one per appeared item, at most three, in order', () => {
+  const out = effectCandidates({ target: '✎ Edit', effect: { appeared: { items: ['Edit Agent', 'Model', 'Temperature', 'Extra'] } } });
+  assert.deepEqual(out.map((c) => c.caption), ['Edit Agent', 'Model', 'Temperature']);
+  assert.equal(out[0].narration, '✎ Edit brings up Edit Agent.');
+  assert.deepEqual(effectCandidates({ target: 'X', effect: null }), []);
 });
