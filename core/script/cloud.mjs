@@ -215,6 +215,19 @@ const RETRY_NOTE = [
 ];
 
 /**
+ * The other second pass (core/script/thin.mjs): lines a pitch left thin. Same
+ * framing as RETRY_NOTE, for the same reason — the short plan is not the video.
+ */
+const LONGER_NOTE = [
+  '',
+  'These beats are a REWRITE of lines that used too little of their room. They are',
+  'part of a longer video that is otherwise already written, so do not re-open or',
+  'close the story here. Each beat has room for its "words" number: use most of it.',
+  'Say what the step does, then what it gets the viewer — taken from the EVIDENCE.',
+  'Add nothing the evidence does not support; a short true line beats a long invented one.',
+];
+
+/**
  * Both vendors are asked for "" rather than a missing field, because a required
  * field is what makes the schema strict. Translate that back into the shape
  * applyScript speaks: an absent key, or `false` for a deliberately silent beat.
@@ -274,7 +287,7 @@ export async function write(opts = {}) {
     '',
     'PLAN (beats already recorded, in order):',
     JSON.stringify(opts.plan ?? [], null, 2),
-    ...(opts.retry ? RETRY_NOTE : []),
+    ...(opts.retry === 'longer' ? LONGER_NOTE : (opts.retry ? RETRY_NOTE : [])),
     '',
     'Write one line for every beat in the plan, using each beat\'s id exactly.',
   ].join('\n');

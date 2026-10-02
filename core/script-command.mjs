@@ -26,6 +26,7 @@ import { applyScript, beatPlan } from './script/apply.mjs';
 import { splitAlternatives, rankBeats, rankContext } from './script/rank.mjs';
 import { keepSilent } from './script/silence.mjs';
 import { styleFor, exampleFor } from './script/tones.mjs';
+import { retryThin } from './script/thin.mjs';
 import { overBudget, spokenWords } from './word-budget.mjs';
 import { llmConfigFrom, llmEngineFrom } from './llm/config.mjs';
 import {
@@ -206,9 +207,21 @@ export async function composeScript(opts = {}) {
 
   // AFTER writing, not instead of it: the pipeline order stays
   // explore → plan → fit → write, and this is a repair inside the writing step.
-  const repaired = words
+  const tightened = words
     ? await retryTight(writer, merged.beats, words, ctx, { effects: opts.effects, applyOptions: opts.applyOptions })
     : { beats: merged.beats, notes: [], changed: 0 };
+  // And the mirror: under a pitch, re-ask for lines that left their room empty.
+  const thickened = words
+    ? await retryThin(writer, tightened.beats, words, ctx, {
+      planFor: (list) => withTakeFacts(beatPlan(list), words, opts.effects),
+      applyOptions: opts.applyOptions,
+    })
+    : { beats: tightened.beats, notes: [], changed: 0 };
+  const repaired = {
+    beats: thickened.beats,
+    notes: [...tightened.notes, ...thickened.notes],
+    changed: tightened.changed + thickened.changed,
+  };
   const leftoverRe = /\d+ beat\(s\) left as they were:/;
   for (const n of merged.notes.filter((n) => !leftoverRe.test(n))) log(`  · ${n}`);
   for (const n of repaired.notes) log(`  · ${n}`);
@@ -219,6 +232,7 @@ export async function composeScript(opts = {}) {
   const ranked = rankBeats(beats, repaired.beats, split.alternatives, (b) => rankContext(b, {
     words, effects: opts.effects, digests: opts.digests, digest, plan, stockBan: pack.stockBan,
     example: exampleFor(opts.style),
+    pitch: !!opts.style,
   }));
   for (const n of [...split.notes, ...ranked.notes]) log(`  · ${n}`);
 

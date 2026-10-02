@@ -16,6 +16,7 @@
  * they target the offline writer's own English templates. See the spec's
  * "Language and scope" for the limits.
  */
+import { THIN } from './thin.mjs';
 import { CAPTION_SOFT, checkLine } from './apply.mjs';
 import { PRESS_LINES, PRESS_CAPTIONS } from './heuristic.mjs';
 import { effectWords, EFFECT_KINDS } from '../effect.mjs';
@@ -28,6 +29,10 @@ export const POINTS = {
   // button label "✎ Edit" at +2 and ties keep the existing line. A line that
   // states what the press DID now beats one that only names the control.
   effect: 1,
+  // Under a pitch only: a line no longer thin (thin.mjs:THIN). Ties keep the
+  // existing line, so without this a longer pitched line never displaced the
+  // six-word one a previous run left behind.
+  room: 1,
 };
 
 // 'en', not the host locale: Turkish lowercases I to ı, so ranking would differ by machine.
@@ -107,7 +112,7 @@ function statesPresent(text, effect) {
 /**
  * @param {'caption'|'narration'} field
  * @param {string|false} text
- * @param {{ words?: number, effect?: object|null, filmed?: Set<string>|null, result?: { shown: Set<string>, press: Set<string> }|null, example?: string|null, evidence: Set<string>, stockBan?: string[] }} ctx
+ * @param {{ words?: number, effect?: object|null, filmed?: Set<string>|null, result?: { shown: Set<string>, press: Set<string> }|null, example?: string|null, pitch?: boolean, evidence: Set<string>, stockBan?: string[] }} ctx
  */
 export function scoreLine(field, text, ctx) {
   if (text === false) return { score: 0, refused: false, breakdown: [] };
@@ -132,6 +137,8 @@ export function scoreLine(field, text, ctx) {
     if (Number.isFinite(budget) && budget > 0) {
       if (n > budget) add('over');
       else if (!/(…|\.\.\.)$/.test(t)) add('fits');
+      // The same line thin.mjs draws: no longer thin is using its room.
+      if (ctx.pitch && n <= budget && n >= budget * THIN) add('room');
     }
   }
   if (/(…|\.\.\.)$/.test(t)) add('clipped');
@@ -341,7 +348,7 @@ export function resultShown(effects, beat, plan) {
 /** What a beat's lines are judged against. */
 /** @param {any} beat @param {any} [src] */
 export function rankContext(beat, src = {}) {
-  const { words, effects, digests, digest, plan, stockBan, example } = src;
+  const { words, effects, digests, digest, plan, stockBan, example, pitch } = src;
   const effect = effects?.[beat.id] ?? null;
   const label = (plan || []).find((p) => p.id === beat.id)?.target;
   return {
@@ -350,6 +357,7 @@ export function rankContext(beat, src = {}) {
     filmed: filmedWords(effects, beat),
     result: resultShown(effects, beat, plan),
     example: example || null,
+    pitch: !!pitch,
     evidence: evidenceWords({ digest: digests?.[beat.chapter] || digest, effect, label }),
     stockBan: stockBan || [],
   };
