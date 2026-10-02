@@ -105,10 +105,17 @@ Rules, in order of importance:
    "scroll" beat is a survey; a "hold" beat is a title card.
 4. The first beat introduces the product. The last is a closing card — give it
    a short caption and narration "" so the video ends on the picture.
-5. No second person plural marketing voice, no "unleash", "seamless",
-   "revolutionize", "game-changing", "empower". Write plainly — unless a VOICE
-   is given, in which case write in that voice. A VOICE changes how a line
-   sounds, never what it claims: rules 1, 5 and 7 hold whatever it says.
+5. Never "unleash", "seamless", "revolutionize", "game-changing", "empower".
+   Write plainly — unless a VOICE is given, in which case write in that voice,
+   marketing register included. A VOICE changes how a line sounds,
+   never what it claims: rules 1, 5 and 7 hold whatever it says.
+
+   When a VOICE asks for benefits (feature → benefit), say what a step does,
+   then what it gets the viewer — and take that benefit from the EVIDENCE: the
+   application's own help, sections and lede, or what an effect showed,
+   never from what such products usually promise. "Orchestrator splits a goal
+   and hands each part to a specialist" is a benefit the evidence states;
+   "ship faster" is one it does not.
 6. typeText is "" unless the beat's action is "type". When it is, write a short
    realistic query for this specific application.
 7. A plan entry may carry "effect" — what the page actually showed after that

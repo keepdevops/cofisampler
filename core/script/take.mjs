@@ -11,6 +11,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { EFFECTS_FILE } from '../capture-effects.mjs';
 import { chapterScreens } from '../script-command.mjs';
+import { resultShown } from './rank.mjs';
 
 const RECAPTURE = 're-run capture';
 
@@ -128,4 +129,28 @@ export function keepFailed(before, after, failed = new Set()) {
     }
     return next;
   });
+}
+
+/**
+ * The beats that will be silent whatever the writer offers — so the line
+ * before each can be told it may speak over it (word-budget.mjs:takeBudgets).
+ *
+ * Two kinds, both known before writing: a beat already `narration: false`
+ * (script/silence.mjs keeps it so), and a result beat whose take showed
+ * nothing (rank.mjs refuses every line for it). Same definition as the result
+ * rule, not a second copy of it — a budget that lent a slot the rule then
+ * voiced would put two lines on top of each other. No take, no assumption.
+ *
+ * @param {any[]} beats
+ * @param {Record<string, any>|null} effects  planEffects' map
+ * @returns {Set<string>}
+ */
+export function silentAhead(beats, effects) {
+  const out = new Set();
+  for (const b of beats || []) {
+    if (b.narration === false) { out.add(b.id); continue; }
+    const result = effects ? resultShown(effects, b) : null;
+    if (result && result.shown.size === 0) out.add(b.id);
+  }
+  return out;
 }

@@ -38,6 +38,9 @@ function tourBody() {
     tour: true,
     target: val('#target'),
     writer: val('#writer'),
+    tone: val('#tone'),
+    // Blank is "the default", not zero: a 0 would be refused by the server.
+    maxHold: val('#maxhold') ? Number(val('#maxhold')) : undefined,
     maxScreens: Number($('#maxscreens')?.value) || undefined,
     // Positive checkbox: following grids is the default, matching the engine.
     noFollowButtons: $('#followbuttons') ? !$('#followbuttons').checked : false,

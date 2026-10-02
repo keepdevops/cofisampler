@@ -13,6 +13,7 @@
  * person edited are kept (core/script/generated.mjs); typed text is never
  * touched, because it was already typed on camera.
  */
+import { styleFor } from './tones.mjs';
 import { takeBudgets } from '../word-budget.mjs';
 import { llmConfigFrom, llmEngineFrom } from '../llm/config.mjs';
 import { rememberDialogue } from '../dialogue-memory.mjs';
@@ -20,7 +21,7 @@ import { capabilitiesFromTake, rememberCapabilities } from '../capability.mjs';
 import { composeScript, reportDiff, saveBeats } from '../script-command.mjs';
 import { syncTimelineDialogue } from '../timeline-dialogue.mjs';
 import {
-  loadTake, digestsByChapter, planEffects, inertPresses, failedIds, keepFailed,
+  loadTake, digestsByChapter, planEffects, inertPresses, failedIds, keepFailed, silentAhead,
 } from './take.mjs';
 import { loadGenerated, keepHandEdits, GENERATED_FILE } from './generated.mjs';
 
@@ -43,6 +44,7 @@ export async function scriptFromTake(opts = {}) {
   const learnedDir = opts.learnedDir || flags['learned-dir'] || undefined;
 
   // Every refusal before any work: a bad id or a stale take must cost nothing.
+  const style = styleFor(profile.narration, flags.tone);
   const overwriteBeats = parseBeatIds(flags['overwrite-beats'], before);
   const generated = loadGenerated(profile.dir);
   const { effects, timeline } = loadTake(profile.work, before);
@@ -67,7 +69,8 @@ export async function scriptFromTake(opts = {}) {
     digest: effects.home,
     digests: digestsByChapter(before, effects),
     effects: planEffects(before, effects, failed),
-    budgets: takeBudgets(timeline),
+    // Lent: a press may speak over the silent beats after it, as narrate lets it.
+    budgets: takeBudgets(timeline, 170, { silent: silentAhead(before, planEffects(before, effects, failed)) }),
     applyOptions: { fromTake: true },
     beats: before,
     name: profile.name,
@@ -78,7 +81,7 @@ export async function scriptFromTake(opts = {}) {
     profileName: profile.name,
     learnedDir,
     memoryRun: effects.run,
-    style: profile.narration?.style,
+    style,
     overwrite: !!flags.overwrite,
   });
 

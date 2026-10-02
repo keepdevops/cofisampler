@@ -25,6 +25,7 @@ import { resolveWriter } from './script/index.mjs';
 import { applyScript, beatPlan } from './script/apply.mjs';
 import { splitAlternatives, rankBeats, rankContext } from './script/rank.mjs';
 import { keepSilent } from './script/silence.mjs';
+import { styleFor } from './script/tones.mjs';
 import { overBudget, spokenWords } from './word-budget.mjs';
 import { llmConfigFrom, llmEngineFrom } from './llm/config.mjs';
 import {
@@ -320,6 +321,8 @@ export async function scriptCommand(opts = {}) {
   const log = opts.log || ((m) => process.stdout.write(`${m}\n`));
   const { profile, flags = {} } = opts;
   if (!profile) throw new Error('script: no profile given');
+  // The pitch, resolved before any work: a mistyped --tone costs nothing.
+  const style = styleFor(profile.narration, flags.tone);
 
   // From the take: no browser, no re-probe — the evidence is what was filmed.
   if (flags['from-take']) {
@@ -343,7 +346,7 @@ export async function scriptCommand(opts = {}) {
     engine: llmEngineFrom(flags),
     profileName: profile.name,
     learnedDir,
-    style: profile.narration?.style,
+    style,
   });
 
   if (out.changed === 0) {

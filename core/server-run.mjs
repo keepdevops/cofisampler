@@ -7,6 +7,7 @@
  * file-serving and JSON routes.
  */
 
+import { TONES } from './script/tones.mjs';
 import { spawn } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -68,7 +69,7 @@ export const STAGES = {
   // Re-read the app and rewrite the dialogue, and re-length an existing cut.
   // Both rewrite beats.json (keeping a .bak), which is why neither is part of
   // `build` — see cli.mjs.
-  script: { argv: ['script'], opts: ['writer', 'llm', 'llm-url', 'llm-model', 'settle', 'dry-run', 'from-take', 'overwrite', 'overwrite-beats'] },
+  script: { argv: ['script'], opts: ['writer', 'tone', 'llm', 'llm-url', 'llm-model', 'settle', 'dry-run', 'from-take', 'overwrite', 'overwrite-beats'] },
   voiceover: {
     argv: ['voiceover'],
     opts: ['writer', 'llm', 'llm-url', 'llm-model', 'settle', 'dry-run', 'speak', 'save'],
@@ -211,6 +212,11 @@ export const OPTIONS = {
     try { return ['--llm-model', parseLlmModel(v)]; } catch (err) { return err.message; }
   },
   settle: numIn('settle', 0, 60),
+  // A named pitch only (core/script/tones.mjs). Free-text briefs live in the
+  // profile, where a person wrote them — never in argv from a browser.
+  tone: oneOf('tone', Object.keys(TONES)),
+  // The bounds fit itself enforces (core/fit.mjs:holdCeiling).
+  'max-hold': numIn('max-hold', 1.6, 15),
   // Booleans: a truthy string is refused rather than read as consent to
   // rewrite a profile's dialogue.
   'from-take': bool('from-take'),

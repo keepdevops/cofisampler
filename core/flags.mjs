@@ -120,6 +120,7 @@ export const COMMANDS = {
       profile: PROFILE,
       url: { type: 'url', arg: 'URL', doc: "override the profile's video.url" },
       writer: { arg: 'W', doc: 'dialogue writer: heuristic, cloud, or auto' },
+      tone: { arg: 'T', doc: 'sales pitch for this run: dry, benefit, problem, punchy (overrides narration.style)' },
       llm: LLM_ENGINE,
       'llm-url': LLM_URL,
       'llm-model': LLM_MODEL,
@@ -276,7 +277,9 @@ export const COMMANDS = {
       name: { arg: 'N', doc: "profile name (default: the url's hostname)" },
       dir: { arg: 'D', doc: 'where to write it (default: profiles/<name>)' },
       writer: { arg: 'W', doc: 'write the dialogue too: heuristic, cloud, or auto' },
+      tone: { arg: 'T', doc: 'sales pitch for this run: dry, benefit, problem, punchy (overrides narration.style)' },
       'max-screens': { type: 'number', arg: 'N', doc: 'how many screens to visit (default: from --target, else 12)' },
+      'max-hold': { type: 'number', arg: 'S', doc: 'longest a beat may be held to reach --target, in seconds (default 3.5; a sales pitch wants 6–7)' },
       // Pressing is ON by default: a hero video exists to show what a product
       // does, and what it does lives behind its buttons. See core/plan.mjs.
       'no-press': { type: 'boolean', doc: 'do not press any button (film navigation only)' },

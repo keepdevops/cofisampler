@@ -31,10 +31,28 @@ export function budgets(beats, pacing, rate = 170) {
  * estimate is strictly worse. Reads timeline.json as it stands — degapped or
  * not, its slots are the ones the captions will be laid on.
  */
-export function takeBudgets(timeline, rate = 170) {
-  return Object.fromEntries((timeline?.beats || [])
-    .map((b) => [b.id, wordsFor(Number(b.end) - Number(b.start), rate)]));
+export function takeBudgets(timeline, rate = 170, { silent = new Set() } = {}) {
+  const beats = timeline?.beats || [];
+  return Object.fromEntries(beats.map((b, i) => {
+    const own = wordsFor(Number(b.end) - Number(b.start), rate);
+    // narrate.mjs gives a line everything up to the next SPOKEN line, so the
+    // silent beats straight after it are its room too. Told only its own slot,
+    // the writer cut a pitch to seven words over eleven seconds of air.
+    let end = Number(b.end);
+    for (let j = i + 1; j < beats.length && silent.has(beats[j].id); j++) end = Number(beats[j].end);
+    if (end === Number(b.end)) return [b.id, own];
+    return [b.id, Math.max(own, Math.min(LENT_CAP, wordsFor(end - Number(b.start), rate)))];
+  }));
 }
+
+/**
+ * The most words a line may take by BORROWING silent beats' time. A line
+ * over a press and its sixteen-second silent wait would otherwise be told 40+
+ * words and, told to aim just under, write a paragraph. Twenty-eight is two
+ * short sentences — what a step does and what it gets you — about ten seconds
+ * at 170 wpm. Only borrowed room is capped; a beat's own slot never is.
+ */
+export const LENT_CAP = 28;
 
 /** What a beat actually says out loud — narration, or the caption it falls back to. */
 export function spokenWords(beat) {

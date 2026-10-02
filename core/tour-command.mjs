@@ -21,6 +21,7 @@
  * minutes, which narrate.mjs can only paper over by speeding every line up.
  */
 
+import { styleFor } from './script/tones.mjs';
 import { copyFileSync, existsSync, writeFileSync } from 'node:fs';
 import { exploreApp, DEFAULT_MAX_SCREENS } from './explore.mjs';
 import { DRIVER_NAMES, driverNamed } from './driver/index.mjs';
@@ -231,6 +232,8 @@ function reportFit(out, log) {
 export async function tourCommand(opts = {}) {
   const log = opts.log || ((m) => process.stdout.write(`${m}\n`));
   const flags = opts.flags || {};
+  // A mistyped --tone fails now, not after a two-minute walk.
+  const style = styleFor({}, flags.tone);
   const name = flags.name || new URL(flags.url).hostname.replace(/[^a-z0-9]+/gi, '-');
   const target = parseTarget(flags.target);
 
@@ -278,7 +281,12 @@ export async function tourCommand(opts = {}) {
     lessons: lessons || [],
     graph: flags.graph || null,
   });
-  const pacing = { settle: 0.45, captionFade: 0.35, typeDelay: 45 };
+  const pacing = {
+    settle: 0.45, captionFade: 0.35, typeDelay: 45,
+    // Longer holds, more words a beat: what a sales pitch needs. fit refuses
+    // a value out of range (holdCeiling) rather than quietly clamping it.
+    ...(flags['max-hold'] !== undefined ? { maxHold: Number(flags['max-hold']) } : {}),
+  };
 
   let beats = planned.beats;
   const notes = [...planned.notes];
@@ -324,6 +332,7 @@ export async function tourCommand(opts = {}) {
         digests: Object.fromEntries(screens.map((s) => [s.name, s.digest])),
         appHelp: help?.text || null,
         profileName: name,
+        style,
         log,
       });
       beats = written.beats;

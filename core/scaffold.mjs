@@ -490,7 +490,9 @@ export function scaffoldProfile(opts) {
     // when nothing better was observed.
     video: videoBlock(probe, { ...opts, name }),
     ...(driverBlock(opts.driver || {}) ? { driver: driverBlock(opts.driver) } : {}),
-    pacing: PACING,
+    // The tour's chosen hold ceiling, so a later `fit` stretches to the same
+    // pace (core/fit.mjs:holdCeiling). The rest is the measured default.
+    pacing: opts.pacing?.maxHold !== undefined ? { ...PACING, maxHold: opts.pacing.maxHold } : PACING,
     beats,
   }, null, 2)}\n`);
 

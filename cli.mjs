@@ -335,6 +335,7 @@ async function main() {
       title: out.title,
       probe: out.screens[0].probe,
       proposal: { beats: out.beats, notes: out.notes },
+      pacing: out.pacing,
       themeTokens: flags['theme-tokens'] || null,
       force: !!flags.force,
       log,

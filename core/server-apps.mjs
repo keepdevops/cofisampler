@@ -148,6 +148,10 @@ export async function appsRoute(req, url, ctx) {
         ...(spec?.port ? { 'bridge-port': spec.port } : {}),
         target: body.target || undefined,
         writer: body.writer || undefined,
+        // Vetted like the voice above: refused, never dropped.
+        tone: body.tone ? vetOption('tone', body.tone) : undefined,
+        'max-hold': body.maxHold !== undefined && body.maxHold !== null && body.maxHold !== ''
+          ? vetOption('max-hold', body.maxHold) : undefined,
         'max-screens': body.maxScreens || undefined,
         'no-follow-buttons': !!body.noFollowButtons,
         deep: body.deep !== false,

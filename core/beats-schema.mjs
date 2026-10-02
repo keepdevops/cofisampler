@@ -111,6 +111,7 @@ export const PACING = {
   settle: secs('pause after an action before the next (goto skips this)'),
   captionFade: secs('how long caption/ring layers fade in and out — overlay, no recapture'),
   typeDelay: num('ms between typed characters'),
+  maxHold: secs('longest fit may stretch a hold (default 3.5, at most 15) — longer holds give the narration more words'),
 };
 
 /** Fields specific to one action. Never redeclare a COMMON field here. */

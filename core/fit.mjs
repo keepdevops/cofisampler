@@ -158,6 +158,26 @@ function droppableOrder(beats, pacing) {
  * @returns { beats, moved } — moved is the seconds actually recovered, which is
  *          less than asked for when everything hit its bound.
  */
+/**
+ * The longest fit may stretch a hold: `pacing.maxHold`, else the measured
+ * default. A choice about pace, so the profile may make it — a sales pitch
+ * needs ~15 words a beat and 3.5s holds about nine. Bounded both ways: under
+ * the floor every hold would be squeezed, and past 15s a held frame is a
+ * still, not a beat. Thrown, because a quietly ignored setting is a video
+ * the wrong length with nothing saying why.
+ *
+ * @param {{ maxHold?: unknown }} [pacing]
+ */
+export function holdCeiling(pacing = {}) {
+  if (pacing?.maxHold === undefined) return HOLD_CEILING;
+  const n = Number(pacing.maxHold);
+  if (typeof pacing.maxHold !== 'number' || !Number.isFinite(n) || n < HOLD_FLOOR || n > 15) {
+    throw new Error(`fit: pacing.maxHold must be a number of seconds from ${HOLD_FLOOR} to 15 `
+      + `(got ${JSON.stringify(pacing.maxHold)}) — set it in beats.json "pacing", or tour --max-hold`);
+  }
+  return n;
+}
+
 function reshape(beats, pacing, deltaWanted) {
   const linger = deltaWanted > 0
     ? (b) => b.action === 'hold' || b.action === 'hover'
@@ -176,7 +196,7 @@ function reshape(beats, pacing, deltaWanted) {
     if (deltaWanted > 0 && !linger(b)) return b;
     const was = Number(b.hold);
     const want = was * factor;
-    const now = Math.round(Math.min(HOLD_CEILING, Math.max(HOLD_FLOOR, want)) * 100) / 100;
+    const now = Math.round(Math.min(holdCeiling(pacing), Math.max(HOLD_FLOOR, want)) * 100) / 100;
     moved += now - was;
     return now === was ? b : { ...b, hold: now };
   });
@@ -197,6 +217,8 @@ export function fitToTarget(opts = {}) {
   const pacing = opts.pacing || {};
   const target = Number(opts.target);
   const notes = [];
+  // Checked up front: a bad ceiling is refused even when no hold needs moving.
+  holdCeiling(pacing);
 
   if (!Number.isFinite(target) || target <= 0) {
     throw new Error(`fit: "${opts.target}" is not a length to aim for`);
@@ -217,7 +239,7 @@ export function fitToTarget(opts = {}) {
     || b.action === 'scroll' || b.action === 'awaitResult';
   current = current.map((b) => {
     if (!linger(b) || !Number.isFinite(Number(b.hold))) return b;
-    const now = Math.min(HOLD_CEILING, Math.max(HOLD_FLOOR, Number(b.hold)));
+    const now = Math.min(holdCeiling(pacing), Math.max(HOLD_FLOOR, Number(b.hold)));
     return now === Number(b.hold) ? b : { ...b, hold: now };
   });
   // Counted separately from `dropped` purely so the report can keep the two
@@ -271,7 +293,7 @@ export function fitToTarget(opts = {}) {
     under = target - estimate(current, pacing).seconds;
     if (under > TOLERANCE) {
       notes.push(
-        `every beat is at its ${HOLD_CEILING}s ceiling and the cut is still `
+        `every beat is at its ${holdCeiling(pacing)}s ceiling and the cut is still `
         + `${clock(under)} short — it needs more to show, not longer to show it.\n`
         + '    Give it more screens: cofisample tour --url … --target …');
     }

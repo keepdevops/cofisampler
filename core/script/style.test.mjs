@@ -81,3 +81,16 @@ test('composeScript hands the profile style to whichever writer runs', async () 
   });
   assert.equal(got?.style, STYLE);
 });
+
+test('a voice may ask for feature → benefit, but the benefit must come from the evidence', () => {
+  // Rule 5 banned a marketing voice outright, so a brief asking for "feature →
+  // benefit" changed nothing: the 14B wrote "Edit agent settings to reduce
+  // memory usage." under a punchy brief and a dry one alike.
+  assert.doesNotMatch(SYSTEM, /No second person plural marketing voice/);
+  assert.match(SYSTEM, /benefit/i);
+  assert.match(SYSTEM, /benefit[^.]*EVIDENCE|EVIDENCE[^.]*benefit/i, 'a benefit is tied to the evidence');
+  assert.match(SYSTEM, /never from what (?:such|similar) products/i);
+  for (const w of ['unleash', 'seamless', 'revolutionize', 'game-changing', 'empower']) {
+    assert.match(SYSTEM, new RegExp(w), `"${w}" stays banned`);
+  }
+});
