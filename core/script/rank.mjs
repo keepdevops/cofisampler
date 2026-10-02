@@ -19,7 +19,7 @@
 import { CAPTION_SOFT, checkLine } from './apply.mjs';
 import { PRESS_LINES, PRESS_CAPTIONS } from './heuristic.mjs';
 import { effectWords, EFFECT_KINDS } from '../effect.mjs';
-import { unfilmedResult, speaksIdentifier, showsResult, tokens } from './claims.mjs';
+import { unfilmedResult, speaksIdentifier, showsResult, tokens, copiesExample } from './claims.mjs';
 
 export const POINTS = {
   grounded: 2, named: 1, fits: 1, over: -2, clipped: -3,
@@ -107,7 +107,7 @@ function statesPresent(text, effect) {
 /**
  * @param {'caption'|'narration'} field
  * @param {string|false} text
- * @param {{ words?: number, effect?: object|null, filmed?: Set<string>|null, result?: { shown: Set<string>, press: Set<string> }|null, evidence: Set<string>, stockBan?: string[] }} ctx
+ * @param {{ words?: number, effect?: object|null, filmed?: Set<string>|null, result?: { shown: Set<string>, press: Set<string> }|null, example?: string|null, evidence: Set<string>, stockBan?: string[] }} ctx
  */
 export function scoreLine(field, text, ctx) {
   if (text === false) return { score: 0, refused: false, breakdown: [] };
@@ -120,6 +120,7 @@ export function scoreLine(field, text, ctx) {
   const refused = SELECTORISH.test(t)
     || unfilmedResult(t, ctx.filmed ?? null) !== null
     || (field === 'narration' && !showsResult(t, ctx.result ?? null))
+    || copiesExample(t, ctx.example)
     || (field === 'narration' && speaksIdentifier(t));
   const english = ENGLISH.test(t);
 
@@ -340,7 +341,7 @@ export function resultShown(effects, beat, plan) {
 /** What a beat's lines are judged against. */
 /** @param {any} beat @param {any} [src] */
 export function rankContext(beat, src = {}) {
-  const { words, effects, digests, digest, plan, stockBan } = src;
+  const { words, effects, digests, digest, plan, stockBan, example } = src;
   const effect = effects?.[beat.id] ?? null;
   const label = (plan || []).find((p) => p.id === beat.id)?.target;
   return {
@@ -348,6 +349,7 @@ export function rankContext(beat, src = {}) {
     effect,
     filmed: filmedWords(effects, beat),
     result: resultShown(effects, beat, plan),
+    example: example || null,
     evidence: evidenceWords({ digest: digests?.[beat.chapter] || digest, effect, label }),
     stockBan: stockBan || [],
   };

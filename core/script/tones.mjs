@@ -52,3 +52,29 @@ export function styleFor(narration = {}, tone) {
   if (!style) return null;
   return Object.hasOwn(TONES, style) ? TONES[/** @type {keyof typeof TONES} */ (style)] : style;
 }
+
+/**
+ * One line per pitch, to copy the SHAPE of. A 14B told "feature then benefit"
+ * with 28 words of room still wrote seven; given a line to imitate, a model
+ * that size reliably does. Generic UI English on purpose — no one product's
+ * nouns, the same rule VIEW_ONLY keeps in refusals.mjs — because a model also
+ * copies WORDS, and an example about one app leaks into another's video.
+ * Copying four words in a row is refused (claims.mjs:copiesExample).
+ */
+export const EXAMPLES = {
+  dry: 'Opens the run log: every step, what went in, and how long it took.',
+  benefit: 'Pick a template, and every new project starts from settings you already trust.',
+  problem: 'Settings scattered across five files? Here they sit on one page, checked as you type.',
+  punchy: 'One click. The whole report, rebuilt.',
+};
+
+/**
+ * The example for a pitch's brief, or null for a brief a person wrote — their
+ * words are the whole instruction, and an example would override them.
+ *
+ * @param {string|null|undefined} style  the brief styleFor resolved
+ */
+export function exampleFor(style) {
+  const name = Object.keys(TONES).find((k) => TONES[/** @type {keyof typeof TONES} */ (k)] === style);
+  return name ? EXAMPLES[/** @type {keyof typeof EXAMPLES} */ (name)] : null;
+}

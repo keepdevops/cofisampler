@@ -253,6 +253,12 @@ export async function write(opts = {}) {
       'VOICE (the video author\'s brief — how the lines should sound):',
       opts.style,
     ] : []),
+    ...(opts.example ? [
+      '',
+      'EXAMPLE of a line in this voice, about some other product. Copy its shape, not its words —',
+      'every noun and every claim must still come from the EVIDENCE:',
+      opts.example,
+    ] : []),
     '',
     'EVIDENCE (observed on the page):',
     JSON.stringify(opts.digest ?? {}, null, 2),

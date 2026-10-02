@@ -86,3 +86,23 @@ export function tokens(text) {
     .map((s) => s.segment.toLocaleLowerCase('en'))
     .filter((w) => w.length >= 4 || /\d/.test(w));
 }
+
+/**
+ * A line that lifts four words in a row from its pitch's example. The example
+ * is there for its shape (core/script/tones.mjs); a small model copies its
+ * words too, and a sentence about "templates" read over a screen that has none
+ * is an invented claim wearing the example's clothes.
+ *
+ * @param {string} text
+ * @param {string|null|undefined} example
+ */
+export function copiesExample(text, example) {
+  if (!example) return false;
+  const words = (s) => String(s).toLocaleLowerCase('en').match(/[\p{L}\p{N}']+/gu) || [];
+  const ex = words(example);
+  const runs = new Set();
+  for (let i = 0; i + 4 <= ex.length; i++) runs.add(ex.slice(i, i + 4).join(' '));
+  const t = words(text);
+  for (let i = 0; i + 4 <= t.length; i++) if (runs.has(t.slice(i, i + 4).join(' '))) return true;
+  return false;
+}

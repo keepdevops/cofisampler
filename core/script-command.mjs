@@ -25,7 +25,7 @@ import { resolveWriter } from './script/index.mjs';
 import { applyScript, beatPlan } from './script/apply.mjs';
 import { splitAlternatives, rankBeats, rankContext } from './script/rank.mjs';
 import { keepSilent } from './script/silence.mjs';
-import { styleFor } from './script/tones.mjs';
+import { styleFor, exampleFor } from './script/tones.mjs';
 import { overBudget, spokenWords } from './word-budget.mjs';
 import { llmConfigFrom, llmEngineFrom } from './llm/config.mjs';
 import {
@@ -190,6 +190,8 @@ export async function composeScript(opts = {}) {
     // The profile's narration.style. Read by the cloud writer; the offline one
     // has no voice to change and ignores it.
     style: opts.style || null,
+    // A named pitch's example line, to copy the shape of (core/script/tones.mjs).
+    example: exampleFor(opts.style),
     avoid: pack.avoid,
     claims: pack.claims,
     stockBan: pack.stockBan,
@@ -216,6 +218,7 @@ export async function composeScript(opts = {}) {
   // final guard; hand-edit protection still runs after composeScript returns.
   const ranked = rankBeats(beats, repaired.beats, split.alternatives, (b) => rankContext(b, {
     words, effects: opts.effects, digests: opts.digests, digest, plan, stockBan: pack.stockBan,
+    example: exampleFor(opts.style),
   }));
   for (const n of [...split.notes, ...ranked.notes]) log(`  · ${n}`);
 
