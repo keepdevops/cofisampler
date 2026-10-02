@@ -106,7 +106,9 @@ Rules, in order of importance:
 4. The first beat introduces the product. The last is a closing card — give it
    a short caption and narration "" so the video ends on the picture.
 5. No second person plural marketing voice, no "unleash", "seamless",
-   "revolutionize", "game-changing", "empower". Write plainly.
+   "revolutionize", "game-changing", "empower". Write plainly — unless a VOICE
+   is given, in which case write in that voice. A VOICE changes how a line
+   sounds, never what it claims: rules 1, 5 and 7 hold whatever it says.
 6. typeText is "" unless the beat's action is "type". When it is, write a short
    realistic query for this specific application.
 7. A plan entry may carry "effect" — what the page actually showed after that
@@ -239,6 +241,11 @@ export async function write(opts = {}) {
 
   const prompt = [
     `APPLICATION: ${opts.name || opts.digest?.title || 'this application'}`,
+    ...(opts.style ? [
+      '',
+      'VOICE (the video author\'s brief — how the lines should sound):',
+      opts.style,
+    ] : []),
     '',
     'EVIDENCE (observed on the page):',
     JSON.stringify(opts.digest ?? {}, null, 2),

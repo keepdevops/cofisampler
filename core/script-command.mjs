@@ -24,6 +24,7 @@ import { digestEvidence, evidenceIsUsable } from './evidence.mjs';
 import { resolveWriter } from './script/index.mjs';
 import { applyScript, beatPlan } from './script/apply.mjs';
 import { splitAlternatives, rankBeats, rankContext } from './script/rank.mjs';
+import { keepSilent } from './script/silence.mjs';
 import { overBudget, spokenWords } from './word-budget.mjs';
 import { llmConfigFrom, llmEngineFrom } from './llm/config.mjs';
 import {
@@ -185,6 +186,9 @@ export async function composeScript(opts = {}) {
     // writer is resolved rather than to the cloud one only: the offline writer is
     // the default, and it is the one whose lines are thinnest without it.
     appHelp: opts.appHelp || null,
+    // The profile's narration.style. Read by the cloud writer; the offline one
+    // has no voice to change and ignores it.
+    style: opts.style || null,
     avoid: pack.avoid,
     claims: pack.claims,
     stockBan: pack.stockBan,
@@ -216,8 +220,25 @@ export async function composeScript(opts = {}) {
 
   // Short-term anti-echo across the finished plan (heuristic already does this
   // inside its pass; cloud relies on the prompt — strip catches both).
-  const stripped = stripEchoNarration(ranked.beats);
-  for (const n of stripped.notes) log(`  · ${n}`);
+  const echoFree = stripEchoNarration(ranked.beats);
+  for (const n of echoFree.notes) log(`  · ${n}`);
+
+  // Last: ranking and the echo strip can both change narration, and a beat
+  // that was silent must come out silent (core/script/silence.mjs).
+  const silenced = keepSilent(beats, echoFree.beats, { overwrite: !!opts.overwrite });
+  // Memory records what was SAID; a line on a beat kept silent never plays.
+  const unsaid = new Set(silenced.kept);
+  const stripped = {
+    ...echoFree,
+    beats: silenced.beats,
+    lines: (echoFree.lines || []).filter((l) => !(l.kind === 'narration' && unsaid.has(l.beatId))),
+  };
+  if (silenced.kept.length) {
+    const msg = `kept silent: ${silenced.kept.join(', ')} — narration: false is a decision; `
+      + 'delete it, or pass --overwrite, to let the writer voice them';
+    log(`  · ${msg}`);
+    echoFree.notes.push(msg);
+  }
 
   // applyScript's leftover list is what the writer skipped. Echo strip can
   // still drop a narration on those beats, so the honest list is against the
@@ -322,6 +343,7 @@ export async function scriptCommand(opts = {}) {
     engine: llmEngineFrom(flags),
     profileName: profile.name,
     learnedDir,
+    style: profile.narration?.style,
   });
 
   if (out.changed === 0) {

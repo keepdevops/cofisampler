@@ -78,6 +78,8 @@ export async function scriptFromTake(opts = {}) {
     profileName: profile.name,
     learnedDir,
     memoryRun: effects.run,
+    style: profile.narration?.style,
+    overwrite: !!flags.overwrite,
   });
 
   const guarded = keepHandEdits(before, out.beats, generated, {
