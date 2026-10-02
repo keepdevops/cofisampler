@@ -1,7 +1,7 @@
 /**
  * cofisample profile: localhost
  *
- * Scaffolded by `cofisample init` from a live probe of http://localhost:5006/dashboard.
+ * Scaffolded by `cofisample init` from a live probe of http://localhost:3000.
  * Every beat uses a built-in action, so this runs as-is:
  *
  *   cofisample doctor --profile .
@@ -25,7 +25,7 @@ export default {
   // How a person brings this app up before a capture. cofisample films a LIVE UI,
   // so fill this in — doctor, the wizard and the web UI all show it.
   startup: [
-    'start localhost and wait for http://localhost:5006/dashboard to answer',
+    'start localhost and wait for http://localhost:3000 to answer',
   ],
 
   // No design tokens given, so captions use cofisample's neutral palette.
@@ -33,7 +33,7 @@ export default {
   // themeTokens: '../path/to/tokens.css',
 
   // Must be visible once the app has booted, or the run fails fast.
-  ready: 'body',
+  ready: '#root',
 
   // What this application looked like when the profile was scaffolded. capture
   // compares it against whatever is answering the URL and refuses a DIFFERENT
@@ -42,8 +42,8 @@ export default {
   // disagreement refuses: a renamed title or an added tab is fine. Delete this
   // to turn the check off.
   fingerprint: {
-    "title": "Panel Application",
-    "ready": "body",
+    "title": "Cofiswarm — Local Multi-Agent LLM Workbench",
+    "ready": "#root",
     "nav": []
   },
 
