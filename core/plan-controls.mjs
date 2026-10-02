@@ -14,6 +14,7 @@
  * exactly one, which demonstrates a checkbox rather than a product.
  */
 
+import { openerFor } from './plan-disclosure.mjs';
 import { pickConnection } from './probe-controls.mjs';
 
 import { mayOperate, NOISE, bareLabel } from './refusals.mjs';
@@ -132,9 +133,19 @@ export function shortOption(option) {
   return tail.length > 52 ? `${tail.slice(0, 51).replace(/[\s._-]+$/, '')}…` : tail;
 }
 
+/**
+ * An option whose label carries the time it was made. "Hello from cofisample ·
+ * 1 run · 5:26:09 PM" is a different string on the next run, so a beat that
+ * names it can only ever fail: capture opened the Past sessions list and found
+ * no such option. Seconds or AM/PM, or "… ago" — a bare "1:30" is a duration
+ * and "16:9" a ratio, and both are real choices.
+ */
+const VOLATILE = /\b\d{1,2}:\d{2}:\d{2}\b|\b\d{1,2}:\d{2}\s?[AP]M\b|\bago\b|\bjust now\b/i;
+
 export function otherOptions(s) {
   return (s.options || [])
-    .filter((o) => o && o !== s.value && !PLACEHOLDER.test(String(o).trim()));
+    .filter((o) => o && o !== s.value && !PLACEHOLDER.test(String(o).trim())
+      && !VOLATILE.test(String(o)));
 }
 
 /** How many other options a single dropdown is worth filming. */
@@ -215,10 +226,11 @@ function connectPairs(ports, graph) {
  * @param {{checkboxes?: import('./descriptor.mjs').Descriptor[],
  *          radios?: import('./descriptor.mjs').Descriptor[],
  *          selects?: import('./descriptor.mjs').Descriptor[],
- *          ports?: import('./descriptor.mjs').Descriptor[]}} probe
+ *          ports?: import('./descriptor.mjs').Descriptor[],
+ *          buttons?: import('./descriptor.mjs').Descriptor[]}} probe
  *        a probed screen — whole descriptors, because the tick paths ask
  *        mayOperate the same question the press path does
- * @param {object} opts  `{ id, chapter, weight, seen, filmed, refuse, kind }` — `seen` is a Set of
+ * @param {object} opts  `{ id, chapter, weight, seen, filmed, refuse, kind, notes }` — `seen` is a Set of
  *        labels already filmed anywhere in the video, so a control sitting in a
  *        sidebar on every screen is demonstrated once rather than six times
  * @returns beats, possibly empty
@@ -292,6 +304,34 @@ export function controlBeats(probe = {}, opts = {}) {
   }
 
   for (const picked of pickSelectsFor(fresh(probe.selects), policy, opts.graph)) {
+    // A listbox inside a menu the explorer left open (core/plan-disclosure.mjs):
+    // capture finds the menu closed. Open it before EVERY pick — choosing an
+    // option closes it — or, with nothing to open it, say so and plan nothing.
+    const gate = openerFor(picked.control, probe.buttons || [], policy);
+    if (gate.refused) {
+      opts.notes?.push(gate.refused);
+      continue;
+    }
+    let from = needsArrival;
+    if (gate.opener) {
+      const id = `${n}-open-${step}`;
+      out.push({
+        id,
+        chapter,
+        caption: gate.opener.text || 'Open the menu.',
+        action: 'click',
+        selector: gate.opener.selector,
+        ...(gate.opener.text ? { text: gate.opener.text } : {}),
+        label: gate.opener.text || gate.opener.selector,
+        ensureExpanded: true,
+        hold: 1,
+        position: 'bottom',
+        narration: false,
+        weight: weightNow(),
+        ...needsArrival,
+      });
+      from = { needs: id };
+    }
     out.push({
       id: `${n}-select-${step}`,
       chapter,
@@ -303,7 +343,7 @@ export function controlBeats(probe = {}, opts = {}) {
       hold: 2.5,
       position: 'bottom',
       weight: weightNow(),
-      ...needsArrival,
+      ...from,
     });
   }
 

@@ -262,6 +262,7 @@ export function screenBeats(screen, index, weight, opts) {
     refuse: opts.refuse || [],
     kind: opts.kind || 'own-app',
     graph: opts.graph || null,
+    notes: opts.notes,
   }));
 
   // Typing is only worth a beat on the screen built for it.

@@ -220,6 +220,8 @@ export function planTour(opts = {}) {
     kind: opts.kind || 'own-app',
     knowledge: opts.knowledge || null,
     graph: opts.graph || null,
+    // The tour's notes, so a control the screen planner refuses is named.
+    notes,
   };
   // A press must happen while ITS screen is on screen. Emitting every press at
   // the END of the video is what the first version did, and three of four beats
@@ -515,11 +517,9 @@ export function planTour(opts = {}) {
     }
     emitClicks(starters);
     if (isWorkSurface(probe)) emitType(true);
-    // The one list of siblings that is state-free: several ordinary buttons on
-    // one screen, in ranking order. Openers, commits, starters and teardowns
-    // are arcs — open → type → save is three beats that share the state a
-    // reload would throw away — so they are emitted without returns.
-    emitClicks(rest, { returnBetween: true });
+    // The survey comes BEFORE the ordinary presses below: any of them may
+    // leave this screen. A 2:00 cut pressed "+ New Prompt" first and the
+    // scroll then waited 20s for a panel on a tab that was gone.
     if (isWorkSurface(probe)) {
       const scrollable = (probe?.scrollables || [])[0];
       if (scrollable?.selector) {
@@ -539,6 +539,11 @@ export function planTour(opts = {}) {
         });
       }
     }
+    // The one list of siblings that is state-free: several ordinary buttons on
+    // one screen, in ranking order. Openers, commits, starters and teardowns
+    // are arcs — open → type → save is three beats that share the state a
+    // reload would throw away — so they are emitted without returns.
+    emitClicks(rest, { returnBetween: true });
     emitClicks(teardowns);
     // Last, and after the teardown: that one is anchored to this screen too.
     //

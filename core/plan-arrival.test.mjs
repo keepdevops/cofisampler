@@ -77,3 +77,16 @@ test('typing after a press on the same screen still chains to that press', () =>
   const press = beats.find((b) => b.chapter === 'Workspace' && b.selector === '#launch');
   assert.equal(typed.needs, press.id);
 });
+
+test('the read-through scroll comes before the presses that can leave its screen', () => {
+  // 2:00 Cofiswarm take: 83-read scrolled div.cf-agents on Live Statistics
+  // AFTER 83-do pressed "+ New Prompt", which leaves that tab — "never became
+  // visible", build exit 1. A survey of a screen is filmed while it is there.
+  const newPrompt = { text: '+ New Prompt', selector: '#new-prompt', disabled: false };
+  const screen = { ...stats, probe: workProbe({ buttons: [launch, newPrompt] }) };
+  const { beats } = planTour({ screens: [home, workspace, screen] });
+  const read = beats.findIndex((b) => b.chapter === 'Live Statistics' && /-read$/.test(b.id));
+  const press = beats.findIndex((b) => b.chapter === 'Live Statistics' && b.selector === '#new-prompt');
+  assert.ok(read >= 0 && press >= 0, 'both are planned');
+  assert.ok(read < press, `read (${read}) must come before the press (${press})`);
+});
