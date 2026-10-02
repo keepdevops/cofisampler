@@ -78,6 +78,10 @@ export default {
   narration: {
     enabled: true,
     provider: 'local',
+    // How the writer should sound (cofisample script). Changes the voice of
+    // the lines, never what they may claim.
+    style: 'A developer showing a teammate what their local agent swarm can do: '
+      + 'dry, confident and specific. Verbs over adjectives; say what each step is for.',
   },
 
   // A webcam clip composited into a corner. Each beat may set its own corner
