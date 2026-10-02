@@ -12,7 +12,8 @@
   "pacing": {
     "settle": 0.45,
     "captionFade": 0.35,
-    "typeDelay": 45
+    "typeDelay": 45,
+    "maxHold": 6.5
   },
   "beats": [
     {
@@ -21,23 +22,23 @@
       "caption": "Local Multi-Agent LLM Workbench",
       "action": "hold",
       "selector": "#root",
-      "hold": 3.5,
+      "hold": 4.61,
       "position": "center",
       "weight": 100,
       "pinned": true,
-      "narration": "This is Cofiswarm, a local multi-agent AI workbench."
+      "narration": "Cofiswarm: a local multi-agent AI coding environment. No cloud, no API keys."
     },
     {
       "id": "10-see-0",
       "chapter": "Choose Coordinator",
       "caption": "Choose Coordinator",
       "action": "hover",
-      "hold": 3.36,
+      "hold": 3.08,
       "position": "bottom",
       "weight": 50,
       "selector": "header.cf-header",
       "highlight": "header.cf-header",
-      "narration": "Choose how agents collaborate."
+      "narration": "Choose Coordinator defines how your agents collaborate."
     },
     {
       "id": "20-to-1-1",
@@ -50,7 +51,7 @@
       "hold": 1.6,
       "position": "bottom",
       "weight": 46,
-      "narration": "Pick Orchestrator as the coordinator."
+      "narration": "Select Orchestrator to manage agent collaboration."
     },
     {
       "id": "20-to-1-2",
@@ -78,7 +79,7 @@
       "position": "bottom",
       "weight": 47,
       "needs": "20-to-1-2",
-      "narration": "Connect database to architect for system design."
+      "narration": "Link database to architect to streamline system design."
     },
     {
       "id": "81-do",
@@ -92,7 +93,7 @@
       "text": "✎ Edit",
       "label": "✎ Edit",
       "needs": "20-to-1-2",
-      "narration": "Edit agent settings to reduce memory usage."
+      "narration": "Edit agent settings to adjust memory usage and optimize."
     },
     {
       "id": "81-result",
@@ -102,10 +103,10 @@
       "needs": "81-do",
       "timeout": 30,
       "quiet": 1.5,
-      "hold": 3.5,
+      "hold": 6.15,
       "position": "bottom",
       "weight": 44,
-      "narration": "Result shows the adjusted agent model."
+      "narration": false
     },
     {
       "id": "81-read",
@@ -114,15 +115,15 @@
       "action": "scroll",
       "selector": "div.cf-screen",
       "scrollSeconds": 3,
-      "hold": 3.36,
+      "hold": 3.08,
       "position": "top",
       "weight": 39,
       "needs": "20-to-1-2",
-      "narration": "Review the full configuration and relationships."
+      "narration": "Review all settings, agents, and configurations."
     },
     {
       "id": "30-to-2",
-      "chapter": "Workspace Prompt",
+      "chapter": "Workspace Prompt ○ OFFLINE",
       "caption": "Workspace Prompt",
       "action": "click",
       "selector": "button.cf-btn",
@@ -131,11 +132,11 @@
       "hold": 2.5,
       "position": "bottom",
       "weight": 40,
-      "narration": "Switch to the workspace prompt."
+      "narration": "Switch to the Workspace Prompt to interact."
     },
     {
       "id": "82-do",
-      "chapter": "Workspace Prompt",
+      "chapter": "Workspace Prompt ○ OFFLINE",
       "caption": "🚀 Launch Agent Swarm",
       "action": "click",
       "hold": 2.5,
@@ -145,24 +146,24 @@
       "text": "🚀 Launch Agent Swarm",
       "label": "🚀 Launch Agent Swarm",
       "needs": "30-to-2",
-      "narration": "Launch the agent swarm to process requests."
+      "narration": "Launch the agent swarm to start processing."
     },
     {
       "id": "82-result",
-      "chapter": "Workspace Prompt",
+      "chapter": "Workspace Prompt ○ OFFLINE",
       "caption": "And here is the result.",
       "action": "awaitResult",
       "needs": "82-do",
       "timeout": 120,
       "quiet": 1.5,
-      "hold": 3.5,
+      "hold": 6.15,
       "position": "bottom",
       "weight": 43,
-      "narration": "Agent swarm is ready to respond to prompts."
+      "narration": false
     },
     {
       "id": "82-ask",
-      "chapter": "Workspace Prompt",
+      "chapter": "Workspace Prompt ○ OFFLINE",
       "caption": "Give it a prompt.",
       "action": "type",
       "text": "Hello from cofisample",
@@ -176,20 +177,20 @@
     },
     {
       "id": "82-asked",
-      "chapter": "Workspace Prompt",
+      "chapter": "Workspace Prompt ○ OFFLINE",
       "caption": "And here is the result.",
       "action": "awaitResult",
       "needs": "82-ask",
       "timeout": 120,
       "quiet": 1.5,
-      "hold": 3.5,
+      "hold": 6.15,
       "position": "bottom",
       "weight": 46,
       "narration": false
     },
     {
       "id": "40-to-3-1",
-      "chapter": "Workspace Prompt",
+      "chapter": "Workspace Prompt ○ OFFLINE",
       "caption": "💬 Session",
       "action": "click",
       "selector": "button.cf-tab",
@@ -197,12 +198,11 @@
       "label": "💬 Session",
       "hold": 1.6,
       "position": "bottom",
-      "weight": 34,
-      "narration": "View session details."
+      "weight": 34
     },
     {
       "id": "40-to-3-2",
-      "chapter": "Workspace Prompt",
+      "chapter": "Workspace Prompt ○ OFFLINE",
       "caption": "📊 Live Statistics",
       "action": "click",
       "selector": "button.cf-tab",
@@ -212,11 +212,11 @@
       "position": "bottom",
       "weight": 34,
       "needs": "40-to-3-1",
-      "narration": "Check live statistics for the active agents."
+      "narration": "Check live statistics for active agents."
     },
     {
       "id": "83-ask",
-      "chapter": "Workspace Prompt",
+      "chapter": "Workspace Prompt ○ OFFLINE",
       "caption": "Give it a prompt.",
       "action": "type",
       "text": "Hello from cofisample",
@@ -226,36 +226,37 @@
       "weight": 41,
       "selector": "[aria-label=\"Search agents\"]",
       "needs": "40-to-3-2",
-      "narration": "Test agent response with a new prompt."
+      "narration": "Enter a new prompt to engage the swarm."
     },
     {
       "id": "83-asked",
-      "chapter": "Workspace Prompt",
+      "chapter": "Workspace Prompt ○ OFFLINE",
       "caption": "And here is the result.",
       "action": "awaitResult",
       "needs": "83-ask",
       "timeout": 120,
       "quiet": 1.5,
-      "hold": 3.5,
+      "hold": 6.15,
       "position": "bottom",
       "weight": 45,
-      "narration": "Agent swarm responds with relevant status."
+      "narration": false
     },
     {
       "id": "83-read",
-      "chapter": "Workspace Prompt",
+      "chapter": "Workspace Prompt ○ OFFLINE",
       "caption": "Everything, end to end.",
       "action": "scroll",
       "selector": "div.cf-agents",
       "scrollSeconds": 3,
-      "hold": 3.36,
+      "hold": 3.08,
       "position": "top",
       "weight": 37,
-      "needs": "40-to-3-2"
+      "needs": "40-to-3-2",
+      "narration": "Review all interactions and statistics."
     },
     {
       "id": "83-do",
-      "chapter": "Workspace Prompt",
+      "chapter": "Workspace Prompt ○ OFFLINE",
       "caption": "+ New Prompt",
       "action": "click",
       "hold": 2.5,
@@ -268,19 +269,20 @@
     },
     {
       "id": "83-result",
-      "chapter": "Workspace Prompt",
+      "chapter": "Workspace Prompt ○ OFFLINE",
       "caption": "And here is the result.",
       "action": "awaitResult",
       "needs": "83-do",
       "timeout": 30,
       "quiet": 1.5,
-      "hold": 3.5,
+      "hold": 6.15,
       "position": "bottom",
-      "weight": 42
+      "weight": 42,
+      "narration": false
     },
     {
       "id": "83-do-2",
-      "chapter": "Workspace Prompt",
+      "chapter": "Workspace Prompt ○ OFFLINE",
       "caption": "⏹ Shutdown Agent Swarm",
       "action": "click",
       "hold": 2.5,
@@ -290,17 +292,17 @@
       "text": "⏹ Shutdown Agent Swarm",
       "label": "⏹ Shutdown Agent Swarm",
       "needs": "40-to-3-2",
-      "narration": "Shut down the agent swarm."
+      "narration": "Shutdown the agent swarm when done."
     },
     {
       "id": "83-result-2",
-      "chapter": "Workspace Prompt",
+      "chapter": "Workspace Prompt ○ OFFLINE",
       "caption": "And here is the result.",
       "action": "awaitResult",
       "needs": "83-do-2",
       "timeout": 30,
       "quiet": 1.5,
-      "hold": 3.5,
+      "hold": 6.15,
       "position": "bottom",
       "weight": 41,
       "narration": false
@@ -311,10 +313,11 @@
       "caption": "Local Multi-Agent LLM Workbench",
       "action": "hold",
       "selector": "#root",
-      "hold": 3.5,
+      "hold": 4.61,
       "position": "center",
       "weight": 100,
-      "pinned": true
+      "pinned": true,
+      "narration": false
     }
   ]
 }
