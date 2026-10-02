@@ -19,6 +19,7 @@
 import { CAPTION_SOFT, checkLine } from './apply.mjs';
 import { PRESS_LINES, PRESS_CAPTIONS } from './heuristic.mjs';
 import { effectWords, EFFECT_KINDS } from '../effect.mjs';
+import { unfilmedResult, speaksIdentifier } from './claims.mjs';
 
 export const POINTS = {
   grounded: 2, named: 1, fits: 1, over: -2, clipped: -3,
@@ -106,7 +107,7 @@ function statesPresent(text, effect) {
 /**
  * @param {'caption'|'narration'} field
  * @param {string|false} text
- * @param {{ words?: number, effect?: object|null, evidence: Set<string>, stockBan?: string[] }} ctx
+ * @param {{ words?: number, effect?: object|null, filmed?: Set<string>|null, evidence: Set<string>, stockBan?: string[] }} ctx
  */
 export function scoreLine(field, text, ctx) {
   if (text === false) return { score: 0, refused: false, breakdown: [] };
@@ -114,7 +115,11 @@ export function scoreLine(field, text, ctx) {
   /** @type {{ check: string, points: number }[]} */
   const breakdown = [];
   const add = (/** @type {keyof typeof POINTS} */ check) => breakdown.push({ check, points: POINTS[check] });
-  const refused = SELECTORISH.test(t);
+  // A selector anywhere; an outcome on a beat that filmed none; an identifier
+  // spoken aloud. See claims.mjs for the last two.
+  const refused = SELECTORISH.test(t)
+    || unfilmedResult(t, ctx.filmed ?? null) !== null
+    || (field === 'narration' && speaksIdentifier(t));
   const english = ENGLISH.test(t);
 
   if (words(t).some((w) => significant(w) && ctx.evidence?.has(w.toLocaleLowerCase('en')))) add('grounded');
@@ -185,6 +190,15 @@ export function rankBeats(before, after, alternatives, ctxFor) {
       ];
       const { winner, scored } = rankField(field, candidates, ctx);
       if (!winner) continue;
+      // Every narration on offer refused: speak the caption rather than keep a
+      // refused line, which is what rankField does when nothing else exists.
+      // Captions have no such fallback and keep that behaviour.
+      if (field === 'narration' && scored.every((s) => s.result.refused)) {
+        delete next.narration;
+        notes.push(`${b.id} narration: every line on offer was refused `
+          + `(${scored.map((s) => quote(s.candidate.value)).join(', ')}) — the caption is spoken instead`);
+        continue;
+      }
       next[field] = winner.value;
       if (winner.source === 'primary') continue;
       // Live gate 2026-10-01: ~40 notes read `kept "X" over "X" — tie`. Same text
@@ -266,6 +280,27 @@ export function splitAlternatives(script, beats, applyOptions = {}) {
   return { script: { ...script, lines }, alternatives, notes };
 }
 
+/**
+ * What the take filmed for this beat, as words — null when there is no take.
+ *
+ * planEffects writes null for a filmed beat that changed nothing and leaves
+ * out a beat it has no evidence for, so absent and empty stay different. An
+ * awaitResult presses nothing; its result is filmed on the press it waits for
+ * (take.mjs:inertPresses), so that press's words count too.
+ *
+ * @param {any} effects @param {any} beat
+ * @returns {Set<string>|null}
+ */
+function filmedWords(effects, beat) {
+  if (!effects || !Object.hasOwn(effects, beat.id)) return null;
+  const ids = [beat.id];
+  if (beat.action === 'awaitResult' && beat.needs && Object.hasOwn(effects, beat.needs)) ids.push(beat.needs);
+  const filmed = ids.map((id) => effects[id]).filter(Boolean);
+  return filmed.length
+    ? new Set(words(filmed.map(effectWords).join(' ')).map((w) => w.toLocaleLowerCase('en')))
+    : new Set();
+}
+
 /** What a beat's lines are judged against. */
 /** @param {any} beat @param {any} [src] */
 export function rankContext(beat, src = {}) {
@@ -275,6 +310,7 @@ export function rankContext(beat, src = {}) {
   return {
     words: words?.[beat.id],
     effect,
+    filmed: filmedWords(effects, beat),
     evidence: evidenceWords({ digest: digests?.[beat.chapter] || digest, effect, label }),
     stockBan: stockBan || [],
   };

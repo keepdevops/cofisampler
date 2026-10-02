@@ -1,0 +1,58 @@
+// @ts-check
+/**
+ * Two things a written line may not claim, judged in English like `named` and
+ * `stock` in rank.mjs. Both came from one live run of a local 7B writer over
+ * the Cofiswarm take, and both lines passed every other check — each was
+ * grounded, because the screen did say "Settings", and did show the file name.
+ */
+
+/**
+ * Announcing an outcome the take did not film. A model shown "Settings" wrote
+ * "Settings updated successfully" over a beat where nothing changed; asked
+ * again, it wrote "The configuration changes have been applied" over a press
+ * that had only opened a dialog. Both grounded, both invented.
+ *
+ * So each claimed outcome must be IN what was filmed: "online" needs "online"
+ * among the filmed words. Matched by a five-letter stem so "saved" backs
+ * "Saved ✓" and "launched" backs "Launching". "Successfully" names no outcome
+ * of its own, so it needs only that something was filmed.
+ */
+const RESULT = /\b(?:success(?:fully)?|succeeded|updated|saved|launched|completed|created|applied|finished|deployed|is now (?:online|ready|live))\b/gi;
+const SUCCESS = /^succe/i;
+
+/**
+ * The first claimed outcome `filmed` does not back, or null.
+ *
+ * @param {string} text
+ * @param {Set<string>|null} filmed  lowercased words of what the take filmed;
+ *   null when there is no take — no evidence is not evidence of nothing
+ */
+export function unfilmedResult(text, filmed) {
+  if (!filmed) return null;
+  for (const [claim] of String(text || '').matchAll(RESULT)) {
+    if (SUCCESS.test(claim)) {
+      if (filmed.size === 0) return claim;
+      continue;
+    }
+    const stem = claim.toLowerCase().replace(/^is now /, '').slice(0, 5);
+    if (![...filmed].some((w) => w.startsWith(stem))) return claim;
+  }
+  return null;
+}
+
+/**
+ * Reading an identifier aloud. "qwen2.5-coder-7b-instruct-q4_k_m" is what the
+ * Edit dialog shows, so it is grounded — and nobody would say it. Long, with a
+ * digit and several separators, or carrying a quantisation tag or a model file
+ * extension. "v1.2", "GPT-4", "Report.pdf" and "real-time" stay speakable.
+ */
+const QUANT = /\bq\d_k(?:_[sml])?\b|\.(?:gguf|safetensors|onnx)\b/i;
+
+/** @param {string} text */
+export function speaksIdentifier(text) {
+  const t = String(text || '');
+  if (QUANT.test(t)) return true;
+  return t.split(/\s+/)
+    .map((tok) => tok.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''))
+    .some((tok) => tok.length >= 12 && /\d/.test(tok) && (tok.match(/[-_.]/g) || []).length >= 2);
+}
