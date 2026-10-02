@@ -56,3 +56,33 @@ export function speaksIdentifier(text) {
     .map((tok) => tok.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''))
     .some((tok) => tok.length >= 12 && /\d/.test(tok) && (tok.match(/[-_.]/g) || []).length >= 2);
 }
+
+/**
+ * A result beat's line names something the result SHOWED.
+ *
+ * The outcome-verb list above leaked three lines from one 14B run — "is ready
+ * to respond", "responds with a detailed system design", "is now shut down" —
+ * because phrasing is unbounded. What the take showed is not. So a beat that
+ * waits for a result is held to its own effect: the words of what appeared or
+ * changed (never what disappeared), less the words of the control that was
+ * pressed, since naming the cause is not describing the result. Nothing shown
+ * means nothing to say.
+ *
+ * @param {string} text
+ * @param {{ shown: Set<string>, press: Set<string> }|null} result  null: not a
+ *   result beat, or no take to hold it to
+ */
+export function showsResult(text, result) {
+  if (!result) return true;
+  return tokens(text).some((w) => !result.press.has(w) && result.shown.has(w));
+}
+
+const SEGMENT = new Intl.Segmenter('en', { granularity: 'word' });
+
+/** Lowercased words worth matching: four letters or more, or carrying a digit. */
+export function tokens(text) {
+  return [...SEGMENT.segment(String(text ?? ''))]
+    .filter((s) => s.isWordLike)
+    .map((s) => s.segment.toLocaleLowerCase('en'))
+    .filter((w) => w.length >= 4 || /\d/.test(w));
+}

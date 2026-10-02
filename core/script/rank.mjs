@@ -19,7 +19,7 @@
 import { CAPTION_SOFT, checkLine } from './apply.mjs';
 import { PRESS_LINES, PRESS_CAPTIONS } from './heuristic.mjs';
 import { effectWords, EFFECT_KINDS } from '../effect.mjs';
-import { unfilmedResult, speaksIdentifier } from './claims.mjs';
+import { unfilmedResult, speaksIdentifier, showsResult, tokens } from './claims.mjs';
 
 export const POINTS = {
   grounded: 2, named: 1, fits: 1, over: -2, clipped: -3,
@@ -107,7 +107,7 @@ function statesPresent(text, effect) {
 /**
  * @param {'caption'|'narration'} field
  * @param {string|false} text
- * @param {{ words?: number, effect?: object|null, filmed?: Set<string>|null, evidence: Set<string>, stockBan?: string[] }} ctx
+ * @param {{ words?: number, effect?: object|null, filmed?: Set<string>|null, result?: { shown: Set<string>, press: Set<string> }|null, evidence: Set<string>, stockBan?: string[] }} ctx
  */
 export function scoreLine(field, text, ctx) {
   if (text === false) return { score: 0, refused: false, breakdown: [] };
@@ -119,6 +119,7 @@ export function scoreLine(field, text, ctx) {
   // spoken aloud. See claims.mjs for the last two.
   const refused = SELECTORISH.test(t)
     || unfilmedResult(t, ctx.filmed ?? null) !== null
+    || (field === 'narration' && !showsResult(t, ctx.result ?? null))
     || (field === 'narration' && speaksIdentifier(t));
   const english = ENGLISH.test(t);
 
@@ -194,9 +195,14 @@ export function rankBeats(before, after, alternatives, ctxFor) {
       // refused line, which is what rankField does when nothing else exists.
       // Captions have no such fallback and keep that behaviour.
       if (field === 'narration' && scored.every((s) => s.result.refused)) {
-        delete next.narration;
+        // A result beat whose take showed nothing stays SILENT: its caption,
+        // "And here is the result.", would claim one too.
+        const nothing = ctx.result && ctx.result.shown.size === 0;
+        if (nothing) next.narration = false;
+        else delete next.narration;
         notes.push(`${b.id} narration: every line on offer was refused `
-          + `(${scored.map((s) => quote(s.candidate.value)).join(', ')}) — the caption is spoken instead`);
+          + `(${scored.map((s) => quote(s.candidate.value)).join(', ')}) — `
+          + (nothing ? 'the take showed no result, so the beat is silent' : 'the caption is spoken instead'));
         continue;
       }
       next[field] = winner.value;
@@ -301,6 +307,36 @@ function filmedWords(effects, beat) {
     : new Set();
 }
 
+/**
+ * For a beat that waits for a result: what its OWN effect showed, and the
+ * words of the press it waits on. Null for any other beat, or with no take.
+ *
+ * Its own effect, not the press's — unless the wait changed nothing, when a
+ * fast result landed on the press. 82-asked's press filmed the prompt failing
+ * ("Coordinator offline"), and the result beat filmed only that banner going
+ * away — a "detailed system design" was in neither. Only what appeared or
+ * changed counts; a disappearance is not something to describe as a result.
+ * A state contributes its label and the state it became, not the one it left.
+ *
+ * @param {any} effects @param {any} beat @param {any[]} [plan]
+ * @returns {{ shown: Set<string>, press: Set<string> }|null}
+ */
+export function resultShown(effects, beat, plan) {
+  if (beat.action !== 'awaitResult' || !effects || !Object.hasOwn(effects, beat.id)) return null;
+  // A wait that changed nothing: a fast result landed on the press itself
+  // (take.mjs:inertPresses), so that is the result to hold the line to.
+  const e = effects[beat.id] ?? (beat.needs ? effects[beat.needs] : null) ?? {};
+  const parts = [
+    ...Object.values(e.appeared || {}).flat(),
+    ...(e.text || []),
+    ...Object.entries(e.states || {}).flatMap(([label, move]) => [label, String(move).split('→').pop()]),
+    ...Object.keys(e.counts || {}),
+    e.url?.to || '',
+  ];
+  const target = (plan || []).find((p) => p.id === beat.needs)?.target || '';
+  return { shown: new Set(tokens(parts.join(' '))), press: new Set(tokens(target)) };
+}
+
 /** What a beat's lines are judged against. */
 /** @param {any} beat @param {any} [src] */
 export function rankContext(beat, src = {}) {
@@ -311,6 +347,7 @@ export function rankContext(beat, src = {}) {
     words: words?.[beat.id],
     effect,
     filmed: filmedWords(effects, beat),
+    result: resultShown(effects, beat, plan),
     evidence: evidenceWords({ digest: digests?.[beat.chapter] || digest, effect, label }),
     stockBan: stockBan || [],
   };
