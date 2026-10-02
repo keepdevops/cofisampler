@@ -93,9 +93,14 @@ hc_srv_pids() {
 # COFISAMPLE_LLAMA_MODEL says nothing, and silent when it finds nothing — the
 # caller still dies naming the variable to set. /Users/Shared is the shared
 # convention here, not one person's home directory.
+#
+# Qwen2.5-14B first: it is the one measured writing the script well. On the
+# Cofiswarm take Llama-3.1-8B answered with the JSON schema's own shape instead
+# of the lines, which the writer refuses; the 14B wrote all 16 beats, grounded.
 hc_llama_model_default() {
   local c
   for c in \
+    /Users/Shared/llama/models/large/Qwen2.5-14B-Instruct-Q4_K_M.gguf \
     /Users/Shared/llama/models/medium/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf \
     "$HOME/test-llama/models/Meta-Llama-3.1-8B-Instruct-Q8_0.gguf" \
     "$HOME/test-llama/models/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf" \
@@ -155,8 +160,10 @@ hc_up() {
       # can't bind the configured port should fail loudly, not silently move —
       # the whole point of a fixed, well-known door for --llm llama-server.
       # llama.cpp's default context is 128k; the KV cache for that on Metal
-      # is ~16GB and the process is killed before it listens. Cap it.
-      local ctx="${COFISAMPLE_LLAMA_CTX:-4096}"
+      # is ~16GB and the process is killed before it listens. Cap it — but not
+      # at 4096: the script writer's request for a 16-beat take is ~8.4k tokens
+      # and llama-server refuses it outright. 16k is ~3GB of KV for a 14B.
+      local ctx="${COFISAMPLE_LLAMA_CTX:-16384}"
       nohup "$bin" -m "$model" --port "$port" --host 127.0.0.1 -c "$ctx" >"$log" 2>&1 &
       ;;
     *) hc_die "unknown server \"$which\" — one of: web, serve, llama" ;;
