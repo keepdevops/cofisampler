@@ -10,7 +10,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { clickNeedle, findTarget } from './builtin.mjs';
+import { clickNeedle, findTarget, builtinActions } from './builtin.mjs';
 
 test('a path selector uses the beat text so the named button is the one clicked', () => {
   assert.equal(clickNeedle({
@@ -86,4 +86,32 @@ test('the label fallback is retried too, not just the first strategy', async () 
   const scope = fakeScope((key, call) => (key.startsWith('button,') && call >= 3 ? 1 : 0));
   const found = await findTarget(scope, { sel: '#stale:nth-child(3)', needle: 'Graph', waitMs: 3000 });
   assert.equal(found.key, 'button, [role="button"]|Graph');
+});
+
+// ── opening a menu, never toggling it ───────────────────────────────────────
+//
+// core/plan-disclosure.mjs plans a press of the menu's opener before a press
+// inside it, marked `ensureExpanded`. An app that restores the menu open would
+// have it CLOSED by that press — and the next beat would fail exactly the way
+// 83-do-2 did, with "nothing matches button.cf-sessions__item".
+
+const fakeToggle = (expanded) => {
+  const loc = {
+    filter: () => loc,
+    first: () => loc,
+    count: async () => 1,
+    getAttribute: async (a) => (a === 'aria-expanded' ? expanded : null),
+  };
+  // No `mouse`: reaching the click at all is a TypeError, which fails the test.
+  return { locator: () => loc };
+};
+
+test('an opener already open is not pressed again, which would close its menu', async () => {
+  const lines = [];
+  await builtinActions.click(fakeToggle('true'), {
+    beat: { id: '83-open-2', action: 'click', selector: '.cf-sessions > button', text: 'Prompt History', ensureExpanded: true },
+    cursor: null,
+    log: (l) => lines.push(l),
+  });
+  assert.match(lines.join('\n'), /already open/);
 });

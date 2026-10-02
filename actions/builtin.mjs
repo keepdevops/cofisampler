@@ -185,6 +185,13 @@ export const builtinActions = {
       throw new Error(`beat "${beat.id}": nothing matches ${sel}${where}` +
         (needle ? ` with text "${needle}"` : ''));
     }
+    // A menu's opener, planned by core/plan-disclosure.mjs ahead of a press
+    // inside the menu. Open, never toggle: pressing an open one closes the menu
+    // the next beat needs.
+    if (beat.ensureExpanded && await loc.getAttribute('aria-expanded') === 'true') {
+      log(`  ${beat.label || sel} is already open — not pressed`);
+      return;
+    }
     await clickable(loc, beat, sel, timeoutMs(beat.enableTimeout, 5, beat, 'enableTimeout'), log);
     await glideClick(page, cursor, loc, beat.label || sel, beat.glideMs ?? 650);
     if (beat.expect) await visible(page, beat.expect, beat, timeoutMs(beat.timeout, 20, beat));

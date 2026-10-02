@@ -64,6 +64,28 @@ function sameUrl(a, b) {
   }
 }
 
+/**
+ * Does reloading `screen.url` bring this screen back?
+ *
+ * Only when that URL is how the screen was reached: the front door, which
+ * capture opens, or a screen whose arrival beat is a goto to that address. A
+ * screen reached by PRESSING still reports a URL — in a single-page app, the
+ * one it was pressed from — and reloading it lands on whatever lives there. A
+ * tour of the Cofiswarm workbench reloaded `?layout=coordinator` between two
+ * presses on Workspace Prompt, filmed "Choose Coordinator" instead, and the
+ * press after it failed with "nothing matches". The arrival above already
+ * refuses a goto for these screens; this is the same knowledge, asked by the
+ * reload path in plan.mjs.
+ *
+ * @param {{ url?: string|null }} screen
+ * @param {{ index?: number, arrival?: { action?: string, url?: string }|null, homeUrl?: string }} ctx
+ */
+export function reloadReaches(screen, { index = 0, arrival = null, homeUrl } = {}) {
+  if (!screen?.url) return false;
+  if (index === 0) return sameUrl(screen.url, homeUrl);
+  return arrival?.action === 'goto' && sameUrl(arrival.url, screen.url);
+}
+
 export function screenBeats(screen, index, weight, opts) {
   const out = [];
   const p = screen.probe || {};

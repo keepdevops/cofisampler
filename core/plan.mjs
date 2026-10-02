@@ -20,7 +20,8 @@
  */
 
 import { awaitBeat, AGENT_RESULT_TIMEOUT, pickerCardLabels } from './plan-controls.mjs';
-import { screenBeats } from './plan-screen.mjs';
+import { screenBeats, reloadReaches } from './plan-screen.mjs';
+import { openerFor } from './plan-disclosure.mjs';
 import { orderScreensByFlow } from './knowledge/flows.mjs';
 
 import { mayOperate, bareLabel, UTILITY, AGENT_WORK, workBoost, viewBoost, isWorkSurface,
@@ -285,6 +286,12 @@ export function planTour(opts = {}) {
     const out = [];
     let k = 0;
     let typedHere = false;
+    // Whether a reload of screen.url comes back HERE. Every `-back-` below
+    // depends on it; a URL alone is not enough — see reloadReaches.
+    const reloadable = reloadReaches(screen, { index: i, arrival, homeUrl: home.url });
+    const unreachable = screen.url
+      ? 'whose URL reloads somewhere else — it is reached by pressing, not by address'
+      : 'which has no URL of its own to come back to';
 
     const emitType = (submit) => {
       if (typedHere) return;
@@ -310,7 +317,11 @@ export function planTour(opts = {}) {
         weight: 44 - i,
       }, { matchByText: false });
       if (!typed) return;
-      const last = [...out].reverse().find((b) => b.action === 'click');
+      // The press before it on this screen, or else the beat that ARRIVES here.
+      // Chaining only to a press left a prompt typed on a tab nothing opened:
+      // a 1:00 cut of Cofiswarm dropped the 📊 Live Statistics arrival, kept
+      // 83-ask, and it waited 30s for a search box on the wrong tab.
+      const last = [...out].reverse().find((b) => b.action === 'click') || arrival;
       if (last) typed.needs = last.id;
       out.push(typed);
       typedHere = true;
@@ -400,13 +411,49 @@ export function planTour(opts = {}) {
         // Nothing to go back to: a screen reached by pressing through a flow
         // has no URL of its own. Same answer the link path gives — press the
         // first, and name the rest rather than filming beats that can only fail.
-        if (returnBetween && index > 0 && !screen.url) {
+        if (returnBetween && index > 0 && !reloadable) {
           notes.push(`not pressed: "${button.text || button.selector}" is anchored to `
             + `${screen.name}, and "${list[0].text || list[0].selector}" may have left it — `
-            + 'which has no URL of its own to come back to');
+            + unreachable);
+          continue;
+        }
+        // A control inside a menu the explorer left open. The probe saw it; the
+        // capture will not, unless something opens the menu first — and a
+        // `-back-` reload just before it closes every menu on the page. The
+        // lookup reads the RAW probe: an opener pressed on an earlier screen is
+        // dropped from `fresh`, and still has to be pressed again here.
+        const gate = openerFor(button, probe?.buttons || [], { refuse: opts.refuse, kind: opts.kind });
+        if (gate.refused) {
+          notes.push(gate.refused);
           continue;
         }
         k += 1;
+        if (gate.opener) {
+          const open = anchored(gate.opener, {
+            id: `${n}-open-${k}`,
+            chapter: screen.name || 'Do something',
+            caption: gate.opener.text || 'Open the menu.',
+            action: 'click',
+            // Open, never toggle: if the app restored the menu open, a press
+            // would close it on the one control the next beat needs.
+            ensureExpanded: true,
+            hold: 1,
+            position: 'bottom',
+            // Plumbing, like a `-back-` reload: the press after it is the shot.
+            narration: false,
+            // Above the press it exists for; `needs` says the same thing to fit.
+            weight: 46 - i - k,
+          });
+          if (!open) {
+            notes.push(`not pressed: "${button.text || button.selector}" is behind a menu `
+              + 'whose opener has no selector to aim at');
+            continue;
+          }
+          open.label = gate.opener.text || open.selector;
+          if (from) open.needs = from;
+          out.push(open);
+          from = open.id;
+        }
         const click = anchored(button, {
           id: k === 1 ? `${n}-do` : `${n}-do-${k}`,
           chapter: screen.name || 'Do something',
@@ -433,7 +480,7 @@ export function planTour(opts = {}) {
           ...(AGENT_WORK.test(bareLabel(button.text || ''))
             ? { timeout: AGENT_RESULT_TIMEOUT } : {}),
         }));
-        if (returnBetween && screen.url && index < list.length - 1) from = emitReturn();
+        if (returnBetween && reloadable && index < list.length - 1) from = emitReturn();
       }
     };
 
@@ -486,6 +533,9 @@ export function planTour(opts = {}) {
           hold: 2,
           position: 'top',
           weight: 40 - i,
+          // Same reason as the type beat: 83-read scrolled a region on a tab
+          // that fit had stopped opening.
+          ...(arrival ? { needs: arrival.id } : {}),
         });
       }
     }
@@ -520,14 +570,14 @@ export function planTour(opts = {}) {
       // Nothing to go back to. A screen reached by pressing through a flow has
       // no URL of its own, and a reload would land somewhere else entirely, so
       // the honest thing is to press the first one and say what that costs.
-      if (index > 0 && !screen.url) {
+      if (index > 0 && !reloadable) {
         notes.push(`not pressed: "${button.text || button.selector}" follows a link, and `
           + `"${leaving[0].text || leaving[0].selector}" already leaves ${screen.name} — `
-          + 'which has no URL of its own to come back to');
+          + unreachable);
         return;
       }
       emitClicks([button], { defer: false, arrivalId: returned || arrival?.id });
-      if (!screen.url) return;
+      if (!reloadable) return;
       returned = emitReturn();
     });
     return out;

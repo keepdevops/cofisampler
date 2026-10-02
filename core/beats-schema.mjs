@@ -130,6 +130,7 @@ export const ACTIONS = {
     appearTimeout: secs('how long to wait for the control to render (default 5)'),
     glideMs: num('cursor travel time in milliseconds'),
     optional: bool('skip instead of failing when the control is not on this screen'),
+    ensureExpanded: bool('a menu opener: press only if aria-expanded is not already "true"'),
   },
   hover: {
     selector: { ...sel('what to hover'), required: true },
