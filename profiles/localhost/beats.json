@@ -26,7 +26,7 @@
       "position": "center",
       "weight": 100,
       "pinned": true,
-      "narration": "Cofiswarm: a local multi-agent AI coding environment. No cloud, no API keys."
+      "narration": "Cofiswarm is your local multi-agent AI workbench."
     },
     {
       "id": "10-see-0",
@@ -38,7 +38,7 @@
       "weight": 50,
       "selector": "header.cf-header",
       "highlight": "header.cf-header",
-      "narration": "Choose Coordinator defines how your agents collaborate."
+      "narration": "Choose how your agents collaborate."
     },
     {
       "id": "20-to-1-1",
@@ -51,7 +51,7 @@
       "hold": 1.6,
       "position": "bottom",
       "weight": 46,
-      "narration": "Select Orchestrator to manage agent collaboration."
+      "narration": "Pick the Orchestrator to manage your agents."
     },
     {
       "id": "20-to-1-2",
@@ -79,7 +79,7 @@
       "position": "bottom",
       "weight": 47,
       "needs": "20-to-1-2",
-      "narration": "Link database to architect to streamline system design."
+      "narration": "Connect the database to the architect."
     },
     {
       "id": "81-do",
@@ -93,7 +93,7 @@
       "text": "✎ Edit",
       "label": "✎ Edit",
       "needs": "20-to-1-2",
-      "narration": "Edit agent settings to adjust memory usage and optimize."
+      "narration": "Edit agent settings to reduce memory usage."
     },
     {
       "id": "81-result",
@@ -119,7 +119,7 @@
       "position": "top",
       "weight": 39,
       "needs": "20-to-1-2",
-      "narration": "Review all settings, agents, and configurations."
+      "narration": "Review the full configuration and relationships."
     },
     {
       "id": "30-to-2",
@@ -132,7 +132,7 @@
       "hold": 2.5,
       "position": "bottom",
       "weight": 40,
-      "narration": "Switch to the Workspace Prompt to interact."
+      "narration": "Switch to the workspace prompt."
     },
     {
       "id": "82-do",
@@ -173,7 +173,7 @@
       "weight": 42,
       "selector": "input.cf-input",
       "needs": "82-do",
-      "narration": "Type a prompt to test the swarm's response."
+      "narration": "Enter a prompt for the swarm."
     },
     {
       "id": "82-asked",
@@ -198,7 +198,8 @@
       "label": "💬 Session",
       "hold": 1.6,
       "position": "bottom",
-      "weight": 34
+      "weight": 34,
+      "narration": "Review session details."
     },
     {
       "id": "40-to-3-2",
@@ -226,7 +227,7 @@
       "weight": 41,
       "selector": "[aria-label=\"Search agents\"]",
       "needs": "40-to-3-2",
-      "narration": "Enter a new prompt to engage the swarm."
+      "narration": "Type a new prompt to test the agents."
     },
     {
       "id": "83-asked",
@@ -252,7 +253,7 @@
       "position": "top",
       "weight": 37,
       "needs": "40-to-3-2",
-      "narration": "Review all interactions and statistics."
+      "narration": "Explore everything the workspace provides."
     },
     {
       "id": "83-do",
@@ -292,7 +293,7 @@
       "text": "⏹ Shutdown Agent Swarm",
       "label": "⏹ Shutdown Agent Swarm",
       "needs": "40-to-3-2",
-      "narration": "Shutdown the agent swarm when done."
+      "narration": "Shut down the agent swarm."
     },
     {
       "id": "83-result-2",
