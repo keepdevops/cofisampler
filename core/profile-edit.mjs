@@ -460,3 +460,36 @@ export function addPresenterTake(source, { clip } = {}) {
   ].join(eol);
   return { source: source.slice(0, close) + block + source.slice(close) };
 }
+
+/**
+ * The narration block exactly as written — `{ … }`, comments and all — or null.
+ *
+ * For scaffold, which rewrites a whole profile on `--force` and used to drop a
+ * hand-written `style` brief with it. Copied verbatim rather than re-read as
+ * values, because a block may legitimately hold what no literal reader can
+ * reproduce: `'a ' + 'b'`, `process.env.X`, a comment explaining a choice.
+ * Null when there is no object block, or it is unterminated — narrationBlock
+ * does not guess where a block ends, and neither does its caller.
+ *
+ * @param {string} source
+ * @returns {string|null}
+ */
+export function narrationSource(source) {
+  const src = String(source || '');
+  const block = narrationBlock(src, commentSpans(src));
+  return block ? src.slice(block.start, block.end) : null;
+}
+
+/**
+ * `source` with its narration block replaced by `block`, or null when there is
+ * no object block to replace. Position by brace depth, like everything here.
+ *
+ * @param {string} source
+ * @param {string} block
+ * @returns {string|null}
+ */
+export function replaceNarrationSource(source, block) {
+  const src = String(source || '');
+  const at = narrationBlock(src, commentSpans(src));
+  return at ? src.slice(0, at.start) + block + src.slice(at.end) : null;
+}

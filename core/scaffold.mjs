@@ -11,7 +11,8 @@
  * nothing to hang it on.
  */
 
-import { writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { narrationSource, replaceNarrationSource } from './profile-edit.mjs';
+import { writeFileSync, mkdirSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { shedCut } from './shed.mjs';
 import { fingerprint } from './fingerprint.mjs';
@@ -455,10 +456,30 @@ export function scaffoldProfile(opts) {
   const ready = probe.ready || 'body';
   const { beats, notes } = opts.proposal || proposeBeats(probe, name);
 
+  // How the video SOUNDS is the person's, not the tour's. A --force re-tour
+  // used to write the stock narration block over a hand-written one, and a
+  // `style` brief had to be pasted back after every tour. Carried verbatim
+  // (core/profile-edit.mjs:narrationSource) unless the caller chose a voice
+  // just now — Connect's picker is a fresh decision. The replaced file is kept
+  // as profile.mjs.bak either way, so nothing a person wrote is only in memory.
+  const choseNow = opts.narration && Object.keys(opts.narration).length > 0;
+  let kept = null;
+  if (force && existsSync(profilePath)) {
+    const old = readFileSync(profilePath, 'utf8');
+    writeFileSync(`${profilePath}.bak`, old);
+    if (!choseNow && /\bnarration\s*:/.test(old)) {
+      kept = narrationSource(old);
+      log(kept
+        ? '\u2713 kept the narration block from the profile it replaced'
+        : '  \u26a0 could not read the narration block in the profile it replaced — '
+          + 'wrote the stock one; your settings are in profile.mjs.bak');
+    }
+  }
+
   mkdirSync(dir, { recursive: true });
-  writeFileSync(profilePath,
-    profileSource(name, probe.url, ready, themeTokens, fingerprint(probe), opts.driver || {},
-      opts.kind || 'own-app', opts.narration || {}));
+  const generated = profileSource(name, probe.url, ready, themeTokens, fingerprint(probe), opts.driver || {},
+    opts.kind || 'own-app', opts.narration || {});
+  writeFileSync(profilePath, (kept && replaceNarrationSource(generated, kept)) || generated);
   writeFileSync(beatsPath, `${JSON.stringify({
     $comment: `Scaffolded by cofisample init from ${probe.url}. Edit captions and timings here.`,
     // title/tagline are what the preview player calls this app. Seeded from the
