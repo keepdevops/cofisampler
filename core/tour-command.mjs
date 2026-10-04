@@ -247,37 +247,28 @@ function reportFit(out, log) {
   for (const n of out.notes) log(`  · ${n}`);
 }
 
+/** --refuse, parsed once: the walk and the planner must see the same list. */
+export function parseRefuse(flags = {}) {
+  return flags.refuse
+    ? String(flags.refuse).split(',').map((x) => x.trim()).filter(Boolean) : [];
+}
+
 /**
- * Tour an application and scaffold a profile for the video.
+ * Walk the application once: the half of a tour that needs it running.
  *
- * @param opts { flags, log, scaffold } — scaffold is injected so cli.mjs owns
- *        the writing and this stays testable without a filesystem.
- * @returns { beats, notes, screens, seconds }
+ * @param opts { flags, log, learnedOpts }
+ * @returns { name, kind, refuse, screens, skipped, tail, lessons, help }
  */
-export async function tourCommand(opts = {}) {
+export async function walkTour(opts = {}) {
   const log = opts.log || ((m) => process.stdout.write(`${m}\n`));
   const flags = opts.flags || {};
-  // A mistyped --tone fails now, not after a two-minute walk.
-  const style = styleFor({}, flags.tone);
-  // No writer means no dialogue at all, and heuristic writes the same lines
-  // under every tone — either way the pitch would vanish without a word.
-  if (flags.tone && (!flags.writer || flags.writer === 'heuristic')) {
-    throw new Error(`tour: --tone ${flags.tone} needs a model to write in it — add --writer cloud `
-      + '(with COFISAMPLE_LLM_URL / --llm-url, or an API key), or drop --tone');
-  }
   const name = tourName(flags);
-  const target = parseTarget(flags.target);
-
-  const refuse = flags.refuse
-    ? String(flags.refuse).split(',').map((x) => x.trim()).filter(Boolean) : [];
-  // ONE policy, built once and threaded. --refuse used to be parsed twice here —
-  // once for the walk and again inside the planTour call below — so a change to
-  // one parse silently did not reach the other half of the tour.
+  // ONE policy, built once and threaded — see parseRefuse.
+  const refuse = parseRefuse(flags);
   const kind = flags['third-party'] ? 'third-party' : 'own-app';
   if (kind === 'third-party') {
     log('  · third-party: pressing only what provably changes the view');
   }
-
   log(`▸ touring "${name}" at ${flags.url || `the running ${flags.driver} app`}`);
   const budget = walkBudget(flags);
   if (flags.target) {
@@ -291,6 +282,22 @@ export async function tourCommand(opts = {}) {
     learnedOpts: opts.learnedOpts,
   });
   for (const s of skipped) log(`  · skipped ${s}`);
+  return { name, kind, refuse, screens, skipped, tail, lessons, help };
+}
+
+/**
+ * Plan, fit and write a video from a walk: the half of a tour that does not
+ * need the app running, so it can run many times over one walk.
+ *
+ * @param walk  what walkTour returns, or the same shape loaded from disk
+ * @param opts  { flags, log, learnedOpts }
+ */
+export async function cutTour(walk, opts = {}) {
+  const log = opts.log || ((m) => process.stdout.write(`${m}\n`));
+  const flags = opts.flags || {};
+  const { name, kind, refuse, screens, skipped, tail, lessons, help } = walk;
+  const style = styleFor({}, flags.tone);
+  const target = parseTarget(flags.target);
 
   const home0 = screens[0].digest || {};
   const productTitle = home0.brand
@@ -396,6 +403,30 @@ export async function tourCommand(opts = {}) {
       capabilities: Object.values(recall(name, opts.learnedOpts || {}, () => {}).store.capabilities || {}),
     }),
   };
+}
+
+/**
+ * Tour an application and scaffold a profile for the video.
+ *
+ * @param opts { flags, log, learnedOpts }
+ * @returns what cutTour returns
+ */
+export async function tourCommand(opts = {}) {
+  const flags = opts.flags || {};
+  // Everything that can be refused is refused BEFORE the walk, in the order it
+  // always was: a mistyped --tone, a tone with no model, a missing --url/--name,
+  // an unreadable --target — none of them should cost a two-minute walk.
+  styleFor({}, flags.tone);
+  // No writer means no dialogue at all, and heuristic writes the same lines
+  // under every tone — either way the pitch would vanish without a word.
+  if (flags.tone && (!flags.writer || flags.writer === 'heuristic')) {
+    throw new Error(`tour: --tone ${flags.tone} needs a model to write in it — add --writer cloud `
+      + '(with COFISAMPLE_LLM_URL / --llm-url, or an API key), or drop --tone');
+  }
+  tourName(flags);
+  parseTarget(flags.target);
+  const walk = await walkTour(opts);
+  return cutTour(walk, opts);
 }
 
 /**

@@ -98,3 +98,39 @@ test('--name wins, and a URL alone names the tour after its host', () => {
   assert.equal(tourName({ name: 'calc', driver: 'ax' }), 'calc');
   assert.equal(tourName({ url: 'http://my.app.local:3000/x' }), 'my-app-local');
 });
+
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { cutTour, parseRefuse } from './tour-command.mjs';
+
+const probeOf = (name) => ({
+  ready: '#root', landmarks: [{ selector: 'main', tag: 'main', text: name }],
+  buttons: [], inputs: [], scrollables: [], copy: { title: name },
+});
+const WALK = {
+  name: 'demo', kind: 'own-app', refuse: [], skipped: [], tail: [], lessons: [], help: null,
+  screens: [
+    { name: 'Home', kind: 'home', url: 'http://app.test/', probe: probeOf('Home'), digest: { title: 'Demo' } },
+    { name: 'Reports', kind: 'goto', url: 'http://app.test/reports', steps: [], probe: probeOf('Reports'), digest: { title: 'Reports' } },
+  ],
+};
+
+test('cutTour plans a video from a saved walk, with no browser', async () => {
+  // The half of a tour that does not need the app running. --films calls it
+  // once per film on one walk; --from-map calls it on a walk from disk.
+  const out = await cutTour(WALK, {
+    flags: { url: 'http://app.test/' }, log: () => {},
+    learnedOpts: { dir: mkdtempSync(join(tmpdir(), 'cut-')) },
+  });
+  assert.equal(out.name, 'demo');
+  assert.equal(out.beats[0].id, '01-open');
+  assert.equal(out.beats.at(-1).id, '99-outro');
+  assert.ok(out.beats.some((b) => b.chapter === 'Reports'), 'Reports is filmed');
+  assert.equal(typeof out.analysis, 'string');
+});
+
+test('--refuse is parsed once, trimmed, empties dropped', () => {
+  assert.deepEqual(parseRefuse({ refuse: ' Reindex all, ,Delete ' }), ['Reindex all', 'Delete']);
+  assert.deepEqual(parseRefuse({}), []);
+});
