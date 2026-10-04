@@ -56,7 +56,8 @@ import { startServer } from './core/server.mjs';
 import { captureLogin } from './core/login.mjs';
 import { doctor } from './core/doctor.mjs';
 import { parseArgs } from './core/args.mjs';
-import { saveGenerated, markAllGenerated } from './core/script/generated.mjs';
+import { saveGenerated, markAllGenerated, loadGenerated, recordGenerated, keepHandEdits } from './core/script/generated.mjs';
+import { filmsCommand } from './core/films-command.mjs';
 import { COMMAND_NAMES, RENDER_FORWARD, usage, commandHelp } from './core/flags.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -325,57 +326,96 @@ async function main() {
   }
 
   if (command === 'tour') {
+    // The profile one tour or one film is written to. Shared so a film is
+    // exactly the profile a plain tour would write — driver block, generated
+    // dialogue hashes, analysis.md, registration — plus, when re-cutting over
+    // an existing film, the person's dialogue edits kept and beats.json.bak.
+    const scaffoldTour = (out, dir, profileName, { keepEdits = false } = {}) => {
+      let beats = out.beats;
+      let generated = markAllGenerated(out.beats);
+      const beatsPath = join(dir, 'beats.json');
+      if (keepEdits && existsSync(beatsPath)) {
+        const raw = readFileSync(beatsPath, 'utf8');
+        writeFileSync(`${beatsPath}.bak`, raw);
+        const parsed = JSON.parse(raw);
+        const before = Array.isArray(parsed) ? parsed : (parsed.beats || []);
+        const prev = loadGenerated(dir);
+        const kept = keepHandEdits(before, out.beats, prev);
+        beats = kept.beats;
+        generated = recordGenerated(prev || {}, before, beats);
+        for (const k of kept.kept) log(`  · kept your edit: ${k}`);
+      }
+      const scaffolded = scaffoldProfile({
+        dir,
+        name: profileName,
+        title: out.title,
+        probe: out.screens[0].probe,
+        proposal: { beats, notes: out.notes },
+        pacing: out.pacing,
+        themeTokens: flags['theme-tokens'] || null,
+        force: !!flags.force,
+        log,
+        kind: flags['third-party'] ? 'third-party' : 'own-app',
+        // The tour scaffolded nothing about its driver until 2026-08-11, so a
+        // native profile came out with no driver block, `capture` fell back to the
+        // browser, and every ax:/imgui: beat failed separately with nothing saying
+        // why. resolveDriver is the one place that decides which driver a name
+        // means, so it decides here too.
+        driver: driverSpec(
+          resolveDriver(flags.driver, { bundleId: flags['bundle-id'], pid: flags.pid, port: flags['bridge-port'] }),
+          flags,
+          { port: flags['bridge-port'] }),
+      });
+      // Every line of a fresh tour is a writer's. Recorded now so a later
+      // `script --from-take` can tell them from the ones a person edits next.
+      saveGenerated(scaffolded.dir, generated);
+
+      if (out.dialogueLines?.length) {
+        rememberDialogue(out.name, out.dialogueLines, { digest: out.dialogueDigest });
+      }
+
+      // The written read, beside the video it describes. Never fatal: the profile
+      // and beats are the primary artifacts and a failed write of the secondary
+      // one must not lose a completed walk — but loud, because a silent absence
+      // reads as "this site had nothing to say".
+      try {
+        const analysisPath = join(scaffolded.dir, 'dist', 'analysis.md');
+        mkdirSync(dirname(analysisPath), { recursive: true });
+        writeFileSync(analysisPath, out.analysis);
+        log(`\u2713 wrote ${analysisPath}`);
+      } catch (err) {
+        log(`  \u26a0 could not write the analysis: ${err.message}`);
+      }
+      const entry = addApp(scaffolded.dir, profileName);
+      log(`✓ registered "${entry.name}" — ${entry.dir}`);
+      return scaffolded.dir;
+    };
+
+    // Several films from one walk — see core/films-command.mjs.
+    if (flags.films) {
+      const base = flags.dir ? resolve(flags.dir) : join(HERE, 'profiles');
+      const res = await filmsCommand({
+        flags, log,
+        dirFor: (app, film) => join(base, `${app}-${film}`),
+        mapPath: (app) => join(base, `${app}.map.json`),
+        scaffold: (out, film, dir) => scaffoldTour(out, dir, `${out.name}-${film}`, { keepEdits: !!flags.force }),
+      });
+      log('');
+      for (const r of res.results) {
+        log('dir' in r ? `  ✓ ${r.film}: cofisample build --profile ${r.dir}` : `  · ${r.film}: skipped — ${r.skipped}`);
+      }
+      return;
+    }
+
     const out = await tourCommand({ flags, log });
-    const dir = resolve(flags.dir || join(HERE, 'profiles', out.name));
     // The tour already probed every screen; scaffold writes the profile around
     // the beats it planned rather than proposing its own from one screen.
-    const scaffolded = scaffoldProfile({
-      dir,
-      name: out.name,
-      title: out.title,
-      probe: out.screens[0].probe,
-      proposal: { beats: out.beats, notes: out.notes },
-      pacing: out.pacing,
-      themeTokens: flags['theme-tokens'] || null,
-      force: !!flags.force,
-      log,
-      kind: flags['third-party'] ? 'third-party' : 'own-app',
-      // The tour scaffolded nothing about its driver until 2026-08-11, so a
-      // native profile came out with no driver block, `capture` fell back to the
-      // browser, and every ax:/imgui: beat failed separately with nothing saying
-      // why. resolveDriver is the one place that decides which driver a name
-      // means, so it decides here too.
-      driver: driverSpec(
-        resolveDriver(flags.driver, { bundleId: flags['bundle-id'], pid: flags.pid, port: flags['bridge-port'] }),
-        flags,
-        { port: flags['bridge-port'] }),
-    });
-    // Every line of a fresh tour is a writer's. Recorded now so a later
-    // `script --from-take` can tell them from the ones a person edits next.
-    saveGenerated(scaffolded.dir, markAllGenerated(out.beats));
-
-    if (out.dialogueLines?.length) {
-      rememberDialogue(out.name, out.dialogueLines, { digest: out.dialogueDigest });
-    }
-
-    // The written read, beside the video it describes. Never fatal: the profile
-    // and beats are the primary artifacts and a failed write of the secondary
-    // one must not lose a completed walk — but loud, because a silent absence
-    // reads as "this site had nothing to say".
-    try {
-      const analysisPath = join(scaffolded.dir, 'dist', 'analysis.md');
-      mkdirSync(dirname(analysisPath), { recursive: true });
-      writeFileSync(analysisPath, out.analysis);
-      log(`\u2713 wrote ${analysisPath}`);
-    } catch (err) {
-      log(`  \u26a0 could not write the analysis: ${err.message}`);
-    }
-    const entry = addApp(scaffolded.dir, out.name);
-    log(`✓ registered "${entry.name}" — ${entry.dir}`);
+    const dir = resolve(flags.dir || join(HERE, 'profiles', out.name));
+    const made = scaffoldTour(out, dir, out.name);
     log('');
     log('  next:');
-    log(`    cofisample doctor --profile ${scaffolded.dir}`);
-    log(`    cofisample build  --profile ${scaffolded.dir}`);
+    log(`    cofisample doctor --profile ${made}`);
+    log(`    cofisample build  --profile ${made}`);
     return;
   }
 
