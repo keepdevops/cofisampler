@@ -16,7 +16,7 @@ export const WALK_VERSION = 1;
 
 /**
  * @param {string} path
- * @param {{ screens: any[], skipped?: string[], tail?: any[], lessons?: any[], help?: any }} walk
+ * @param {{ screens: any[], skipped?: string[], tail?: any[], lessons?: any[], help?: any, refuse?: string[] }} walk
  * @param {{ app: string, url?: string|null, driver?: string, kind: string, exploredAt: string }} meta
  */
 export function saveWalk(path, walk, meta) {
@@ -33,6 +33,9 @@ export function saveWalk(path, walk, meta) {
       tail: walk.tail || [],
       lessons: walk.lessons || [],
       help: walk.help ?? null,
+      // What the person refused when they walked. A re-cut that dropped it
+      // could plan a press on the very control they held back.
+      refuse: walk.refuse || [],
     },
   };
   mkdirSync(dirname(path), { recursive: true });

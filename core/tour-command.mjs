@@ -415,6 +415,11 @@ export async function cutTour(walk, opts = {}) {
  */
 export async function tourCommand(opts = {}) {
   const flags = opts.flags || {};
+  // Only `tour --films` reads these. Without it they would be silently ignored
+  // — and --from-map would walk the live app it was meant to replace.
+  if (flags['from-map'] || flags.aim) {
+    throw new Error('tour: --from-map and --aim only work with --films — add --films <list>');
+  }
   // Everything that can be refused is refused BEFORE the walk, in the order it
   // always was: a mistyped --tone, a tone with no model, a missing --url/--name,
   // an unreadable --target — none of them should cost a two-minute walk.

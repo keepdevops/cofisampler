@@ -134,3 +134,11 @@ test('--refuse is parsed once, trimmed, empties dropped', () => {
   assert.deepEqual(parseRefuse({ refuse: ' Reindex all, ,Delete ' }), ['Reindex all', 'Delete']);
   assert.deepEqual(parseRefuse({}), []);
 });
+
+test('--from-map and --aim are refused without --films, not silently ignored', async () => {
+  const { tourCommand } = await import('./tour-command.mjs');
+  await assert.rejects(tourCommand({ flags: { url: 'http://app.test/', 'from-map': 'x.json' }, log: () => {} }),
+    /--from-map and --aim only work with --films/);
+  await assert.rejects(tourCommand({ flags: { url: 'http://app.test/', aim: 'Reports' }, log: () => {} }),
+    /--from-map and --aim only work with --films/);
+});

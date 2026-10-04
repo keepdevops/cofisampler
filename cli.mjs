@@ -330,7 +330,13 @@ async function main() {
     // exactly the profile a plain tour would write — driver block, generated
     // dialogue hashes, analysis.md, registration — plus, when re-cutting over
     // an existing film, the person's dialogue edits kept and beats.json.bak.
-    const scaffoldTour = (out, dir, profileName, { keepEdits = false } = {}) => {
+    // `kind` and `driverName` default to this run's flags; a film re-cut from a
+    // saved walk passes the WALK's, so its profile is what was actually walked.
+    const scaffoldTour = (out, dir, profileName, {
+      keepEdits = false,
+      kind = flags['third-party'] ? 'third-party' : 'own-app',
+      driverName = flags.driver,
+    } = {}) => {
       let beats = out.beats;
       let generated = markAllGenerated(out.beats);
       const beatsPath = join(dir, 'beats.json');
@@ -355,14 +361,14 @@ async function main() {
         themeTokens: flags['theme-tokens'] || null,
         force: !!flags.force,
         log,
-        kind: flags['third-party'] ? 'third-party' : 'own-app',
+        kind,
         // The tour scaffolded nothing about its driver until 2026-08-11, so a
         // native profile came out with no driver block, `capture` fell back to the
         // browser, and every ax:/imgui: beat failed separately with nothing saying
         // why. resolveDriver is the one place that decides which driver a name
         // means, so it decides here too.
         driver: driverSpec(
-          resolveDriver(flags.driver, { bundleId: flags['bundle-id'], pid: flags.pid, port: flags['bridge-port'] }),
+          resolveDriver(driverName, { bundleId: flags['bundle-id'], pid: flags.pid, port: flags['bridge-port'] }),
           flags,
           { port: flags['bridge-port'] }),
       });
@@ -398,12 +404,18 @@ async function main() {
         flags, log,
         dirFor: (app, film) => join(base, `${app}-${film}`),
         mapPath: (app) => join(base, `${app}.map.json`),
-        scaffold: (out, film, dir) => scaffoldTour(out, dir, `${out.name}-${film}`, { keepEdits: !!flags.force }),
+        scaffold: (out, film, dir, meta) => scaffoldTour(out, dir, `${out.name}-${film}`, {
+          keepEdits: !!flags.force, kind: meta.kind, driverName: meta.driver ?? flags.driver,
+        }),
       });
       log('');
       for (const r of res.results) {
-        log('dir' in r ? `  ✓ ${r.film}: cofisample build --profile ${r.dir}` : `  · ${r.film}: skipped — ${r.skipped}`);
+        if ('dir' in r) log(`  ✓ ${r.film}: cofisample build --profile ${r.dir}`);
+        else if ('failed' in r) log(`  ✗ ${r.film}: failed — ${r.failed}`);
+        else log(`  · ${r.film}: skipped — ${r.skipped}`);
       }
+      // A film that failed is a failed run, even when the others were written.
+      if (res.results.some((r) => 'failed' in r)) process.exitCode = 1;
       return;
     }
 

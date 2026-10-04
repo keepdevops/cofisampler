@@ -15,6 +15,8 @@ import { saveWalk, loadWalk } from './walk-file.mjs';
 import { FILMS, filmNames, filmFlags, selectScreens } from './films.mjs';
 import { resolveWriter } from './script/index.mjs';
 import { llmConfigFrom } from './llm/config.mjs';
+import { styleFor } from './script/tones.mjs';
+import { parseTarget } from './duration.mjs';
 
 /**
  * A walk that feeds several films goes deeper than one hero video's: the flow
@@ -56,7 +58,9 @@ function modelWrites(flags, log) {
  * @param {object} [opts.learnedOpts]
  * @param {(app: string, film: string) => string} opts.dirFor
  * @param {(app: string) => string} opts.mapPath
- * @param {(out: any, film: string, dir: string) => string|Promise<string>} opts.scaffold
+ * @param {(out: any, film: string, dir: string, meta: { kind: string, driver: string|null, refuse: string[] }) => string|Promise<string>} opts.scaffold
+ *        `meta` is the WALK's kind, driver and refuse list — a re-cut's
+ *        profile must be what was walked, not what this run's flags say.
  */
 export async function filmsCommand(opts) {
   const log = opts.log || ((m) => process.stdout.write(`${m}\n`));
@@ -68,15 +72,35 @@ export async function filmsCommand(opts) {
   if (flags.aim && !names.some((n) => FILMS[n].select !== 'all')) {
     throw new Error('--aim re-targets spotlight or howto — add one of them to --films');
   }
+  // The same refusals plain `tour` makes before walking: a misspelt tone, an
+  // unreadable target.
+  styleFor({}, flags.tone);
+  parseTarget(flags.target);
   const toneable = modelWrites(flags, log);
   if (flags.tone && !toneable) {
     throw new Error(`tour: --tone ${flags.tone} needs a model to write in it — add --writer cloud `
       + '(with COFISAMPLE_LLM_URL / --llm-url, or an API key), or drop --tone');
   }
-  const doc = flags['from-map'] ? loadWalk(resolve(String(flags['from-map'])), { driver: flags.driver }) : null;
+  const mapFile = flags['from-map'] ? resolve(String(flags['from-map'])) : null;
+  const doc = mapFile ? loadWalk(mapFile, { driver: flags.driver }) : null;
+  if (doc && flags['third-party'] && doc.kind !== 'third-party') {
+    throw new Error(`--from-map: ${mapFile} was walked as ${doc.kind} — drop --third-party, or walk again with it`);
+  }
+  // A typed --aim that matches nothing is a mistake, not an empty film: say so
+  // before cutting anything, while the walk is already in hand.
+  if (doc && flags.aim) {
+    for (const n of names) {
+      if (FILMS[n].select === 'all') continue;
+      const picked = selectScreens(n, doc.walk.screens, flags.aim);
+      if ('refused' in picked) throw new Error(`--aim: ${picked.refused}`);
+    }
+  }
   const app = flags.name || doc?.app || tourName(flags);
   if (!flags.force) {
-    const clash = names.map((n) => opts.dirFor(app, n)).filter((d) => existsSync(join(d, 'profile.mjs')));
+    // profile.mjs OR beats.json: scaffoldProfile refuses on either, and finding
+    // that out after a walk costs minutes.
+    const clash = names.map((n) => opts.dirFor(app, n))
+      .filter((d) => existsSync(join(d, 'profile.mjs')) || existsSync(join(d, 'beats.json')));
     if (clash.length) {
       throw new Error(`tour --films: these profiles already exist: ${clash.join(', ')} — pass --force to re-cut `
         + '(hand-edited dialogue is kept), or choose another --name');
@@ -84,36 +108,59 @@ export async function filmsCommand(opts) {
   }
 
   let walk;
+  let mapPath;
+  let driver;
   if (doc) {
-    walk = { name: app, kind: doc.kind, refuse: parseRefuse(flags), ...doc.walk };
+    // The walk's refusals AND this run's — a re-cut may hold back more, never less.
+    const refuse = [...new Set([...(doc.walk.refuse || []), ...parseRefuse(flags)])];
+    walk = { ...doc.walk, name: app, kind: doc.kind, refuse };
+    mapPath = mapFile;
+    driver = doc.driver;
     log(`▸ cutting from ${flags['from-map']} — ${walk.screens.length} screen(s), walked ${doc.exploredAt}`);
   } else {
     walk = await walkTour({ flags: deeperFlags(flags), log, learnedOpts: opts.learnedOpts });
-    const path = opts.mapPath(walk.name);
-    saveWalk(path, walk, {
-      app: walk.name, url: flags.url ?? null,
-      driver: flags.driver && flags.driver !== 'auto' ? String(flags.driver) : 'cdp',
+    mapPath = opts.mapPath(walk.name);
+    driver = flags.driver && flags.driver !== 'auto' ? String(flags.driver) : null;
+    saveWalk(mapPath, walk, {
+      app: walk.name, url: flags.url ?? null, driver: driver || 'cdp',
       kind: walk.kind, exploredAt: new Date().toISOString(),
     });
-    log(`✓ wrote ${path}`);
+    log(`✓ wrote ${mapPath}`);
   }
+  const meta = { kind: walk.kind, driver, refuse: walk.refuse };
 
-  /** @type {Array<{ film: string, dir: string } | { film: string, skipped: string }>} */
+  /** @type {Array<{ film: string, dir: string } | { film: string, skipped: string } | { film: string, failed: string }>} */
   const results = [];
   for (const film of names) {
     const aim = FILMS[film].select === 'all' ? null : (flags.aim || null);
     const picked = selectScreens(film, walk.screens, aim);
     if ('refused' in picked) {
-      log(`  · ${film}: skipped — ${picked.refused}`);
-      results.push({ film, skipped: picked.refused });
+      // A film the walk cannot fill is a fact about the app; a typed --aim
+      // that matched nothing is the person's mistake, and fails the run.
+      if (aim) {
+        log(`  ✗ ${film}: failed — --aim: ${picked.refused}`);
+        results.push({ film, failed: `--aim: ${picked.refused}` });
+      } else {
+        log(`  · ${film}: skipped — ${picked.refused}`);
+        results.push({ film, skipped: picked.refused });
+      }
       continue;
     }
     const { flags: cutFlags, notes } = filmFlags(film, flags, toneable);
     log(`▸ ${film}: ${picked.screens.length} screen(s)`);
-    const out = await cutTour({ ...walk, screens: picked.screens }, { flags: cutFlags, log, learnedOpts: opts.learnedOpts });
-    out.notes.push(...notes);
-    const dir = await opts.scaffold(out, film, opts.dirFor(walk.name, film));
-    results.push({ film, dir });
+    try {
+      const out = await cutTour({ ...walk, screens: picked.screens }, { flags: cutFlags, log, learnedOpts: opts.learnedOpts });
+      out.notes.push(...notes);
+      const dir = await opts.scaffold(out, film, opts.dirFor(walk.name, film), meta);
+      results.push({ film, dir });
+    } catch (err) {
+      // One film failing must not lose the others — the walk is saved, so
+      // this one can be re-cut alone, without walking again.
+      const msg = String(/** @type {Error} */ (err).message || err).split('\n')[0];
+      log(`  ✗ ${film}: failed — ${msg}. Re-cut it without walking again: `
+        + `cofisample tour --from-map ${mapPath} --films ${film} --force`);
+      results.push({ film, failed: msg });
+    }
   }
   return { name: walk.name, results };
 }
