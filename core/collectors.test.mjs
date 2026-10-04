@@ -906,7 +906,7 @@ test('every module on the policy path is opted in to type checking', () => {
     // policy. Typecheck is what caught a variable stranded by that split.
     'explore-breadth.mjs', 'explore-target.mjs',
     // The saved walk, and the films cut from it.
-    'walk-file.mjs',
+    'walk-file.mjs', 'films.mjs',
   ];
   for (const file of OPTED_IN) {
     assert.match(
