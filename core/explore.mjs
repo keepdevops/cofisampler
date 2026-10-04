@@ -63,11 +63,48 @@ async function readNav(page, navOpts = {}) {
   );
 }
 
-/** One navigation target, deduped across home and per-screen rescans. */
-function targetKey(t) {
+/**
+ * One navigation target, deduped across home and per-screen rescans.
+ *
+ * The selector is part of the key. Keyed on kind + text alone, "Edit" on a
+ * later screen WAS the "Edit" from home, and was never offered — no skip line,
+ * so nothing said a screen had gone unvisited. A control seen again from
+ * another screen still dedupes, because its proven-unique selector is the same.
+ */
+export function targetKey(t) {
   if (t?.kind === 'goto') return `goto:${t.href}`;
-  if (t?.kind === 'option') return `option:${t.selector}:${t.text}`;
-  return `${t?.kind}:${t?.text}`;
+  return `${t?.kind}:${t?.selector ?? ''}:${t?.text}`;
+}
+
+/**
+ * The breadth pass's work list: what is left is kept sorted, what was taken is
+ * kept in order.
+ *
+ * Two lists, because one did not work. The queue used to be walked by an index
+ * and re-sorted WHOLE on every offer, so a target found on a screen sorted in
+ * front of the cursor: [A, B] → visit A → offer C → [C, A, B] with the cursor
+ * at 1. A was visited twice and C never. Nothing in `npm test` runs that loop,
+ * which is why it lasted.
+ */
+export function targetQueue() {
+  /** @type {{ t: any, rank: number }[]} */
+  const pending = [];
+  /** @type {{ t: any, rank: number }[]} */
+  const taken = [];
+  return {
+    /** @param {{ t: any, rank: number }[]} entries */
+    offer(entries) {
+      pending.push(...entries);
+      pending.sort(preferDirected);
+    },
+    next() {
+      const e = pending.shift();
+      if (e) taken.push(e);
+      return e;
+    },
+    tried: () => [...taken],
+    get size() { return pending.length; },
+  };
 }
 
 /**
@@ -303,24 +340,40 @@ export async function exploreApp(url, opts = {}) {
       else log('  · --read-help: this app exposes no Help, Docs or About link');
     }
 
+    // What this walk found out about individual controls, in the shape
+    // learned.mjs folds. The browser path already DECIDED all three of these —
+    // it reports them in `skipped` — it just threw the judgement away, so a
+    // second tour of the same app walked into the same dead control.
+    const lessons = [];
+
     // A named route runs first and unconditionally: it is the one thing the
     // person running this has actually told us about their application.
     if (opts.route?.length) {
       const routed = await walkRoute(page, opts.route, { settleMs, refuse, kind, seen, log });
       screens.push(...routed.found);
       tail = routed.tail;
-      if (opts.routeOnly) return { screens, skipped, tail, help };
+      if (opts.routeOnly) return { screens, skipped, tail, lessons, help };
       try {
         await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20000 });
         await page.waitForTimeout(settleMs);
-      } catch { return { screens, skipped }; }
+      } catch (err) {
+        // The route's screens and its closing press are already in hand, and
+        // are the part the operator asked for. Keep them — this used to return
+        // without `tail`, which dropped the route's "Launch" from the video
+        // without a word — and say why discovery never ran.
+        const why = String(err?.message || err).split('\n')[0];
+        log(`  ⚠ could not return to ${url} after the route (${why}) — no further discovery`);
+        skipped.push(`discovery after --path — could not return to ${url} (${why})`);
+        return { screens, skipped, tail, lessons, help };
+      }
     }
 
     const targetKeys = new Set();
-    const queue = [];
+    const queue = targetQueue();
 
     const offerTargets = (raw, { fromHere = false } = {}) => {
       const visited = screens.map((s) => s.name);
+      const entries = [];
       for (const t of raw) {
         const key = targetKey(t);
         if (targetKeys.has(key)) continue;
@@ -336,32 +389,25 @@ export async function exploreApp(url, opts = {}) {
         }
         targetKeys.add(key);
         const boost = flowRankBoost(opts.knowledge, visited, t.text);
-        queue.push({
+        entries.push({
           t: fromHere ? { ...t, fromHere: true } : t,
           rank: j.rank - boost,
         });
       }
-      queue.sort(preferDirected);
+      queue.offer(entries);
     };
 
     const navOpts = { allCards: !!opts.exploreAllCards };
     offerTargets(await readNav(page, navOpts));
     offerTargets(optionTargets(home));
-    log(`  ${queue.length} place(s) to look, ${skipped.length} skipped`);
+    log(`  ${queue.size} place(s) to look, ${skipped.length} skipped`);
 
     // Tracked by what the walk DID, not by the address bar — see needsHome().
     // collectNav ran on the front door just above, so this is true here.
     let atHome = true;
 
-    // What this walk found out about individual controls, in the shape
-    // learned.mjs folds. The browser path already DECIDED all three of these —
-    // it reports them in `skipped` — it just threw the judgement away, so a
-    // second tour of the same app walked into the same dead control.
-    const lessons = [];
-
-    let qi = 0;
-    while (qi < queue.length) {
-      const { t } = queue[qi++];
+    for (let entry = queue.next(); entry; entry = queue.next()) {
+      const { t } = entry;
       if (screens.length >= maxScreens) {
         skipped.push(`${t.text} — stopped at --max-screens ${maxScreens}`);
         continue;
@@ -430,7 +476,11 @@ export async function exploreApp(url, opts = {}) {
       if (t.kind === 'card' && signature(await probePage(page, {
         ...opts, url: page.url(), settleMs: 0, log: () => {},
       })) === beforeSig && page.url() === beforeUrl) {
-        const advanced = await pressAdvance(page, settleMs);
+        // The policy is not optional here. Without it isAdvance skips its
+        // third-party check, and on a site we do not own "Continue" or "Get
+        // started" is the front door of a signup funnel — followForward passed
+        // it all along; this call did not.
+        const advanced = await pressAdvance(page, settleMs, refuse, [], { refuse, kind });
         if (advanced) {
           steps.push(advanced);
           log(`  · ${t.text} only selects — advanced with "${advanced.text}"`);
@@ -474,11 +524,11 @@ export async function exploreApp(url, opts = {}) {
       lessonsInto(lessons, { label: t.text, selector: t.selector, outcome: 'ok' });
       log(`  + ${t.kind === 'tab' ? 'tab' : 'screen'}: ${t.text}`);
 
-      const before = queue.length;
-      offerTargets(await readNav(page, navOpts), { fromHere: true, viaSteps: arrived.steps });
-      offerTargets(optionTargets(probe), { fromHere: true, viaSteps: arrived.steps });
-      if (queue.length > before) {
-        log(`  · ${queue.length - before} more place(s) from ${arrived.name}`);
+      const before = queue.size;
+      offerTargets(await readNav(page, navOpts), { fromHere: true });
+      offerTargets(optionTargets(probe), { fromHere: true });
+      if (queue.size > before) {
+        log(`  · ${queue.size - before} more place(s) from ${arrived.name}`);
       }
 
       // Then keep going forward from here rather than straight back to the
@@ -514,7 +564,7 @@ export async function exploreApp(url, opts = {}) {
         // Everything the pattern pass already pressed. Without this the model
         // spends its whole budget re-suggesting controls that have been tried,
         // and every one comes back "led somewhere already toured".
-        tried: queue.map(({ t: x }) => x.text).filter(Boolean),
+        tried: queue.tried().map(({ t: x }) => x.text).filter(Boolean),
         refuse,
         kind,
         settleMs,

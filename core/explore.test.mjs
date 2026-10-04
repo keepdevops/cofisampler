@@ -1,7 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { signature, screenName, needsHome, preferDirected, skipSiblingPicker } from './explore.mjs';
+import { signature, screenName, needsHome, preferDirected, skipSiblingPicker, targetKey, targetQueue } from './explore.mjs';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { judgeTarget, isAdvance, isPlaceName, pickExclusiveMember, pickAdvance, isCardCopy } from './explore-nav.mjs';
 
 /**
@@ -539,4 +542,97 @@ test('the blast radius: only the --path walker passes refuse into that slot', ()
   // --refuse naming the same label, which is contradictory input rather than an
   // ordinary run. That is why this is pinned rather than fixed here.
   assert.equal(pickAdvance([{ text: 'Save' }], [], { kind: 'third-party' }), null);
+});
+
+// ── the queue the breadth pass walks ───────────────────────────────────────
+
+const at = (text, extra = {}) => ({ t: { kind: 'card', text, selector: `#${text}`, ...extra }, rank: 1 });
+
+test('a target found on a screen is tried, not lost behind ones already tried', () => {
+  // The queue was walked by index and re-sorted WHOLE on every offer, so a
+  // fromHere target sorted in front of the cursor: [A, B] → visit A → offer C
+  // → [C, A, B] with the cursor at 1, which visited A twice and never C.
+  const q = targetQueue();
+  q.offer([at('A'), at('B', { rank: 2 })]);
+  assert.equal(q.next().t.text, 'A');
+  q.offer([{ ...at('C'), t: { ...at('C').t, fromHere: true } }]);
+  const order = [];
+  for (let e = q.next(); e; e = q.next()) order.push(e.t.text);
+  assert.deepEqual(order, ['C', 'B']);
+  assert.deepEqual(q.tried().map((e) => e.t.text), ['A', 'C', 'B']);
+});
+
+test('the queue still orders what is left: directed exits first, then rank', () => {
+  const q = targetQueue();
+  q.offer([{ ...at('far'), rank: 9 }, { ...at('near'), rank: 1 }]);
+  q.offer([{ ...at('here'), rank: 5, t: { ...at('here').t, fromHere: true } }]);
+  assert.deepEqual([q.next(), q.next(), q.next()].map((e) => e.t.text), ['here', 'near', 'far']);
+  assert.equal(q.next(), undefined);
+});
+
+// ── which targets count as the same one ────────────────────────────────────
+
+test('the same label on two different controls is two targets', () => {
+  // Keyed on kind + text alone, "Edit" on a later screen was the "Edit" from
+  // home, and was never offered — silently, with no skip line to explain it.
+  assert.notEqual(
+    targetKey({ kind: 'card', text: 'Edit', selector: '#home-edit' }),
+    targetKey({ kind: 'card', text: 'Edit', selector: '#cards-edit' }),
+  );
+});
+
+test('one control seen from two screens is still one target', () => {
+  const sidebar = { kind: 'forward', text: 'Reports', selector: 'nav button.reports' };
+  assert.equal(targetKey(sidebar), targetKey({ ...sidebar }));
+  assert.equal(targetKey({ kind: 'goto', text: 'Docs', href: '/a' }),
+    targetKey({ kind: 'goto', text: 'Documentation', href: '/a' }));
+});
+
+// ── the press policy reaches every forward press ───────────────────────────
+
+const coreDir = dirname(fileURLToPath(import.meta.url));
+const callsOf = (src, fn) => {
+  const out = [];
+  const re = new RegExp(`(?<!function )\\b${fn}\\(`, 'g');
+  for (let m = re.exec(src); m; m = re.exec(src)) {
+    let depth = 0;
+    let args = 1;
+    for (let i = m.index + m[0].length - 1; i < src.length; i += 1) {
+      const c = src[i];
+      if ('([{'.includes(c)) depth += 1;
+      else if (')]}'.includes(c)) { depth -= 1; if (depth === 0) break; }
+      else if (c === ',' && depth === 1) args += 1;
+    }
+    out.push(args);
+  }
+  return out;
+};
+
+test('every pressAdvance call passes the press policy', () => {
+  // Without it isAdvance skips its third-party check, and "Continue" / "Get
+  // started" in a stranger's signup funnel is pressed without the allowlist.
+  // explore.mjs's select-then-advance call was the one that left it off.
+  const files = readdirSync(coreDir).filter((f) => f.endsWith('.mjs') && !f.endsWith('.test.mjs'));
+  let seen = 0;
+  for (const f of files) {
+    for (const args of callsOf(readFileSync(join(coreDir, f), 'utf8'), 'pressAdvance')) {
+      seen += 1;
+      assert.equal(args, 5, `${f}: pressAdvance called with ${args} argument(s) — the policy is the 5th`);
+    }
+  }
+  assert.ok(seen >= 2, 'expected the explore.mjs and explore-walk.mjs calls');
+});
+
+test('every return from exploreApp carries tail, lessons and help', () => {
+  // An early return after --path dropped all three, so the route's closing
+  // press ("Launch") left the video without a word.
+  const src = readFileSync(join(coreDir, 'explore.mjs'), 'utf8');
+  const body = src.slice(src.indexOf('export async function exploreApp'));
+  const returns = body.match(/return \{[^}]*\}/g) || [];
+  assert.ok(returns.length >= 2);
+  for (const r of returns) {
+    for (const key of ['screens', 'skipped', 'tail', 'lessons', 'help']) {
+      assert.ok(new RegExp(`\\b${key}\\b`).test(r), `${r} is missing ${key}`);
+    }
+  }
 });
