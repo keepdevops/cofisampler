@@ -395,6 +395,29 @@ test('a toolbar sharing btn class is not a card; a title plus a blurb is', () =>
   assert.equal(isCardCopy('Orchestrator\nCentral manager that decomposes goals and delegates.'), true);
 });
 
+test('a listing card is a title plus any detail — a price is enough for a link', () => {
+  // A link grid needed the button grid's 12-character blurb, and a listing's
+  // detail line is a price: "$425,000" is 8. Every listing on a listings site
+  // failed the test, so the site toured as one screen and skipped nothing.
+  assert.equal(isCardCopy('1234 Elm St\n$425,000', { link: true }), true);
+  // A button grid keeps the higher bar: that is what tells it from a toolbar.
+  assert.equal(isCardCopy('1234 Elm St\n$425,000'), false);
+  // A row of one-line links — a footer, a breadcrumb — is still not a grid.
+  assert.equal(isCardCopy('Privacy', { link: true }), false);
+  assert.equal(isCardCopy('Next step\n→', { link: true }), false);
+});
+
+test('the in-page card test and isCardCopy keep the same thresholds', () => {
+  // collectNav cannot import isCardCopy — it is serialised into the page — so
+  // it carries a copy. Pin both numbers so the copy cannot drift from the rule.
+  const src = readFileSync(join(coreDir, 'explore-nav.mjs'), 'utf8');
+  const exported = src.slice(src.indexOf('export function isCardCopy'), src.indexOf('export function isCardCopy') + 600);
+  const inPage = src.slice(src.indexOf('const cardCopy = '), src.indexOf('const cardCopy = ') + 600);
+  for (const body of [exported, inPage]) {
+    assert.match(body, /link \? 1 : 12/, 'both copies must read "link ? 1 : 12"');
+  }
+});
+
 test('a trailing arrow is the corridor; Save and Launch are work on this screen', () => {
   assert.equal(isAdvance('Configure Agents →'), true);
   assert.equal(isAdvance('Workspace Prompt →'), true);

@@ -43,12 +43,18 @@ const ADVANCE = /^(continue|next|proceed|configure|review|get started)\b|→\s*$
  * labels and is not a card grid. Treating it as one made "Workspace Prompt"
  * a card, so skipSiblingPicker dropped it after Orchestrator and pressForward
  * never saw a forward target.
+ *
+ * A LINK card needs only a title plus any detail. The 12-character blurb is
+ * what tells a button card from a toolbar; a link is a destination already,
+ * and a listing's detail line is a price — "$425,000" is 8 — so the button bar
+ * rejected every listing on a listings site. One-line link rows (a footer, a
+ * breadcrumb) still fail: they have no second line at all.
  */
-export function isCardCopy(innerText) {
+export function isCardCopy(innerText, { link = false } = {}) {
   const lines = String(innerText || '').split('\n').map((s) => s.trim()).filter(Boolean);
   if (lines.length < 2) return false;
   const rest = lines.slice(1).join(' ');
-  return rest.length >= 12 && !/^[→\-–—]+$/.test(rest);
+  return rest.length >= (link ? 1 : 12) && !/^[→\-–—]+$/.test(rest);
 }
 
 /**
@@ -273,7 +279,7 @@ export function collectNav(
   // filmed Orchestrator, then Hierarchical, then Router — the same screen three
   // times, one selection apart — and never reached the screen after the picker.
   // See pickExclusiveMember for that bug in full.
-  const grids = (nodes) => {
+  const grids = (nodes, { link = false } = {}) => {
     const groups = new Map();
     for (const el of nodes) {
       if (!visible(el)) continue;
@@ -290,12 +296,13 @@ export function collectNav(
     for (const [cls, members] of groups) {
       const labels = new Set(members.map((m) => m.text));
       if (members.length < 3 || labels.size !== members.length) continue;
-      // Same body as isCardCopy — this function cannot import it.
+      // Same body as isCardCopy — this function cannot import it. A test in
+      // core/explore.test.mjs pins the thresholds in both copies.
       const cardCopy = (el) => {
         const lines = (el.innerText || '').split('\n').map((s) => s.trim()).filter(Boolean);
         if (lines.length < 2) return false;
         const rest = lines.slice(1).join(' ');
-        return rest.length >= 12 && !/^[→\-–—]+$/.test(rest);
+        return rest.length >= (link ? 1 : 12) && !/^[→\-–—]+$/.test(rest);
       };
       if (!members.every((m) => cardCopy(m.el))) continue;
       const chosen = members.find((x) => {
@@ -337,7 +344,7 @@ export function collectNav(
   // that are not links.
   const linkGrids = /** @type {HTMLAnchorElement[]} */ (q('a[href]'))
     .filter((a) => !seen.has(a.href));   // already taken by the nav loop
-  for (const { cls, chosen, members } of grids(linkGrids)) {
+  for (const { cls, chosen, members } of grids(linkGrids, { link: true })) {
     for (const m of (ALL ? members : [chosen])) {
       if (seen.has(`card:${m.text}`) || seen.has(m.el.href)) continue;
       seen.add(`card:${m.text}`);
