@@ -153,3 +153,9 @@ test('what a lap paid does not count as having learned anything', () => {
   const { breakdown } = scoreLap({ screens: 4, refused: 2, captureFailures: 1 });
   assert.equal(progressOf(breakdown), 0);
 });
+
+test('a line over its word budget costs a point — films score their dialogue', () => {
+  const r = scoreLap({ screens: 2, tight: 3 });
+  assert.equal(r.score, 2 * 1 + 3 * -1);
+  assert.deepEqual(r.breakdown.find((b) => b.what === 'tight'), { what: 'tight', count: 3, each: -1, points: -3 });
+});

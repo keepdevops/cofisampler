@@ -59,6 +59,9 @@ export const POINTS = {
   modelPick: 3,
   effect: 2,
   echo: -1,
+  // A line longer than its beat's word budget: narrate speeds it up or it runs
+  // over the cut. Films score their dialogue with this and `echo`.
+  tight: -1,
 };
 
 /** The evidence fields, so a typo in a caller is a refusal and not a zero. */
@@ -76,6 +79,7 @@ export const FIELDS = {
   models: 'modelPick',
   effects: 'effect',
   echoes: 'echo',
+  tight: 'tight',
 };
 
 /** A count, or a message naming the field — never a coerced zero. */
