@@ -16,7 +16,7 @@
  */
 
 import { probePage } from './probe.mjs';
-import { signature, screenName } from './explore.mjs';
+import { signature, screenName } from './explore-screen.mjs';
 import { digestEvidence } from './evidence.mjs';
 import { chooseNext } from './navigate.mjs';
 import { optionControls, pickOption } from './explore-options.mjs';

@@ -30,7 +30,7 @@
 
 import { mayOperate } from '../refusals.mjs';
 import { digestEvidence } from '../evidence.mjs';
-import { screenName } from '../explore.mjs';
+import { screenName } from '../explore-screen.mjs';
 
 /** Two menu bar items, then their contents. Deeper is a settings dialog. */
 export const DEFAULT_MAX_DEPTH = 2;

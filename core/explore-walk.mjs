@@ -14,7 +14,7 @@
 import { pageHelpers } from './page-helpers.mjs';
 import { probePage } from './probe.mjs';
 import { digestEvidence } from './evidence.mjs';
-import { signature, screenName } from './explore.mjs';
+import { signature, screenName } from './explore-screen.mjs';
 import { isAdvance, isPlaceName, pickAdvance, isForbidden, collectNav } from './explore-nav.mjs';
 import { collectorArgs, assertComplete, operable } from './descriptor.mjs';
 // The forward pass operates controls, so it imports the refusal list like every

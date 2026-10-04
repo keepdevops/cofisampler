@@ -723,7 +723,9 @@ test('the deeper walk offers what it finds through readNav, and exploreApp liste
   const follow = walk.slice(walk.indexOf('export async function followForward'), walk.indexOf('export async function walkRoute'));
   assert.doesNotMatch(follow, /page\.evaluate\(collectNav/);
   assert.match(follow, /opts\.offerFrom\(/);
-  const explore = readFileSync(join(coreDir, 'explore.mjs'), 'utf8');
+  // The breadth loop moved to explore-breadth.mjs when explore.mjs was split.
+  const explore = readFileSync(join(coreDir, 'explore-breadth.mjs'), 'utf8');
+  assert.ok(explore.includes('await followForward(page, arrived'), 'followForward call not found');
   const call = explore.slice(explore.indexOf('await followForward(page, arrived'));
   assert.match(call.slice(0, 1200), /offerFrom/);
 });
