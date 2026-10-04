@@ -79,6 +79,31 @@ export function walkKindFor(flags = {}) {
 }
 
 /**
+ * What this tour's profile is called: --name, else the URL's host.
+ *
+ * --url is optional on purpose (a native app has none), so a bare
+ * `new URL(flags.url)` threw "Invalid URL" — naming neither the flag nor the
+ * command — for every native tour that forgot --name. Same guard `init` has.
+ */
+export function tourName(flags = {}) {
+  if (flags.name) return flags.name;
+  if (!flags.url) {
+    const kind = walkKindFor(flags);
+    if (kind === 'native') {
+      throw new Error(`tour: --name is required for the ${flags.driver} driver — it has no URL to take one from`);
+    }
+    throw new Error('tour: --url is required for the browser driver');
+  }
+  let host;
+  try {
+    host = new URL(flags.url).hostname;
+  } catch (err) {
+    throw new Error(`tour: --url "${flags.url}" is not a URL (${err.message})`, { cause: err });
+  }
+  return host.replace(/[^a-z0-9]+/gi, '-');
+}
+
+/**
  * Flags a recut / `agent --profile` needs that the web UI does not send.
  *
  * Re-cut posts --profile and --target. Capture already reads `spec.driver`;
@@ -234,7 +259,7 @@ export async function tourCommand(opts = {}) {
   const flags = opts.flags || {};
   // A mistyped --tone fails now, not after a two-minute walk.
   const style = styleFor({}, flags.tone);
-  const name = flags.name || new URL(flags.url).hostname.replace(/[^a-z0-9]+/gi, '-');
+  const name = tourName(flags);
   const target = parseTarget(flags.target);
 
   const refuse = flags.refuse
@@ -247,7 +272,7 @@ export async function tourCommand(opts = {}) {
     log('  · third-party: pressing only what provably changes the view');
   }
 
-  log(`▸ touring "${name}" at ${flags.url}`);
+  log(`▸ touring "${name}" at ${flags.url || `the running ${flags.driver} app`}`);
   const budget = walkBudget(flags);
   if (flags.target) {
     log(`  · ${clock(parseTarget(flags.target))} → up to ${budget.maxScreens} screen(s)`

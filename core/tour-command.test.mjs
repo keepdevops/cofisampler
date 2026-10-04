@@ -10,7 +10,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { walkKindFor, walkBudget, walkFlagsFromProfile } from './tour-command.mjs';
+import { walkKindFor, walkBudget, walkFlagsFromProfile, tourName } from './tour-command.mjs';
 import { DEFAULT_MAX_SCREENS } from './explore.mjs';
 
 test('a tour with no driver flag is a browser tour, as it always was', () => {
@@ -80,4 +80,21 @@ test('an unknown driver is refused by name, not silently toured as a browser', (
   // Falling back to cdp here would produce a video of the wrong application
   // from a typo, which is the failure this whole seam exists to prevent.
   assert.throws(() => walkKindFor({ url: 'http://x', driver: 'imgu' }), /imgu/);
+});
+
+test('a tour with neither --url nor --name names the missing flag, not "Invalid URL"', () => {
+  // `new URL(undefined)` threw a bare TypeError that named neither the flag nor
+  // the command — and --url is optional on purpose, so a native tour that
+  // forgot --name hit it every time.
+  assert.throws(() => tourName({}), /tour: --url is required for the browser driver/);
+  assert.throws(() => tourName({ driver: 'imgui' }), /tour: --name is required for the imgui driver/);
+});
+
+test('a malformed --url is refused naming the flag', () => {
+  assert.throws(() => tourName({ url: 'not a url' }), /tour: --url "not a url" is not a URL/);
+});
+
+test('--name wins, and a URL alone names the tour after its host', () => {
+  assert.equal(tourName({ name: 'calc', driver: 'ax' }), 'calc');
+  assert.equal(tourName({ url: 'http://my.app.local:3000/x' }), 'my-app-local');
 });
