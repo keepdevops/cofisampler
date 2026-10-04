@@ -75,3 +75,20 @@ test('the reload to where the clicks start outweighs the clicks', () => {
   assert.ok(clicks.every((c) => go.weight > c.weight), `goto ${go.weight} vs clicks ${clicks.map((c) => c.weight)}`);
   assert.match(go.id, /-back-/, 'the arrival read-back finds beats by -to-/-back-');
 });
+
+test('the first screen after the front door, if its clicks start elsewhere, reloads that page first', () => {
+  // No screen loads Setup before Step 2 — `tour --films howto` selects exactly
+  // this — and "nothing replayed yet" means the browser is on the FRONT DOOR,
+  // not on whatever page Step 2's clicks need. Read as "matches anything", it
+  // pressed "Next step" on the front door, and the how-to film failed to capture.
+  const { beats } = planTour({ screens: [home, step2], name: 'x', press: false });
+  assert.deepEqual(arrivalOf(beats, 'Step 2'), [['goto', SETUP], ['click', 'Next step']]);
+});
+
+test('after a tab switch the replay position is unknown, so nothing continues from it', () => {
+  // The tab branch marks the position unknown (null). Only "nothing replayed
+  // yet" means the front door; an unknown position must reload.
+  const tab = { name: 'Tab', kind: 'tab', url: HOME, selector: '#t', text: 'Tab', steps: [], probe: probe('Tab') };
+  const { beats } = planTour({ screens: [home, tab, step2], name: 'x', press: false });
+  assert.deepEqual(arrivalOf(beats, 'Step 2'), [['goto', SETUP], ['click', 'Next step']]);
+});
