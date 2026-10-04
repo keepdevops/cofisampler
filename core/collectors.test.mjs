@@ -908,7 +908,7 @@ test('every module on the policy path is opted in to type checking', () => {
     // The saved walk, and the films cut from it.
     'walk-file.mjs', 'films.mjs', 'films-command.mjs',
     // The films agent and its writing team.
-    'writing-team.mjs',
+    'writing-team.mjs', 'team-pass.mjs',
   ];
   for (const file of OPTED_IN) {
     assert.match(
