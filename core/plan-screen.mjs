@@ -117,7 +117,19 @@ export function screenBeats(screen, index, weight, opts) {
       // Trimming them anyway dropped the card click and left the video pressing
       // "Configure Agents" on a picker where nothing was picked — a button the
       // app quite correctly keeps disabled. Every branch replays in full.
-      const fresh = opts.sequential ? all.slice(opts.replayed ?? 0) : all;
+      //
+      // Where the clicks START is part of that. A screen reached by a link and
+      // then clicks — Setup, then "Next step" — records them from Setup
+      // (`stepsFrom`), and they mean nothing anywhere else: replayed from the
+      // front door, or picked up wherever the last screen left the browser,
+      // "Next step" lands on a page that does not have it. So continuing is
+      // only allowed when the replay so far started from the same place.
+      const origin = screen.stepsFrom && !sameUrl(screen.stepsFrom, opts.homeUrl)
+        ? screen.stepsFrom : null;
+      const startedHere = opts.replayedFrom === undefined
+        || sameUrl(opts.replayedFrom, origin || opts.homeUrl);
+      const continuing = opts.sequential && startedHere;
+      const fresh = continuing ? all.slice(opts.replayed ?? 0) : all;
       const steps = fresh.length ? fresh : all.slice(-1);
 
       // Back to the picker only when this screen branches off the front door.
@@ -130,7 +142,23 @@ export function screenBeats(screen, index, weight, opts) {
       // away every earlier beat's work. Measured on a real React app — a beat
       // had loaded a diagram, and each screen's back-goto reset the editor to
       // empty, so the node editor two beats later had no nodes to connect.
-      if (!opts.sequential && !sameUrlAsHome) {
+      if (origin && !continuing) {
+        // Always a reload when the clicks start somewhere else: they assume
+        // that page as it first loads, before anything on it was pressed.
+        out.push({
+          id: `${n}-back-${index}`,
+          chapter: screen.name,
+          caption: screen.name,
+          action: 'goto',
+          url: origin,
+          hold: 1.6,
+          position: 'bottom',
+          // Plumbing, like a press block's `-back-` reload.
+          narration: false,
+          // Above the clicks it exists for: fit drops the lightest first.
+          weight: weight + 3,
+        });
+      } else if (!origin && !continuing && !sameUrlAsHome) {
         out.push({
           id: `${n}-back-${index}`,
           chapter: screen.name,
@@ -143,6 +171,7 @@ export function screenBeats(screen, index, weight, opts) {
         });
       }
       opts.replayed = all.length;
+      opts.replayedFrom = origin || opts.homeUrl;
       steps.forEach((step, s) => {
         const id = steps.length > 1 ? `${n}-to-${index}-${s + 1}` : `${n}-to-${index}`;
         const pick = step.action === 'selectOption' || screen.kind === 'option';
@@ -167,6 +196,8 @@ export function screenBeats(screen, index, weight, opts) {
         });
       });
     } else if (screen.kind === 'tab') {
+      // A tab switch on whatever page is up: no longer a known replay point.
+      opts.replayedFrom = null;
       out.push({
         id: `${n}-to-${index}`,
         chapter: screen.name,
@@ -179,6 +210,10 @@ export function screenBeats(screen, index, weight, opts) {
         weight: weight + 2,
       });
     } else if (!sameUrlAsHome) {
+      // The browser is now on this page with nothing pressed: a screen whose
+      // clicks start HERE can continue from it without reloading.
+      opts.replayed = 0;
+      opts.replayedFrom = screen.url;
       out.push({
         id: `${n}-to-${index}`,
         chapter: screen.name,

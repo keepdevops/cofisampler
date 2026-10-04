@@ -157,7 +157,13 @@ export async function followForward(page, base, opts) {
   const { settleMs, refuse, seen, log, budget } = opts;
   const policy = { refuse: refuse || [], kind: opts.kind || 'own-app' };
   const found = [];
-  const steps = [...base.steps];
+  // Clicks counted from where base's route starts. Without a route, base's own
+  // steps from the front door, as before.
+  const start = opts.baseRoute || { from: null, steps: base.steps };
+  const steps = [...start.steps];
+  // Recorded on each screen when its clicks do not start at the front door;
+  // plan-screen.mjs loads it before replaying them.
+  const stepsFrom = start.from && start.from !== opts.homeUrl ? { stepsFrom: start.from } : {};
   let room = budget;
   // Names already in use, so a deeper screen under the same h1 is named for
   // the control that reached it — see screenName. A copy: this walk keeps
@@ -220,7 +226,7 @@ export async function followForward(page, base, opts) {
     // whole) and queues it with the route here. Only the clicks this walk added
     // are passed; the caller knows how it reached `base`.
     if (opts.offerFrom) {
-      await opts.offerFrom(probe, [...steps.slice(base.steps.length), step]);
+      await opts.offerFrom(probe, [...steps.slice(start.steps.length), step]);
     }
 
     steps.push(step);
@@ -233,6 +239,7 @@ export async function followForward(page, base, opts) {
       selector: step.selector,
       text: step.text,
       steps: [...steps],
+      ...stepsFrom,
       probe,
       digest: digestEvidence(probe),
     });

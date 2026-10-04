@@ -184,9 +184,10 @@ export async function walkBreadth(page, w) {
     // after it films the wrong screen: on a real React app that was 5 of 19
     // beats, all downstream of three such gotos. `tab` is excluded because
     // plan-screen has a tabTo branch that already returns to one properly.
-    const steps = t.via && t.kind !== 'goto' && t.via.from === url
-      // Found deeper, on a route from the front door: every click from there,
-      // which is what plan-screen.mjs replays — not just this one.
+    const steps = t.via && t.kind !== 'goto'
+      // Found deeper: every click from where its route starts, which is what
+      // plan-screen.mjs replays — not just this one. When that start is not
+      // the front door, `stepsFrom` below says where it is.
       ? [...t.via.steps, ownStep(t)]
       : t.kind === 'card' || t.kind === 'forward' || t.kind === 'option'
       ? [{
@@ -243,6 +244,7 @@ export async function walkBreadth(page, w) {
       selector: t.selector,
       text: t.text,
       steps,
+      ...(t.via && t.kind !== 'goto' && t.via.from !== url ? { stepsFrom: t.via.from } : {}),
       probe,
       digest: digestEvidence(probe),
       // Where it was pressed and what it changed — the comparison this loop
@@ -281,6 +283,11 @@ export async function walkBreadth(page, w) {
         // What a deeper screen offers — a tab strip, a History link — joins
         // the queue with the route to it. Without this, anything visible only
         // from a screen this walk reached was never queued at all.
+        // The route to `arrived`, so a deeper screen's clicks are recorded
+        // from where they really start — a link-reached page, or the front
+        // door through a tab — not from `arrived.steps` alone.
+        baseRoute: route,
+        homeUrl: url,
         offerFrom: async (deepProbe, forwardSteps) => {
           const via = { from: route.from, steps: [...route.steps, ...forwardSteps] };
           const was = queue.size;
