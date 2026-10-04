@@ -10,7 +10,7 @@
  */
 
 import { awaitBeat, AGENT_RESULT_TIMEOUT, pickerCardLabels } from './plan-controls.mjs';
-import { reloadReaches } from './plan-screen.mjs';
+import { reloadReaches } from './plan-arrival.mjs';
 import { openerFor } from './plan-disclosure.mjs';
 import { bareLabel, AGENT_WORK, isWorkSurface, isFormOpener, pickDialogLeave } from './refusals.mjs';
 import { pickTypeInput, sampleInput, willRepair, looksLikeCode } from './type-sample.mjs';
