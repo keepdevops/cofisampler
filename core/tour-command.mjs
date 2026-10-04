@@ -259,6 +259,12 @@ export async function tourCommand(opts = {}) {
   const flags = opts.flags || {};
   // A mistyped --tone fails now, not after a two-minute walk.
   const style = styleFor({}, flags.tone);
+  // No writer means no dialogue at all, and heuristic writes the same lines
+  // under every tone — either way the pitch would vanish without a word.
+  if (flags.tone && (!flags.writer || flags.writer === 'heuristic')) {
+    throw new Error(`tour: --tone ${flags.tone} needs a model to write in it — add --writer cloud `
+      + '(with COFISAMPLE_LLM_URL / --llm-url, or an API key), or drop --tone');
+  }
   const name = tourName(flags);
   const target = parseTarget(flags.target);
 
@@ -358,6 +364,7 @@ export async function tourCommand(opts = {}) {
         appHelp: help?.text || null,
         profileName: name,
         style,
+        tone: flags.tone,
         log,
       });
       beats = written.beats;

@@ -82,6 +82,7 @@ export async function scriptFromTake(opts = {}) {
     learnedDir,
     memoryRun: effects.run,
     style,
+    tone: flags.tone,
     overwrite: !!flags.overwrite,
   });
 
