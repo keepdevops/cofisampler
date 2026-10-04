@@ -112,8 +112,12 @@ export function arrivalBeats(screen, index, weight, opts, n) {
       // only allowed when the replay so far started from the same place.
       const origin = screen.stepsFrom && !sameUrl(screen.stepsFrom, opts.homeUrl)
         ? screen.stepsFrom : null;
-      const startedHere = opts.replayedFrom === undefined
-        || sameUrl(opts.replayedFrom, origin || opts.homeUrl);
+      // Nothing replayed yet (undefined) means the browser is on the FRONT
+      // DOOR — not "anywhere": read that way, a first screen whose clicks
+      // start on another page pressed them on the front door. `null` stays
+      // "unknown" (set after a tab switch) and never counts as a match.
+      const at = opts.replayedFrom === undefined ? opts.homeUrl : opts.replayedFrom;
+      const startedHere = sameUrl(at, origin || opts.homeUrl);
       const continuing = opts.sequential && startedHere;
       const fresh = continuing ? all.slice(opts.replayed ?? 0) : all;
       const steps = fresh.length ? fresh : all.slice(-1);

@@ -122,6 +122,8 @@ export async function followForward(page, base, opts) {
     found.push({
       name,
       kind: 'deep',
+      // Its parent, as breadth screens record theirs — films follow the chain.
+      from: base.name,
       url: page.url(),
       selector: step.selector,
       text: step.text,

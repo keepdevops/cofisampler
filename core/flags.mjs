@@ -301,6 +301,9 @@ export const COMMANDS = {
       path: { arg: 'A,B,C', doc: 'walk this exact route of control labels, in order' },
       'path-only': { type: 'boolean', doc: 'film only the --path route, skipping discovery' },
       force: { type: 'boolean', doc: 'overwrite an existing profile' },
+      films: { arg: 'A,B', doc: 'cut several films from one walk: hero, walkthrough, pitch, social, spotlight, howto, or all' },
+      'from-map': { arg: 'FILE', doc: 'cut --films from a saved walk (profiles/<app>.map.json) without the app running' },
+      aim: { arg: 'SCREEN', doc: 'with --films spotlight/howto: the screen to aim at (default: the busiest / longest route)' },
       settle: { type: 'number', arg: 'N', doc: 'seconds to let each screen render (default 1.5)' },
       // A site we do not own. Inverts the press policy to an allowlist and
       // relaxes startup/fingerprint, which assume an app you can boot.

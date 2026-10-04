@@ -110,7 +110,9 @@ export async function walkBreadth(page, w) {
       skipped.push(`${t.text} — stopped at --max-screens ${maxScreens}`);
       continue;
     }
-    if (skipSiblingPicker(t, screens)) {
+    // One card per picker grid makes a tight hero video; a walk that feeds
+    // several films asks for every card (spotlight and howto may aim at any).
+    if (!opts.allSiblings && skipSiblingPicker(t, screens)) {
       skipped.push(`${t.text} — one picker card is enough; going deeper instead`);
       continue;
     }

@@ -1,0 +1,16 @@
+<!doctype html><meta charset="utf-8"><title>Queue Fixture</title>
+<nav><a href="index.html">Home</a> · <a href="alpha.html">Alpha</a> · <a href="beta.html">Beta</a></nav><h1>Alpha</h1>
+<div role="tablist">
+ <button role="tab" aria-selected="true" data-p="ov">Overview</button>
+ <button role="tab" aria-selected="false" data-p="ds">Datasets</button>
+ <button role="tab" aria-selected="false" data-p="tr">Training</button>
+</div>
+<section id="ov"><h3>Cluster Health</h3><label><input type="checkbox"> alerts</label></section>
+<section id="ds" hidden><h3>Corpus Sources</h3><input type="text" value="a"><input type="text" value="b"></section>
+<section id="tr" hidden><h3>Optimiser</h3><input type="text" value="x"><label><input type="checkbox"> amp</label><label><input type="checkbox"> ck</label></section>
+<script>
+for (const b of document.querySelectorAll('[role=tab]')) b.onclick = () => {
+  for (const o of document.querySelectorAll('[role=tab]')) o.setAttribute('aria-selected', o === b);
+  for (const s of document.querySelectorAll('section')) s.hidden = s.id !== b.dataset.p;
+};
+</script>

@@ -153,6 +153,17 @@ export async function composeScript(opts = {}) {
   const llm = opts.llm || {};
   const writer = resolveWriter(opts.writer ?? 'auto', { llm });
   log(`▸ writer: ${writer.name}`);
+  // The offline writer has no voice to change. Without this, every --tone
+  // wrote the identical script and the tones looked broken; a run asked for a
+  // pitch must not quietly write in none.
+  if (writer.name === 'heuristic' && opts.tone) {
+    throw new Error(`script: --tone ${opts.tone} needs a model, and the writer here is heuristic, `
+      + 'which writes the same lines under every tone — pass --writer cloud with '
+      + 'COFISAMPLE_LLM_URL (or --llm-url) or an API key set');
+  }
+  if (writer.name === 'heuristic' && opts.style) {
+    log('  · narration.style is not used by the heuristic writer — pass --writer cloud to write in it');
+  }
 
   // Per-beat word budgets are how a length target reaches the DIALOGUE. Without
   // them a 30-second cut and a 2-minute cut of the same app carry identical
@@ -364,6 +375,7 @@ export async function scriptCommand(opts = {}) {
     profileName: profile.name,
     learnedDir,
     style,
+    tone: flags.tone,
   });
 
   if (out.changed === 0) {

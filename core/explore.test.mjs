@@ -739,3 +739,19 @@ test('one element collected as two kinds is one target', () => {
     targetKey({ kind: 'forward', selector: 'button[data-p="det"]', text: 'Details' }),
   );
 });
+
+test('a screen the forward walk reaches knows its parent, as breadth screens do', () => {
+  // films' spotlight follows the `from` chain; a deeper screen without one is
+  // cut off from the feature it belongs to.
+  const walk = readFileSync(join(coreDir, 'explore-walk.mjs'), 'utf8');
+  const deep = walk.slice(walk.indexOf("kind: 'deep'") - 200, walk.indexOf("kind: 'deep'") + 200);
+  assert.match(deep, /from: base\.name/);
+});
+
+test('every picker sibling is visited when the walk asks for it', () => {
+  const breadth = readFileSync(join(coreDir, 'explore-breadth.mjs'), 'utf8');
+  assert.match(breadth, /!opts\.allSiblings && skipSiblingPicker\(t, screens\)/);
+  const tour = readFileSync(join(coreDir, 'tour-command.mjs'), 'utf8');
+  const browser = tour.slice(tour.indexOf('function walkBrowser'));
+  assert.match(browser.slice(0, 3000), /allSiblings: !!flags\['all-siblings'\]/);
+});
