@@ -53,6 +53,7 @@ const TABS_PORT = 5172;      // fixtures/tabs.html — see nav() below
 const HELP_PORT = 5177;      // fixtures/help.html — see help() below
 const THIRDPARTY_PORT = 5178; // fixtures/thirdparty.html — see thirdparty() below
 const CSP_PORT = 5179;       // a header-sending server — see csp() below
+const FILMS_PORT = 5183;     // fixtures/origin — see films() below
 const PLAYER_PORT = 4173;
 const UI_PORT = 4180;
 
@@ -898,6 +899,54 @@ async function ui() {
 
 // ── main ─────────────────────────────────────────────────────────────────────
 
+/**
+ * One walk, every film, every film captured.
+ *
+ * `tour --films all` on fixtures/origin: a link, then clicks, then a tab two
+ * screens deep — the shape that broke replay before. Each film is captured for
+ * real; a film whose beats cannot be filmed is a red line here, not a broken
+ * video someone finds later. Then the saved walk is re-cut with --aim, which
+ * needs no browser for the cut itself.
+ */
+async function films() {
+  const url = `http://localhost:${FILMS_PORT}/origin/index.html`;
+  if (!await waitFor(url, 1)) {
+    bg('python3', ['-m', 'http.server', String(FILMS_PORT),
+      '--directory', join(SKILL_DIR, 'fixtures')], 'films-fixture');
+    if (!await waitFor(url)) { bad(`films fixture never answered on :${FILMS_PORT}`); return false; }
+  }
+  ok(`films fixture on :${FILMS_PORT}`);
+
+  const base = join(OUT, 'films');
+  rmSync(base, { recursive: true, force: true });
+  const made = hc(['tour', '--url', url, '--name', 'hc-films', '--dir', base,
+    '--films', 'all', '--writer', 'heuristic']);
+  if (made.code !== 0) { bad(`tour --films: ${made.out.trim().split('\n').pop()}`); return false; }
+
+  const mapPath = join(base, 'hc-films.map.json');
+  existsSync(mapPath) ? ok('the walk was saved') : bad(`no saved walk at ${mapPath}`);
+
+  for (const film of ['hero', 'walkthrough', 'pitch', 'social', 'spotlight', 'howto']) {
+    const dir = join(base, `hc-films-${film}`);
+    if (!existsSync(join(dir, 'beats.json'))) { bad(`${film}: no profile written`); continue; }
+    const cap = hc(['capture', '--profile', dir]);
+    let failures = [];
+    try {
+      failures = JSON.parse(readFileSync(join(dir, 'work', 'timeline.json'), 'utf8')).failures || [];
+    } catch (err) { failures = [`no timeline (${err.message})`]; }
+    cap.code === 0 && failures.length === 0
+      ? ok(`${film}: captured, no failed beats`)
+      : bad(`${film}: capture exit ${cap.code}, ${failures.length} failed — ${JSON.stringify(failures[0]).slice(0, 160)}`);
+  }
+
+  const recut = hc(['tour', '--from-map', mapPath, '--name', 'hc-films', '--dir', base,
+    '--films', 'spotlight', '--aim', 'History', '--force', '--writer', 'heuristic']);
+  recut.code === 0 && existsSync(join(base, 'hc-films-spotlight', 'beats.json.bak'))
+    ? ok('--from-map --aim re-cut spotlight, previous beats kept as .bak')
+    : bad(`re-cut: ${recut.out.trim().split('\n').pop()}`);
+  return failed === 0;
+}
+
 const [cmd = 'smoke', ...rest] = process.argv.slice(2);
 
 // A previous run that was killed before its `finally` may have left a server
@@ -915,12 +964,14 @@ try {
       await help();
       await thirdparty();
       await csp();
+      await films();
       break;
     case 'controls': await controls(); break;
     case 'nav': await nav(); break;
     case 'help': await help(); break;
     case 'thirdparty': await thirdparty(); break;
     case 'csp': await csp(); break;
+    case 'films': await films(); break;
     case 'serve-demo':
       await serveDemo();
       log('  (leave this running; ctrl-c to stop)');
