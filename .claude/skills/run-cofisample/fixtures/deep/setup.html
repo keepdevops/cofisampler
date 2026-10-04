@@ -1,0 +1,19 @@
+<!doctype html><meta charset="utf-8"><title>Hook Fixture</title>
+<h1>Setup</h1>
+<section id="s1"><h2>Step 1</h2><p>Choose your options, then continue.</p>
+  <button id="next" onclick="document.getElementById('s1').hidden=true;document.getElementById('s2').hidden=false">Next step →</button></section>
+<section id="s2" hidden><h2>Step 2</h2>
+  <nav><a href="history.html">History</a></nav>
+  <div role="tablist">
+    <button role="tab" aria-selected="true" data-p="sum">Summary</button>
+    <button role="tab" aria-selected="false" data-p="det">Details</button>
+  </div>
+  <div id="sum"><h3>Summary</h3><p>All good.</p></div>
+  <div id="det" hidden><h3>Details</h3><input type="text" value="a"><input type="text" value="b"><label><input type="checkbox"> verbose</label></div>
+</section>
+<script>
+for (const b of document.querySelectorAll('[role=tab]')) b.onclick = () => {
+  for (const o of document.querySelectorAll('[role=tab]')) o.setAttribute('aria-selected', o === b);
+  for (const id of ['sum','det']) document.getElementById(id).hidden = id !== b.dataset.p;
+};
+</script>

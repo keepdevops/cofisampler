@@ -1,0 +1,19 @@
+<!doctype html><meta charset="utf-8"><title>Origin Fixture</title>
+<main><h1>Setup</h1>
+<section id="s1"><h2>Step 1</h2><p>Choose your options, then continue to the next step.</p>
+  <button id="next" onclick="document.getElementById('s1').hidden=true;document.getElementById('s2').hidden=false">Next step →</button></section>
+<section id="s2" hidden><h2>Step 2</h2>
+  <nav><a href="history.html">History</a></nav>
+  <div role="tablist">
+    <button role="tab" id="q1" aria-selected="true" data-p="p1">Q1</button>
+    <button role="tab" id="q2" aria-selected="false" data-p="p2">Q2</button>
+  </div>
+  <div id="p1"><h3>First quarter</h3><p>Revenue held steady across every region.</p></div>
+  <div id="p2" hidden><h3>Second quarter</h3><p>Growth came from two new markets.</p><input type="text" value="EMEA"><label><input type="checkbox"> include forecasts</label></div>
+</section></main>
+<script>
+for (const b of document.querySelectorAll('[role=tab]')) b.onclick = () => {
+  for (const o of document.querySelectorAll('[role=tab]')) o.setAttribute('aria-selected', o === b);
+  for (const id of ['p1','p2']) document.getElementById(id).hidden = id !== b.dataset.p;
+};
+</script>
