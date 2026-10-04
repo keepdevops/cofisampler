@@ -228,6 +228,8 @@ function walkBrowser(flags, { refuse, kind, log, rotted, knowledge }) {
     // press planner, not corridors. This opts into following them too, for a
     // full inventory of the app rather than one hero-video path through it.
     exploreAllCards: !!flags['explore-all-cards'],
+    // Set by `tour --films` (not a user flag): visit every picker sibling.
+    allSiblings: !!flags['all-siblings'],
     // Go and read the app's own Help or Docs page for prose about the product.
     // Costs one page load before anything is filmed, so it is asked for.
     readHelp: !!flags['read-help'],
