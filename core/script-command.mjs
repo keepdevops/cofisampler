@@ -211,7 +211,10 @@ export async function composeScript(opts = {}) {
     llm,
     engine: opts.engine,
   };
-  const written = await writer.write({ ...ctx, plan });
+  // editOnly: the writing team's editor. The given lines ARE the draft; only
+  // the repair stages below run — tighten what is over budget, fill what is
+  // thin, rank, strip echoes. A second full draft would be a writer's job.
+  const written = opts.editOnly ? { lines: [] } : await writer.write({ ...ctx, plan });
   // Candidates leave before the whitelist and are checked by its own rules.
   const split = splitAlternatives(written, beats, opts.applyOptions);
   const merged = applyScript(beats, split.script, opts.applyOptions);

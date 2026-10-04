@@ -40,3 +40,23 @@ test('a tour with --tone and no model writer refuses before it walks anything', 
     );
   }
 });
+
+test('editOnly rewrites only what is over budget, and never drafts', async () => {
+  // The writing team's editor: it must not rewrite a whole script (that is a
+  // writer's job), only tighten the lines that do not fit.
+  const calls = [];
+  const editor = {
+    name: 'editor-spy',
+    write: async (ctx) => {
+      calls.push(ctx.retry ? 'retry' : 'draft');
+      return { lines: ctx.plan.map((p) => ({ id: p.id, narration: 'Cofi coordinates agents.' })) };
+    },
+  };
+  const long = { id: '01-open', action: 'hold', caption: 'Cofi',
+    narration: 'Cofi is a platform that defines how agents collaborate with each other on every task you have.' };
+  const out = await composeScript({
+    digest, beats: [long], writer: editor, editOnly: true, budgets: { '01-open': 5 }, log: () => {},
+  });
+  assert.deepEqual(calls, ['retry']);
+  assert.equal(out.beats[0].narration, 'Cofi coordinates agents.');
+});
