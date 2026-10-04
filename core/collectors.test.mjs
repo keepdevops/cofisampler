@@ -902,6 +902,9 @@ test('every module on the policy path is opted in to type checking', () => {
     'navigate.mjs', 'scaffold.mjs', 'type-sample.mjs',
     // Split out of the files above; the descriptor and policy code went with them.
     'explore-press.mjs', 'plan-pick.mjs', 'plan-press.mjs',
+    // The breadth loop and the per-target try judge targets and press under the
+    // policy. Typecheck is what caught a variable stranded by that split.
+    'explore-breadth.mjs', 'explore-target.mjs',
   ];
   for (const file of OPTED_IN) {
     assert.match(

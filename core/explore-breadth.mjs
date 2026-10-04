@@ -8,19 +8,13 @@
  * this queues what the front door offers and works through the queue.
  */
 
-import { probePage } from './probe.mjs';
-import { digestEvidence } from './evidence.mjs';
-import { diffDigests } from './effect.mjs';
 import { collectNav, judgeTarget } from './explore-nav.mjs';
 import { collectorArgs, assertComplete, describeControl } from './descriptor.mjs';
-import { optionTargets, pickOption } from './explore-options.mjs';
+import { optionTargets } from './explore-options.mjs';
 import { flowRankBoost } from './knowledge/flows.mjs';
-import { lessonsInto } from './learned-cycle.mjs';
 import { followForward } from './explore-walk.mjs';
-import { pressAdvance } from './explore-press.mjs';
-import { signature, screenName } from './explore-screen.mjs';
-import { targetKey, targetQueue, ownStep, routeTo, routeKey, needsReplay, replayRoute,
-  needsHome, skipSiblingPicker } from './explore-route.mjs';
+import { targetKey, targetQueue, routeKey, needsReplay, replayRoute, skipSiblingPicker } from './explore-route.mjs';
+import { tryTarget } from './explore-target.mjs';
 
 /**
  * Read the page's navigation targets, and prove the schema came back whole.
@@ -101,12 +95,14 @@ export async function walkBreadth(page, w) {
   offerTargets(optionTargets(home));
   log(`  ${queue.size} place(s) to look, ${skipped.length} skipped`);
 
-  // Tracked by what the walk DID, not by the address bar — see needsHome().
-  // collectNav ran on the front door just above, so this is true here.
-  let atHome = true;
-  // The route the page is known to be on, or null once anything may have
-  // moved it. Lets a target found on the screen just reached skip a replay.
-  let here = routeKey({ from: url, steps: [] });
+  // Where the page is, shared with tryTarget, which moves it:
+  //   atHome — tracked by what the walk DID, not by the address bar; see
+  //            needsHome(). collectNav ran on the front door just above, so
+  //            this starts true.
+  //   here   — the route the page is known to be on, or null once anything may
+  //            have moved it. Lets a target found on the screen just reached
+  //            skip a replay.
+  const pos = { atHome: true, here: routeKey({ from: url, steps: [] }) };
 
   for (let entry = queue.next(); entry; entry = queue.next()) {
     const { t } = entry;
@@ -122,145 +118,26 @@ export async function walkBreadth(page, w) {
     // Back to where this target was found, first and separately: a replay
     // that fails is the walk losing its place, not this control failing, so
     // it is reported as such and records no lesson against the control.
-    if (needsReplay(t, here)) {
+    if (needsReplay(t, pos.here)) {
       try {
         await replayRoute(page, t.via, settleMs);
-        here = routeKey(t.via);
-        atHome = false;
+        pos.here = routeKey(t.via);
+        pos.atHome = false;
       } catch (err) {
-        here = null;
+        pos.here = null;
         skipped.push(`${t.text} — could not get back to where it was found `
           + `(${String(err.message).split('\n')[0]})`);
         continue;
       }
     }
 
-    let beforeSig;
-    let beforeProbe;
-    let beforeUrl;
-    try {
-      // Go back BEFORE measuring. Measuring first would compare this target's
-      // result against a screen the walk was about to leave anyway, and every
-      // card would then look like it had changed something.
-      if (needsHome(t, { atHome })) {
-        await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20000 });
-        await page.waitForTimeout(settleMs);
-        atHome = true;
-        here = routeKey({ from: url, steps: [] });
-      }
-      // Where the page stood before this target was tried, so a control that
-      // did nothing can be reported as such rather than as a duplicate screen.
-      beforeProbe = await probePage(page, {
-        ...opts, url: page.url(), settleMs: 0, log: () => {},
-      });
-      beforeSig = signature(beforeProbe);
-      beforeUrl = page.url();
-
-      if (t.kind === 'goto') {
-        await page.goto(t.href, { waitUntil: 'domcontentloaded', timeout: 20000 });
-      } else if (t.kind === 'option') {
-        await pickOption(page, t);
-      } else {
-        await page.locator(t.selector).filter({ hasText: t.text }).first()
-          .click({ timeout: 8000 });
-      }
-      atHome = false;
-      here = null;
-      await page.waitForTimeout(settleMs);
-    } catch (err) {
-      here = null;
-      // One unreachable screen is not a reason to abandon the tour.
-      skipped.push(`${t.text} — could not open (${String(err.message).split('\n')[0]})`);
-      lessonsInto(lessons, { label: t.text, selector: t.selector, outcome: 'blocked' });
-      continue;
-    }
-
-    // Every click needed to GET here, so the video can retrace them. A card
-    // is one step; a card on a wizard is two.
-    //
-    // Recorded for anything reached by CLICKING, not just cards. A `forward`
-    // target — the button that moves an app on — used to record nothing, so
-    // plan-screen.mjs had no steps to replay and fell through to a `goto`. In
-    // a single-page application that reloads the front door, and every beat
-    // after it films the wrong screen: on a real React app that was 5 of 19
-    // beats, all downstream of three such gotos. `tab` is excluded because
-    // plan-screen has a tabTo branch that already returns to one properly.
-    const steps = t.via && t.kind !== 'goto'
-      // Found deeper: every click from where its route starts, which is what
-      // plan-screen.mjs replays — not just this one. When that start is not
-      // the front door, `stepsFrom` below says where it is.
-      ? [...t.via.steps, ownStep(t)]
-      : t.kind === 'card' || t.kind === 'forward' || t.kind === 'option'
-      ? [{
-        selector: t.selector,
-        text: t.text,
-        ...(t.kind === 'option' ? { action: 'selectOption', option: t.option || t.text } : {}),
-      }] : [];
-
-    // Select-then-advance: the card changed nothing, so look for the control
-    // that moves the wizard on before concluding this is a dead end.
-    let advanced = null;
-    if (t.kind === 'card' && signature(await probePage(page, {
-      ...opts, url: page.url(), settleMs: 0, log: () => {},
-    })) === beforeSig && page.url() === beforeUrl) {
-      // The policy is not optional here. Without it isAdvance skips its
-      // third-party check, and on a site we do not own "Continue" or "Get
-      // started" is the front door of a signup funnel — followForward passed
-      // it all along; this call did not.
-      advanced = await pressAdvance(page, settleMs, refuse, [], { refuse, kind });
-      if (advanced) {
-        steps.push(advanced);
-        log(`  · ${t.text} only selects — advanced with "${advanced.text}"`);
-      }
-    }
-
-    // How to get back here later — for the targets this screen offers, which
-    // are pressed only after the walk has gone elsewhere.
-    const route = routeTo(t, { homeUrl: url, arrivedUrl: page.url() });
-    if (advanced && route.steps.length) route.steps.push(advanced);
-
-    const probe = await probePage(page, { ...opts, url: page.url(), log: () => {} });
-    const sig = signature(probe);
-    if (seen.has(sig)) {
-      // Worth telling apart. "Nothing happened" means the control is not
-      // navigation at all — a selection in a wizard, or a screen the app
-      // could not render — and that is a fact about the app the person can
-      // act on. "Somewhere already toured" just means two routes, one screen.
-      const inert = sig === beforeSig && page.url() === beforeUrl;
-      skipped.push(inert
-        ? `${t.text} — pressing it changed nothing on the page`
-        : `${t.text} — the same screen as one already toured`);
-      // Only the first is a fact about the CONTROL. Reaching a screen another
-      // route already reached says nothing about this one, and recording it as
-      // inert would demote a perfectly good second way in.
-      if (inert) lessonsInto(lessons, { label: t.text, selector: t.selector, outcome: 'inert' });
-      continue;
-    }
-    seen.add(sig);
-
-    const arrived = {
-      name: screenName(probe, t, new Set(screens.map((s) => s.name))),
-      kind: t.kind,
-      url: page.url(),
-      selector: t.selector,
-      text: t.text,
-      steps,
-      ...(t.via && t.kind !== 'goto' && t.via.from !== url ? { stepsFrom: t.via.from } : {}),
-      probe,
-      digest: digestEvidence(probe),
-      // Where it was pressed and what it changed — the comparison this loop
-      // always made to classify the target, kept instead of discarded.
-      from: screens.find((s) => signature(s.probe) === beforeSig)?.name ?? null,
-      effect: diffDigests(digestEvidence(beforeProbe), digestEvidence(probe)),
-    };
-    screens.push(arrived);
-    here = routeKey(route);
-    lessonsInto(lessons, { label: t.text, selector: t.selector, outcome: 'ok' });
-    log(`  + ${t.kind === 'tab' ? 'tab' : 'screen'}: ${t.text}`);
+    const tried = await tryTarget(page, t, w, pos);
+    if (!tried) continue;
+    const { arrived, route } = tried;
 
     const before = queue.size;
     offerTargets(await readNav(page, navOpts), { fromHere: true, via: route });
-    offerTargets(optionTargets(probe), { fromHere: true, via: route });
+    offerTargets(optionTargets(arrived.probe), { fromHere: true, via: route });
     if (queue.size > before) {
       log(`  · ${queue.size - before} more place(s) from ${arrived.name}`);
     }
@@ -303,7 +180,7 @@ export async function walkBreadth(page, w) {
         engines: opts.engines,
       }));
       // The forward walk pressed things; the page is no longer `route`.
-      here = null;
+      pos.here = null;
     }
   }
 
