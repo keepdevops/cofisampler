@@ -1,208 +1,151 @@
-# Exploratory films: map an app once, scaffold many kinds of film from it
+# Exploratory films: walk once, cut many films
 
-**Status:** design, approved in conversation 2026-10-04 — this document is for review
-**Scope:** an architecture for exploring any supported application deeply into a
-reusable **app map**, and scaffolding **six kinds of film** from that map, each with
-its own selection, shape, length, aspect and tone.
+**Status:** design, minimal version approved in conversation 2026-10-04 — this document is for review
+**Scope:** one tour that walks an application once and scaffolds several kinds of
+film from that walk, each with its own selection, length, pacing and tone, by
+reusing the existing pipeline. Target: about 250 lines of new code.
 
-**Context:** today one `tour` explores *and* plans *one* hero video, and the walk is
-sized by that video's `--target`. The product goal is the opposite: exploration that
-is smart, deep and agnostic, feeding many films. This spec covers the whole system
-and fixes its build order; each numbered step in **Build order** gets its own
-implementation plan.
+**Context:** today `tour` walks *and* plans *one* hero video, and the walk is sized by
+that video's `--target`. The goal is a smart, deep, agnostic exploration feeding
+many films. An earlier draft of this spec designed a new map format, two new
+commands and an eight-step build; this version gets the same core outcome from what
+already exists, and lists everything it defers.
 
-## What was asked, and what is assumed
-
-**Said:** a smart, exploratory system that is agnostic across many types, finds many
-different views of an application, and scaffolds film recordings in different tones
-for different kinds of film.
-
-**Decided in conversation:**
+## Decisions taken
 
 | Question | Decision |
 |---|---|
-| Film types | **Hero, walkthrough, feature spotlight, social short, how-to clip, pitch** |
-| Application types | **Own web apps, public sites, macOS (`ax`), ImGui (`imgui`), non-English apps**; **mobile** and **CLI** as new drivers later |
-| What "smart" rests on | **Layers:** structure finds and safely operates everything; a model, when available (local first), ranks, groups and labels. Refusals stay in code. |
-| What a run produces | **All six films scaffolded automatically**, each re-aimable at a different feature or flow from the map |
-| Tones | **One tone per film by default; tone variants on request**, sharing one recording plan |
-| Architecture | **Map first, then films** (approach A of three) |
+| Film types | **hero, walkthrough, spotlight, social, howto, pitch** |
+| Application types | Whatever `tour` drives today (web, third-party web, `ax`, `imgui`); new drivers deferred |
+| Smart | Structure first, as today; `--llm-explore` remains the model layer |
+| What a run produces | All requested films scaffolded from one walk; any film re-aimable from the saved walk |
+| Tones | One tone per film preset; variants deferred |
+| Shape of the change | **A flag on `tour`, not new commands; a film type is a preset** |
 
-**Assumed:**
-- "Views" means distinct screens, states and paths through the application.
-- One exploration should feed every film; films never re-explore.
-- Success: point it at a supported application → a map of what the application can
-  do → six ready-to-record films, each a different kind, none of them invented.
-
-## Principles carried from the existing codebase
-
-- **The engine knows nothing app-specific.** Film types and exploration read
-  structure and the map; nothing in `core/` names an application.
-- **Stages hand off through files,** and every consumer checks that what it found
-  belongs to this run.
-- **The model proposes; code disposes.** `core/refusals.mjs` decides what may be
-  pressed, on every path, whatever a model suggests.
-- **Nothing invents a selector.** A film that cannot be filled from the map is
-  skipped with a named reason.
-- **Files stay near 300 lines** (the global rule); new modules are split by
-  responsibility from the start.
-
-## Architecture
+## How it works
 
 ```
-explore ──► profiles/<app>/map.json  (+ map.md)
-                 │
-films ──────────►├─► films/hero/          profile.mjs + beats.json   (a normal profile)
-                 ├─► films/walkthrough/
-                 ├─► films/spotlight/
-                 ├─► films/social/
-                 ├─► films/howto/
-                 └─► films/pitch/  (+ films/pitch-<tone>/ for variants)
-                                       │
-                         doctor / build / revoice  — unchanged, per film
+tour --url U --films hero,howto,pitch
+        │
+        ├── walk  (walkApp, once, deeper defaults) ──► profiles/<app>.map.json
+        │
+        └── cut × N  (plan → fit → write, per preset) ──► profiles/<app>-hero/
+                                                          profiles/<app>-howto/
+                                                          profiles/<app>-pitch/
+
+tour --from-map profiles/<app>.map.json --films spotlight --aim Reports   (no walk)
 ```
 
-`tour` keeps working exactly as today. `explore` and `films` are new commands; each
-film directory is an ordinary profile, so the existing pipeline needs no new modes.
+Each film directory is an ordinary profile — `doctor`, `build`, `revoice`, `script`
+work on it unchanged, and it is registered in the app registry as `<app>-<film>`.
+`tour` without `--films` behaves exactly as today.
 
-`profiles/<app>/` is an **app directory**, not a profile: it holds `map.json`,
-`map.md` and `films/`. If it already holds a `tour` profile (`profile.mjs`), `explore`
-refuses and names `--name` as the way out, rather than mixing the two layouts. Each
-film is registered in the app registry as its own profile, named `<app>-<film>`
-(e.g. `ledgerly-howto`), so `apps`, the web UI and `--profile` find it as today.
+### 1. The map is the walk, saved
 
-### 1. The app map — `profiles/<app>/map.json`
+`walkApp` already returns everything a film needs: `screens` (name, kind, url, route
+`steps` + `stepsFrom`, probe, digest, effect, `from`), `skipped`, `tail`, `lessons`,
+`help`. `--films` writes that object as JSON to `profiles/<app>.map.json`, with
+`{ version: 1, app, url, driver, kind, exploredAt }` alongside; `--from-map` reads it
+back instead of walking.
 
-| Section | Holds |
-|---|---|
-| `app` | name, kind (`own-app` / `third-party`), driver block, start point, detected language, explored-at, budget used, a **content hash** |
-| `screens[]` | stable id (from the screen fingerprint), name, URL, **route** `{ from, steps }` (the replay route introduced in `7a1e436` / `15702aa`), full control descriptors, content digest, effect versus its parent, depth, flags: work surface, form, list/grid, search, node editor |
-| `edges[]` | screen → screen via a control, with outcome: `new` / `inert` / `seen` / `blocked` / `refused` (+ reason) |
-| `flows[]` | multi-step journeys found structurally: wizard corridor, open → fill → save, launch → await → result, search → results → item |
-| `groups[]` | sibling sets (picker cards, listing grids, tab strips) recorded as one group, so a film can choose a member |
-| `features[]` | screens + flows grouped into named features with a one-line purpose and an importance score. **Model layer;** without a model, each top-level navigation destination is a feature, named by its label, and importance is structural: observed effect of its presses, work surfaces and flows it contains, then navigation order |
-| `notExplored[]` | everything left out, with the reason: budget, refused, unreachable, needs login |
+One addition: screens found by the deeper walk (`followForward`) get `from: base.name`,
+as breadth screens already do, so a screen's parent is always known.
 
-`map.md` is the readable report: a superset of today's `dist/analysis.md`, adding
-features, flows and coverage.
+No `edges`, `groups`, `flows` or `features` sections: a screen's `steps` is its flow
+and `from` is the tree.
 
-### 2. Exploration that fills the map
+### 2. Deeper walk, mostly from existing flags
 
-Built on the current explorer (`explore*.mjs`), through the existing driver seam
-(`probe`, `act`, `record`, `surface().exploreLive`):
+When `--films` is given, the walk defaults to `deep`, `--explore-all-cards`, and
+`--max-screens 40` (each still overridable). One new switch visits **every** picker
+sibling instead of one (`skipSiblingPicker` off), because a spotlight or how-to may be
+aimed at any of them. Nothing else in exploration changes.
 
-1. **Its own budget** — screens and wall-clock, independent of any film length.
-2. **Every sibling visited,** recorded as a `group` (today: one picker card, one
-   listing per grid).
-3. **Payoff controls followed as destinations** in map mode (today: pressed but not
-   followed unless `--explore-all-cards`).
-4. **Typing to explore:** search and filter fields get sample queries so result views
-   are mapped. On a third-party site only where the view-only rules already permit
-   the field.
-5. **A finer screen fingerprint** that separates tab panels with similar layout
-   (today's thirdparty fixture records "Facts" / "Schools" as "changed nothing").
-6. **Language-agnostic signals first:** roles, ARIA state (`aria-selected`,
-   `aria-expanded`), form structure, position and grouping. The English vocabularies
-   (`ADVANCE`, `VIEW_ONLY`, the refusal verbs) become tie-breakers. Refusals for
-   non-English apps need their own decision in step 6's plan; structure alone must
-   never *widen* what is pressed.
-7. **Model layer, optional:** per-screen purpose and naming, feature grouping and
-   importance — local engine first, through `core/llm/` as every model call already
-   is. Every model decision is logged into the map.
+### 3. Split `tourCommand` into walk and cut
 
-### 3. Film types — `core/films/`
+`tourCommand` today is walk (`walkApp`) followed by cut (`planTour` → `fitToTarget` /
+`resolveExclusions` → `composeScript` → `analysisMarkdown`). The cut becomes its own
+exported function, `cutTour(walk, preset, flags)`, called once by plain `tour` (as now)
+and once per film by `--films`. Behaviour of plain `tour` is verified unchanged with a
+before/after output comparison.
 
-The repo's seam pattern: `index.mjs` registry plus one module per type, each
-exporting `name`, `defaults`, and `select(map, aim)` → an ordered list of screens and
-flows, or a named refusal.
+### 4. Film presets — `core/films.mjs`
 
-| Film | `select` takes | Shape | Length | Aspect | Tone |
+One module, one table, plus two selectors. A preset sets knobs that already exist:
+
+| Film | Screens | `target` | Tone | Press | Pacing |
 |---|---|---|---|---|---|
-| hero | top 3–4 features by importance, each one's strongest moment | title → moments → outro | 45–60s | 16:9 | punchy |
-| walkthrough | every feature in navigation order, each with its main flow | one chapter per feature | 2–5 min | 16:9 | dry |
-| spotlight | one feature (default most important; `aim` re-targets) in depth | intro → depth → result | 30–60s | 16:9 | benefit |
-| social | the 2–3 strongest moments | hook → moments, captions first | 15–30s | 9:16 | punchy |
-| howto | one flow (default most important; `aim` re-targets), every step, typing visible | steps in order, instructional lines | 20–90s | 16:9 | dry |
-| pitch | the app's own problem statement (help / landing copy), then features as solutions | problem → solutions → result | 1–2 min | 16:9 | problem |
+| hero | all | 50s | punchy | yes | default |
+| walkthrough | all | none (no cut) | dry | yes | `maxHold` higher |
+| pitch | all | 90s | problem | yes | default |
+| social | all | 20s | punchy | yes | default |
+| spotlight | one top-level screen and its descendants (`from` chain) | 45s | benefit | yes | default |
+| howto | one screen and the screens on its `steps` route | none | dry | yes | `maxHold` higher |
 
-"Strongest moment" is defined structurally first — a press with an observed effect,
-a launch → result flow, a connection — and refined by model importance when present.
+- **spotlight** default aim: the top-level screen with the most descendants; `--aim`
+  matches a screen name. **howto** default aim: the screen with the longest `steps`
+  route; `--aim` matches a screen name.
+- A film that cannot be filled is **skipped and named** — e.g. "howto: no screen in
+  this walk is reached by more than one click" — never padded.
+- **Tone needs a model writer** (`tour` refuses `--tone` with the heuristic writer).
+  A preset's tone is applied only when `--writer` names a model; otherwise the film is
+  written by the heuristic writer and its notes say the tone was not applied. Presets
+  never throw for this.
+- **social** is a 16:9 short in this version (see Deferred).
 
-### 4. Tone as delivery, and variants
+### 5. CLI
 
-Tone grows from a writing brief (`core/script/tones.mjs`) into a **delivery** block:
-brief + pacing (`maxHold`, `settle`, `typeDelay`) + caption density + voice and rate.
-A film type sets defaults; a tone adjusts them.
+- `tour --films <list>`: walk once, write the map, cut each film, scaffold
+  `profiles/<app>-<film>/`, register each. `--films all` means all six.
+- `tour --from-map <file> --films <list> [--aim <screen>]`: cut from a saved walk; no
+  browser. Re-cutting a film keeps the previous `beats.json` as `.bak`, and dialogue a
+  person edited is protected the same way `script --from-take` protects it.
+- Flags are added in `core/flags.mjs` only; any the web UI can send get a validator in
+  `core/server-run.mjs` `OPTIONS`.
 
-`--variants <film>` scaffolds sibling films (`films/pitch-dry/`, …) with an
-**identical recording plan** (same capture beats) and different dialogue and
-delivery. A variant therefore needs one capture shared with its siblings and a
-re-voice, not a re-shoot.
+## Safety
 
-### 5. Commands
-
-| Command | Does |
-|---|---|
-| `cofisample explore --url U [--driver …] [--third-party] [--budget N]` | writes `map.json` + `map.md` into the app directory |
-| `cofisample films --app A [--only hero,howto] [--variants pitch]` | scaffolds films from the map and registers each one |
-| `cofisample films --app A --aim spotlight=<feature>` / `--aim howto=<flow>` | re-aims one film; previous kept as `.bak`; hand-edited dialogue protected exactly as `script --from-take` protects it (`dialogue.generated.json` hashes) |
-| `cofisample tour …` | unchanged |
-
-Flags are added to `core/flags.mjs` only (the single source of truth); any option the
-web UI can send gets a validator in `core/server-run.mjs` `OPTIONS`.
-
-### 6. Web UI (later step)
-
-A map view (features, flows, screens, coverage) and one card per film with a re-aim
-picker. CLI first; the UI reads the same files.
-
-## Safety and error handling
-
-- Each film records the map's content hash. `doctor` warns when the map changed after
-  the film was made; `films` refuses a map whose app or driver does not match.
-- Films replay routes from the map, so capture reaches each screen the way the
-  explorer did (`stepsFrom` + steps).
-- A film type that cannot be filled is skipped and named — e.g. "howto: the map has
-  no multi-step flow", "pitch: the app states no problem in its own copy".
-- No model available → structural map, and the map says so.
-- Every press, in exploration and in films, passes `mayOperate`; third-party mode
-  keeps its allowlist. Exploration's deeper reach (typing, payoff controls) never
-  bypasses it.
+- Every press in the walk still passes `mayOperate`; the deeper defaults do not touch
+  the refusal list or third-party mode.
+- Films replay the walk's routes (`steps` + `stepsFrom`), so capture reaches screens
+  the way the walk did.
+- `--from-map` refuses a file whose `version` it does not know, or whose driver
+  differs from the one requested.
 
 ## Testing
 
-- **Unit, no browser:** map building from walk results; each film's `select` against
-  fixture maps (including the refusal cases); film definitions; delivery merging.
-- **Fixtures:** the sites built during this session (deep-link wizard, tab site,
-  link-then-click "origin" site) become committed fixtures under
-  `.claude/skills/run-cofisample/fixtures/`, alongside the existing tabs, controls,
-  thirdparty, listing and help pages.
-- **End to end:** a `films` scenario in `run-cofisample/driver.mjs` — explore a
-  fixture, scaffold all films, `capture` each, assert no failed beats.
-- **Behaviour-preserving changes** to existing code paths are verified with
-  before/after output comparisons (planTour results; full tours in an empty `HOME`),
-  as used for this session's splits.
+- **Unit, no browser:** each preset's selection against a hand-built walk (including
+  the "cannot be filled" cases); map save/load round trip; `--from-map` refusals.
+- **Before/after comparison:** plain `tour` output (log, `beats.json`, `analysis.md`) on
+  the fixture sites, in an empty `HOME`, identical before and after the walk/cut split.
+- **End to end:** a `films` scenario in `run-cofisample/driver.mjs` — `tour --films all`
+  on a fixture, then `capture` each film, asserting no failed beats. The fixture sites
+  built during this session (deep-link wizard, tab site, link-then-click site) are
+  committed under `.claude/skills/run-cofisample/fixtures/` for it.
 
-## Build order
+## Prerequisite
 
-Each step gets its own implementation plan.
+`core/tour-command.mjs` holds uncommitted `--tone` work (the tone guard and passing
+`tone` to the writer). The walk/cut split edits the same function, so that work is
+committed first.
 
-1. **Map + deeper exploration** (web drivers): `map.json`, `map.md`, items 1–5 and 7
-   of §2.
-2. **Film types + `films` command:** hero, walkthrough, spotlight, howto, pitch.
-3. **Social short:** 9:16 render with a crop that follows each beat's target rect;
-   captions-first layout.
-4. **Tone as delivery + variants.**
-5. **Web UI:** map view, film cards, re-aim.
-6. **Language-agnostic signals** (§2 item 6), including the refusal decision for
-   non-English apps.
-7. **Mobile driver** (simulator / emulator) behind the existing driver seam.
-8. **CLI driver** behind the same seam.
+## Deferred (each can be added later on top of the saved walk)
 
-## Out of scope
+- **Model-named features** — spotlight and howto aim by screen name, not by an
+  understood feature.
+- **Vertical 9:16 social** with an action-following crop, captions-first layout.
+- **Tone as delivery** (pacing, caption density, voice per tone) and **tone variants**
+  — today a variant is `script --tone X` on a copied film.
+- **Typing to explore**, a **finer screen fingerprint**, **language-agnostic** signals.
+- **Web UI** map view and re-aim; **map-hash** staleness checks.
+- **Mobile** and **CLI** drivers.
 
-- Windows and Linux desktop drivers (not requested).
-- Defeating bot detection, logins on third-party sites, or any widening of the
-  refusal list.
-- Automatic rendering of every film without review (decided: scaffold, then review).
-- Changing `tour`'s behaviour.
+## Size
+
+| Piece | Lines (approx.) |
+|---|---|
+| `core/films.mjs` (presets + spotlight/howto selectors) | 140 |
+| walk/cut split in `core/tour-command.mjs` | 40 changed |
+| map save/load | 30 |
+| `--films` / `--from-map` / `--aim` loop in `cli.mjs` + `core/flags.mjs` | 40 |
+| `from` on deeper screens, sibling switch | 5 |
