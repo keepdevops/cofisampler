@@ -222,6 +222,11 @@ export function planTour(opts = {}) {
     graph: opts.graph || null,
     // The tour's notes, so a control the screen planner refuses is named.
     notes,
+    // Whether the video already has its typing beat. ONE flag for both paths
+    // that type — screenBeats (a plain screen) and emitType below (after a form
+    // opener). It used to live on `state` in one and on the caller's `opts` in
+    // the other, so neither saw the other's beat and a tour typed twice.
+    typedOn: false,
   };
   // A press must happen while ITS screen is on screen. Emitting every press at
   // the END of the video is what the first version did, and three of four beats
@@ -300,7 +305,7 @@ export function planTour(opts = {}) {
       const work = isWorkSurface(probe);
       const form = (probe?.buttons || []).some((b) => isFormOpener(b.text || ''));
       if (!work && !form) return;
-      if (opts.typedOn === true && !work) return;
+      if (state.typedOn === true && !work) return;
       const input = pickTypeInput(probe?.inputs, {
         refuse: opts.refuse || [], kind: opts.kind || 'own-app',
       });
@@ -327,7 +332,7 @@ export function planTour(opts = {}) {
       if (last) typed.needs = last.id;
       out.push(typed);
       typedHere = true;
-      opts.typedOn = true;
+      state.typedOn = true;
       if (submit) {
         out.push(awaitBeat({
           id: `${n}-asked`,

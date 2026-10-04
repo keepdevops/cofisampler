@@ -1080,3 +1080,43 @@ test('a refused control is reported, never silently missing', () => {
   const { notes } = planTour({ screens: [listings()], name: 'x', kind: 'third-party' });
   assert.match(notes.join('\n'), /Contact agent/);
 });
+
+// ── one typing beat per video, whichever planner emits it ──────────────────
+//
+// Two paths type: screenBeats (a plain screen's input) and plan.mjs's press
+// block (after a form opener). The "already typed" flag used to live on two
+// different objects — `state` in one, the caller's `opts` in the other — so
+// neither path saw the other's beat and a tour typed twice.
+
+const plainWithSearch = () => ({
+  ...screen('Search'),
+  probe: { ...screen('Search').probe, buttons: [],
+    inputs: [{ selector: '#q', tag: 'input', disabled: false }] },
+});
+const formWithEdit = () => ({
+  ...screen('Cards'),
+  probe: { ...screen('Cards').probe,
+    buttons: [
+      { text: 'Edit', selector: '#edit', disabled: false },
+      { text: 'Save changes', selector: '#save', disabled: false },
+    ],
+    inputs: [{ selector: 'textarea.desc', tag: 'textarea', disabled: false, text: '' }] },
+});
+
+test('a plain screen typed first means the later form is not typed into again', () => {
+  const { beats } = planTour({ screens: [home({ buttons: [] }), plainWithSearch(), formWithEdit()], name: 'x' });
+  const types = beats.filter((b) => b.action === 'type').map((b) => b.selector);
+  assert.deepEqual(types, ['#q'], `got ${types.join(', ')}`);
+});
+
+test('a form typed first means a later plain screen is not typed into again', () => {
+  const { beats } = planTour({ screens: [home({ buttons: [] }), formWithEdit(), plainWithSearch()], name: 'x' });
+  const types = beats.filter((b) => b.action === 'type').map((b) => b.selector);
+  assert.deepEqual(types, ['textarea.desc'], `got ${types.join(', ')}`);
+});
+
+test('planning does not write into the options it was given', () => {
+  const opts = { screens: [home({ buttons: [] }), formWithEdit()], name: 'x' };
+  planTour(opts);
+  assert.equal('typedOn' in opts, false);
+});
