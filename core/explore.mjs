@@ -73,7 +73,10 @@ async function readNav(page, navOpts = {}) {
  */
 export function targetKey(t) {
   if (t?.kind === 'goto') return `goto:${t.href}`;
-  return `${t?.kind}:${t?.selector ?? ''}:${t?.text}`;
+  // Not the kind: collectNav's tab pass and its lone-forward pass both report a
+  // place-named tab, and the same element twice is one place to look. The first
+  // kind offered wins, and the tab pass runs first.
+  return `el:${t?.selector ?? ''}:${t?.text}`;
 }
 
 /**
@@ -105,6 +108,80 @@ export function targetQueue() {
     tried: () => [...taken],
     get size() { return pending.length; },
   };
+}
+
+/**
+ * The click that presses a target, as a replayable step — or null for a link,
+ * which navigates by itself and needs no step.
+ */
+export function ownStep(t) {
+  if (t?.kind === 'goto') return null;
+  return {
+    selector: t.selector,
+    text: t.text,
+    ...(t.kind === 'option' ? { action: 'selectOption', option: t.option || t.text } : {}),
+  };
+}
+
+/**
+ * How to get back to the screen a target opened: a URL to start from, and the
+ * clicks from there.
+ *
+ * A target found away from the front door carries `via` — the route to the
+ * screen it was found ON — so its own route is that plus its own click. A link
+ * starts from wherever it landed, because loading that URL is the whole route.
+ *
+ * @param t  the target, possibly carrying `via: { from, steps }`
+ * @param where  `{ homeUrl, arrivedUrl }` — the tour's start, and the page after pressing
+ */
+export function routeTo(t, { homeUrl, arrivedUrl }) {
+  const own = ownStep(t);
+  if (!own) return { from: arrivedUrl, steps: [] };
+  if (t.via) return { from: t.via.from, steps: [...t.via.steps, own] };
+  return { from: homeUrl, steps: [own] };
+}
+
+/** A route's identity, so "is the page already there?" is a string compare. */
+export function routeKey(route) {
+  if (!route) return null;
+  return JSON.stringify([route.from,
+    (route.steps || []).map((s) => [s.selector ?? null, s.text ?? null, s.option ?? null])]);
+}
+
+/**
+ * Whether the page must be walked back to where this target was found before
+ * pressing it.
+ *
+ * A target collected on some screen is a selector into THAT screen's DOM. The
+ * loop used to press it on whatever page was up — after the deeper walk had
+ * moved on, or after a sibling target had navigated — and the failure read as
+ * "could not open", which blames the control for the walk standing in the
+ * wrong place. A link is exempt: it navigates by href from anywhere.
+ *
+ * @param t     the target
+ * @param here  routeKey of the route the page is known to be on, or null
+ */
+export function needsReplay(t, here) {
+  if (!t?.via || t.kind === 'goto') return false;
+  return routeKey(t.via) !== here;
+}
+
+/**
+ * Walk the page along a route: load its start, then replay its clicks.
+ * Throws on the first step that cannot be pressed; the caller reports it.
+ */
+async function replayRoute(page, route, settleMs) {
+  await page.goto(route.from, { waitUntil: 'domcontentloaded', timeout: 20000 });
+  await page.waitForTimeout(settleMs);
+  for (const step of route.steps) {
+    if (step.action === 'selectOption') {
+      await pickOption(page, step);
+    } else {
+      await page.locator(step.selector).filter({ hasText: step.text }).first()
+        .click({ timeout: 8000 });
+    }
+    await page.waitForTimeout(settleMs);
+  }
 }
 
 /**
@@ -373,7 +450,8 @@ export async function exploreApp(url, opts = {}) {
     const targetKeys = new Set();
     const queue = targetQueue();
 
-    const offerTargets = (raw, { fromHere = false } = {}) => {
+    // `via` is the route to the screen these were collected on — see needsReplay.
+    const offerTargets = (raw, { fromHere = false, via = null } = {}) => {
       const visited = screens.map((s) => s.name);
       const entries = [];
       for (const t of raw) {
@@ -392,7 +470,7 @@ export async function exploreApp(url, opts = {}) {
         targetKeys.add(key);
         const boost = flowRankBoost(opts.knowledge, visited, t.text);
         entries.push({
-          t: fromHere ? { ...t, fromHere: true } : t,
+          t: fromHere ? { ...t, fromHere: true, ...(via ? { via } : {}) } : t,
           rank: j.rank - boost,
         });
       }
@@ -407,6 +485,9 @@ export async function exploreApp(url, opts = {}) {
     // Tracked by what the walk DID, not by the address bar — see needsHome().
     // collectNav ran on the front door just above, so this is true here.
     let atHome = true;
+    // The route the page is known to be on, or null once anything may have
+    // moved it. Lets a target found on the screen just reached skip a replay.
+    let here = routeKey({ from: url, steps: [] });
 
     for (let entry = queue.next(); entry; entry = queue.next()) {
       const { t } = entry;
@@ -417,6 +498,22 @@ export async function exploreApp(url, opts = {}) {
       if (skipSiblingPicker(t, screens)) {
         skipped.push(`${t.text} — one picker card is enough; going deeper instead`);
         continue;
+      }
+
+      // Back to where this target was found, first and separately: a replay
+      // that fails is the walk losing its place, not this control failing, so
+      // it is reported as such and records no lesson against the control.
+      if (needsReplay(t, here)) {
+        try {
+          await replayRoute(page, t.via, settleMs);
+          here = routeKey(t.via);
+          atHome = false;
+        } catch (err) {
+          here = null;
+          skipped.push(`${t.text} — could not get back to where it was found `
+            + `(${String(err.message).split('\n')[0]})`);
+          continue;
+        }
       }
 
       let beforeSig;
@@ -430,6 +527,7 @@ export async function exploreApp(url, opts = {}) {
           await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20000 });
           await page.waitForTimeout(settleMs);
           atHome = true;
+          here = routeKey({ from: url, steps: [] });
         }
         // Where the page stood before this target was tried, so a control that
         // did nothing can be reported as such rather than as a duplicate screen.
@@ -448,8 +546,10 @@ export async function exploreApp(url, opts = {}) {
             .click({ timeout: 8000 });
         }
         atHome = false;
+        here = null;
         await page.waitForTimeout(settleMs);
       } catch (err) {
+        here = null;
         // One unreachable screen is not a reason to abandon the tour.
         skipped.push(`${t.text} — could not open (${String(err.message).split('\n')[0]})`);
         lessonsInto(lessons, { label: t.text, selector: t.selector, outcome: 'blocked' });
@@ -466,7 +566,11 @@ export async function exploreApp(url, opts = {}) {
       // after it films the wrong screen: on a real React app that was 5 of 19
       // beats, all downstream of three such gotos. `tab` is excluded because
       // plan-screen has a tabTo branch that already returns to one properly.
-      const steps = t.kind === 'card' || t.kind === 'forward' || t.kind === 'option'
+      const steps = t.via && t.kind !== 'goto' && t.via.from === url
+        // Found deeper, on a route from the front door: every click from there,
+        // which is what plan-screen.mjs replays — not just this one.
+        ? [...t.via.steps, ownStep(t)]
+        : t.kind === 'card' || t.kind === 'forward' || t.kind === 'option'
         ? [{
           selector: t.selector,
           text: t.text,
@@ -475,6 +579,7 @@ export async function exploreApp(url, opts = {}) {
 
       // Select-then-advance: the card changed nothing, so look for the control
       // that moves the wizard on before concluding this is a dead end.
+      let advanced = null;
       if (t.kind === 'card' && signature(await probePage(page, {
         ...opts, url: page.url(), settleMs: 0, log: () => {},
       })) === beforeSig && page.url() === beforeUrl) {
@@ -482,12 +587,17 @@ export async function exploreApp(url, opts = {}) {
         // third-party check, and on a site we do not own "Continue" or "Get
         // started" is the front door of a signup funnel — followForward passed
         // it all along; this call did not.
-        const advanced = await pressAdvance(page, settleMs, refuse, [], { refuse, kind });
+        advanced = await pressAdvance(page, settleMs, refuse, [], { refuse, kind });
         if (advanced) {
           steps.push(advanced);
           log(`  · ${t.text} only selects — advanced with "${advanced.text}"`);
         }
       }
+
+      // How to get back here later — for the targets this screen offers, which
+      // are pressed only after the walk has gone elsewhere.
+      const route = routeTo(t, { homeUrl: url, arrivedUrl: page.url() });
+      if (advanced && route.steps.length) route.steps.push(advanced);
 
       const probe = await probePage(page, { ...opts, url: page.url(), log: () => {} });
       const sig = signature(probe);
@@ -523,12 +633,13 @@ export async function exploreApp(url, opts = {}) {
         effect: diffDigests(digestEvidence(beforeProbe), digestEvidence(probe)),
       };
       screens.push(arrived);
+      here = routeKey(route);
       lessonsInto(lessons, { label: t.text, selector: t.selector, outcome: 'ok' });
       log(`  + ${t.kind === 'tab' ? 'tab' : 'screen'}: ${t.text}`);
 
       const before = queue.size;
-      offerTargets(await readNav(page, navOpts), { fromHere: true });
-      offerTargets(optionTargets(probe), { fromHere: true });
+      offerTargets(await readNav(page, navOpts), { fromHere: true, via: route });
+      offerTargets(optionTargets(probe), { fromHere: true, via: route });
       if (queue.size > before) {
         log(`  · ${queue.size - before} more place(s) from ${arrived.name}`);
       }
@@ -549,12 +660,24 @@ export async function exploreApp(url, opts = {}) {
           // So a deeper screen under the same h1 is not a second chapter of
           // the same name — "Alpha, Alpha, Alpha".
           taken: new Set(screens.map((s) => s.name)),
+          // What a deeper screen offers — a tab strip, a History link — joins
+          // the queue with the route to it. Without this, anything visible only
+          // from a screen this walk reached was never queued at all.
+          offerFrom: async (deepProbe, forwardSteps) => {
+            const via = { from: route.from, steps: [...route.steps, ...forwardSteps] };
+            const was = queue.size;
+            offerTargets(await readNav(page, navOpts), { fromHere: true, via });
+            offerTargets(optionTargets(deepProbe), { fromHere: true, via });
+            if (queue.size > was) log(`  · ${queue.size - was} more place(s) from deeper in`);
+          },
           budget: maxScreens - screens.length,
           useLLM: opts.useLLM,
           llm: opts.llm,
           llmConfig: opts.llmConfig,
           engines: opts.engines,
         }));
+        // The forward walk pressed things; the page is no longer `route`.
+        here = null;
       }
     }
 

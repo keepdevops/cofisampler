@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { signature, screenName, needsHome, preferDirected, skipSiblingPicker, targetKey, targetQueue } from './explore.mjs';
+import { signature, screenName, needsHome, preferDirected, skipSiblingPicker, targetKey, targetQueue,
+  ownStep, routeTo, needsReplay, routeKey } from './explore.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -672,4 +673,67 @@ test('no walker names a screen without checking the names already taken', () => 
     assert.doesNotMatch(src, /name:\s*probe\.copy\?\.h1/, `${f} names a screen from its h1 directly`);
     assert.match(src, /screenName\(/, `${f} should name screens through screenName`);
   }
+});
+
+// ── getting back to where a target was found ───────────────────────────────
+//
+// A target found away from the front door — on a screen the deeper walk
+// reached, or on any arrived screen once something else has moved the page —
+// carries `via`: where its route starts and the clicks that reach it. The loop
+// replays that before pressing, instead of pressing on whatever page is up.
+
+const HOME = 'http://app.test/';
+
+test('a link is its own way back; a click is a step', () => {
+  assert.equal(ownStep({ kind: 'goto', href: '/x', text: 'X' }), null);
+  assert.deepEqual(ownStep({ kind: 'tab', selector: '#t', text: 'Details' }), { selector: '#t', text: 'Details' });
+  assert.deepEqual(ownStep({ kind: 'option', selector: 'select#s', text: 'Monthly' }),
+    { selector: 'select#s', text: 'Monthly', action: 'selectOption', option: 'Monthly' });
+});
+
+test('the route to a screen starts where its target was found', () => {
+  // From the front door: one click.
+  assert.deepEqual(routeTo({ kind: 'card', selector: '#c', text: 'Orchestrator' }, { homeUrl: HOME, arrivedUrl: HOME }),
+    { from: HOME, steps: [{ selector: '#c', text: 'Orchestrator' }] });
+  // Found three clicks deep: those clicks, then its own.
+  const via = { from: HOME, steps: [{ selector: '#c', text: 'Orchestrator' }, { selector: '#n', text: 'Next →' }] };
+  assert.deepEqual(routeTo({ kind: 'tab', selector: '#t', text: 'Details', via }, { homeUrl: HOME, arrivedUrl: HOME }),
+    { from: HOME, steps: [...via.steps, { selector: '#t', text: 'Details' }] });
+  // A link navigates by itself, wherever it was found.
+  assert.deepEqual(routeTo({ kind: 'goto', href: 'http://app.test/h', text: 'History', via }, { homeUrl: HOME, arrivedUrl: 'http://app.test/h' }),
+    { from: 'http://app.test/h', steps: [] });
+});
+
+test('a target is replayed to only when the page is not already there', () => {
+  const via = { from: HOME, steps: [{ selector: '#n', text: 'Next →' }] };
+  const t = { kind: 'tab', selector: '#t', text: 'Details', via };
+  assert.equal(needsReplay(t, null), true);
+  assert.equal(needsReplay(t, routeKey({ from: HOME, steps: [] })), true);
+  assert.equal(needsReplay(t, routeKey(via)), false);
+  // A link needs no replay; a target found at the front door has no route.
+  assert.equal(needsReplay({ kind: 'goto', href: '/h', text: 'History', via }, null), false);
+  assert.equal(needsReplay({ kind: 'card', selector: '#c', text: 'C' }, null), false);
+});
+
+test('the deeper walk offers what it finds through readNav, and exploreApp listens', () => {
+  // The hook existed and was never connected. Connected as written it would
+  // have thrown: it ran collectNav without collectorArgs(), which collectNav
+  // refuses, and skipped readNav's completeness check.
+  const walk = readFileSync(join(coreDir, 'explore-walk.mjs'), 'utf8');
+  const follow = walk.slice(walk.indexOf('export async function followForward'), walk.indexOf('export async function walkRoute'));
+  assert.doesNotMatch(follow, /page\.evaluate\(collectNav/);
+  assert.match(follow, /opts\.offerFrom\(/);
+  const explore = readFileSync(join(coreDir, 'explore.mjs'), 'utf8');
+  const call = explore.slice(explore.indexOf('await followForward(page, arrived'));
+  assert.match(call.slice(0, 1200), /offerFrom/);
+});
+
+test('one element collected as two kinds is one target', () => {
+  // collectNav's tab pass and its lone-forward pass both report a place-named
+  // tab, so "Details" was queued twice — and with targets found deeper now
+  // replayed before pressing, every duplicate cost a full replay.
+  assert.equal(
+    targetKey({ kind: 'tab', selector: 'button[data-p="det"]', text: 'Details' }),
+    targetKey({ kind: 'forward', selector: 'button[data-p="det"]', text: 'Details' }),
+  );
 });

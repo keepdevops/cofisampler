@@ -17,7 +17,6 @@ import { digestEvidence } from './evidence.mjs';
 import { signature, screenName } from './explore.mjs';
 import { isAdvance, isPlaceName, pickAdvance, isForbidden, collectNav } from './explore-nav.mjs';
 import { collectorArgs, assertComplete, operable } from './descriptor.mjs';
-import { optionTargets } from './explore-options.mjs';
 // The forward pass operates controls, so it imports the refusal list like every
 // other path that can — see the note at the top of core/refusals.mjs.
 import { mayOperate } from './refusals.mjs';
@@ -216,11 +215,12 @@ export async function followForward(page, base, opts) {
     // this screen's signature is now `seen` and the outer loop's own copy of
     // it — the one whose arrival would normally trigger this exact offer — is
     // skipped as already toured.
-    if (opts.offerTargets) {
-      const viaSteps = [...steps, step];
-      const rawNav = await page.evaluate(collectNav, opts.navOpts || {});
-      opts.offerTargets(rawNav, { fromHere: true, viaSteps });
-      opts.offerTargets(optionTargets(probe), { fromHere: true, viaSteps });
+    //
+    // The caller reads the nav (through readNav, so the descriptors are proven
+    // whole) and queues it with the route here. Only the clicks this walk added
+    // are passed; the caller knows how it reached `base`.
+    if (opts.offerFrom) {
+      await opts.offerFrom(probe, [...steps.slice(base.steps.length), step]);
     }
 
     steps.push(step);
