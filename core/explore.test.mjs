@@ -659,3 +659,17 @@ test('every return from exploreApp carries tail, lessons and help', () => {
     }
   }
 });
+
+// ── every walker names screens the same way ────────────────────────────────
+
+test('no walker names a screen without checking the names already taken', () => {
+  // followForward, walkRoute and walkWithLLM named screens `h1 || label`
+  // directly. On an app whose h1 sits above the region it switches, every
+  // deeper screen got the page's h1 and the chapters read "Alpha, Alpha,
+  // Alpha". screenName is the one place that knows what is already taken.
+  for (const f of ['explore-walk.mjs', 'explore-llm.mjs']) {
+    const src = readFileSync(join(coreDir, f), 'utf8');
+    assert.doesNotMatch(src, /name:\s*probe\.copy\?\.h1/, `${f} names a screen from its h1 directly`);
+    assert.match(src, /screenName\(/, `${f} should name screens through screenName`);
+  }
+});

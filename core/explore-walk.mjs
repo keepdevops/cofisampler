@@ -14,7 +14,7 @@
 import { pageHelpers } from './page-helpers.mjs';
 import { probePage } from './probe.mjs';
 import { digestEvidence } from './evidence.mjs';
-import { signature } from './explore.mjs';
+import { signature, screenName } from './explore.mjs';
 import { isAdvance, isPlaceName, pickAdvance, isForbidden, collectNav } from './explore-nav.mjs';
 import { collectorArgs, assertComplete, operable } from './descriptor.mjs';
 import { optionTargets } from './explore-options.mjs';
@@ -160,6 +160,10 @@ export async function followForward(page, base, opts) {
   const found = [];
   const steps = [...base.steps];
   let room = budget;
+  // Names already in use, so a deeper screen under the same h1 is named for
+  // the control that reached it — see screenName. A copy: this walk keeps
+  // every screen it names, the caller's set is not ours to write.
+  const names = new Set(opts.taken || []);
 
   while (room > 0) {
     // Destinations first (Workspace Prompt →), then corridor verbs (Continue).
@@ -220,8 +224,10 @@ export async function followForward(page, base, opts) {
     }
 
     steps.push(step);
+    const name = screenName(probe, step, names);
+    names.add(name);
     found.push({
-      name: probe.copy?.h1?.[0] || step.text,
+      name,
       kind: 'deep',
       url: page.url(),
       selector: step.selector,
@@ -257,6 +263,8 @@ export async function walkRoute(page, route, opts) {
   const CLICKABLE = 'button, [role="button"], a, [role="tab"]';
   const found = [];
   const steps = [];
+  // See followForward: the same rule for the same reason.
+  const names = new Set(opts.taken || []);
   // Steps at the end of a route that opened no new screen. "Launch" is the
   // example: pressing it starts work in place, so there is no screen to hang it
   // on — but it is the whole point of the route and must still be filmed.
@@ -293,8 +301,10 @@ export async function walkRoute(page, route, opts) {
     }
     seen.add(sig);
     tail = [];   // a new screen absorbs the steps before it
+    const name = screenName(probe, { text: label }, names);
+    names.add(name);
     found.push({
-      name: probe.copy?.h1?.[0] || label,
+      name,
       kind: 'route',
       url: page.url(),
       selector: 'button',

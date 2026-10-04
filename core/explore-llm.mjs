@@ -16,7 +16,7 @@
  */
 
 import { probePage } from './probe.mjs';
-import { signature } from './explore.mjs';
+import { signature, screenName } from './explore.mjs';
 import { digestEvidence } from './evidence.mjs';
 import { chooseNext } from './navigate.mjs';
 import { optionControls, pickOption } from './explore-options.mjs';
@@ -139,6 +139,9 @@ export async function walkWithLLM(page, opts = {}) {
   const seen = opts.seen || new Set();
   const screens = [];
   const skipped = [];
+  // Names already in use — the screens the pattern pass reached — so a screen
+  // found here under the same h1 is named for the control that reached it.
+  const names = new Set(opts.visited || []);
   // Seeded with whatever the pattern pass already pressed, so the model spends
   // its budget on what the patterns could NOT see.
   const tried = [...(opts.tried || [])];
@@ -205,8 +208,10 @@ export async function walkWithLLM(page, opts = {}) {
     }
     seen.add(sig);
 
+    const name = screenName(probe, { text: decision.control.label }, names);
+    names.add(name);
     screens.push({
-      name: probe.copy?.h1?.[0] || decision.control.label,
+      name,
       kind: 'llm',
       url: page.url(),
       selector: step.selector,

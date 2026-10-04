@@ -349,7 +349,9 @@ export async function exploreApp(url, opts = {}) {
     // A named route runs first and unconditionally: it is the one thing the
     // person running this has actually told us about their application.
     if (opts.route?.length) {
-      const routed = await walkRoute(page, opts.route, { settleMs, refuse, kind, seen, log });
+      const routed = await walkRoute(page, opts.route, {
+        settleMs, refuse, kind, seen, log, taken: new Set(screens.map((s) => s.name)),
+      });
       screens.push(...routed.found);
       tail = routed.tail;
       if (opts.routeOnly) return { screens, skipped, tail, lessons, help };
@@ -544,6 +546,9 @@ export async function exploreApp(url, opts = {}) {
           kind,
           seen,
           log,
+          // So a deeper screen under the same h1 is not a second chapter of
+          // the same name — "Alpha, Alpha, Alpha".
+          taken: new Set(screens.map((s) => s.name)),
           budget: maxScreens - screens.length,
           useLLM: opts.useLLM,
           llm: opts.llm,
