@@ -16,7 +16,8 @@ import { collectorArgs, assertComplete, describeControl } from './descriptor.mjs
 import { optionTargets, pickOption } from './explore-options.mjs';
 import { flowRankBoost } from './knowledge/flows.mjs';
 import { lessonsInto } from './learned-cycle.mjs';
-import { followForward, pressAdvance } from './explore-walk.mjs';
+import { followForward } from './explore-walk.mjs';
+import { pressAdvance } from './explore-press.mjs';
 import { signature, screenName } from './explore-screen.mjs';
 import { targetKey, targetQueue, ownStep, routeTo, routeKey, needsReplay, replayRoute,
   needsHome, skipSiblingPicker } from './explore-route.mjs';

@@ -55,7 +55,9 @@ const COLLECTORS = ['probe.mjs', 'probe-controls.mjs', 'explore-nav.mjs', 'explo
  * Wider than COLLECTORS: consent walls, dialog buttons and the page's own
  * copy are collected too, and they were carrying their own visible() as well.
  */
-const IN_PAGE = [...COLLECTORS, 'capture-effects.mjs', 'consent.mjs', 'dialog.mjs', 'evidence.mjs', 'explore-walk.mjs'];
+// explore-press.mjs holds pressAdvance's in-page collector, which lived in
+// explore-walk.mjs until the presses were split from the walks.
+const IN_PAGE = [...COLLECTORS, 'capture-effects.mjs', 'consent.mjs', 'dialog.mjs', 'evidence.mjs', 'explore-press.mjs'];
 
 /** A descriptor with every key present, for the assertions below. */
 const whole = () => Object.fromEntries(DESCRIPTOR_KEYS.map((k) => [k, null]));
@@ -205,12 +207,12 @@ test('every in-page file that judges reachability rebuilds covered() rather than
   // reason: eight copies of visible() in three variants, and disabled() with a
   // copy that asked three of five questions. covered() is newer than both, so
   // this is the cheap moment to stop it happening a third time.
-  // explore-walk.mjs joined the list when a tour of Bootstrap chained forward
+  // explore-press.mjs (then explore-walk.mjs) joined the list when a tour of Bootstrap chained forward
   // through the page under an open search overlay: its pressAdvance collector
   // asked `visible(el) && !el.disabled` and nothing else, so five clicks were
   // planned that Playwright refused for 15s each.
   for (const file of ['probe.mjs', 'probe-controls.mjs', 'explore-nav.mjs', 'explore-llm.mjs',
-    'explore-walk.mjs']) {
+    'explore-press.mjs']) {
     const src = read(file);
     assert.doesNotMatch(
       src, /(const|function) covered\s*=?\s*\(el\) =>/,
@@ -269,9 +271,10 @@ test('every path that presses a control asks operable() whether it can be', () =
   // pressAdvance built its own candidates in the page. Neither asked the one
   // predicate that exists for this — which is how a chain kept walking forward
   // under an overlay that intercepts every click.
-  const src = read('explore-walk.mjs');
+  // Both press paths live in explore-press.mjs since the split from explore-walk.mjs.
+  const src = read('explore-press.mjs');
   assert.match(src, /import \{[^}]*\boperable\b[^}]*\} from '\.\/descriptor\.mjs'/,
-    'explore-walk.mjs does not import operable()');
+    'explore-press.mjs does not import operable()');
   assert.match(src, /operable\(t\)/,
     'pressForward does not ask whether its chosen target can be pressed at all');
 });
@@ -897,6 +900,8 @@ test('every module on the policy path is opted in to type checking', () => {
     'descriptor.mjs', 'refusals.mjs',
     'explore-nav.mjs', 'explore-walk.mjs', 'plan.mjs', 'plan-controls.mjs',
     'navigate.mjs', 'scaffold.mjs', 'type-sample.mjs',
+    // Split out of the files above; the descriptor and policy code went with them.
+    'explore-press.mjs', 'plan-pick.mjs', 'plan-press.mjs',
   ];
   for (const file of OPTED_IN) {
     assert.match(
