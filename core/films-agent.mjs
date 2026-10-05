@@ -125,7 +125,8 @@ export async function filmsAgent(o) {
       for (const [w, c] of Object.entries(l.pass?.credit || {})) acc[w] = (acc[w] || 0) + Number(c);
       return acc;
     }, {}),
-    scriptsPath: state[n].laps.some((/** @type {any} */ l) => l.pass) ? `films/${n}/work/scripts.md` : null,
+    // Beside the film's beats.json — work/ is shed on every re-cut.
+    scriptsPath: state[n].laps.some((/** @type {any} */ l) => l.pass) ? `${walk.name}-${n}/scripts.md` : null,
   }));
   const report = {
     app: walk.name, laps: lap, stopped,

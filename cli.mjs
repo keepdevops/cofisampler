@@ -455,6 +455,11 @@ async function main() {
         + (team.checker ? ` · checker ${who(team.checker)}` : ''));
       const credit = {};
       const lapOf = {};
+      // What the team wrote, per film, across laps. Written beside beats.json
+      // AFTER each save: a re-scaffold sheds work/ and dist/ (the last cut does
+      // not belong to the next), so anything kept there would be wiped.
+      const pages = {};
+      const drafts = {};
       let saved = null;
 
       const res = await filmsAgent({
@@ -491,21 +496,22 @@ async function main() {
               },
             });
             for (const [w, c] of Object.entries(pass.credit)) credit[w] = (credit[w] || 0) + c;
-            const dir = join(base, `${out.name}-${film}`, 'work');
-            mkdirSync(dir, { recursive: true });
-            const page = join(dir, 'scripts.md');
-            const prior = existsSync(page) ? readFileSync(page, 'utf8') : '';
-            writeFileSync(page, `${renderScripts(film, lapOf[film], pass)}\n${prior}`);
+            pages[film] = `${renderScripts(film, lapOf[film], pass)}\n${pages[film] || ''}`;
             // Each writer's UNEDITED draft, so what the editor changed is visible.
-            writeFileSync(join(dir, 'variants.json'), `${JSON.stringify(pass.scripts.map((sc) => ({
+            drafts[film] = pass.scripts.map((sc) => ({
               writer: sc.writer,
               draft: sc.draft.map((b) => ({ id: b.id, caption: b.caption, narration: b.narration })),
-            })), null, 2)}\n`);
+            }));
             return pass;
           },
-          save: async (out, film) => scaffoldTour({ ...flags, force: true }, log, out,
-            join(base, `${out.name}-${film}`), `${out.name}-${film}`,
-            { keepEdits: true, kind: saved?.kind, driverName: flags.driver }),
+          save: async (out, film) => {
+            const dir = scaffoldTour({ ...flags, force: true }, log, out,
+              join(base, `${out.name}-${film}`), `${out.name}-${film}`,
+              { keepEdits: true, kind: saved?.kind, driverName: flags.driver });
+            if (pages[film]) writeFileSync(join(dir, 'scripts.md'), pages[film]);
+            if (drafts[film]) writeFileSync(join(dir, 'variants.json'), `${JSON.stringify(drafts[film], null, 2)}\n`);
+            return dir;
+          },
           capture: async (dir) => {
             const r = spawnSync(process.execPath, [join(HERE, 'cli.mjs'), 'capture', '--profile', dir, '--repair'],
               { stdio: 'inherit' });

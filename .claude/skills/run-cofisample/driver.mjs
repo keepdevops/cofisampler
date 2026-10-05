@@ -947,6 +947,32 @@ async function films() {
   return failed === 0;
 }
 
+/**
+ * Films that improve lap by lap — two laps, the heuristic writer, the origin
+ * fixture. Lap 2 must not walk again, and every film must end finished,
+ * plateaued (out of laps) or skipped by name — never blocked.
+ */
+async function agentFilms() {
+  const url = `http://localhost:${FILMS_PORT}/origin/index.html`;
+  if (!await waitFor(url, 1)) {
+    bg('python3', ['-m', 'http.server', String(FILMS_PORT), '--directory', join(SKILL_DIR, 'fixtures')], 'films-fixture');
+    if (!await waitFor(url)) { bad(`films fixture never answered on :${FILMS_PORT}`); return false; }
+  }
+  const base = join(OUT, 'agent-films');
+  rmSync(base, { recursive: true, force: true });
+  const run = hc(['agent', '--url', url, '--name', 'hc-af', '--dir', base, '--films', 'hero,howto',
+    '--laps', '2', '--team', 'writer=heuristic', '--narrations', '4']);
+  const walks = (run.out.match(/▸ touring "hc-af"/g) || []).length;
+  walks === 1 ? ok('walked once across two laps') : bad(`walked ${walks} times`);
+  const report = join(base, 'hc-af.agent.md');
+  existsSync(report) ? ok('run report written') : bad(`no report at ${report}`);
+  const text = existsSync(report) ? readFileSync(report, 'utf8') : '';
+  /\| (hero|howto) \| blocked/.test(text) ? bad('a film ended blocked') : ok('no film blocked');
+  existsSync(join(base, 'hc-af-hero', 'scripts.md')) ? ok('hero scripts.md written') : bad('no hero scripts.md');
+  run.code === 0 ? ok('exit 0') : bad(`exit ${run.code}: ${run.out.trim().split('\n').pop()}`);
+  return failed === 0;
+}
+
 const [cmd = 'smoke', ...rest] = process.argv.slice(2);
 
 // A previous run that was killed before its `finally` may have left a server
@@ -972,6 +998,7 @@ try {
     case 'thirdparty': await thirdparty(); break;
     case 'csp': await csp(); break;
     case 'films': await films(); break;
+    case 'agent-films': await agentFilms(); break;
     case 'serve-demo':
       await serveDemo();
       log('  (leave this running; ctrl-c to stop)');
