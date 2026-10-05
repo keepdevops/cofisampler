@@ -89,3 +89,13 @@ test('the run report is written beside the map', async () => {
   assert.ok(h.calls.files['/p/demo.agent.md'], Object.keys(h.calls.files).join(', '));
   assert.match(h.calls.files['/p/demo.agent.md'], /# demo — films agent/);
 });
+
+import { parseBudget } from './films-agent.mjs';
+
+test('--budget reads 90s, 30m, 1h, and refuses anything else', () => {
+  assert.equal(parseBudget('90s'), 90_000);
+  assert.equal(parseBudget('30m'), 1_800_000);
+  assert.equal(parseBudget('1h'), 3_600_000);
+  assert.equal(parseBudget(undefined), Infinity);
+  assert.throws(() => parseBudget('soon'), /a duration like 90s, 30m or 1h/);
+});

@@ -45,7 +45,7 @@ import { composeScript, scriptCommand } from './core/script-command.mjs';
 import { voiceoverCommand } from './core/voiceover-command.mjs';
 import { rememberDialogue } from './core/dialogue-memory.mjs';
 import { llmConfigFrom, llmEngineFrom } from './core/llm/config.mjs';
-import { tourCommand, fitCommand, walkFlagsFromProfile } from './core/tour-command.mjs';
+import { tourCommand, fitCommand, walkFlagsFromProfile, walkTour, cutTour } from './core/tour-command.mjs';
 import { agentCommand } from './core/agent-command.mjs';
 import { forget } from './core/learned-cycle.mjs';
 import { shedCut } from './core/shed.mjs';
@@ -57,8 +57,17 @@ import { captureLogin } from './core/login.mjs';
 import { doctor } from './core/doctor.mjs';
 import { parseArgs } from './core/args.mjs';
 import { saveGenerated, markAllGenerated, loadGenerated, recordGenerated, keepHandEdits } from './core/script/generated.mjs';
-import { filmsCommand } from './core/films-command.mjs';
+import { filmsCommand, deeperFlags } from './core/films-command.mjs';
 import { COMMAND_NAMES, RENDER_FORWARD, usage, commandHelp } from './core/flags.mjs';
+import { filmsAgent } from './core/films-agent.mjs';
+import { writePass } from './core/team-pass.mjs';
+import { parseTeam, teamFromServers, makeCap } from './core/writing-team.mjs';
+import { renderScripts } from './core/scripts-report.mjs';
+import { filmFlags } from './core/films.mjs';
+import { saveWalk, loadWalk } from './core/walk-file.mjs';
+import { discoverLlms } from './core/llm/discover.mjs';
+import { budgets } from './core/word-budget.mjs';
+import { styleFor } from './core/script/tones.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const log = (m) => process.stdout.write(`${m}\n`);
@@ -211,6 +220,77 @@ function voiceOverrideFor(profile, log = () => {}) {
   return parsed;
 }
 
+// The profile one tour or one film is written to. Shared so a film is
+// exactly the profile a plain tour would write — driver block, generated
+// dialogue hashes, analysis.md, registration — plus, when re-cutting over
+// an existing film, the person's dialogue edits kept and beats.json.bak.
+// `kind` and `driverName` default to this run's flags; a film re-cut from a
+// saved walk passes the WALK's, so its profile is what was actually walked.
+function scaffoldTour(flags, log, out, dir, profileName, {
+  keepEdits = false,
+  kind = flags['third-party'] ? 'third-party' : 'own-app',
+  driverName = flags.driver,
+} = {}) {
+  let beats = out.beats;
+  let generated = markAllGenerated(out.beats);
+  const beatsPath = join(dir, 'beats.json');
+  if (keepEdits && existsSync(beatsPath)) {
+    const raw = readFileSync(beatsPath, 'utf8');
+    writeFileSync(`${beatsPath}.bak`, raw);
+    const parsed = JSON.parse(raw);
+    const before = Array.isArray(parsed) ? parsed : (parsed.beats || []);
+    const prev = loadGenerated(dir);
+    const kept = keepHandEdits(before, out.beats, prev);
+    beats = kept.beats;
+    generated = recordGenerated(prev || {}, before, beats);
+    for (const k of kept.kept) log(`  · kept your edit: ${k}`);
+  }
+  const scaffolded = scaffoldProfile({
+    dir,
+    name: profileName,
+    title: out.title,
+    probe: out.screens[0].probe,
+    proposal: { beats, notes: out.notes },
+    pacing: out.pacing,
+    themeTokens: flags['theme-tokens'] || null,
+    force: !!flags.force,
+    log,
+    kind,
+    // The tour scaffolded nothing about its driver until 2026-08-11, so a
+    // native profile came out with no driver block, `capture` fell back to the
+    // browser, and every ax:/imgui: beat failed separately with nothing saying
+    // why. resolveDriver is the one place that decides which driver a name
+    // means, so it decides here too.
+    driver: driverSpec(
+      resolveDriver(driverName, { bundleId: flags['bundle-id'], pid: flags.pid, port: flags['bridge-port'] }),
+      flags,
+      { port: flags['bridge-port'] }),
+  });
+  // Every line of a fresh tour is a writer's. Recorded now so a later
+  // `script --from-take` can tell them from the ones a person edits next.
+  saveGenerated(scaffolded.dir, generated);
+
+  if (out.dialogueLines?.length) {
+    rememberDialogue(out.name, out.dialogueLines, { digest: out.dialogueDigest });
+  }
+
+  // The written read, beside the video it describes. Never fatal: the profile
+  // and beats are the primary artifacts and a failed write of the secondary
+  // one must not lose a completed walk — but loud, because a silent absence
+  // reads as "this site had nothing to say".
+  try {
+    const analysisPath = join(scaffolded.dir, 'dist', 'analysis.md');
+    mkdirSync(dirname(analysisPath), { recursive: true });
+    writeFileSync(analysisPath, out.analysis);
+    log(`\u2713 wrote ${analysisPath}`);
+  } catch (err) {
+    log(`  \u26a0 could not write the analysis: ${err.message}`);
+  }
+  const entry = addApp(scaffolded.dir, profileName);
+  log(`✓ registered "${entry.name}" — ${entry.dir}`);
+  return scaffolded.dir;
+}
+
 async function main() {
   const { command, flags } = parseArgs(process.argv);
   if (!command || command === 'help') {
@@ -326,76 +406,6 @@ async function main() {
   }
 
   if (command === 'tour') {
-    // The profile one tour or one film is written to. Shared so a film is
-    // exactly the profile a plain tour would write — driver block, generated
-    // dialogue hashes, analysis.md, registration — plus, when re-cutting over
-    // an existing film, the person's dialogue edits kept and beats.json.bak.
-    // `kind` and `driverName` default to this run's flags; a film re-cut from a
-    // saved walk passes the WALK's, so its profile is what was actually walked.
-    const scaffoldTour = (out, dir, profileName, {
-      keepEdits = false,
-      kind = flags['third-party'] ? 'third-party' : 'own-app',
-      driverName = flags.driver,
-    } = {}) => {
-      let beats = out.beats;
-      let generated = markAllGenerated(out.beats);
-      const beatsPath = join(dir, 'beats.json');
-      if (keepEdits && existsSync(beatsPath)) {
-        const raw = readFileSync(beatsPath, 'utf8');
-        writeFileSync(`${beatsPath}.bak`, raw);
-        const parsed = JSON.parse(raw);
-        const before = Array.isArray(parsed) ? parsed : (parsed.beats || []);
-        const prev = loadGenerated(dir);
-        const kept = keepHandEdits(before, out.beats, prev);
-        beats = kept.beats;
-        generated = recordGenerated(prev || {}, before, beats);
-        for (const k of kept.kept) log(`  · kept your edit: ${k}`);
-      }
-      const scaffolded = scaffoldProfile({
-        dir,
-        name: profileName,
-        title: out.title,
-        probe: out.screens[0].probe,
-        proposal: { beats, notes: out.notes },
-        pacing: out.pacing,
-        themeTokens: flags['theme-tokens'] || null,
-        force: !!flags.force,
-        log,
-        kind,
-        // The tour scaffolded nothing about its driver until 2026-08-11, so a
-        // native profile came out with no driver block, `capture` fell back to the
-        // browser, and every ax:/imgui: beat failed separately with nothing saying
-        // why. resolveDriver is the one place that decides which driver a name
-        // means, so it decides here too.
-        driver: driverSpec(
-          resolveDriver(driverName, { bundleId: flags['bundle-id'], pid: flags.pid, port: flags['bridge-port'] }),
-          flags,
-          { port: flags['bridge-port'] }),
-      });
-      // Every line of a fresh tour is a writer's. Recorded now so a later
-      // `script --from-take` can tell them from the ones a person edits next.
-      saveGenerated(scaffolded.dir, generated);
-
-      if (out.dialogueLines?.length) {
-        rememberDialogue(out.name, out.dialogueLines, { digest: out.dialogueDigest });
-      }
-
-      // The written read, beside the video it describes. Never fatal: the profile
-      // and beats are the primary artifacts and a failed write of the secondary
-      // one must not lose a completed walk — but loud, because a silent absence
-      // reads as "this site had nothing to say".
-      try {
-        const analysisPath = join(scaffolded.dir, 'dist', 'analysis.md');
-        mkdirSync(dirname(analysisPath), { recursive: true });
-        writeFileSync(analysisPath, out.analysis);
-        log(`\u2713 wrote ${analysisPath}`);
-      } catch (err) {
-        log(`  \u26a0 could not write the analysis: ${err.message}`);
-      }
-      const entry = addApp(scaffolded.dir, profileName);
-      log(`✓ registered "${entry.name}" — ${entry.dir}`);
-      return scaffolded.dir;
-    };
 
     // Several films from one walk — see core/films-command.mjs.
     if (flags.films) {
@@ -404,7 +414,7 @@ async function main() {
         flags, log,
         dirFor: (app, film) => join(base, `${app}-${film}`),
         mapPath: (app) => join(base, `${app}.map.json`),
-        scaffold: (out, film, dir, meta) => scaffoldTour(out, dir, `${out.name}-${film}`, {
+        scaffold: (out, film, dir, meta) => scaffoldTour(flags, log, out, dir, `${out.name}-${film}`, {
           keepEdits: !!flags.force, kind: meta.kind, driverName: meta.driver ?? flags.driver,
         }),
       });
@@ -423,7 +433,7 @@ async function main() {
     // The tour already probed every screen; scaffold writes the profile around
     // the beats it planned rather than proposing its own from one screen.
     const dir = resolve(flags.dir || join(HERE, 'profiles', out.name));
-    const made = scaffoldTour(out, dir, out.name);
+    const made = scaffoldTour(flags, log, out, dir, out.name);
     log('');
     log('  next:');
     log(`    cofisample doctor --profile ${made}`);
@@ -432,6 +442,90 @@ async function main() {
   }
 
   if (command === 'agent') {
+    // `agent --films`: films that improve lap by lap — see core/films-agent.mjs.
+    if (flags.films) {
+
+      const base = flags.dir ? resolve(flags.dir) : join(HERE, 'profiles');
+      const team = flags.team ? parseTeam(flags.team) : teamFromServers((await discoverLlms()).servers);
+      const cap = makeCap(flags.narrations ?? 24);
+      const variants = flags.variants ?? team.writers.length;
+      const who = (m) => m.model || m.engine;
+      log(`▸ team: writers ${team.writers.map(who).join(', ')}`
+        + (team.editor ? ` · editor ${who(team.editor)}` : '')
+        + (team.checker ? ` · checker ${who(team.checker)}` : ''));
+      const credit = {};
+      const lapOf = {};
+      let saved = null;
+
+      const res = await filmsAgent({
+        flags, log, cap,
+        deps: {
+          walk: async (f) => {
+            if (f['from-map'] && !saved) {
+              const doc = loadWalk(resolve(String(f['from-map'])), { driver: f.driver });
+              saved = { ...doc.walk, name: f.name || doc.app, kind: doc.kind };
+              return saved;
+            }
+            const w = await walkTour({ flags: deeperFlags(f), log });
+            saveWalk(join(base, `${w.name}.map.json`), w, {
+              app: w.name, url: f.url ?? null, driver: f.driver && f.driver !== 'auto' ? String(f.driver) : 'cdp',
+              kind: w.kind, exploredAt: new Date().toISOString(),
+            });
+            saved = w;
+            return w;
+          },
+          // The team writes dialogue in `write`, so the cut itself writes none.
+          cut: async (w, film, f) => cutTour(w, { flags: { ...filmFlags(film, f).flags, writer: undefined }, log }),
+          write: async (out, film) => {
+            lapOf[film] = (lapOf[film] || 0) + 1;
+            // The film's tone reaches the team as a style brief — the cloud
+            // writer writes in it, the heuristic one only says it cannot.
+            const tone = filmFlags(film, flags, true).flags.tone;
+            const pass = await writePass({
+              beats: out.beats, team, variants, cap, credit, log,
+              base: {
+                probe: out.screens[0].probe, digest: out.screens[0].digest,
+                digests: Object.fromEntries(out.screens.map((s) => [s.name, s.digest])),
+                name: out.name, budgets: budgets(out.beats, out.pacing), profileName: out.name,
+                style: styleFor({}, tone), llm: llmConfigFrom(flags),
+              },
+            });
+            for (const [w, c] of Object.entries(pass.credit)) credit[w] = (credit[w] || 0) + c;
+            const dir = join(base, `${out.name}-${film}`, 'work');
+            mkdirSync(dir, { recursive: true });
+            const page = join(dir, 'scripts.md');
+            const prior = existsSync(page) ? readFileSync(page, 'utf8') : '';
+            writeFileSync(page, `${renderScripts(film, lapOf[film], pass)}\n${prior}`);
+            // Each writer's UNEDITED draft, so what the editor changed is visible.
+            writeFileSync(join(dir, 'variants.json'), `${JSON.stringify(pass.scripts.map((sc) => ({
+              writer: sc.writer,
+              draft: sc.draft.map((b) => ({ id: b.id, caption: b.caption, narration: b.narration })),
+            })), null, 2)}\n`);
+            return pass;
+          },
+          save: async (out, film) => scaffoldTour({ ...flags, force: true }, log, out,
+            join(base, `${out.name}-${film}`), `${out.name}-${film}`,
+            { keepEdits: true, kind: saved?.kind, driverName: flags.driver }),
+          capture: async (dir) => {
+            const r = spawnSync(process.execPath, [join(HERE, 'cli.mjs'), 'capture', '--profile', dir, '--repair'],
+              { stdio: 'inherit' });
+            const tl = join(dir, 'work', 'timeline.json');
+            if (r.error || !existsSync(tl)) {
+              return { ok: false, timeline: null, effects: [], why: r.error?.message || `capture exited ${r.status}` };
+            }
+            return { ok: true, timeline: JSON.parse(readFileSync(tl, 'utf8')), effects: effectsFromTake(dir) };
+          },
+          writeFile: (p, t) => writeFileSync(p, t),
+          mapPath: (app) => join(base, `${app}.map.json`),
+        },
+      });
+      log('');
+      log(`✓ ${res.stopped} — report: ${join(base, `${res.app}.agent.md`)}`);
+      for (const f of res.films) log(`  ${f.name}: ${f.status}${f.why ? ` — ${f.why}` : ''}`);
+      process.exitCode = res.exitCode;
+      return;
+    }
+
     // --profile names an app already connected: the loop then runs against the
     // URL that profile was toured from and writes back into its directory. That
     // is how the web UI reaches this command, since server-run.mjs always sends

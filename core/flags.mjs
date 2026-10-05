@@ -405,6 +405,11 @@ COMMANDS.agent.flags = {
     type: 'boolean',
     doc: 'let llama-server rank path-beam graphs (or --llm / --llm-url); code still validates every key',
   },
+  // `agent --films`: films that improve lap by lap (core/films-agent.mjs).
+  budget: { arg: 'D', doc: 'with --films: stop after this long — 90s, 30m, 1h (checked between steps)' },
+  variants: { type: 'number', arg: 'N', doc: 'with --films: scripts written per film per pass, across the team (default: one per writer)' },
+  narrations: { type: 'number', arg: 'N', doc: 'with --films: most model calls this run may spend on dialogue — writers, editor and checker (default 24)' },
+  team: { arg: 'SPEC', doc: 'with --films: writer=engine[:model],…,editor=…,checker=… (default: every local model writes, the first edits)' },
 };
 
 export const COMMAND_NAMES = Object.keys(COMMANDS);
