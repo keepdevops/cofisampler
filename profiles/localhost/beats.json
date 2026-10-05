@@ -42,7 +42,7 @@
     },
     {
       "id": "20-to-1-1",
-      "chapter": "Configure Agents Orchestrator",
+      "chapter": "Choose Coordinator",
       "caption": "Orchestrator",
       "action": "click",
       "selector": "button.cf-pattern-card",
@@ -55,7 +55,7 @@
     },
     {
       "id": "20-to-1-2",
-      "chapter": "Configure Agents Orchestrator",
+      "chapter": "Configure Agents",
       "caption": "Configure Agents →",
       "action": "click",
       "selector": "button",
@@ -64,7 +64,8 @@
       "hold": 2.5,
       "position": "bottom",
       "weight": 46,
-      "needs": "20-to-1-1"
+      "needs": "20-to-1-1",
+      "narration": "Configure agents and customize their relationships."
     },
     {
       "id": "20-connect",
@@ -119,11 +120,11 @@
       "position": "top",
       "weight": 39,
       "needs": "20-to-1-2",
-      "narration": "Review the full configuration and relationships."
+      "narration": "See the full configuration and memory usage details."
     },
     {
       "id": "30-to-2",
-      "chapter": "Workspace Prompt ○ OFFLINE",
+      "chapter": "Workspace Prompt",
       "caption": "Workspace Prompt",
       "action": "click",
       "selector": "button.cf-btn",
@@ -136,7 +137,7 @@
     },
     {
       "id": "82-do",
-      "chapter": "Workspace Prompt ○ OFFLINE",
+      "chapter": "Workspace Prompt",
       "caption": "🚀 Launch Agent Swarm",
       "action": "click",
       "hold": 2.5,
@@ -146,11 +147,11 @@
       "text": "🚀 Launch Agent Swarm",
       "label": "🚀 Launch Agent Swarm",
       "needs": "30-to-2",
-      "narration": "Launch the agent swarm to start processing."
+      "narration": "Launch the swarm to process requests using the configured agents."
     },
     {
       "id": "82-result",
-      "chapter": "Workspace Prompt ○ OFFLINE",
+      "chapter": "Workspace Prompt",
       "caption": "And here is the result.",
       "action": "awaitResult",
       "needs": "82-do",
@@ -163,7 +164,7 @@
     },
     {
       "id": "82-ask",
-      "chapter": "Workspace Prompt ○ OFFLINE",
+      "chapter": "Workspace Prompt",
       "caption": "Give it a prompt.",
       "action": "type",
       "text": "Hello from cofisample",
@@ -177,7 +178,7 @@
     },
     {
       "id": "82-asked",
-      "chapter": "Workspace Prompt ○ OFFLINE",
+      "chapter": "Workspace Prompt",
       "caption": "And here is the result.",
       "action": "awaitResult",
       "needs": "82-ask",
@@ -190,7 +191,7 @@
     },
     {
       "id": "40-to-3-1",
-      "chapter": "Workspace Prompt ○ OFFLINE",
+      "chapter": "Workspace Prompt",
       "caption": "💬 Session",
       "action": "click",
       "selector": "button.cf-tab",
@@ -203,7 +204,7 @@
     },
     {
       "id": "40-to-3-2",
-      "chapter": "Workspace Prompt ○ OFFLINE",
+      "chapter": "Workspace Prompt",
       "caption": "📊 Live Statistics",
       "action": "click",
       "selector": "button.cf-tab",
@@ -217,7 +218,7 @@
     },
     {
       "id": "83-ask",
-      "chapter": "Workspace Prompt ○ OFFLINE",
+      "chapter": "Workspace Prompt",
       "caption": "Give it a prompt.",
       "action": "type",
       "text": "Hello from cofisample",
@@ -231,7 +232,7 @@
     },
     {
       "id": "83-asked",
-      "chapter": "Workspace Prompt ○ OFFLINE",
+      "chapter": "Workspace Prompt",
       "caption": "And here is the result.",
       "action": "awaitResult",
       "needs": "83-ask",
@@ -244,7 +245,7 @@
     },
     {
       "id": "83-read",
-      "chapter": "Workspace Prompt ○ OFFLINE",
+      "chapter": "Workspace Prompt",
       "caption": "Everything, end to end.",
       "action": "scroll",
       "selector": "div.cf-agents",
@@ -257,7 +258,7 @@
     },
     {
       "id": "83-do",
-      "chapter": "Workspace Prompt ○ OFFLINE",
+      "chapter": "Workspace Prompt",
       "caption": "+ New Prompt",
       "action": "click",
       "hold": 2.5,
@@ -270,7 +271,7 @@
     },
     {
       "id": "83-result",
-      "chapter": "Workspace Prompt ○ OFFLINE",
+      "chapter": "Workspace Prompt",
       "caption": "And here is the result.",
       "action": "awaitResult",
       "needs": "83-do",
@@ -283,7 +284,7 @@
     },
     {
       "id": "83-do-2",
-      "chapter": "Workspace Prompt ○ OFFLINE",
+      "chapter": "Workspace Prompt",
       "caption": "⏹ Shutdown Agent Swarm",
       "action": "click",
       "hold": 2.5,
@@ -297,7 +298,7 @@
     },
     {
       "id": "83-result-2",
-      "chapter": "Workspace Prompt ○ OFFLINE",
+      "chapter": "Workspace Prompt",
       "caption": "And here is the result.",
       "action": "awaitResult",
       "needs": "83-do-2",
