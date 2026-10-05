@@ -100,3 +100,39 @@ test('a selector-like or unknown-beat line never reaches the script', async () =
   assert.notEqual(pass.beats.find((b) => b.id === '20-to-1').narration, 'div.cf-screen > button:nth-child(2)');
   assert.equal(pass.beats.length, BEATS.length);
 });
+
+// ── final-review fixes ──────────────────────────────────────────────────────
+
+test('a film past the cap still gets heuristic dialogue, and the run says it is frozen', async () => {
+  // The cap froze the pass before any script, and the film then shipped with
+  // no dialogue at all — the cut is made with no writer.
+  const team = parseTeam('writer=ollama:qwen');
+  const pass = await writePass({
+    beats: BEATS, team, variants: 1, cap: makeCap(0), credit: {}, base,
+    compose: fakeCompose({ heuristic: { '01-open': 'Ledgerly.' } }),
+  });
+  assert.equal(pass.frozen, true);
+  assert.deepEqual(pass.scripts.map((s) => s.writer), ['heuristic']);
+  assert.equal(pass.beats.find((b) => b.id === '01-open').narration, 'Ledgerly.');
+});
+
+test('a heuristic team member costs nothing from the cap — it calls no model', async () => {
+  const team = parseTeam('writer=heuristic');
+  const cap = makeCap(1);
+  await writePass({ beats: BEATS, team, variants: 1, cap, credit: {}, base, compose: fakeCompose({}) });
+  assert.equal(cap.used, 0);
+});
+
+test('the grounding fallback never swaps in a line the ranker refuses', async () => {
+  // A selector-shaped alternative that also names an on-screen word is
+  // "grounded" by word match; it must still never be spoken.
+  const team = parseTeam('writer=ollama:qwen,writer=ollama:llama');
+  const pass = await writePass({
+    beats: BEATS, team, variants: 2, cap: makeCap(10), credit: {}, base,
+    compose: fakeCompose({
+      qwen: { '20-to-1': 'Nice and quick.' },
+      llama: { '20-to-1': 'div.cf-screen > button:nth-child(2) Invoices' },
+    }),
+  });
+  assert.doesNotMatch(String(pass.beats.find((b) => b.id === '20-to-1').narration), /nth-child/);
+});

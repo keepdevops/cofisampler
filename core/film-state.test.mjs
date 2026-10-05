@@ -64,3 +64,29 @@ test('blocked once is retried; blocked again stops the film with the reason', ()
   assert.equal(s.status, 'blocked');
   assert.equal(s.why, 'app not reachable');
 });
+
+// ── final-review fixes ──────────────────────────────────────────────────────
+
+test('laps are ranked on a lap-comparable score, not on first discovery', () => {
+  // newScreens (+5) is earned once, on the lap that first reaches a screen, so
+  // raw scores always favour lap 1. A later lap with the same failures and
+  // better dialogue must be able to win.
+  let s = initFilm('hero');
+  s = recordLap(s, { ...lap(1, 16, 0), rank: 1 });   // 3 screens + 15 new − 2 tight
+  s = recordLap(s, { ...lap(2, 3, 0), rank: 3 });    // same screens, no tight lines
+  assert.equal(s.best.lap, 2);
+  assert.equal(betterLap({ failures: 0, rank: 3, score: 3 }, { failures: 0, rank: 3, score: 9 }), true, 'a later lap wins a tie');
+});
+
+test('an effect seen on an earlier lap is not progress again', () => {
+  // Counting every effect every lap kept progressOf ≥ 3 forever: a film that
+  // filmed two effects could never plateau, so never finish.
+  const effects = [{ id: '30-do', added: ['row'] }, { id: '40-do', added: ['chart'] }];
+  const first = filmEvidence({ timeline: { beats: [{ chapter: 'Home' }], failures: [] }, effects, seenEffects: [] });
+  const again = filmEvidence({ timeline: { beats: [{ chapter: 'Home' }], failures: [] }, effects, seenEffects: ['30-do', '40-do'] });
+  assert.equal(first.effects, 2);
+  assert.equal(again.effects, 0);
+  let s = initFilm('hero');
+  s = recordLap(s, { ...lap(1, 10, 0), effectKeys: ['30-do', '40-do'] });
+  assert.deepEqual(s.seenEffects, ['30-do', '40-do']);
+});

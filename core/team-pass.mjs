@@ -41,7 +41,12 @@ export async function modelCheck(member, lines, digest, llm = {}) {
 }
 
 /** @param {'caption'|'narration'} field @param {string} text @param {any} ctx */
-const grounded = (field, text, ctx) => scoreLine(field, text, ctx).breakdown.some((b) => b.check === 'grounded');
+// Grounded AND acceptable: a line the ranker refuses (selector-shaped, a result
+// nothing filmed) is never a fallback, however many on-screen words it names.
+const grounded = (field, text, ctx) => {
+  const r = scoreLine(field, text, ctx);
+  return !r.refused && r.breakdown.some((b) => b.check === 'grounded');
+};
 
 /** @param {any} o */
 export async function writePass(o) {
@@ -62,8 +67,10 @@ export async function writePass(o) {
   };
 
   for (const m of assignWrites(team, variants, o.credit || {})) {
-    if (!cap.take()) { capped(); break; }
-    calls += 1;
+    // The heuristic writer calls no model, so it costs nothing from the cap.
+    const free = m.writer === 'heuristic';
+    if (!free && !cap.take()) { capped(); break; }
+    if (!free) calls += 1;
     let draft;
     try {
       draft = (await compose({ ...base, beats, writer: m.writer, engine: m.engine, llm: memberLlm(base.llm, m), log })).beats;
@@ -93,11 +100,20 @@ export async function writePass(o) {
     scripts.push({ writer: labelOf(m), draft, edited });
   }
 
-  if (scripts.length === 0 && !frozen) {
-    notes.push('every writer failed — heuristic fallback for this pass');
-    log('  ⚠ every writer failed — heuristic fallback for this pass');
-    const draft = (await compose({ ...base, beats, writer: 'heuristic', log })).beats;
-    scripts.push({ writer: 'heuristic', draft, edited: draft });
+  // No script — every writer failed, or the cap was spent first: the film still
+  // gets the heuristic writer's lines (free), never no dialogue at all.
+  if (scripts.length === 0) {
+    const why = frozen ? 'cap reached' : 'every writer failed';
+    notes.push(`${why} — heuristic fallback for this pass`);
+    log(`  ⚠ ${why} — heuristic fallback for this pass`);
+    try {
+      const draft = (await compose({ ...base, beats, writer: 'heuristic', log })).beats;
+      scripts.push({ writer: 'heuristic', draft, edited: draft });
+    } catch (err) {
+      const msg = `heuristic fallback failed: ${/** @type {Error} */ (err).message}`;
+      notes.push(msg);
+      log(`  ⚠ ${msg} — the cut keeps its own lines`);
+    }
   }
   if (scripts.length === 0) {
     return { beats, scripts, chosen: {}, credit: {}, struck: [], ungrounded: [], notes, frozen, calls };

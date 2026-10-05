@@ -59,7 +59,7 @@ import { parseArgs } from './core/args.mjs';
 import { saveGenerated, markAllGenerated, loadGenerated, recordGenerated, keepHandEdits } from './core/script/generated.mjs';
 import { filmsCommand, deeperFlags } from './core/films-command.mjs';
 import { COMMAND_NAMES, RENDER_FORWARD, usage, commandHelp } from './core/flags.mjs';
-import { filmsAgent } from './core/films-agent.mjs';
+import { filmsAgent, walkFromMap } from './core/films-agent.mjs';
 import { writePass } from './core/team-pass.mjs';
 import { parseTeam, teamFromServers, makeCap } from './core/writing-team.mjs';
 import { renderScripts } from './core/scripts-report.mjs';
@@ -468,7 +468,7 @@ async function main() {
           walk: async (f) => {
             if (f['from-map'] && !saved) {
               const doc = loadWalk(resolve(String(f['from-map'])), { driver: f.driver });
-              saved = { ...doc.walk, name: f.name || doc.app, kind: doc.kind };
+              saved = walkFromMap(doc, f);
               return saved;
             }
             const w = await walkTour({ flags: deeperFlags(f), log });
@@ -507,7 +507,9 @@ async function main() {
           save: async (out, film) => {
             const dir = scaffoldTour({ ...flags, force: true }, log, out,
               join(base, `${out.name}-${film}`), `${out.name}-${film}`,
-              { keepEdits: true, kind: saved?.kind, driverName: flags.driver });
+              // The WALK's driver: a map walked with ax re-cut without --driver
+              // must still get an ax driver block, or every beat fails.
+              { keepEdits: true, kind: saved?.kind, driverName: saved?.driver ?? flags.driver });
             if (pages[film]) writeFileSync(join(dir, 'scripts.md'), pages[film]);
             if (drafts[film]) writeFileSync(join(dir, 'variants.json'), `${JSON.stringify(drafts[film], null, 2)}\n`);
             return dir;
@@ -520,6 +522,13 @@ async function main() {
               return { ok: false, timeline: null, effects: [], why: r.error?.message || `capture exited ${r.status}` };
             }
             return { ok: true, timeline: JSON.parse(readFileSync(tl, 'utf8')), effects: effectsFromTake(dir) };
+          },
+          // beats.json and its generated-dialogue hashes AS CAPTURED, so the
+          // best lap can be put back exactly — capture --repair rewrites both.
+          snapshot: async (dir) => Object.fromEntries(['beats.json', 'dialogue.generated.json']
+            .filter((f) => existsSync(join(dir, f))).map((f) => [f, readFileSync(join(dir, f), 'utf8')])),
+          restore: async (dir, snap) => {
+            for (const [f, text] of Object.entries(snap)) writeFileSync(join(dir, f), text);
           },
           writeFile: (p, t) => writeFileSync(p, t),
           mapPath: (app) => join(base, `${app}.map.json`),
