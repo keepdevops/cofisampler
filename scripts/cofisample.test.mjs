@@ -72,9 +72,13 @@ test('the wrapper help names every how-to topic', () => {
   );
 });
 
-test('wrapper help documents up llm for llama.cpp', () => {
+test('wrapper help documents up llama for llama.cpp', () => {
+  // The name hc_up accepts, and the port it binds: the help said "up llm" on
+  // :8085, and "up llm" fails with unknown server.
   const help = execFileSync(wrapper, ['help'], { encoding: 'utf8' });
-  assert.match(help, /up \[web\|serve\|llm\]/);
+  assert.match(help, /up \[web\|serve\|llama\]/);
+  assert.match(help, /:9001/);
+  assert.doesNotMatch(help, /up llm|:8085/);
   assert.match(help, /llama-server/);
 });
 
