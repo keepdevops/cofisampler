@@ -553,7 +553,7 @@ so the driver reads it off `beats.json` rather than the log.
 ## Test
 
 ```bash
-npm test                                # 1491 tests, ~8s, no browser or API key
+npm test                                # ~2,340 tests, ~11s, no browser or API key
 npm run typecheck                       # tsc --checkJs over the policy path, ~3s
 node --test core/fit.test.mjs           # one file
 node --test core/collectors.test.mjs    # one descriptor schema, nobody inventing keys

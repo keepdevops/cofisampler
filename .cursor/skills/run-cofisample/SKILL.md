@@ -139,6 +139,8 @@ node .claude/skills/run-cofisample/driver.mjs player      # preview + screenshot
 node .claude/skills/run-cofisample/driver.mjs ui          # web UI + screenshot
 node .claude/skills/run-cofisample/driver.mjs controls    # checkbox/radio/select/graph path
 node .claude/skills/run-cofisample/driver.mjs nav         # can it reach a 2nd screen? (tabs/cards/links)
+node .claude/skills/run-cofisample/driver.mjs films       # one walk → all six films, each captured; re-cut with --aim
+node .claude/skills/run-cofisample/driver.mjs agent-films # two laps of agent --films; lap 2 does not re-walk (minutes)
 node .claude/skills/run-cofisample/driver.mjs help        # what the app says about its own controls
 node .claude/skills/run-cofisample/driver.mjs thirdparty  # the press policy for a site you do not own
 node .claude/skills/run-cofisample/driver.mjs csp         # the shared reader survives a strict CSP
@@ -551,7 +553,7 @@ so the driver reads it off `beats.json` rather than the log.
 ## Test
 
 ```bash
-npm test                                # 1491 tests, ~8s, no browser or API key
+npm test                                # ~2,340 tests, ~11s, no browser or API key
 npm run typecheck                       # tsc --checkJs over the policy path, ~3s
 node --test core/fit.test.mjs           # one file
 node --test core/collectors.test.mjs    # one descriptor schema, nobody inventing keys

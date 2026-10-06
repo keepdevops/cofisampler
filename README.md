@@ -243,6 +243,7 @@ it down again:
 ```bash
 ./scripts/cofisample up web                 # browser UI, detached
 ./scripts/cofisample up serve               # preview player for the current profile
+./scripts/cofisample up llama               # llama.cpp on :9001, for writing dialogue
 ./scripts/cofisample servers                # what is running, and where it landed
 ./scripts/cofisample stop web               # or: stop serve, stop all
 ```
@@ -252,6 +253,13 @@ so when one dies on startup instead of claiming success. It reports where the
 server **landed** rather than where it was aimed: a busy default port is moved
 off (`4180` → `4181`), while a port you asked for with `--port` fails loudly,
 because that one was a decision.
+
+`up llama` serves one GGUF on `:9001` (`COFISAMPLE_LLAMA_PORT`). It uses the file
+in `COFISAMPLE_LLAMA_MODEL`; without one it searches `COFISAMPLE_LLAMA_MODELS_DIR`
+(one folder or several, `:`-separated, subfolders included; default
+`/opt/matrix/models`, then `/Users/Shared/llama/models`) for Qwen2.5-14B, then
+Llama-3.1-8B, and stops naming both variables when it finds neither. Put the
+export in your shell profile to set it once.
 
 **`stop` will not kill a process that is not cofisample's.** A pidfile is not
 enough on its own — PIDs are reused and a stale file outlives a crash — so every
@@ -275,9 +283,12 @@ cofisample apps            # what is registered
 cofisample apps --prune    # drop entries whose directory is gone
 ```
 
-Or from the browser: **+ connect an application** → look at it. **Walk the
-whole app** is on, aimed at 1:00; uncheck it for the original single-screen
-scaffold. Extra tour flags sit under **More options**.
+Or from the browser: **+ connect an application**. The dialog is three screens:
+the URL, then **the capture** (the screenshot with a hotspot over every handle
+cofisample found), then **setup** (the name and what to build), with a link and
+a thumbnail back to the capture. **Walk the whole app** is on, aimed at 1:00;
+uncheck it for the original single-screen scaffold. Extra tour flags sit under
+**More options**, including **Visit every card in a grid** (`--explore-all-cards`).
 
 The registry holds absolute paths to *your* applications, so it lives outside
 the repository — a clone of cofisample starts with an empty picker.
@@ -337,6 +348,7 @@ cofisample fit  --profile . --target 30                      # re-cut one you ha
 | `--path "A,B,C"` | walk this exact route of control labels, in order |
 | `--path-only` | film only that route, skipping discovery |
 | `--llm-explore` | let a model find screens the patterns missed |
+| `--explore-all-cards` | visit every card in a picker grid, not just one — a chapter per card |
 
 ### How it gets to the right length
 
@@ -515,6 +527,15 @@ cofisample tour --url http://localhost:3000 --writer auto \
 
 That works for Ollama, LM Studio, vLLM, llama.cpp, LiteLLM, Groq, OpenRouter,
 Azure — anything with an OpenAI-shaped `/chat/completions`.
+
+**Servers already running are found for you.** The web UI asks `GET /v1/models`
+on the ports local engines use — llama.cpp `:8080` and `:8086`–`:8088`, Ollama
+`:11434`, LM Studio `:1234`, vLLM `:8000`, and `:9000`–`:9090` — and offers each
+one that answers as a pick that fills in both the URL and the model.
+`cofisample help llm` says the same. Set `COFISAMPLE_LLM_PORTS` (ports and
+`lo-hi` ranges, e.g. `8080-8199,11434`) before starting the web UI to scan
+others. To start a llama.cpp server for it, see `up llama` under
+[Starting and stopping the servers](#starting-and-stopping-the-servers).
 
 | Engine | Configure with |
 |---|---|
@@ -703,6 +724,20 @@ narration: { enabled: true, provider: 'local', voice: 'af_heart' },
 
 Set `COFISAMPLE_PYTHON` to use a virtualenv rather than your system Python, and
 `COFISAMPLE_KOKORO_MODEL` / `COFISAMPLE_KOKORO_VOICES` to keep the models elsewhere.
+
+**On an NVIDIA GPU (x86_64 Linux).** Installing `onnxruntime-gpu` alone changes
+nothing — kokoro-onnx stays on the CPU. Ask for the GPU explicitly:
+
+```bash
+sudo ./scripts/install-kokoro-gpu-x86_64.sh       # one onnxruntime, the GPU one, CUDA checked
+export ONNX_PROVIDER=CUDAExecutionProvider
+```
+
+narrate then logs `▸ kokoro on CUDAExecutionProvider` (measured ~3.6× faster on
+an RTX 3080 Ti). If the GPU cannot start, narration stops and names the fix
+rather than quietly running on the CPU; unset `ONNX_PROVIDER` to narrate on the
+CPU. The voice list in the browser is read from the voices file directly and
+needs no Python.
 
 #### Any other engine
 
@@ -939,6 +974,13 @@ speech; prefer skipping degap for presenter-narrated videos.
 | Cloudflare Stream | `hero.mp4`, then `hero.vtt` via the captions API |
 | your own site | the whole `dist/` — the player reads `manifest.json` |
 
+**Every render is kept.** `dist/hero.mp4` and the other names are symlinks to
+this run's `hero-<stamp>.mp4` files, so a published `<video src="hero.mp4">`
+always plays the newest cut, and `archive/<stamp>/` holds a copy of each run. A
+re-render writes fresh files and leaves earlier runs' stamped files alone. The
+poster is taken from the middle of the first beat — the title card at full
+opacity.
+
 Audio lands as **AAC in the MP4 and Opus in the WebM cuts** — WebM admits no
 other audio codec, so the track is re-encoded rather than copied.
 `cofisample render --no-audio` forces the silent cut regardless.
@@ -1136,7 +1178,9 @@ mv work/timeline.raw.json work/timeline.json && rm -f work/base.degapped.mp4
 ## Requirements
 
 - Node >= 18, `playwright-core`, and a Chromium (the Playwright cache is found
-  automatically; so is a local Chrome)
+  automatically; so is a local Chrome). Run `npm install` after cloning **and
+  after pulling a branch that changes it** — `node_modules` is not in git, and
+  checkouts from before that change lose `playwright-core` on update.
 - `ffmpeg` + `ffprobe` with `libx264` and `libvpx-vp9`
 
 ## Layout

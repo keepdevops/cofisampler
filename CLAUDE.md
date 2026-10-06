@@ -53,7 +53,14 @@ degap    → work/base.degapped.mp4, re-timed timeline.json (degapped: true)
 overlay  → work/overlays/*.png, filters.txt, chapters.json
 narrate  → work/narration.m4a + narration.json, dist/hero.srt + .vtt
 render   → dist/hero.{mp4,webm,av1.webm}, poster.jpg, manifest.json
+stamp    → dist/hero.* become symlinks to hero-<stamp>.*, archive/<stamp>/ a copy
 ```
+
+**Never write through a stamped link.** After a run, `dist/hero.mp4` (and the
+poster and subtitles) are symlinks to that run's files; opening one for writing
+overwrote the previous run's `hero-<stamp>.mp4` in place. Every writer of a
+linked name drops the link first — `freshOutput()` in `core/stamp.mjs`, and the
+loop at the top of `render.sh` — removing links only, never a real file.
 
 Because stages are re-runnable independently, **every consumer checks that what
 it found belongs to this run.** `render.sh` refuses a `base.degapped.mp4` whose
@@ -287,6 +294,22 @@ selector.
 - **Never duplicate a list that already exists.** `doctor.mjs` once carried a
   hand-written copy of the action names and rejected working profiles the moment
   new actions were added.
+- **`node_modules` is not in git.** `main-1` used to track `playwright-core`, so
+  moving any checkout from an old commit to a current one deletes it from disk.
+  Every browser test then fails at import. `npm install` puts it back.
+- **A test never owns a fixed port or path.** The suite runs files in parallel
+  and other cofisample servers may be up: bind port 0 or one the test held and
+  released (`serve.test.mjs`, `discover.test.mjs`), and bound every wait.
+  `npm test` fails anything stuck for 60s by name. Writing under `/proc` to
+  provoke an error hangs on Linux instead of failing.
+- **Kill a child process before throwing past it.** `openCursor` threw on a
+  failed handshake before its caller held a handle, so the shim outlived the
+  run — and in tests, the file that spawned it never exited. That was the
+  suite's intermittent hang; it only showed under load, when a spawn outran an
+  80ms timeout.
+- **Kokoro runs on the GPU only when `ONNX_PROVIDER=CUDAExecutionProvider`.**
+  kokoro-onnx's own GPU check never fires, and `tools/kokoro_tts.py` refuses
+  when the provider asked for is not the one running. narrate logs which.
 - **Verify a refactor by running it, not by syntax.** Files here are split to stay
   near ~300 LOC (`explore` / `explore-nav` / `explore-walk`, `plan` /
   `plan-screen` / `plan-controls`, and the shared `native-*` layer under
