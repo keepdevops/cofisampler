@@ -255,9 +255,33 @@
         ImGui window if the URL is its <code>/widgets</code> bridge. Nothing is
         written to your app.</p>
     </form>
-    <div id="probeout" hidden>
+    <!-- Step 2: what cofisample saw. Its own screen because the picture is 16:9
+         and full width — above the fields it pushed the name and every tour
+         option below the fold, which is the one thing you cannot do without. -->
+    <div id="capturestep" hidden>
       <p id="probesum" class="muted"></p>
       <div id="shotwrap" class="shotwrap"></div>
+      <p class="muted small">Hotspots are the handles cofisample found. A scaffolded
+        click beat really does click your app.</p>
+      <div class="row">
+        <button id="tosetup" class="primary">Continue &#9656;</button>
+        <button id="lookagain" class="ghost">Look again</button>
+        <button id="captureclose" class="ghost">Close</button>
+      </div>
+    </div>
+
+    <!-- Step 3: what to build from it. -->
+    <div id="setupstep" hidden>
+      <button id="tocapture" class="backlink" type="button">&#9666; Back to the capture</button>
+      <!-- The capture, small, so the screen you are filling in still shows what
+           you are filling it in about. Decorative on purpose: alt is empty and
+           it is not focusable, because the back link above is the same journey
+           and is already reachable from the keyboard. -->
+      <div class="setuphead">
+        <img id="setupthumb" class="setupthumb" alt="" hidden
+          title="Back to the capture">
+        <p id="setupsum" class="muted"></p>
+      </div>
       <!-- The name belongs here, not up in the probe form: it names the profile
            being scaffolded, not the thing being looked at. In the form it was
            hidden the moment a probe succeeded, so anyone who had not thought of
@@ -416,8 +440,6 @@
         <button id="clashopen" class="primary">Open the existing profile</button>
         <button id="clashforce" class="ghost danger">Overwrite it</button>
       </div>
-      <p class="muted small">Hotspots are the handles cofisample found. A scaffolded
-        click beat really does click your app.</p>
     </div>
   </dialog>
 
