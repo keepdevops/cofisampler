@@ -1,0 +1,6 @@
+# Kokoro on an NVIDIA GPU: install requirements.txt first, then
+#   pip uninstall -y onnxruntime onnxruntime-gpu
+#   pip install -r requirements-gpu.txt
+# (scripts/install-x86_64.sh --gpu does this). Narrate with
+# ONNX_PROVIDER=CUDAExecutionProvider.
+onnxruntime-gpu[cuda,cudnn]==1.29.0

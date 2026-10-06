@@ -732,7 +732,7 @@ Set `COFISAMPLE_PYTHON` to use a virtualenv rather than your system Python, and
 nothing — kokoro-onnx stays on the CPU. Ask for the GPU explicitly:
 
 ```bash
-sudo ./scripts/install-kokoro-gpu-x86_64.sh       # one onnxruntime, the GPU one, CUDA checked
+./scripts/install-x86_64.sh --gpu                  # one onnxruntime, the GPU one
 export ONNX_PROVIDER=CUDAExecutionProvider
 ```
 
@@ -1180,7 +1180,10 @@ mv work/timeline.raw.json work/timeline.json && rm -f work/base.degapped.mp4
 
 ## Requirements
 
-- Node >= 18, `playwright-core`, and a Chromium (the Playwright cache is found
+On x86_64 Debian/Ubuntu, `./scripts/install-x86_64.sh` installs all of it, including the
+Kokoro venv and models (`--gpu` for Kokoro on an NVIDIA GPU). Elsewhere:
+
+- Node >= 22, `playwright-core`, and a Chromium (the Playwright cache is found
   automatically; so is a local Chrome). Run `npm install` after cloning **and
   after pulling a branch that changes it** — `node_modules` is not in git, and
   checkouts from before that change lose `playwright-core` on update.

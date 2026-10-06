@@ -22,7 +22,7 @@ node cli.mjs <command> [flags]        # same CLI without the shell wrapper
 ./scripts/cofisample revoice --profile P --voice V   # swap the voice, no re-capture
 ```
 
-Requires Node >= 18, a Chromium (Playwright cache or local Chrome, found
+Requires Node >= 22, a Chromium (Playwright cache or local Chrome, found
 automatically), and `ffmpeg`/`ffprobe` with `libx264` + `libvpx-vp9`.
 
 Run `doctor` before `capture`. It catches a bad selector, a missing binary or an
@@ -310,6 +310,10 @@ selector.
 - **Kokoro runs on the GPU only when `ONNX_PROVIDER=CUDAExecutionProvider`.**
   kokoro-onnx's own GPU check never fires, and `tools/kokoro_tts.py` refuses
   when the provider asked for is not the one running. narrate logs which.
+- **A Kokoro venv must sit on a short path.** espeak-ng keeps its data path in
+  160 bytes; past that it falls back to a build-server path and fails with
+  "Error processing file '/home/runner/work/espeakng-loader/…/phontab'". The
+  default `~/.cofisample/venv` is fine; a venv under a deep temp dir is not.
 - **Verify a refactor by running it, not by syntax.** Files here are split to stay
   near ~300 LOC (`explore` / `explore-nav` / `explore-walk`, `plan` /
   `plan-screen` / `plan-controls`, and the shared `native-*` layer under

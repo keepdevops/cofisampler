@@ -14,7 +14,8 @@
 # from source and fails.
 #
 # Needs Python >= 3.12 (numpy 2.5's floor). Versions are the ones in a venv that
-# renders today (Python 3.14). The `~=`
+# renders today (Python 3.12). Keep the venv's path short: espeak-ng holds its
+# data path in 160 bytes and a longer one fails on the first line. The `~=`
 # allows patch updates only: kokoro-onnx is pre-1.0 and has changed its
 # constructor between minors, and a TTS that breaks mid-build fails as a missing
 # narration track, not as an install error.

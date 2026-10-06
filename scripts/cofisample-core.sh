@@ -30,10 +30,10 @@ hc_warn() { echo -e "${YELLOW}$*${NC}"; }
 
 # ── Dependencies ─────────────────────────────────────────────────────────────
 hc_require() {
-  command -v node >/dev/null 2>&1 || hc_die "node not found (need >= 18)"
+  command -v node >/dev/null 2>&1 || hc_die "node not found (need >= 22)"
   local major
   major="$(node -p 'process.versions.node.split(".")[0]')"
-  [ "$major" -ge 18 ] || hc_die "node $major is too old — cofisample needs >= 18"
+  [ "$major" -ge 22 ] || hc_die "node $major is too old — cofisample needs >= 22"
   [ -f "$CLI" ] || hc_die "cannot find cli.mjs at $CLI"
 }
 

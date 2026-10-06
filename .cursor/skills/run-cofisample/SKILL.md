@@ -22,7 +22,7 @@ headless Chromium), but the `say` voice is darwin-only, so plan on
 `--no-audio` or Kokoro there.
 
 ```bash
-node -v            # >= 18
+node -v            # >= 22
 ffmpeg -version    # needs libx264 + libvpx-vp9
 python3 -V         # serves the bundled demo app
 npm install        # playwright-core, plus typescript + @types/node for `npm run typecheck`
