@@ -239,6 +239,8 @@ export const TIMELINE = {
   // beat", which a full-frame title plate wants for its brand mark.
   presenter: 'when-set',
   position: 'bottom',
+  // score-record.mjs counts presses by action; without it every build scored 0.
+  action: 'when-set',
 };
 
 /** One beat's authored half, as timeline.json holds it. */
