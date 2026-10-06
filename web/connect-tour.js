@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * The tour half of the connect form: the "walk the whole app" box, everything
  * under it, and the label on the button that acts on them.

@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Connecting a new application: probe a URL, show what cofisample found as
  * hotspots over a screenshot, then scaffold a profile from it.
@@ -23,6 +24,8 @@ export const KINDS = ['buttons', 'inputs', 'tabs', 'scrollables', 'landmarks'];
 // does not: not buttons, but what an application is actually OPERATED with.
 export const CONTROL_KINDS = ['checkboxes', 'radios', 'selects', 'ports'];
 
+/** @param {() => any} onConnected
+ * @param {{ refreshList?: () => any }} [o] */
 export function wireConnect(onConnected, { refreshList } = {}) {
   wireTourToggle();
   // Drawn once the dialog opens rather than on page load: /api/voices asks
@@ -180,7 +183,8 @@ let onResize = null;
  * @param wrap  the `.shotwrap` element holding the screenshot
  * @param img   the screenshot `<img>`, already loaded
  * @param p     a probe result (from /api/probe or /api/beat-candidates)
- * @param opts  { kinds = KINDS, onPick(kind, item), isPicked(kind, item) }
+ * @param {{ kinds?: string[], onPick?: (kind: string, item: any) => void,
+ *   isPicked?: (kind: string, item: any) => boolean }} [opts]
  *   `kinds` lets a caller widen the set past the display-only connect dialog's
  *   five (e.g. + CONTROL_KINDS, for the insert-a-beat picker). `onPick`, when
  *   given, makes each enabled hotspot clickable instead of purely visual.

@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * cofisample web UI — top level: app selection, status, running stages, preview.
  *

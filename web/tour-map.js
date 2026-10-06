@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Draw beats.json as a node graph: screens as boxes, arrivals as arrows.
  *
@@ -5,7 +6,7 @@
  */
 
 import { $, state } from './shared.js';
-import { tourMap } from '/core/tour-map.mjs';
+import { tourMap } from '../core/tour-map.mjs';
 
 const NODE_W = 210;
 const GAP = 88;

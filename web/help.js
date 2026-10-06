@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Help dialog: the same topics as `cofisample help <topic>`, loaded from GET /api/help.
  *
@@ -9,6 +10,8 @@ import { $, el, api, say } from './shared.js';
 /**
  * Paint the topic nav and the body. `start` is a topic id; missing or unknown
  * falls through to the first topic rather than a blank panel.
+ * @param {any[]} topics
+ * @param {{ nav?: HTMLElement|null, body?: HTMLElement|null, start?: string }} [o]
  */
 export function fillHelp(topics, { nav, body, start } = {}) {
   const n = nav || $('#helptopics');

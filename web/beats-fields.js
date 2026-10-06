@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Caption is burned into the picture; narration is spoken over the same beat.
  *

@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * The writer + tone pair, as both forms that offer it use it: the connect
  * tour's More options, and Advanced → Rewrite the captions.
@@ -46,11 +47,13 @@ export function wireTone(writerSel, toneSel, note) {
  * `fromTake` rewrites from what the last recording filmed (work/effects.json)
  * instead of re-reading the app, so it works with the app down. `overwrite`
  * only means anything there: the plain re-read already keeps hand edits.
+ * @param {{ writer?: string, tone?: string, fromTake?: boolean, overwrite?: boolean,
+ *   url?: string, model?: string, engine?: string }} [o]
  */
 export function rewriteSpawnArgs({ writer, tone, fromTake, overwrite, url, model, engine } = {}) {
   const w = writer || 'auto';
   if (tone && !toneUsable(w)) {
-    throw new Error(`A "${tone}" pitch needs an LLM writer — pick "with an LLM", or no pitch`);
+    throw new Error(`A "${tone}" pitch needs an LLM writer — pick an LLM writer, or no pitch`);
   }
   return {
     writer: w,

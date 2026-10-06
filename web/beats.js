@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * The beat list: reorder, retime, recaption, re-narrate, remove.
  *

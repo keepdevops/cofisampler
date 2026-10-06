@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Folding a recorded take back into the video.
  *

@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * The narration panel: pick a camera and a microphone, check them, record a take.
  *

@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Choosing a voice to re-voice a cut with, from the browser.
  *
@@ -124,7 +125,8 @@ export function selectedVoiceId(roster, defaultVoiceId) {
  * be opened on a page whose voice panel never loaded (/api/voices down), and
  * that must scaffold the stock profile rather than take the button down.
  *
- * @param els { provider, select, input } — the three elements, any of them absent
+ * @param {{ provider?: HTMLSelectElement|null, select?: HTMLSelectElement|null,
+ *   input?: HTMLInputElement|null }} [els]  the three elements, any of them absent
  */
 export function pickedVoice(els = {}) {
   const provider = els.provider?.value || null;

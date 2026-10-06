@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * LLM server fields in the web UI.
  *
@@ -31,6 +32,7 @@ export function isLlamaServerDoor(url) {
   }
 }
 
+/** @param {{ url?: string, model?: string, engine?: string }} [o] */
 function resolveLlm({ url, model, engine } = {}) {
   const u = trim(url);
   const m = trim(model);
@@ -61,11 +63,13 @@ function spawnFrom(resolved) {
 }
 
 /** Args `/api/run` will pass through OPTIONS into argv. */
+/** @param {{ url?: string, model?: string, engine?: string }} [o] */
 export function llmSpawnArgs({ url, model, engine } = {}) {
   return spawnFrom(resolveLlm({ url, model, engine }));
 }
 
 /** Body keys `/api/connect` already uses (camelCase, matching llmExplore). */
+/** @param {{ url?: string, model?: string, engine?: string }} [o] */
 export function llmConnectBody({ url, model, engine } = {}) {
   const resolved = resolveLlm({ url, model, engine });
   const spawn = spawnFrom(resolved);
@@ -85,6 +89,8 @@ export function loadLlm(storage) {
   };
 }
 
+/** @param {{ url?: string, model?: string }} [o]
+ * @param {Storage} [storage] */
 export function saveLlm({ url, model } = {}, storage) {
   if (!storage) return;
   const u = trim(url);
@@ -184,6 +190,9 @@ export function llmPicks(servers) {
 /**
  * Render discovered servers as buttons that fill the URL/model fields.
  * An empty list is a sentence, not a blank row that looks like a loading state.
+ * @param {HTMLElement|null} host
+ * @param {any[]} picks
+ * @param {{ urlEls?: any[], modelEls?: any[], storage?: Storage, missed?: any }} [o]
  */
 export function fillLlmPicks(host, picks, { urlEls, modelEls, storage, missed } = {}) {
   if (!host) return;
@@ -200,7 +209,7 @@ export function fillLlmPicks(host, picks, { urlEls, modelEls, storage, missed } 
   const mark = () => {
     const u = urls[0]?.value;
     const m = models[0]?.value;
-    for (const b of host.querySelectorAll('button[data-url]')) {
+    for (const b of /** @type {NodeListOf<HTMLElement>} */ (host.querySelectorAll('button[data-url]'))) {
       b.classList.toggle('on', b.dataset.url === u && b.dataset.model === m);
     }
   };

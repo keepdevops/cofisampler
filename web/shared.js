@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Shared plumbing for the cofisample web UI: DOM helpers, the API client, the log
  * pane, and the one piece of mutable state the panels coordinate through.
@@ -56,7 +57,8 @@ export async function api(path, opts = {}) {
     // The body rides along on the error. A refusal often carries what you need
     // to recover from it — which directory clashed, say — and throwing away
     // everything but the message means the caller can only re-print it.
-    const err = new Error(body.error || `${res.status} ${path}`);
+    const err = /** @type {Error & { status?: number, body?: any }} */ (
+      new Error(body.error || `${res.status} ${path}`));
     err.status = res.status;
     err.body = body;
     throw err;

@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * The pure half of the hotspot layer: what may be drawn over a probe
  * screenshot, and what each box is called.

@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Args and copy for Walk the app again / Forget lessons.
  *
@@ -8,6 +9,7 @@
 
 import { llmSpawnArgs } from './llm-fields.js';
 
+/** @param {{ url?: string, model?: string, engine?: string }} [o] */
 function writerLlm({ url, model, engine } = {}) {
   // matrix-safe lists local_mlx_agent on :9000. That is not a chat writer.
   if (/_agent$/i.test(String(model || ''))) return {};
@@ -15,6 +17,7 @@ function writerLlm({ url, model, engine } = {}) {
 }
 
 /** The length the next walk should fit to. A chip pick beats the last video. */
+/** @param {{ wantTarget?: string, preset?: string, presets?: { label?: string, target?: string }[] }} [o] */
 export function chosenTarget({ wantTarget, preset, presets } = {}) {
   if (wantTarget) return wantTarget;
   if (preset) return preset;
@@ -34,6 +37,8 @@ export function lengthLabel(target, presets) {
  * `force` is what lets the scaffold replace beats.json. `target` is the chip
  * they picked — without it a tour logs "no --target" and keeps the last
  * length. `writer` rewrites captions so the last narrative does not survive.
+ * @param {{ laps?: number, build?: boolean, target?: string, url?: string, model?: string,
+ *   llmPath?: boolean, engine?: string }} [o]
  */
 export function walkSpawnArgs({ laps, build, target, url, model, llmPath, engine } = {}) {
   if (!target) {
@@ -52,6 +57,7 @@ export function walkSpawnArgs({ laps, build, target, url, model, llmPath, engine
 }
 
 /** Confirm copy: both buttons throw away the last video and rewrite captions. */
+/** @param {{ action?: string, label?: string }} [o] */
 export function recutConfirm({ action, label } = {}) {
   const at = label || 'the length you picked';
   if (action === 'forget') {

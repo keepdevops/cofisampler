@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * The connect dialog is three screens, not one long one.
  *
@@ -26,6 +27,7 @@ export function panelVisibility(step) {
   // hasOwnProperty, not `in`: `'constructor' in PANELS` is true on an object
   // literal, so `in` would accept a step that has no panel and hide all three.
   const chosen = Object.prototype.hasOwnProperty.call(PANELS, step) ? step : DEFAULT_STEP;
+  /** @type {Record<string, boolean>} */
   const out = {};
   for (const name of Object.keys(PANELS)) out[name] = name === chosen;
   return out;
@@ -43,6 +45,8 @@ export function panelVisibility(step) {
  * panel measures zero. Drawing before the step is shown produces an empty frame.
  *
  * @returns {string} the step actually shown, which may be the fallback.
+ * @param {string} step
+ * @param {{ find?: (sel: string) => any, onShow?: (shown: string) => void }} [o]
  */
 export function showStep(step, { find = (sel) => document.querySelector(sel), onShow } = {}) {
   const visible = panelVisibility(step);

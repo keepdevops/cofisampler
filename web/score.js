@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Rows for the demo-score strip. Pure: the server already compared this run
  * to the profile's last-good baseline; this only decides how to say it.

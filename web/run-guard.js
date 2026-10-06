@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Which pipeline buttons must not run against a stale beats.json.
  *

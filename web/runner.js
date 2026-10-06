@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Running a pipeline stage from the browser, and streaming its log back.
  *
@@ -91,11 +92,11 @@ function handleFrame(frame, onDone) {
 export function runStage(stage, btn, args) {
   if (!state.dir) {
     say('Connect an application first.');
-    return Promise.resolve();
+    return Promise.resolve(false);
   }
   if (state.running) {
     say('A video is already being made — wait for it to finish.');
-    return Promise.resolve();
+    return Promise.resolve(false);
   }
 
   const gate = async () => {
@@ -175,7 +176,7 @@ export function runStage(stage, btn, args) {
 
 /** Wire every pipeline button — the two on the happy path and the ones in Advanced. */
 export function wireStages() {
-  for (const b of document.querySelectorAll('[data-stage]')) {
+  for (const b of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('[data-stage]'))) {
     b.onclick = () => runStage(b.dataset.stage, b);
   }
   return $('#stages');

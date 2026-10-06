@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Turn a picked probe candidate into a new beat.
  *

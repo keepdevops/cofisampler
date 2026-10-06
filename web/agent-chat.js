@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Interactive agent panel — same OpenAI-compatible URL/model as Walk, but a
  * chat loop rather than caption generation.
@@ -51,6 +52,7 @@ export function consumeAgentSse(raw) {
   return { reply, error };
 }
 
+/** @param {{ url?: string, model?: string }} [o] */
 export function usingLine({ url, model } = {}) {
   const m = String(model || '').trim();
   const u = String(url || '').trim();
