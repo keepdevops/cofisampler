@@ -164,7 +164,14 @@ export function arrivalBeats(screen, index, weight, opts, n) {
       opts.replayedFrom = origin || opts.homeUrl;
       steps.forEach((step, s) => {
         const id = steps.length > 1 ? `${n}-to-${index}-${s + 1}` : `${n}-to-${index}`;
-        const pick = step.action === 'selectOption' || screen.kind === 'option';
+        // A step says how it was taken. The screen's kind describes only the
+        // step that ARRIVED, so it decides the last one, and only when that step
+        // predates per-step actions — applied to every step, it turned the card
+        // and button clicks before a dropdown pick into selectOptions too.
+        const last = s === steps.length - 1;
+        const pick = step.action
+          ? step.action === 'selectOption'
+          : last && screen.kind === 'option';
         out.push({
           id,
           chapter: screen.name,

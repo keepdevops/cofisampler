@@ -133,6 +133,37 @@ test('a screen reached by picking a dropdown option is replayed as selectOption'
     ['selectOption:alpha']);
 });
 
+test('only the step that picks the option is a selectOption; the clicks before it stay clicks', () => {
+  // The route a real CofiSwarm tour recorded to its "test1" screen: a card, the
+  // wizard's next button, then the graph picker. Every step was planned as a
+  // selectOption because the SCREEN's kind was 'option', so the card "click"
+  // waited 8s for an <option> inside a <button> and the whole route fell over.
+  const s = screen({
+    kind: 'option', url: 'http://localhost:3000/',
+    steps: [
+      { selector: 'button.cf-pattern-card', text: 'Orchestrator' },
+      { selector: 'button', text: 'Configure Agents →' },
+      { selector: 'select.cf-graph__load', text: 'test1', action: 'selectOption', option: 'test1' },
+    ],
+  });
+  assert.deepEqual(nav(screenBeats(s, 1, 50, { homeUrl: 'http://localhost:3000' })),
+    ['click:Orchestrator', 'click:Configure Agents →', 'selectOption:test1']);
+});
+
+test('an option screen whose last step predates step actions still picks on that step', () => {
+  // Routes stored before ownStep recorded `action` carry only selector + text.
+  // The screen's kind then decides the ARRIVING step — and only that one.
+  const s = screen({
+    kind: 'option', url: 'http://localhost:3000/',
+    steps: [
+      { selector: 'button.cf-pattern-card', text: 'Orchestrator' },
+      { selector: 'select.cf-graph__load', text: 'test1' },
+    ],
+  });
+  assert.deepEqual(nav(screenBeats(s, 1, 50, { homeUrl: 'http://localhost:3000' })),
+    ['click:Orchestrator', 'selectOption:test1']);
+});
+
 test('a tab is still switched to, not clicked blind', () => {
   const s = screen({ kind: 'tab', url: 'http://localhost:5180/', selector: '[role=tab]' });
   assert.deepEqual(nav(screenBeats(s, 1, 50, { homeUrl: 'http://localhost:5180' })), ['tabTo:Graph']);
