@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, lstatSync, readlinkSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { stampName, stampManifest, stampRun } from './stamp.mjs';
+import { stampName, stampManifest, stampRun, freshOutput } from './stamp.mjs';
 
 const STAMP = '20260901-044500';
 
@@ -87,18 +87,37 @@ test('an output this render did not produce is skipped, not faked', () => {
   assert.equal(existsSync(join(d, 'hero.av1.webm')), false);
 });
 
-test('a second run re-points the live name, and the archive keeps the first', () => {
+test('a second run re-points the live name, and leaves the first run\'s files alone', () => {
   const d = dist({ 'hero.mp4': 'FIRST' });
   stampRun({ dist: d, stamp: STAMP, log: () => {} });
-  // What a real render does next: ffmpeg opens dist/hero.mp4 for writing, which
-  // FOLLOWS the symlink and overwrites the file the previous run stamped. So the
-  // durable copy of a run is the one under archive/, not the one beside the link.
+  // What a real render does next, now: drop the link, then write. Writing
+  // through it is what put a later run's video inside hero-<earlier>.mp4.
+  freshOutput(join(d, 'hero.mp4'));
   writeFileSync(join(d, 'hero.mp4'), 'SECOND');
   const later = '20260901-050000';
   stampRun({ dist: d, stamp: later, log: () => {} });
 
   assert.equal(readlinkSync(join(d, 'hero.mp4')), `hero-${later}.mp4`);
   assert.equal(readFileSync(join(d, `hero-${later}.mp4`), 'utf8'), 'SECOND');
+  assert.equal(readFileSync(join(d, `hero-${STAMP}.mp4`), 'utf8'), 'FIRST',
+    'the first run\'s stamped file in dist/ must still be the first run');
   assert.equal(readFileSync(join(d, '..', 'archive', STAMP, `hero-${STAMP}.mp4`), 'utf8'),
     'FIRST', 'the first run must survive in the archive');
+});
+
+test('freshOutput removes a leftover link and never a real file', () => {
+  const d = dist({ 'hero.mp4': 'FIRST' });
+  stampRun({ dist: d, stamp: STAMP, log: () => {} });
+  assert.ok(lstatSync(join(d, 'hero.mp4')).isSymbolicLink());
+  freshOutput(join(d, 'hero.mp4'));
+  assert.equal(existsSync(join(d, 'hero.mp4')), false, 'the link is gone');
+  assert.equal(readFileSync(join(d, `hero-${STAMP}.mp4`), 'utf8'), 'FIRST', 'its target is not');
+
+  // A real file at the live name is this run's own output, written earlier in
+  // the same build. Removing it would lose work.
+  writeFileSync(join(d, 'hero.vtt'), 'REAL');
+  freshOutput(join(d, 'hero.vtt'));
+  assert.equal(readFileSync(join(d, 'hero.vtt'), 'utf8'), 'REAL');
+
+  freshOutput(join(d, 'nothing-here.srt'));   // absent is fine
 });

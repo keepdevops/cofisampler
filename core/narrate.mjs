@@ -23,6 +23,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { cuesFromTimeline, sidecarCues, toSrt, toVtt } from './subtitles.mjs';
+import { freshOutput } from './stamp.mjs';
 import { probeDuration, fitTempo, applyTempo, assembleTrack, TAIL_GAP } from './audio.mjs';
 import { resolveProvider } from './tts/index.mjs';
 import { runPresenterNarration } from './presenter-audio.mjs';
@@ -317,6 +318,8 @@ export async function runNarrate(opts = {}) {
   if (dist) {
     const sidecar = sidecarCues(cues, report, duration);
     mkdirSync(dist, { recursive: true });
+    // Not through last run's symlink — see freshOutput in stamp.mjs.
+    for (const n of ['hero.srt', 'hero.vtt']) freshOutput(join(dist, n));
     writeFileSync(join(dist, 'hero.srt'), toSrt(sidecar));
     writeFileSync(join(dist, 'hero.vtt'), toVtt(sidecar));
     log(`✓ dist/hero.srt + dist/hero.vtt — ${sidecar.length} cue(s)`);

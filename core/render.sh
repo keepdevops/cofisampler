@@ -142,6 +142,15 @@ fi
 
 mkdir -p "$DIST"
 
+# After a stamped run, dist/hero.mp4 and friends are symlinks to that run's
+# files. Writing through one overwrote the earlier run's stamped file in place,
+# so hero-<earlier>.mp4 ended up holding this run's video. Drop the links for
+# what this script writes — links only, never a real file — and write fresh.
+# The subtitles are narrate's and are handled there (core/stamp.mjs).
+for f in hero.mp4 hero.webm hero.av1.webm poster.jpg; do
+  if [[ -L "$DIST/$f" ]]; then rm -f "$DIST/$f"; fi
+done
+
 # ── Read the overlay inputs (one ffmpeg argument per line) ───────────────────
 IN_ARGS=()
 while IFS= read -r line; do

@@ -19,6 +19,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { probeDuration, assembleTrack } from './audio.mjs';
 import { cuesFromTimeline, cuesFromTranscript, chunkCues, toSrt, toVtt } from './subtitles.mjs';
+import { freshOutput } from './stamp.mjs';
 import { resolveProvider as resolveAsr, noProviderReason } from './asr/index.mjs';
 
 /** Kept beside narrate.mjs's copies: both routes write the same two filenames. */
@@ -201,6 +202,8 @@ export async function runPresenterNarration(opts) {
 
   if (dist) {
     mkdirSync(dist, { recursive: true });
+    // Not through last run's symlink — see freshOutput in stamp.mjs.
+    for (const n of ['hero.srt', 'hero.vtt']) freshOutput(join(dist, n));
     writeFileSync(join(dist, 'hero.srt'), toSrt(cues));
     writeFileSync(join(dist, 'hero.vtt'), toVtt(cues));
     log(`✓ dist/hero.srt + dist/hero.vtt — ${cues.length} cue(s)` +

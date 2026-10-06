@@ -14,11 +14,12 @@
  * The live names stay valid because they become symlinks, which is what keeps a
  * published <video src="hero.mp4"> and `cofisample serve` working untouched.
  *
- * **The archive is the history, not the stamped file beside the link.** The next
- * render opens dist/hero.mp4 for writing, ffmpeg follows the symlink, and the
- * previous run's stamped file is overwritten in place. archive/<stamp>/ is a
- * separate directory nothing later writes through, so that is the copy that
- * survives — the test pins exactly this.
+ * **Every writer of a linked name calls freshOutput first.** Opening
+ * dist/hero.mp4 for writing follows the symlink, so the next render used to
+ * overwrite the previous run's stamped file in place — hero-<earlier>.mp4 then
+ * held the later video under the earlier run's name. render.sh drops the links
+ * for what it writes; narrate and presenter-audio do it for hero.srt/.vtt.
+ * archive/<stamp>/ is still the durable copy: nothing writes there twice.
  *
  * Called from cli.mjs after writeManifest, never from render.sh: the manifest
  * has to be rewritten to point at the stamped names, and bash has no business
@@ -26,7 +27,8 @@
  */
 
 import {
-  copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync,
+  copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, symlinkSync,
+  unlinkSync, writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
 
@@ -44,6 +46,19 @@ const OUTPUTS = [
  * chapters.json keeps a hand-written <track>-less page working.
  */
 const LINKED = OUTPUTS.filter((f) => f !== 'chapters.json');
+
+/**
+ * Make `path` safe to write as a new file: if it is the symlink a previous
+ * stampRun left, remove the link (never its target). A real file is left
+ * alone — it is this build's own output, written by an earlier stage.
+ */
+export function freshOutput(path) {
+  try {
+    if (lstatSync(path).isSymbolicLink()) unlinkSync(path);
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw err;
+  }
+}
 
 /** `20260901-044500` — local time, matching what a person sees in `ls`. */
 export function runStamp(now = new Date()) {
