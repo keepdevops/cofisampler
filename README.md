@@ -13,6 +13,9 @@ The engine knows nothing about your app. Everything app-specific — the URL, th
 DOM handles, the beats, the readiness checks, the design tokens — lives in a
 **profile**.
 
+Diagrams of the flow, what a tour visits and how the voice is chosen:
+[docs/pipeline-map.md](docs/pipeline-map.md).
+
 ## Start here
 
 Two front ends over the same core — use whichever suits:

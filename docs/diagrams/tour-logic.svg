@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="660" viewBox="0 0 820 660" role="img" aria-label="For each control on a screen: refused or disabled controls are never queued. From the queue, a target is skipped if the screen budget is spent, if it is a second card from a grid and every-card mode is off, if pressing it changed nothing, or if it reached a screen already toured. Otherwise it becomes a chapter and the tour follows it forward.">
+<style>
+  text { font-family: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .t { font-size: 13px; } .tb { font-size: 13.5px; font-weight: 600; } .ts { font-size: 11.5px; }
+  .tm { font-family: "JetBrains Mono", ui-monospace, Menlo, monospace; font-size: 11px; }
+  .tskip { font-size: 12px; } .tguard, .tacc { font-size: 11.5px; font-weight: 600; }
+  .sec { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; }
+  .bg { fill: #ffffff; }
+  .bx { fill: #ffffff; stroke: #9aa5b1; stroke-width: 1.2; }
+  .file { fill: #eef2f6; stroke: #9aa5b1; stroke-width: 1; stroke-dasharray: 4 3; }
+  .dec { fill: #ffffff; stroke: #1b2128; stroke-width: 1.4; }
+  .hot { fill: #ffffff; stroke: #1f6fd1; stroke-width: 2.2; }
+  .skipbx { fill: none; stroke: #b4372f; stroke-width: 1.2; }
+  .wire { stroke: #1b2128; stroke-width: 1.3; fill: none; }
+  .wire-skip { stroke: #b4372f; stroke-width: 1.3; fill: none; }
+  .wire-dash { stroke: #5b6672; stroke-width: 1.3; fill: none; stroke-dasharray: 5 4; }
+  .t { fill: #1b2128; } .tb { fill: #1b2128; } .ts { fill: #5b6672; } .tm { fill: #5b6672; }
+  .tskip { fill: #b4372f; } .tguard { fill: #a86400; } .tacc { fill: #1f6fd1; } .sec { fill: #5b6672; }
+  .mk { fill: #1b2128; } .mk-skip { fill: #b4372f; } .mk-dash { fill: #5b6672; }
+  @media (prefers-color-scheme: dark) {
+  .bg { fill: #1b2128; }
+  .bx { fill: #1b2128; stroke: #5d6874; stroke-width: 1.2; }
+  .file { fill: #222a33; stroke: #5d6874; stroke-width: 1; stroke-dasharray: 4 3; }
+  .dec { fill: #1b2128; stroke: #e3e8ee; stroke-width: 1.4; }
+  .hot { fill: #1b2128; stroke: #6aa8f5; stroke-width: 2.2; }
+  .skipbx { fill: none; stroke: #f0857c; stroke-width: 1.2; }
+  .wire { stroke: #e3e8ee; stroke-width: 1.3; fill: none; }
+  .wire-skip { stroke: #f0857c; stroke-width: 1.3; fill: none; }
+  .wire-dash { stroke: #9aa6b2; stroke-width: 1.3; fill: none; stroke-dasharray: 5 4; }
+  .t { fill: #e3e8ee; } .tb { fill: #e3e8ee; } .ts { fill: #9aa6b2; } .tm { fill: #9aa6b2; }
+  .tskip { fill: #f0857c; } .tguard { fill: #e3a748; } .tacc { fill: #6aa8f5; } .sec { fill: #9aa6b2; }
+  .mk { fill: #e3e8ee; } .mk-skip { fill: #f0857c; } .mk-dash { fill: #9aa6b2; }
+  }
+</style>
+<rect width="100%" height="100%" rx="8" class="bg"/>
+        <defs>
+          <marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mk"/></marker>
+          <marker id="a2s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mk-skip"/></marker>
+        </defs>
+
+        <rect x="60" y="20" width="340" height="44" rx="6" class="bx"/>
+        <text x="230" y="47" class="t" text-anchor="middle">collect the controls on this screen</text>
+
+        <rect x="60" y="92" width="340" height="44" rx="6" class="dec"/>
+        <text x="230" y="119" class="t" text-anchor="middle">refused or disabled?</text>
+        <rect x="470" y="92" width="330" height="44" rx="22" class="skipbx"/>
+        <text x="635" y="113" class="tskip" text-anchor="middle">never queued</text>
+        <text x="635" y="128" class="tskip" text-anchor="middle">log out · delete · reset · pay · --refuse</text>
+
+        <rect x="60" y="164" width="340" height="44" rx="6" class="bx"/>
+        <text x="230" y="191" class="t" text-anchor="middle">queue: exits from here first, then by rank</text>
+
+        <rect x="60" y="236" width="340" height="44" rx="6" class="dec"/>
+        <text x="230" y="263" class="t" text-anchor="middle">screens toured ≥ --max-screens?</text>
+        <rect x="470" y="236" width="330" height="44" rx="22" class="skipbx"/>
+        <text x="635" y="263" class="tskip" text-anchor="middle">skip: stopped at --max-screens</text>
+
+        <rect x="60" y="308" width="340" height="44" rx="6" class="hot"/>
+        <text x="230" y="335" class="t" text-anchor="middle">another card from a grid already used?</text>
+        <rect x="470" y="308" width="330" height="44" rx="22" class="skipbx"/>
+        <text x="635" y="335" class="tskip" text-anchor="middle">skip: one picker card is enough</text>
+        <text x="635" y="372" class="tacc" text-anchor="middle">only when allSiblings is off. On with</text>
+        <text x="635" y="388" class="tacc" text-anchor="middle">--explore-all-cards or films</text>
+
+        <rect x="60" y="380" width="340" height="44" rx="6" class="bx"/>
+        <text x="230" y="407" class="t" text-anchor="middle">go back along its route, press it</text>
+
+        <rect x="60" y="452" width="340" height="44" rx="6" class="dec"/>
+        <text x="230" y="479" class="t" text-anchor="middle">did the page change?</text>
+        <rect x="470" y="452" width="330" height="44" rx="22" class="skipbx"/>
+        <text x="635" y="479" class="tskip" text-anchor="middle">skip: pressing it changed nothing</text>
+
+        <rect x="60" y="524" width="340" height="44" rx="6" class="dec"/>
+        <text x="230" y="551" class="t" text-anchor="middle">seen this screen already?</text>
+        <rect x="470" y="524" width="330" height="44" rx="22" class="skipbx"/>
+        <text x="635" y="551" class="tskip" text-anchor="middle">skip: same screen as one already toured</text>
+
+        <rect x="60" y="596" width="340" height="44" rx="6" class="bx"/>
+        <text x="230" y="616" class="tb" text-anchor="middle">new screen → a chapter</text>
+        <text x="230" y="632" class="ts" text-anchor="middle">collect its controls, follow it forward</text>
+
+        <line x1="230" y1="64" x2="230" y2="90" class="wire" marker-end="url(#a2)"/>
+        <line x1="230" y1="136" x2="230" y2="162" class="wire" marker-end="url(#a2)"/>
+        <line x1="230" y1="208" x2="230" y2="234" class="wire" marker-end="url(#a2)"/>
+        <line x1="230" y1="280" x2="230" y2="306" class="wire" marker-end="url(#a2)"/>
+        <line x1="230" y1="352" x2="230" y2="378" class="wire" marker-end="url(#a2)"/>
+        <line x1="230" y1="424" x2="230" y2="450" class="wire" marker-end="url(#a2)"/>
+        <line x1="230" y1="496" x2="230" y2="522" class="wire" marker-end="url(#a2)"/>
+        <line x1="230" y1="568" x2="230" y2="594" class="wire" marker-end="url(#a2)"/>
+        <text x="240" y="153" class="ts">no</text>
+        <text x="240" y="297" class="ts">no</text>
+        <text x="240" y="369" class="ts">no</text>
+        <text x="240" y="513" class="ts">yes</text>
+        <text x="240" y="585" class="ts">no</text>
+
+        <line x1="400" y1="114" x2="468" y2="114" class="wire-skip" marker-end="url(#a2s)"/>
+        <line x1="400" y1="258" x2="468" y2="258" class="wire-skip" marker-end="url(#a2s)"/>
+        <line x1="400" y1="330" x2="468" y2="330" class="wire-skip" marker-end="url(#a2s)"/>
+        <line x1="400" y1="474" x2="468" y2="474" class="wire-skip" marker-end="url(#a2s)"/>
+        <line x1="400" y1="546" x2="468" y2="546" class="wire-skip" marker-end="url(#a2s)"/>
+        <text x="434" y="108" class="tskip" text-anchor="middle">yes</text>
+        <text x="434" y="252" class="tskip" text-anchor="middle">yes</text>
+        <text x="434" y="324" class="tskip" text-anchor="middle">yes</text>
+        <text x="434" y="468" class="tskip" text-anchor="middle">no</text>
+        <text x="434" y="540" class="tskip" text-anchor="middle">yes</text>
+
+        <path d="M60,618 H30 V186 H58" class="wire" marker-end="url(#a2)"/>
+        <text x="24" y="404" class="ts" text-anchor="middle" transform="rotate(-90 24 404)">next target</text>
+      </svg>
