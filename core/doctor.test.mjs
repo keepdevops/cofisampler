@@ -222,7 +222,14 @@ test('an own-app profile never asks a site about robots.txt', async () => {
 
 /* ── narration.cast ───────────────────────────────────────────────────────── */
 
-test('the narration line names the whole cast', () => {
+// These four use `say` because its roster is enumerable and needs no model or
+// key — and it is macOS-only, so on Linux narrationCheck stops at "say is not
+// usable" before reaching the cast. Skipped there, like the test above.
+const SAY_ONLY = {
+  skip: sayAvailable() ? false : `"say" is macOS-only and unavailable on ${process.platform}`,
+};
+
+test('the narration line names the whole cast', SAY_ONLY, () => {
   const { line } = narrationCheck({ narration: {
     enabled: true, provider: 'say', voice: 'Samantha',
     cast: { customer: { voice: 'Daniel' } },
@@ -231,7 +238,7 @@ test('the narration line names the whole cast', () => {
   assert.match(line, /say\/Daniel/);
 });
 
-test('a beat naming a role the cast lacks is a problem, before any capture', () => {
+test('a beat naming a role the cast lacks is a problem, before any capture', SAY_ONLY, () => {
   // Caught here it costs a second. Caught at narrate it costs the recording.
   const { problem } = narrationCheck({
     narration: { enabled: true, provider: 'say', voice: 'Samantha', cast: { customer: { voice: 'Daniel' } } },
@@ -241,7 +248,7 @@ test('a beat naming a role the cast lacks is a problem, before any capture', () 
   assert.match(problem, /customer/);
 });
 
-test('a cast voice missing from an enumerable roster is a problem', () => {
+test('a cast voice missing from an enumerable roster is a problem', SAY_ONLY, () => {
   // The trap run-cofisample/SKILL.md already records against the demo
   // profile's pinned Kokoro voice, multiplied by the size of the cast.
   const { problem } = narrationCheck({
@@ -251,7 +258,7 @@ test('a cast voice missing from an enumerable roster is a problem', () => {
   assert.match(problem, /Nonesuch/);
 });
 
-test('a profile with no cast reports exactly what it reported before', () => {
+test('a profile with no cast reports exactly what it reported before', SAY_ONLY, () => {
   const { line, problem } = narrationCheck({
     narration: { enabled: true, provider: 'say', voice: 'Samantha' },
     spec: { beats: [] },
