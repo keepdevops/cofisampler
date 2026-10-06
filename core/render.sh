@@ -123,14 +123,20 @@ FILTERS="$WORK/filters.txt"
 [[ -f "$INPUTS"  ]] || die "missing $INPUTS — run: cofisample overlay"
 [[ -f "$FILTERS" ]] || die "missing $FILTERS — run: cofisample overlay"
 
+# Listed once, then searched. Piping ffmpeg straight into grep -q fails under
+# pipefail: grep exits at its first match, ffmpeg dies of SIGPIPE writing the
+# rest, and the pipeline reports "no libx264" for an ffmpeg that has it.
+ENCODERS="$(ffmpeg -hide_banner -encoders 2>/dev/null || true)"
+has_encoder() { grep -q " $1 " <<<"$ENCODERS"; }
+
 for enc in libx264 libvpx-vp9; do
-  ffmpeg -hide_banner -encoders 2>/dev/null | grep -q " $enc " \
+  has_encoder "$enc" \
     || die "this ffmpeg has no $enc encoder"
 done
 
 # AV1 is optional: its absence must not fail a render that is otherwise fine.
-if [[ "$AV1" == "1" ]] && ! ffmpeg -hide_banner -encoders 2>/dev/null | grep -q " libsvtav1 "; then
-  echo "▸ no libsvtav1 in this ffmpeg — skipping the AV1 pass (brew install ffmpeg)"
+if [[ "$AV1" == "1" ]] && ! has_encoder libsvtav1; then
+  echo "▸ no libsvtav1 in this ffmpeg — skipping the AV1 pass (install an ffmpeg built with SVT-AV1)"
   AV1=0
 fi
 
@@ -233,7 +239,7 @@ if [[ -n "$AUDIO" ]]; then
 
   # WebM admits only Opus or Vorbis, so the AAC track cannot be stream-copied
   # into the VP9/AV1 cuts the way the video effectively is — it is re-encoded.
-  ffmpeg -hide_banner -encoders 2>/dev/null | grep -q " libopus " \
+  has_encoder libopus \
     || die "this ffmpeg has no libopus, needed for audio in the WebM cuts.
     Reinstall ffmpeg, or render silent:  cofisample render --no-audio"
 
