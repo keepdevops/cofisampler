@@ -255,6 +255,9 @@ export async function synthesizeBatch(jobs, opts = {}) {
     const fix = report?.fix ? `\n  ${report.fix}` : '';
     throw new Error(`tts(local): ${why}${fix}`);
   }
+  // Named because the two differ ~3.6x in time and are otherwise invisible:
+  // ONNX_PROVIDER=CUDAExecutionProvider puts Kokoro on the GPU (see the helper).
+  if (report.provider) opts.log?.(`  ▸ kokoro on ${report.provider}`);
   return staged.map((j) => normalise(j.raw, j.outPath));
 }
 

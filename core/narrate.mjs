@@ -258,7 +258,7 @@ export async function runNarrate(opts = {}) {
   const cached = planned.length - missing.length;
   if (missing.length > 0) {
     log(`  synthesising ${missing.length} line(s)` + (cached ? `, ${cached} cached` : ''));
-    await synthesizeAll(providers, missing, { rate, config });
+    await synthesizeAll(providers, missing, { rate, config, log });
   } else {
     // Said out loud: an unchanged run that prints nothing between "voice:" and
     // the finished track looks like it skipped the engine by accident.

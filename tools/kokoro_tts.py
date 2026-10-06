@@ -19,8 +19,11 @@ Protocol
 stdin   {"model": "...onnx", "voices": "...bin", "voice": "af_heart",
          "speed": 1.0, "lang": "en-us",
          "jobs": [{"text": "Meet Ledgerly.", "out": "/abs/path.wav"}, ...]}
-stdout  {"ok": true, "sampleRate": 24000,
+stdout  {"ok": true, "sampleRate": 24000, "provider": "CPUExecutionProvider",
          "results": [{"out": "...", "seconds": 0.78}, ...]}
+
+ONNX_PROVIDER=CUDAExecutionProvider runs Kokoro on the GPU, and refuses if it
+cannot (see main). Unset, it runs on the CPU.
         {"ok": false, "error": "...", "fix": "..."}   (also exit 1)
 
 Every failure names the thing to run or download. A half-written batch is worse
@@ -85,10 +88,32 @@ def main():
         fail(f"soundfile is not installed for {sys.executable} — {err}",
              "pip install soundfile")
 
+    # ONNX_PROVIDER is kokoro-onnx's own switch, and the only one that works:
+    # its "is onnxruntime-gpu installed?" check asks find_spec for a hyphenated
+    # name that is never a module, so installing the GPU wheel alone changes
+    # nothing. The CUDA libraries from pip (nvidia-cudnn-cu13, ...) live inside
+    # the venv where the loader never looks; preload_dlls() is onnxruntime's way
+    # in. Without it, CUDA fails to start and onnxruntime quietly runs on CPU.
+    wanted = os.environ.get("ONNX_PROVIDER", "")
+    if wanted and wanted != "CPUExecutionProvider":
+        import onnxruntime
+        if hasattr(onnxruntime, "preload_dlls"):
+            onnxruntime.preload_dlls()
+
     try:
         kokoro = Kokoro(model, voices)
     except Exception as err:                      # noqa: BLE001 — reported, not swallowed
         fail(f"could not load the Kokoro model — {err}")
+
+    # Asked for a device and handed another: refused, not shrugged off. The
+    # voice would be identical, but a build that asked for the GPU and quietly
+    # took 30s per batch on the CPU is the failure nobody notices.
+    providers = kokoro.sess.get_providers()
+    if wanted and providers[0] != wanted:
+        fail(f"ONNX_PROVIDER asked for {wanted}, but onnxruntime is running on "
+             f"{providers[0]}",
+             "Install onnxruntime-gpu with its CUDA/cuDNN wheels and remove the "
+             "CPU onnxruntime package, or unset ONNX_PROVIDER to narrate on the CPU.")
 
     # kokoro-onnx 0.4.x always sends speed as int32 on the input_ids export
     # path. The v1.1 ONNX graphs expect float32 (and the reverse exists on
@@ -130,7 +155,8 @@ def main():
                  f'If "{voice}" is not a Kokoro voice, try af_heart or af_bella.')
         results.append({"out": out, "seconds": round(len(samples) / sample_rate, 3)})
 
-    json.dump({"ok": True, "sampleRate": sample_rate, "results": results}, sys.stdout)
+    json.dump({"ok": True, "sampleRate": sample_rate, "provider": providers[0],
+               "results": results}, sys.stdout)
     sys.stdout.write("\n")
 
 
