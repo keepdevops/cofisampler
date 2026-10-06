@@ -101,7 +101,7 @@ export async function openCursor(log = () => {}, opts = {}) {
     failAll(new Error(`native: cursor shim exited (${why})`));
   });
 
-  const send = (cmd) => new Promise((resolve, reject) => {
+  const send = (cmd, limitMs = timeoutMs) => new Promise((resolve, reject) => {
     if (dead) {
       reject(dead);
       return;
@@ -110,12 +110,13 @@ export async function openCursor(log = () => {}, opts = {}) {
     w.timer = setTimeout(() => {
       const i = waiting.indexOf(w);
       if (i !== -1) waiting.splice(i, 1);
-      reject(new Error(
-        `native: the cursor shim did not answer "${cmd}" in ${timeoutMs / 1000}s. `
+      reject(new Error(cmd == null
+        ? `native: the cursor shim did not say it was ready within ${limitMs / 1000}s of starting.`
+        : `native: the cursor shim did not answer "${cmd}" in ${limitMs / 1000}s. `
         + 'It is stuck inside that command (a mouse event that never returned). '
         + 'Bring the app forward on this Space, confirm Accessibility is granted to this terminal, '
         + 'and retry — a click that lands in another app\'s mouse-tracking loop hangs the same way.'));
-    }, timeoutMs);
+    }, limitMs);
     waiting.push(w);
     if (cmd) {
       try {
@@ -129,7 +130,19 @@ export async function openCursor(log = () => {}, opts = {}) {
   // The shim greets with `ok ready`, or refuses with `err not trusted`. Reading
   // it here means a missing permission is reported before a recording starts,
   // not after a minute of filming an untouched app.
-  await send(null);
+  //
+  // Starting a process is not a stuck mouse command, so the greeting gets at
+  // least the default allowance even when commands are given a short one: on a
+  // loaded machine a spawn alone outran an 80ms command timeout. And a greeting
+  // that never comes kills the shim before throwing — the caller has no handle
+  // to close yet, so it used to outlive the run, holding its process (and the
+  // test file that spawned it) open forever.
+  try {
+    await send(null, Math.max(timeoutMs, 15000));
+  } catch (err) {
+    proc.kill();
+    throw err;
+  }
 
   return {
     raise: async (pid) => {

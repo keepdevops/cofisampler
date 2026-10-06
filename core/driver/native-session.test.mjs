@@ -14,6 +14,9 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { openCursor } from './native-session.mjs';
 
 const fakeShim = (body) => ({
@@ -133,6 +136,22 @@ test('awaiting the walk before close lets the click finish', async () => {
   }
 });
 
+test('a shim that refuses the greeting is killed, not left running', async () => {
+  // openCursor throws before the caller holds a handle to close, so a shim it
+  // leaves alive outlives the run. In this file that was a hang: the test that
+  // spawned it could never exit.
+  const pidFile = join(mkdtempSync(join(tmpdir(), 'cursor-shim-')), 'pid');
+  await assert.rejects(() => openCursor(() => {}, fakeShim(`
+    require('fs').writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));
+    process.stdin.resume();
+    process.stdout.write('err not trusted\\n');
+  `)), /not trusted/);
+  const pid = Number(readFileSync(pidFile, 'utf8'));
+  const alive = () => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  for (let i = 0; i < 40 && alive(); i++) await new Promise((r) => setTimeout(r, 50));
+  assert.equal(alive(), false, `shim ${pid} is still running after the greeting failed`);
+});
+
 test('a timed-out command is dropped from the queue so a later reply is not stolen', async () => {
   const cursor = await openCursor(() => {}, {
     ...fakeShim(`
@@ -145,7 +164,7 @@ test('a timed-out command is dropped from the queue so a later reply is not stol
       process.stdout.write('ok whatever\\n');
     });
   `),
-    timeoutMs: 80,
+    timeoutMs: 500,
   });
   try {
     await assert.rejects(() => cursor.click(1, 2), /did not answer/);
