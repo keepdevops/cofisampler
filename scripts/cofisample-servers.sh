@@ -92,7 +92,8 @@ hc_srv_pids() {
 # Where this machine already keeps its instruct models. Tried only when
 # COFISAMPLE_LLAMA_MODEL says nothing, and silent when it finds nothing — the
 # caller still dies naming the variable to set. /Users/Shared is the shared
-# convention here, not one person's home directory.
+# convention on macOS; /opt/matrix/models is the shared one on the x86_64 GPU
+# box. Neither is one person's home directory.
 #
 # Qwen2.5-14B first: it is the one measured writing the script well. On the
 # Cofiswarm take Llama-3.1-8B answered with the JSON schema's own shape instead
@@ -101,7 +102,10 @@ hc_llama_model_default() {
   local c
   for c in \
     /Users/Shared/llama/models/large/Qwen2.5-14B-Instruct-Q4_K_M.gguf \
+    /opt/matrix/models/large/Qwen2.5-14B-Instruct-Q4_K_M.gguf \
     /Users/Shared/llama/models/medium/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf \
+    /opt/matrix/models/medium/Meta-Llama-3.1-8B-Instruct-Q5_K_M.gguf \
+    /opt/matrix/models/small/llama3.1-8b/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf \
     "$HOME/test-llama/models/Meta-Llama-3.1-8B-Instruct-Q8_0.gguf" \
     "$HOME/test-llama/models/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf" \
     "$HOME/agent-smith/models/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf"
