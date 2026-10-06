@@ -26,6 +26,7 @@ const STAGE_SAY = {
   render: 'exporting the video',
   build: 'making the video',
   fit: 're-timing the cut',
+  script: 'rewriting the captions',
   agent: 'walking the app',
   unlearn: 'forgetting what was learned',
   check: 'checking camera and mic',

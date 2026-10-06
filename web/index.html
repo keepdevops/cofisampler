@@ -162,6 +162,42 @@
             </div>
           </div>
         </details>
+        <!-- `script` rewrites beats.json's captions and narration in place —
+             no re-walk, no re-record. Hand-edited lines survive unless "Replace
+             lines I edited" is ticked, and that only applies from the last take,
+             which is the path that tracks which lines a person wrote. -->
+        <details class="opts" id="rewritebox">
+          <summary>Rewrite the captions</summary>
+          <div class="row wrap" id="rewriterow">
+            <label class="pick">Writer
+              <select id="rwwriter" aria-label="Who writes the lines">
+                <option value="auto" selected>an LLM (server above)</option>
+                <option value="heuristic">offline (app's own words)</option>
+              </select>
+            </label>
+            <label class="pick">Sales pitch
+              <select id="rwtone" aria-label="Sales pitch">
+                <option value="">the profile's own (or plain)</option>
+                <option value="dry">dry</option>
+                <option value="benefit">benefit</option>
+                <option value="problem">problem</option>
+                <option value="punchy">punchy</option>
+              </select>
+            </label>
+            <label class="pick check">
+              <input id="rwfromtake" type="checkbox" checked> From the last recording
+            </label>
+            <label class="pick check">
+              <input id="rwoverwrite" type="checkbox"> Replace lines I edited
+            </label>
+            <button id="dorewrite" class="ghost">Rewrite</button>
+          </div>
+          <p id="rwtonenote" class="muted small"></p>
+          <p class="muted small">Rewrites beats.json's captions and narration — the
+            previous file is kept as a .bak. From the last recording needs nothing
+            running; untick it to re-read the live app instead. Typed text is never
+            changed. Then Add captions, Speak it and Export (or Make video) to hear it.</p>
+        </details>
         <details class="opts" id="walkbox">
           <summary>Walk the app again</summary>
           <div class="row wrap" id="agentrow">
@@ -344,6 +380,7 @@
                 <option value="problem">problem — opens on what is hard without it</option>
                 <option value="punchy">punchy — launch-demo hooks</option>
               </select>
+              <span id="tonenote" class="muted small"></span>
             </label>
             <label>Longest a beat may hold, in seconds
               <input id="maxhold" type="number" min="1.6" max="15" step="0.5" placeholder="3.5">

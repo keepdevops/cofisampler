@@ -8,6 +8,7 @@
 
 import { $ } from './shared.js';
 import { llmConnectBody } from './llm-fields.js';
+import { wireTone } from './rewrite-args.js';
 
 /**
  * What the scaffold button says. The button names the action rather than staying
@@ -34,6 +35,7 @@ export function wireTourToggle() {
   };
   box.onchange = sync;
   sync();
+  wireTone($('#writer'), $('#tone'), $('#tonenote'));
 }
 
 /**

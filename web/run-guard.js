@@ -10,6 +10,8 @@
  */
 const SAVE_THEN = new Set([
   'capture', 'build', 'overlay', 'fit', 'degap', 'narrate', 'render',
+  // Saved first so an edit on screen counts as hand-edited and survives.
+  'script',
 ]);
 const BLOCK = new Set(['agent']);
 const NEEDS_TAKE = new Set(['degap', 'overlay', 'narrate', 'render']);

@@ -15,6 +15,7 @@ import { bindLlmFields, llmPicks, fillLlmPicks, saveLlm } from './llm-fields.js'
 import { chatPayload, withSystem, parseAgentFrame, readChatHttpBody, usingLine } from './agent-chat.js';
 import { splitSse } from '../core/llm/chat-parse.mjs';
 import { chosenTarget, lengthLabel, walkSpawnArgs, recutConfirm } from './walk-args.js';
+import { rewriteSpawnArgs, wireTone } from './rewrite-args.js';
 import { wireHelp } from './help.js';
 import { formatScore } from './score.js';
 import { loadVoicePicker, wireRevoice } from './voice-picker.js';
@@ -429,6 +430,41 @@ function wireAgent() {
   };
 }
 
+function wireRewrite() {
+  const btn = $('#dorewrite');
+  if (!btn) return;
+  wireTone($('#rwwriter'), $('#rwtone'), $('#rwtonenote'));
+  // Only the take path knows which lines a person wrote.
+  const take = $('#rwfromtake');
+  const over = $('#rwoverwrite');
+  if (take && over) {
+    const sync = () => { over.disabled = !take.checked; if (!take.checked) over.checked = false; };
+    take.addEventListener('change', sync);
+    sync();
+  }
+  btn.onclick = async () => {
+    try {
+      const args = rewriteSpawnArgs({
+        writer: $('#rwwriter')?.value,
+        tone: $('#rwtone')?.value,
+        fromTake: !!$('#rwfromtake')?.checked,
+        overwrite: !!$('#rwoverwrite')?.checked,
+        url: $('#llmurl')?.value,
+        model: $('#llmmodel')?.value,
+        engine: $('#llmengine')?.value,
+      });
+      const dir = state.dir;
+      if (!(await runStage('script', btn, args))) return;
+      // The editor still holds the old lines; a Save from it would put them back.
+      if (dir !== state.dir) return;
+      state.spec = await api(`/api/beats?dir=${encodeURIComponent(dir)}`);
+      renderBeats();
+    } catch (err) {
+      say(`✗ ${err.message}`);
+    }
+  };
+}
+
 function wireUnlearn() {
   const btn = $('#dounlearn');
   if (!btn) return;
@@ -601,6 +637,7 @@ $('#apps').onchange = (e) => selectApp(e.target.value);
 wireStages();
 wireAgent();
 wireUnlearn();
+wireRewrite();
 bindLlmFields(
   [$('#tourllmurl'), $('#llmurl')],
   [$('#tourllmmodel'), $('#llmmodel')],
