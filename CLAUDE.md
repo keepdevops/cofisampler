@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Commands
 
 ```bash
-npm test                              # the whole suite (1601 tests, node:test)
+npm test                              # the whole suite (~2,340 tests, node:test; a test stuck 60s fails by name)
 npm run typecheck                     # tsc --checkJs over the policy path
 node --test core/fit.test.mjs         # one file
 node --test --test-name-pattern "shortening" core/fit.test.mjs   # one test
