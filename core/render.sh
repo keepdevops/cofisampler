@@ -338,10 +338,21 @@ if [[ "$AV1" == "1" ]]; then
 fi
 
 # ── Poster ───────────────────────────────────────────────────────────────────
-# 1.6s in: past the leader, on the brand plate.
-echo "▸ poster dist/poster.jpg"
+# The middle of the first beat, which is the brand plate at full opacity. A
+# fixed 1.6s assumed the plate was already up by then; on a capture whose first
+# beat starts at 1.857s it caught the title a quarter faded in, half-transparent
+# over the app. Shifted by --offset, because the plate is. 1.6s is the fallback
+# for a timeline that cannot say.
+POSTER_AT="$(node -e '
+  const t = require(process.argv[1]);
+  const b = (t.beats || [])[0];
+  const at = b && (Number(b.start) + Number(b.end)) / 2 + Number(process.argv[2]);
+  if (!Number.isFinite(at) || at < 0) process.exit(1);
+  process.stdout.write(at.toFixed(3));
+' "$TIMELINE" "$OFFSET" 2>/dev/null || echo 1.6)"
+echo "▸ poster dist/poster.jpg (at ${POSTER_AT}s)"
 ffmpeg -hide_banner -loglevel error -y \
-  -ss 1.6 -i "$DIST/hero.mp4" -frames:v 1 -q:v 2 "$DIST/poster.jpg"
+  -ss "$POSTER_AT" -i "$DIST/hero.mp4" -frames:v 1 -q:v 2 "$DIST/poster.jpg"
 
 [[ -f "$WORK/chapters.json" ]] && cp "$WORK/chapters.json" "$DIST/chapters.json"
 
