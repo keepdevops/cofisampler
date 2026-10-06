@@ -24,6 +24,7 @@
  */
 
 import { kokoroVoiceInfo } from './voice-info.mjs';
+import { zipNames } from './zip-names.mjs';
 import { spawnSync } from 'node:child_process';
 import { existsSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -75,25 +76,25 @@ export function voices(config = {}) {
   if (config.command) return [];
   const file = voicesPath(config);
   if (!existsSync(file)) return [];
-  const r = spawnSync(python(config),
-    ['-c', 'import json,sys,numpy; sys.stdout.write(json.dumps(sorted(numpy.load(sys.argv[1]).files)))',
-      file],
-    { encoding: 'utf8' });
-  if (r.status !== 0 || !r.stdout) return [];
-  try {
-    const names = JSON.parse(r.stdout);
-    // Through the parser rather than raw: a Kokoro id states its own gender and
-    // language (af_heart, zm_yunjian), so the roster can answer both without a
-    // list this repo would have to maintain. See core/tts/voice-info.mjs.
-    return Array.isArray(names)
-      ? names.filter((n) => typeof n === 'string').map(kokoroVoiceInfo)
-      : [];
-  } catch {
+  // The .bin is an .npz — a zip of `<voice>.npy` — so its roster is the
+  // archive's entry names, read in Node. Asking Python meant the picker listed
+  // nothing whenever the interpreter it found lacked numpy, which is the
+  // system python3 on most machines that have not made the venv yet.
+  const names = zipNames(file);
+  if (!names) {
     // Not fatal: the picker falls back to typing a name. Still worth saying, or
     // a broken voices file looks like an engine with no voices.
     console.error(`tts(local): could not read voice names from ${file}`);
     return [];
   }
+  // Through the parser rather than raw: a Kokoro id states its own gender and
+  // language (af_heart, zm_yunjian), so the roster can answer both without a
+  // list this repo would have to maintain. See core/tts/voice-info.mjs.
+  return names
+    .filter((n) => n.endsWith('.npy'))
+    .map((n) => n.slice(0, -'.npy'.length))
+    .sort()
+    .map(kokoroVoiceInfo);
 }
 
 /** rate (wpm) → Kokoro speed multiplier, bounded to what stays intelligible. */
