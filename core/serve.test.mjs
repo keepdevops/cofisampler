@@ -15,35 +15,64 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const PORT = 44173;
-const BASE = `http://127.0.0.1:${PORT}`;
-
+let BASE;
 let child;
 
+/**
+ * A port this test held a moment ago, never a fixed one. 44173 used to be
+ * hard-coded, so a server orphaned by an interrupted run kept it, and the next
+ * run's readiness poll talked to that one — or, if it accepted and never
+ * answered, waited on it forever. Not 0: serve.mjs reads 0 as "no port given"
+ * and falls back to 4173, the real preview's.
+ */
+async function freePort() {
+  const s = createServer();
+  await new Promise((r) => s.listen(0, '127.0.0.1', r));
+  const { port } = s.address();
+  await new Promise((r) => s.close(r));
+  return port;
+}
+
 before(async () => {
-  child = spawn(process.execPath, [join(ROOT, 'player', 'serve.mjs'), String(PORT)], {
+  const port = await freePort();
+  child = spawn(process.execPath, [join(ROOT, 'player', 'serve.mjs'), String(port)], {
     cwd: ROOT,
     env: { ...process.env, COFISAMPLE_DIST: join(ROOT, 'profiles', 'demo-app', 'dist') },
-    stdio: 'ignore',
+    // Piped, not ignored: an EADDRINUSE or a crash on startup was invisible,
+    // and the only symptom was a poll that never got an answer.
+    stdio: ['ignore', 'pipe', 'pipe'],
   });
-  // Poll rather than sleep a fixed amount: a fixed wait is either flaky on a
-  // loaded machine or slower than it needs to be on an idle one.
-  for (let i = 0; i < 60; i++) {
-    try {
-      await fetch(`${BASE}/player/index.html`);
-      return;
-    } catch {
-      await new Promise((r) => setTimeout(r, 50));
-    }
-  }
-  throw new Error(`serve.mjs did not come up on ${PORT}`);
+  let said = '';
+  child.stdout.on('data', (d) => { said += d; });
+  child.stderr.on('data', (d) => { said += d; });
+
+  // Wait for the server to SAY where it is listening, rather than polling a
+  // port and hoping the thing that answers is ours. Bounded, and an early exit
+  // fails at once with the server's own words.
+  const bound = await new Promise((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new Error(`serve.mjs did not report a port within 10s:\n${said}`)), 10_000);
+    child.stdout.on('data', () => {
+      const m = /localhost:(\d+)\//.exec(said);
+      if (m) { clearTimeout(timer); resolve(Number(m[1])); }
+    });
+    child.once('exit', (code) => {
+      clearTimeout(timer);
+      reject(new Error(`serve.mjs exited ${code} before listening:\n${said}`));
+    });
+  });
+  BASE = `http://127.0.0.1:${bound}`;
 });
 
 after(() => child?.kill());
+// after() does not run if the runner cancels this file; the server must not
+// outlive it either way.
+process.once('exit', () => child?.kill());
 
 test('/ redirects rather than serving the page, so relative assets resolve', async () => {
   const res = await fetch(`${BASE}/`, { redirect: 'manual' });
