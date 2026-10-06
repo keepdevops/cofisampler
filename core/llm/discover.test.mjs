@@ -67,7 +67,16 @@ test('the scan includes llama.cpp :8080 and :8086–:8088, not embeddings :8090'
   assert.equal(LLM_PORTS.includes(9000), true);
   assert.equal(LLM_PORTS.includes(8765), false);
   assert.equal(LLM_PORTS.includes(8092), false);
-  assert.equal(LLM_PORTS.includes(11434), false);
+});
+
+test('the scan includes Ollama, LM Studio and vLLM on their stock ports', () => {
+  // Each speaks GET /v1/models; scanned by default so a picker on a machine
+  // running one of them is not empty until COFISAMPLE_LLM_PORTS is set.
+  for (const port of [11434, 1234, 8000]) {
+    assert.equal(LLM_PORTS.includes(port), true, `:${port} should be scanned`);
+  }
+  // After llama.cpp's own doors, so its picks still come first.
+  assert.ok(LLM_PORTS.indexOf(8088) < LLM_PORTS.indexOf(11434));
 });
 
 test('COFISAMPLE_LLM_PORTS parses ports and lo-hi ranges', () => {

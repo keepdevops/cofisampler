@@ -141,9 +141,10 @@ export function llmEmptyHint(missed) {
   const ms = (missed || []).find((m) => /matrix-safe/i.test(m.error || ''));
   if (ms) {
     return `matrix-safe is on :${ms.port} — that is agents, not a writer. `
-      + 'Start llama-server on :8080, :8086–:8088 or :9000–:9090 and pick the chat model GET /v1/models lists.';
+      + 'Start llama-server on :8080, :8086–:8088 or :9000–:9090 (or Ollama :11434, LM Studio :1234, '
+      + 'vLLM :8000) and pick the chat model GET /v1/models lists.';
   }
-  return 'No LLM server answered on :8080, :8086–:8088 or :9000–:9090. Type llama.cpp as '
+  return 'No LLM server answered on :8080, :8086–:8088, :11434, :1234, :8000 or :9000–:9090. Type llama.cpp as '
     + 'http://127.0.0.1:8080/v1 (or :8086–:8088) and the GGUF id GET /v1/models lists. '
     + 'A matrix-safe /api/agents port in that range is the swarm control plane, not /v1/chat/completions.';
 }

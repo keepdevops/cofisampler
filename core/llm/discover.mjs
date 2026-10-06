@@ -7,7 +7,8 @@
  * discovery never ran.
  *
  * Default scan: llama.cpp's stock :8080, the common extra chat doors
- * :8086–:8088, then :9000–:9090 (`up llama` / matrix-safe writers). :8090
+ * :8086–:8088, Ollama :11434, LM Studio :1234, vLLM :8000, then :9000–:9090
+ * (`up llama` on :9001 / matrix-safe writers). :8090
  * is the usual embeddings listener — skipped even when it answers /health.
  * A port that serves `/api/agents` is matrix-safe's control plane: visible,
  * not a writer.
@@ -22,7 +23,12 @@
  */
 
 const BAND_9000 = Array.from({ length: 91 }, (_, i) => 9000 + i);
-export const LLM_PORTS = [8080, 8086, 8087, 8088, ...BAND_9000];
+// The other local servers that speak /v1/models, each on its own stock port:
+// Ollama :11434, LM Studio :1234, vLLM :8000. :8000 is also a common dev-server
+// port; one that is not an LLM answers /v1/models with a 404 and is a named
+// miss, like any closed port.
+const OTHER_ENGINES = [11434, 1234, 8000];
+export const LLM_PORTS = [8080, 8086, 8087, 8088, ...OTHER_ENGINES, ...BAND_9000];
 
 export function parsePortSpec(spec) {
   const ports = [];
