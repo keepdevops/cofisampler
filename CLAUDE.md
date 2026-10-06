@@ -328,7 +328,7 @@ the whole thing headlessly — pipeline, web UI and preview player — against t
 bundled demo app, so it needs nothing of yours running:
 
 ```bash
-node .claude/skills/run-cofisample/driver.mjs smoke        # 60–70s, exit 0/1
+node .claude/skills/run-cofisample/driver.mjs smoke        # ~12 min, 85 checks, exit 0/1
 node .claude/skills/run-cofisample/driver.mjs shoot URL out.png
 ```
 
