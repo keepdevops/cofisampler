@@ -203,6 +203,18 @@ async function walkNative(chosen, flags, { name, refuse, log }) {
   });
 }
 
+/**
+ * Whether the walk visits every picker sibling rather than the first.
+ *
+ * `--all-siblings` is set by `tour --films`. `--explore-all-cards` implies it:
+ * that flag alone made collectNav list every card, and the breadth walk then
+ * skipped all but one as "one picker card is enough" — a flag that asked for
+ * every card and filmed exactly one.
+ */
+export function walksAllSiblings(flags = {}) {
+  return !!flags['all-siblings'] || !!flags['explore-all-cards'];
+}
+
 /** The Chromium explorer. */
 function walkBrowser(flags, { refuse, kind, log, rotted, knowledge }) {
   const budget = walkBudget(flags);
@@ -222,14 +234,10 @@ function walkBrowser(flags, { refuse, kind, log, rotted, knowledge }) {
     // switch; --llm / --llm-url only name the engine when that switch is on.
     useLLM: !!flags['llm-explore'],
     deep: budget.deep,
-    // Off by default: the default walk already visits every card/option
-    // sibling, but stops short of following a payoff verb (Edit, Launch, ...)
-    // as if it were a destination — those are work ON a screen, pressed by the
-    // press planner, not corridors. This opts into following them too, for a
-    // full inventory of the app rather than one hero-video path through it.
+    // Off by default: collectNav reports one member per card grid, so a hero
+    // video shows the choice once rather than once per card. This lists them all.
     exploreAllCards: !!flags['explore-all-cards'],
-    // Set by `tour --films` (not a user flag): visit every picker sibling.
-    allSiblings: !!flags['all-siblings'],
+    allSiblings: walksAllSiblings(flags),
     // Go and read the app's own Help or Docs page for prose about the product.
     // Costs one page load before anything is filmed, so it is asked for.
     readHelp: !!flags['read-help'],

@@ -154,6 +154,7 @@ export async function appsRoute(req, url, ctx) {
           ? vetOption('max-hold', body.maxHold) : undefined,
         'max-screens': body.maxScreens || undefined,
         'no-follow-buttons': !!body.noFollowButtons,
+        'explore-all-cards': !!body.exploreAllCards,
         deep: body.deep !== false,
         'no-press': !!body.noPress,
         refuse: body.refuse || undefined,

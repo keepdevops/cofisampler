@@ -44,6 +44,7 @@ function tourBody() {
     maxScreens: Number($('#maxscreens')?.value) || undefined,
     // Positive checkbox: following grids is the default, matching the engine.
     noFollowButtons: $('#followbuttons') ? !$('#followbuttons').checked : false,
+    exploreAllCards: !!$('#allcards')?.checked,
     noPress: !!$('#nopress')?.checked,
     deep: !!$('#deep')?.checked,
     llmExplore: !!$('#llmexplore')?.checked,

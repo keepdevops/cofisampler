@@ -7,6 +7,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { judgeTarget, isAdvance, isPlaceName, pickExclusiveMember, pickAdvance, isCardCopy } from './explore-nav.mjs';
+import { walksAllSiblings } from './tour-command.mjs';
 
 /**
  * `signature()` is the dedupe key for the whole tour: explore.mjs,
@@ -753,5 +754,11 @@ test('every picker sibling is visited when the walk asks for it', () => {
   assert.match(breadth, /!opts\.allSiblings && skipSiblingPicker\(t, screens\)/);
   const tour = readFileSync(join(coreDir, 'tour-command.mjs'), 'utf8');
   const browser = tour.slice(tour.indexOf('function walkBrowser'));
-  assert.match(browser.slice(0, 3000), /allSiblings: !!flags\['all-siblings'\]/);
+  assert.match(browser.slice(0, 3000), /allSiblings: walksAllSiblings\(flags\)/);
+});
+
+test('--explore-all-cards visits every sibling, not just lists them', () => {
+  assert.equal(walksAllSiblings({}), false);
+  assert.equal(walksAllSiblings({ 'all-siblings': true }), true);
+  assert.equal(walksAllSiblings({ 'explore-all-cards': true }), true);
 });
