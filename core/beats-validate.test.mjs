@@ -271,3 +271,21 @@ test('pacing.captionFade in milliseconds is refused', () => {
     /SECONDS/,
   );
 });
+
+test('a beat may name the voice that speaks it', () => {
+  // Without this the schema rejects the field and every cast profile is
+  // "unknown field: voice" at doctor time.
+  const { problems: found } = validateBeats({
+    video: { url: 'http://x' },
+    beats: [{ id: '30-ask', action: 'hold', caption: 'Can it read my Postgres?', voice: 'customer' }],
+  });
+  assert.deepEqual(found, []);
+});
+
+test('voice reaches the timeline, or narrate can never see it', () => {
+  // core/beats-schema.mjs's own comment: narration was added to beats.json
+  // and not to this list, and silently did nothing — "a documented feature
+  // with no effect". Absent must stay different from a role name, so
+  // when-set, not always.
+  assert.equal(TIMELINE.voice, 'when-set');
+});

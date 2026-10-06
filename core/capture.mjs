@@ -24,11 +24,15 @@ import { launchRecorder } from './browser.mjs';
 import { startApp } from './serve-app.mjs';
 import { installCursor } from './cursor.mjs';
 import { resolveActions } from '../actions/builtin.mjs';
-import { collectCopy } from './evidence.mjs';
+import { collectCopy, digestEvidence } from './evidence.mjs';
+import { createEffectRecorder, writeEffects, collectItems } from './capture-effects.mjs';
 import { collectControls } from './probe-controls.mjs';
+import { collectorArgs } from './descriptor.mjs';
 import { offeredControls } from './repair.mjs';
 import { timelineFields } from './beats-schema.mjs';
-import { fingerprint, compareFingerprint, hasEvidence } from './fingerprint.mjs';
+import {
+  fingerprint, hasEvidence, judgeFingerprint,
+} from './fingerprint.mjs';
 import { leaveOpenDialog } from './dialog.mjs';
 import { isCancel, isCommit } from './refusals.mjs';
 import { dismissConsent } from './consent.mjs';
@@ -107,16 +111,23 @@ export async function runCapture(profile, opts = {}) {
   // aborts before any recording — a blank video is worse than an error.
   if (profile.preflight) await profile.preflight({ url, log });
 
-  // The url goes in because launchRecorder navigates before the first beat, and
-  // its fallback is the web UI's own port — a profile filmed without it records
-  // cofisample's dashboard instead of the application under test.
+  // No url: launchRecorder opens a blank page, and the first navigation is the
+  // page.goto below, so the app's load is never the first thing the video shows.
+  //
   // Launched inside a guard because the try/finally that owns the rest of this
   // function starts below it: a browser that fails to start would otherwise
   // leave the app we just spawned holding its port, for the next run to "reuse".
   let recorder;
   try {
     recorder = await launchRecorder(
-    video, out, log, { storageState: profile.storageState, url },
+      video, out, log, {
+        storageState: profile.storageState,
+        kind: profile.kind,
+        // Kept beside the profile, not in work/: work/ is cleared between runs
+        // and a session that does not survive that is not a session. Ignored
+        // unless kind is third-party — see core/browser.mjs.
+        userDataDir: join(profile.dir, 'browser-profile'),
+      },
     );
   } catch (err) {
     await app.stop();
@@ -128,12 +139,32 @@ export async function runCapture(profile, opts = {}) {
   // not on anything worth watching) as { from, to, reason } in recording
   // seconds. degap.mjs cuts them and re-times every beat, so no action here has
   // to shorten a wait for the sake of the edit.
-  const timeline = { video, profile: profile.name, beats: [], gaps: [], failures: [] };
+  // One id for this take, stamped on timeline.json AND effects.json, so
+  // `script --from-take` can refuse effects left over from a different take.
+  const run = new Date().toISOString();
+  const timeline = { video, profile: profile.name, run, beats: [], gaps: [], failures: [] };
   const cursor = { x: video.width / 2, y: video.height / 2 };
   const since = () => (Date.now() - startedAt) / 1000;
   // Scratch shared across beats, for a handoff one beat sets up for a later one
   // — e.g. arming a response watcher BEFORE the click that triggers it.
   const state = {};
+  const effects = createEffectRecorder({
+    read: async () => ({
+      ...digestEvidence({
+        url: page.url(),
+        copy: await page.evaluate(collectCopy, pageHelpers()),
+        ...(await page.evaluate(collectControls, collectorArgs({ maxPerKind: 20 }))),
+      }),
+      // Plain result text: see collectItems for why the digest alone missed it.
+      items: await page.evaluate(collectItems, pageHelpers()),
+    }),
+    wait: (ms) => page.waitForTimeout(ms),
+    settleMs: Math.round((pacing?.settle ?? 0.45) * 1000),
+    since,
+    gaps: timeline.gaps,
+    log,
+    run,
+  });
 
   // Write the timeline after EVERY beat, not only at the end. A capture is a
   // multi-minute process; if it is killed (a signal, a closed terminal, an
@@ -144,6 +175,7 @@ export async function runCapture(profile, opts = {}) {
   const flush = () => {
     try {
       writeFileSync(timelinePath, `${JSON.stringify(timeline, null, 2)}\n`);
+      writeEffects(out, effects.file, log);
     } catch (err) {
       log(`  ⚠ could not write ${timelinePath}: ${err.message}`);
     }
@@ -178,22 +210,23 @@ export async function runCapture(profile, opts = {}) {
     // and this needs a rendered page; throwing now costs a few seconds of
     // discarded video instead of the whole take.
     if (profile.fingerprint) {
-      // Wait for the page to say something about itself before judging it. The
-      // ready selector can be visible while the tabs and document.title are
-      // still to come, and an empty page reads as "no evidence" — which let the
-      // wrong application through the first time this shipped.
-      let seen = null;
-      for (let i = 0; i < 10; i += 1) {
-        seen = fingerprint({ copy: await page.evaluate(collectCopy, pageHelpers()), ready: profile.ready });
-        if (hasEvidence(seen)) break;
-        await page.waitForTimeout(300);
-      }
-      if (!hasEvidence(seen)) {
+      // Reading and judging is judgeFingerprint's, because the policy is where
+      // both bugs were: what counts as enough to judge, and how long a
+      // disagreement has to persist before it is one. See core/fingerprint.mjs.
+      const { seen, verdict } = await judgeFingerprint({
+        recorded: profile.fingerprint,
+        read: async () => fingerprint({
+          copy: await page.evaluate(collectCopy, pageHelpers()), ready: profile.ready,
+        }),
+        wait: (ms) => page.waitForTimeout(ms),
+      });
+      if (!verdict) {
         // Say so rather than pass quietly: "I could not check" and "I checked
         // and it was fine" must never look the same in the log.
-        log('  ⚠ the page says nothing about itself yet — cannot confirm this is the right app');
+        log(hasEvidence(seen)
+          ? '  ⚠ the page never showed enough of itself — cannot confirm this is the right app'
+          : '  ⚠ the page says nothing about itself yet — cannot confirm this is the right app');
       } else {
-        const verdict = compareFingerprint(profile.fingerprint, seen);
         for (const w of verdict.warnings) log(`  ⚠ ${w}`);
         // No "cofisample:" prefix — cli.mjs adds one, and two reads like a bug in
         // the tool rather than a problem with the run.
@@ -214,6 +247,8 @@ export async function runCapture(profile, opts = {}) {
 
     for (let i = 0; i < beats.length; i++) {
       const beat = beats[i];
+      // Before `start`: the read is dead air between beats, not this beat's slot.
+      await effects.before(beat);
       const start = since();
       let error = null;
       log(`▸ ${beat.id}  (${beat.action})`);
@@ -233,7 +268,12 @@ export async function runCapture(profile, opts = {}) {
         // is what stops a repair inventing a plausible one that matches nothing.
         let offers = [];
         try {
-          offers = offeredControls(await page.evaluate(collectControls, 8));
+          // collectorArgs(), not a bare 8: the collector destructures its
+          // argument, so a number arrives as no schema and no helpers and it
+          // refuses by design — every repair then reported "could not read
+          // what the page offers", which reads like a dead page.
+          offers = offeredControls(
+            await page.evaluate(collectControls, collectorArgs({ maxPerKind: 8 })));
         } catch (probeErr) {
           log(`  ⚠ could not read what the page offers: ${probeErr.message}`);
         }
@@ -256,6 +296,13 @@ export async function runCapture(profile, opts = {}) {
       // the picture sat there for its full length. Every later stage reads the
       // timeline, so the captions after it drifted out of sync with the video.
       await page.waitForTimeout(Math.round((beat.hold || 3) * 1000));
+
+      // Read the effect NOW, while what the press opened is still on screen.
+      // leaveOpenDialog below dismisses a form-opener's dialog, and reading
+      // after it compared the page to itself: the dialog, the one thing the
+      // press did, was gone and the beat read as inert. The recorder files its
+      // own read as a gap, so degap cuts it wherever it sits.
+      await effects.after(beat);
 
       // Form-opener clicks leave the overlay up for the hold (that is the shot).
       // Dismiss afterwards unless the next beat is already Cancel or Save.

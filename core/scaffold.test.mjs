@@ -281,3 +281,35 @@ test('an own-app profile says nothing about kind and keeps its startup steps', (
   assert.doesNotMatch(src, /^\s*kind:/m);
   assert.doesNotMatch(src, /startup: \[\]/);
 });
+
+test('a voice chosen at connect time is pinned into the narration block', () => {
+  // The picker only offers ids /api/voices reported from THIS machine, so the
+  // trap the test above guards — a pinned id that is missing at narrate time,
+  // after the expensive capture — cannot be reached by choosing one here.
+  // Not pinning it would mean the connect dialog's picker changed nothing.
+  const dir = scaffoldTo({ narration: { provider: 'say', voice: 'Samantha' } });
+  const src = readFileSync(join(dir, 'profile.mjs'), 'utf8');
+  rmSync(dir, { recursive: true, force: true });
+  const block = src.slice(src.indexOf('narration:'), src.indexOf('narration:') + 400);
+  assert.match(block, /provider:\s*'say'/);
+  assert.match(block, /voice:\s*'Samantha'/);
+});
+
+test('a provider chosen without a voice pins the provider only', () => {
+  // Half a choice is a real answer: "Kokoro, but its own default voice".
+  // Inventing a voice id to go with it is the failure this must not commit.
+  const dir = scaffoldTo({ narration: { provider: 'say', voice: null } });
+  const src = readFileSync(join(dir, 'profile.mjs'), 'utf8');
+  rmSync(dir, { recursive: true, force: true });
+  const block = src.slice(src.indexOf('narration:'), src.indexOf('narration:') + 400);
+  assert.match(block, /provider:\s*'say'/);
+  assert.doesNotMatch(block, /^\s*voice:/m, `pinned a voice nobody chose:\n${block}`);
+});
+
+test('a profile scaffolded with a chosen voice still loads', async () => {
+  const dir = scaffoldTo({ narration: { provider: 'say', voice: 'Samantha' } });
+  const mod = await import(pathToFileURL(join(dir, 'profile.mjs')).href);
+  rmSync(dir, { recursive: true, force: true });
+  assert.equal(mod.default.narration.provider, 'say');
+  assert.equal(mod.default.narration.voice, 'Samantha');
+});

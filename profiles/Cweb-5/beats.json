@@ -1,0 +1,54 @@
+{
+  "$comment": "Scaffolded by cofisample init from https://antmedia.io/samples/. Edit captions and timings here.",
+  "video": {
+    "width": 1600,
+    "height": 900,
+    "fps": 30,
+    "theme": "dark",
+    "url": "https://antmedia.io/samples/",
+    "title": "Ant Media",
+    "tagline": "Ant Media — a walkthrough"
+  },
+  "pacing": {
+    "settle": 0.45,
+    "captionFade": 0.35,
+    "typeDelay": 45
+  },
+  "beats": [
+    {
+      "id": "01-open",
+      "chapter": "Ant Media",
+      "caption": "WebRTC samples let you experience different WebRTC…",
+      "action": "hold",
+      "selector": "body",
+      "hold": 3.5,
+      "position": "center",
+      "weight": 100,
+      "pinned": true,
+      "narration": "Ant Media."
+    },
+    {
+      "id": "10-see-0",
+      "chapter": "WebRTC Samples with Source Code",
+      "caption": "WebRTC Samples with Source Code",
+      "action": "hover",
+      "hold": 3.5,
+      "position": "bottom",
+      "weight": 50,
+      "selector": "section.cta-section",
+      "highlight": "section.cta-section"
+    },
+    {
+      "id": "99-outro",
+      "chapter": "Ant Media",
+      "caption": "WebRTC samples let you experience different WebRTC…",
+      "action": "hold",
+      "selector": "body",
+      "hold": 3.5,
+      "position": "center",
+      "weight": 100,
+      "pinned": true,
+      "narration": false
+    }
+  ]
+}

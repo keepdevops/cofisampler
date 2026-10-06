@@ -11,98 +11,15 @@
  * deciding what is worth visiting, and these stay about the walking itself.
  */
 
-import { pageHelpers } from './page-helpers.mjs';
 import { probePage } from './probe.mjs';
 import { digestEvidence } from './evidence.mjs';
-import { signature } from './explore.mjs';
-import { isAdvance, isPlaceName, pickAdvance, isForbidden, collectNav } from './explore-nav.mjs';
+import { signature, screenName } from './explore-screen.mjs';
+import { isAdvance, isForbidden } from './explore-nav.mjs';
 import { collectorArgs, assertComplete } from './descriptor.mjs';
-import { optionTargets } from './explore-options.mjs';
-// The forward pass operates controls, so it imports the refusal list like every
-// other path that can — see the note at the top of core/refusals.mjs.
-import { mayOperate } from './refusals.mjs';
+import { pressAdvance, pressForward } from './explore-press.mjs';
 
-/**
- * Press the advance control, if the screen has one.
- *
- * @returns the step taken ({ selector, text }) or null
- */
-export async function pressAdvance(page, settleMs, refuse = [], tried = [], policy = null) {
-  const candidates = await page.evaluate(({ visibleSrc }) => {
-    // Rebuilt from the source that arrived with the arguments — the definition
-    // lives in core/page-helpers.mjs. Eight copies of this had drifted into three
-    // variants, two of them missing the aria-hidden guard entirely.
-    const visible = new Function(`return (${visibleSrc})`)();
-    return Array.from(document.querySelectorAll('button, [role="button"], a'))
-      .map((el) => /** @type {HTMLElement & { disabled?: boolean }} */ (el))
-      .filter((el) => visible(el) && !el.disabled)
-      .map((el) => ({
-        text: (el.innerText || '').split('\n')[0].replace(/\s+/g, ' ').trim(),
-        tag: el.tagName.toLowerCase(),
-      }))
-      .filter((c) => c.text);
-  }, pageHelpers());
-
-  const hit = pickAdvance(candidates, tried, policy);
-  if (!hit) return null;
-
-  // Scoped to things that are actually clickable. A bare getByText matches ANY
-  // node containing the string — including a <style> rule in <head> whose CSS
-  // mentions it, which is what this hit on the first attempt.
-  const CLICKABLE = 'button, [role="button"], a';
-  try {
-    await page.locator(CLICKABLE).filter({ hasText: hit.text }).first().click({ timeout: 8000 });
-  } catch {
-    return null;   // it moved or is covered; not worth failing the tour over
-  }
-  await page.waitForTimeout(settleMs);
-  return { selector: hit.tag, text: hit.text };
-}
-
-
-/**
- * Press a lone button that names a PLACE, if the screen has one.
- *
- * The fallback when no advancing verb is present. "Workspace Prompt" is the
- * live example — a destination, not an act, so no vocabulary of verbs was ever
- * going to contain it. collectNav's `forward` kind recognises it by the absence
- * of a leading verb, which is the same test read from the other side.
- *
- * @returns the step taken ({ selector, text }) or null
- */
-export async function pressForward(
-  page, settleMs, refuse = [], tried = [], policy = null, wide = false,
-) {
-  let targets = [];
-  try {
-    targets = assertComplete(
-      await page.evaluate(collectNav, { ...collectorArgs(), allCards: wide }),
-      'explore-nav.mjs collectNav()',
-    );
-  } catch {
-    return null;   // a page mid-navigation; the caller simply stops here
-  }
-  const done = new Set(tried.map((t) => String(t).toLowerCase()));
-  const hit = targets.find((t) => t.kind === 'forward'
-    && isPlaceName(t.text)
-    && !done.has(String(t.text).toLowerCase())
-    && !isForbidden(t.text)
-    && !refuse.some((r) => String(t.text).toLowerCase().includes(String(r).toLowerCase()))
-    // The forward pass presses without consulting refusals.mjs anywhere else in
-    // this function; on a site we do not own that is how "Get started" gets
-    // pressed and a signup funnel gets filmed.
-    && mayOperate(t, policy || { refuse, kind: 'own-app' }).ok);
-  if (!hit) return null;
-
-  try {
-    await page.locator('button, [role="button"], a').filter({ hasText: hit.text })
-      .first().click({ timeout: 8000 });
-  } catch {
-    return null;
-  }
-  await page.waitForTimeout(settleMs);
-  return { selector: hit.selector, text: hit.text };
-}
+// Re-exported: these lived here before the presses moved to their own file.
+export { pressAdvance, pressForward } from './explore-press.mjs';
 
 /**
  * Keep going forward from here.
@@ -127,8 +44,18 @@ export async function followForward(page, base, opts) {
   const { settleMs, refuse, seen, log, budget } = opts;
   const policy = { refuse: refuse || [], kind: opts.kind || 'own-app' };
   const found = [];
-  const steps = [...base.steps];
+  // Clicks counted from where base's route starts. Without a route, base's own
+  // steps from the front door, as before.
+  const start = opts.baseRoute || { from: null, steps: base.steps };
+  const steps = [...start.steps];
+  // Recorded on each screen when its clicks do not start at the front door;
+  // plan-screen.mjs loads it before replaying them.
+  const stepsFrom = start.from && start.from !== opts.homeUrl ? { stepsFrom: start.from } : {};
   let room = budget;
+  // Names already in use, so a deeper screen under the same h1 is named for
+  // the control that reached it — see screenName. A copy: this walk keeps
+  // every screen it names, the caller's set is not ours to write.
+  const names = new Set(opts.taken || []);
 
   while (room > 0) {
     // Destinations first (Workspace Prompt →), then corridor verbs (Continue).
@@ -181,21 +108,27 @@ export async function followForward(page, base, opts) {
     // this screen's signature is now `seen` and the outer loop's own copy of
     // it — the one whose arrival would normally trigger this exact offer — is
     // skipped as already toured.
-    if (opts.offerTargets) {
-      const viaSteps = [...steps, step];
-      const rawNav = await page.evaluate(collectNav, opts.navOpts || {});
-      opts.offerTargets(rawNav, { fromHere: true, viaSteps });
-      opts.offerTargets(optionTargets(probe), { fromHere: true, viaSteps });
+    //
+    // The caller reads the nav (through readNav, so the descriptors are proven
+    // whole) and queues it with the route here. Only the clicks this walk added
+    // are passed; the caller knows how it reached `base`.
+    if (opts.offerFrom) {
+      await opts.offerFrom(probe, [...steps.slice(start.steps.length), step]);
     }
 
     steps.push(step);
+    const name = screenName(probe, step, names);
+    names.add(name);
     found.push({
-      name: probe.copy?.h1?.[0] || step.text,
+      name,
       kind: 'deep',
+      // Its parent, as breadth screens record theirs — films follow the chain.
+      from: base.name,
       url: page.url(),
       selector: step.selector,
       text: step.text,
       steps: [...steps],
+      ...stepsFrom,
       probe,
       digest: digestEvidence(probe),
     });
@@ -226,6 +159,8 @@ export async function walkRoute(page, route, opts) {
   const CLICKABLE = 'button, [role="button"], a, [role="tab"]';
   const found = [];
   const steps = [];
+  // See followForward: the same rule for the same reason.
+  const names = new Set(opts.taken || []);
   // Steps at the end of a route that opened no new screen. "Launch" is the
   // example: pressing it starts work in place, so there is no screen to hang it
   // on — but it is the whole point of the route and must still be filmed.
@@ -262,8 +197,10 @@ export async function walkRoute(page, route, opts) {
     }
     seen.add(sig);
     tail = [];   // a new screen absorbs the steps before it
+    const name = screenName(probe, { text: label }, names);
+    names.add(name);
     found.push({
-      name: probe.copy?.h1?.[0] || label,
+      name,
       kind: 'route',
       url: page.url(),
       selector: 'button',

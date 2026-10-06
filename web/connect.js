@@ -38,12 +38,17 @@ function tourBody() {
     tour: true,
     target: val('#target'),
     writer: val('#writer'),
+    tone: val('#tone'),
+    // Blank is "the default", not zero: a 0 would be refused by the server.
+    maxHold: val('#maxhold') ? Number(val('#maxhold')) : undefined,
     maxScreens: Number($('#maxscreens')?.value) || undefined,
     // Positive checkbox: following grids is the default, matching the engine.
     noFollowButtons: $('#followbuttons') ? !$('#followbuttons').checked : false,
+    exploreAllCards: !!$('#allcards')?.checked,
     noPress: !!$('#nopress')?.checked,
     deep: !!$('#deep')?.checked,
     llmExplore: !!$('#llmexplore')?.checked,
+    llmPath: !!$('#tourllmpath')?.checked,
     readHelp: !!$('#readhelp')?.checked,
     path: val('#path'),
     pathOnly: Boolean(val('#path')),
@@ -51,6 +56,7 @@ function tourBody() {
     ...llmConnectBody({
       url: $('#tourllmurl')?.value,
       model: $('#tourllmmodel')?.value,
+      engine: $('#tourllmengine')?.value,
     }),
   };
 }
@@ -67,6 +73,9 @@ function tourBody() {
 
 import { $, el, api, say, state } from './shared.js';
 import { llmConnectBody } from './llm-fields.js';
+import { connectVoiceBody, loadVoicePicker, CONNECT_IDS } from './voice-picker.js';
+import { drawable, hotLabel, hotTitle, hiddenCounts, hiddenNote, roomForLabel }
+  from './hotspots.js';
 
 export const KINDS = ['buttons', 'inputs', 'tabs', 'scrollables', 'landmarks'];
 // The controls collectControls() (core/probe-controls.mjs) reports that collect()
@@ -75,6 +84,10 @@ export const CONTROL_KINDS = ['checkboxes', 'radios', 'selects', 'ports'];
 
 export function wireConnect(onConnected, { refreshList } = {}) {
   wireTourToggle();
+  // Drawn once the dialog opens rather than on page load: /api/voices asks
+  // every engine whether it is installed, and a page that may never connect
+  // anything should not pay for that. Awaited before the modal so the panel is
+  // never a "loading…" select the operator can already choose from.
   $('#connect').onclick = async () => {
     // Refresh the picker without loading beats: a profile connected from the
     // CLI (or another tab) while this page sat idle would otherwise be missing
@@ -87,6 +100,10 @@ export function wireConnect(onConnected, { refreshList } = {}) {
     // A clash offer from a previous attempt would otherwise still be sitting
     // there, its Overwrite button pointing at the profile you looked at last.
     $('#clash').hidden = true;
+    // Failure here already says so in the log and leaves the panel reading
+    // "could not load voices" — a dialog that refuses to open because the
+    // OPTIONAL voice picker could not draw would be the worse bug.
+    await loadVoicePicker(CONNECT_IDS);
     $('#dlg').showModal();
   };
   $('#probeclose').onclick = () => $('#dlg').close();
@@ -126,7 +143,11 @@ function showProbe(p) {
   const waited = p.settleMs != null ? ` after ${p.settleMs / 1000}s` : '';
   const kind = p.driver === 'imgui' ? 'native ImGui  ·  ' : '';
   const ready = p.ready != null ? ` — ready: ${p.ready}` : '';
-  $('#probesum').textContent = `${kind}${p.title || p.url}${ready}${waited} — ${counts}`;
+  // What the counts promise and what the picture can show are different
+  // numbers on any page longer than the viewport. Saying so is cheaper than
+  // an operator concluding the probe missed half the app.
+  const hidden = hiddenNote(hiddenCounts(p, KINDS));
+  $('#probesum').textContent = `${kind}${p.title || p.url}${ready}${waited} — ${counts}${hidden}`;
   const total = KINDS.reduce((a, k) => a + (p[k] || []).length, 0);
   if (total <= 2 && p.driver !== 'imgui') {
     $('#probesum').textContent += ' — try a longer settle time';
@@ -173,20 +194,26 @@ export function drawHotspots(wrap, img, p, opts = {}) {
   const scale = img.clientWidth / (p.viewport?.width || 1600);
   for (const kind of kinds) {
     for (const item of p[kind] || []) {
+      // The shot is the viewport; the rects are not. See hotspots.js.
+      if (!drawable(item.rect, p.viewport)) continue;
       const r = item.rect;
-      if (!r || r.w < 6 || r.h < 6) continue;
       const hot = el('div', 'hot');
       hot.dataset.kind = kind;
-      hot.dataset.label = item.text ? item.text.slice(0, 24) : (item.selector || item.tag);
+      // A 30px navbar button wearing its label covers itself. The tooltip
+      // still has it, and more besides.
+      if (roomForLabel(r.w * scale)) hot.dataset.label = hotLabel(item);
       hot.style.left = `${r.x * scale}px`;
       hot.style.top = `${r.y * scale}px`;
       hot.style.width = `${r.w * scale}px`;
       hot.style.height = `${r.h * scale}px`;
+      // The label sits above its box, so a control at the top of the page hangs
+      // it over the edge of the picture — where the wrapper now clips it away
+      // entirely. Those few wear it inside the box instead.
+      if (r.y * scale < 18) hot.dataset.labelinside = '1';
       // A disabled control is shown but marked: it is part of the app, yet a
       // beat aimed at it would sit there until the click timed out.
       if (item.disabled) hot.dataset.disabled = '1';
-      hot.title = `${kind}: ${item.selector || item.tag}`
-        + (item.disabled ? ' (disabled — not clickable)' : '');
+      hot.title = hotTitle(kind, item);
       if (opts.onPick && !item.disabled) {
         hot.classList.add('pickable');
         hot.onclick = () => opts.onPick(kind, item);
@@ -217,6 +244,10 @@ async function doConnect(onConnected, force = false) {
         // The tour options. Sent only when the tour is asked for, so the plain
         // path stays exactly the one-page-load scaffold it always was.
         ...(tourBody()),
+        // The voice, on both paths — it is a property of the profile being
+        // written, not of the walk. Absent keys when nothing was chosen, so an
+        // untouched picker scaffolds the same stock narration block as before.
+        ...connectVoiceBody(),
         force,
       }),
     });

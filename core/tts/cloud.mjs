@@ -15,6 +15,7 @@
  * provider; ffmpeg then normalises the sample rate.
  */
 
+import { UNKNOWN_VOICE } from './voice-info.mjs';
 import { spawnSync } from 'node:child_process';
 import { writeFileSync, rmSync, existsSync } from 'node:fs';
 
@@ -37,6 +38,22 @@ export function unavailableReason() {
   return 'the "cloud" provider needs an API key. Set one and re-run:\n' +
     '    export OPENAI_API_KEY=sk-…        (voices: alloy, echo, fable, nova, shimmer)\n' +
     '    export ELEVENLABS_API_KEY=…       (voice: a voice id from your account)';
+}
+
+/**
+ * The voices this key can actually use.
+ *
+ * OpenAI publishes a fixed set, so it can be named. ElevenLabs voices are ids
+ * belonging to one account, so there is nothing truthful to list without a
+ * second API call — an empty list means "type one", not "there are none".
+ */
+export function voices() {
+  // Ten ids and nothing else. OpenAI publishes no gender or locale for them,
+  // and inferring either would be exactly the guess voice-info.mjs refuses.
+  return vendor() === 'openai'
+    ? ['alloy', 'ash', 'ballad', 'coral', 'echo', 'fable', 'nova', 'onyx', 'sage', 'shimmer']
+      .map((id) => ({ id, ...UNKNOWN_VOICE }))
+    : [];
 }
 
 /** POST and return the audio bytes, with the vendor's own error text on failure. */

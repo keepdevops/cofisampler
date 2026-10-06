@@ -19,6 +19,10 @@ profiles/*/auth.json
 # of whatever application was last recorded.
 profiles/*/work/
 profiles/*/dist/
+# The timestamped copies a run makes of dist/ before overwriting it. Same
+# rendered video, same reason to keep it out: one archived set is 3.1MB of
+# binary, and git would keep every one of them forever.
+profiles/*/archive/
 
 # Last-good demo score. Per-profile run memory, not an authored artefact.
 profiles/*/score-baseline.json
@@ -47,3 +51,24 @@ __pycache__/
 # is selected — including the live webcam preview in the narration panel — so
 # they are machine output, never something to commit.
 .claude/skills/run-cofisample/out/
+.cursor/skills/run-cofisample/out/
+
+# The wizard's per-profile voice override. Machine state (which engines this
+# machine has, how fast you like it read), not part of the profile it sits in.
+profiles/*/.cofisample-voice
+.cofisample-voice
+
+# A third-party tour keeps a browser profile beside the app profile so a second
+# visit looks like a second visit. Cookies and history are not source, and the
+# consent decision in there is the operators own.
+profiles/*/browser-profile/
+
+# The wizard-picked voice override. Machine state, not part of the profile:
+# profile.mjs is the committed answer, this is "try it on this machine".
+profiles/*/.cofisample-voice
+
+# Installed dependencies. 351 files and 37MB of them landed in a commit once,
+# which is how a vendored TypeScript compiler ended up in a branch diff — and
+# it would have followed any merge into main-1 permanently. npm install
+# regenerates all of it from package-lock.json.
+node_modules/

@@ -201,6 +201,10 @@ export async function recordNative(profile, opts = {}, spec = {}) {
     offset,
   };
   writeFileSync(join(out, 'timeline.json'), `${JSON.stringify(timeline, null, 2)}\n`);
+  // The native drivers do not record effects yet. Said in the file, so
+  // `script --from-take` refuses naming the driver rather than "no effects".
+  writeFileSync(join(out, 'effects.json'),
+    `${JSON.stringify({ driver: 'native', unsupported: true, beats: {} }, null, 2)}\n`);
   log(`✓ base video → ${videoPath}`);
   log(`✓ timeline → ${join(out, 'timeline.json')}`);
   log(`  ${timeline.beats.length} beats, ${failures.length} failed`);

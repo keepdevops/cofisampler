@@ -7,6 +7,7 @@
  * file-serving and JSON routes.
  */
 
+import { TONES } from './script/tones.mjs';
 import { spawn } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -56,7 +57,7 @@ export const STAGES = {
   // to accept the flags or the UI cannot keep that promise.
   agent: {
     argv: ['agent'],
-    opts: ['laps', 'target', 'writer', 'llm', 'llm-url', 'llm-model', 'settle', 'driver', 'build', 'read-help', 'force'],
+    opts: ['laps', 'target', 'writer', 'llm', 'llm-url', 'llm-model', 'settle', 'driver', 'build', 'read-help', 'force', 'prefer', 'prefer-attempt', 'llm-path'],
   },
   // Wipe the learned store for this app. Not a flag on `agent` because walking
   // and forgetting are different decisions, and a checkbox next to "walk again"
@@ -68,8 +69,24 @@ export const STAGES = {
   // Re-read the app and rewrite the dialogue, and re-length an existing cut.
   // Both rewrite beats.json (keeping a .bak), which is why neither is part of
   // `build` — see cli.mjs.
-  script: { argv: ['script'], opts: ['writer', 'llm', 'llm-url', 'llm-model', 'settle', 'dry-run'] },
+  script: { argv: ['script'], opts: ['writer', 'tone', 'llm', 'llm-url', 'llm-model', 'settle', 'dry-run', 'from-take', 'overwrite', 'overwrite-beats'] },
+  voiceover: {
+    argv: ['voiceover'],
+    opts: ['writer', 'llm', 'llm-url', 'llm-model', 'settle', 'dry-run', 'speak', 'save'],
+  },
   fit: { argv: ['fit'], opts: ['target', 'dry-run'] },
+  // Revoice an existing cut in new provider/voice/rate choices. Wipe and
+  // re-narrate without re-capturing or re-rendering. `save` tells the CLI to
+  // write the resolved provider/voice into profile.mjs (keeping a .bak) so a
+  // clone of the repo speaks the same way — the picker leaves it off a plain
+  // Re-voice so trying a voice costs nothing you have to undo; `all` tells
+  // render() to also encode the WebM and AV1 cuts, not only hero.mp4 (an
+  // mp4-only render is revoice's default — the mp4 is what you judge a voice
+  // by, and the other two are for publishing).
+  revoice: {
+    argv: ['revoice'],
+    opts: ['provider', 'voice', 'rate', 'save', 'all'],
+  },
   // The camera-facing pair. `present` takes over the screen with a fullscreen
   // browser, which is why it is not part of `build` and gets its own button.
   //
@@ -142,6 +159,10 @@ export const OPTIONS = {
   // "true" the string is refused rather than read as consent to spend five
   // minutes of ffmpeg per lap.
   build: bool('build'),
+  prefer: bool('prefer'),
+  'prefer-attempt': (v) => (typeof v === 'string' && /^[a-z0-9][a-z0-9-]*$/.test(v)
+    ? ['--prefer-attempt', v] : `wants an attempt id like "a1b2c3d4e5f6" (got "${v}")`),
+  'llm-path': bool('llm-path'),
   // Overwrite beats.json (and shed work/ + dist/). A boolean, so a truthy
   // string is refused rather than read as consent to discard hand-edited captions.
   force: bool('force'),
@@ -158,16 +179,28 @@ export const OPTIONS = {
 
   // ── narrate ──────────────────────────────────────────────────────────────
   provider: oneOf('provider', ['say', 'local', 'cloud', 'auto']),
-  // A voice name belongs to an engine and is otherwise free text, so the only
-  // check that can be made is that it is not a flag.
-  voice: (v) => (plain(v) ? ['--voice', v] : `wants a voice name (got "${v}")`),
+  // A voice name belongs to an engine and is otherwise free text. plain() already
+  // refuses a leading '-', which is the one that turns a value into a flag. The
+  // bound is only so an absurd string cannot reach argv.
+  voice: (v) => (plain(v) && v.length <= 64
+    ? ['--voice', v] : `wants a voice name of 64 characters or fewer (got "${v}")`),
   rate: intIn('rate', 60, 400),
   'max-tempo': numIn('max-tempo', 1, 2),
   asr: oneOf('asr', ['local', 'cloud', 'auto', 'none']),
   'asr-model': path('asr-model'),
 
+  // ── revoice ──────────────────────────────────────────────────────────────
+  // Whether the CLI may write the resolved voice into profile.mjs (see the
+  // comment on the `revoice` stage above) — a boolean, so a truthy string is
+  // refused rather than read as consent to edit a file the panel never named.
+  save: bool('save'),
+  speak: bool('speak'),
+  // Whether to also encode hero.webm and hero.av1.webm, not only hero.mp4 —
+  // see the comment on the `revoice` stage above.
+  all: bool('all'),
+
   // ── script ───────────────────────────────────────────────────────────────
-  llm: oneOf('llm', ['compatible', 'anthropic', 'openai', 'auto']),
+  llm: oneOf('llm', ['compatible', 'anthropic', 'openai', 'auto', 'llama-server', 'ollama', 'matrix-safe']),
   // A base URL cofisample POSTs chat/completions to. http(s) only — this becomes
   // argv, and a javascript: or --profile value must never reach spawn.
   'llm-url': (v) => {
@@ -179,6 +212,20 @@ export const OPTIONS = {
     try { return ['--llm-model', parseLlmModel(v)]; } catch (err) { return err.message; }
   },
   settle: numIn('settle', 0, 60),
+  // A named pitch only (core/script/tones.mjs). Free-text briefs live in the
+  // profile, where a person wrote them — never in argv from a browser.
+  tone: oneOf('tone', Object.keys(TONES)),
+  // The bounds fit itself enforces (core/fit.mjs:holdCeiling).
+  'max-hold': numIn('max-hold', 1.6, 15),
+  // Booleans: a truthy string is refused rather than read as consent to
+  // rewrite a profile's dialogue.
+  'from-take': bool('from-take'),
+  overwrite: bool('overwrite'),
+  // Beat ids become argv. The first character is outside `-` so a value like
+  // "--profile" can never survive, and empty ids ("a,,b") are refused.
+  'overwrite-beats': (v) => (typeof v === 'string' && /^[a-z0-9][a-z0-9-]*(,[a-z0-9][a-z0-9-]*)*$/i.test(v)
+    ? ['--overwrite-beats', v]
+    : `wants beat ids separated by commas (got "${v}")`),
 
   // ── render ───────────────────────────────────────────────────────────────
   'no-audio': bool('no-audio'),
@@ -231,6 +278,27 @@ export const OPTIONS = {
  * server does not implement has a bug worth hearing about, and silence would let
  * it ship looking like it worked.
  */
+/**
+ * Vet one option and hand back the VALUE, not the flag pair.
+ *
+ * `/api/connect` does not spawn: it writes the chosen provider and voice into a
+ * profile.mjs. It still has to refuse exactly what argv refuses — a
+ * `-`-leading value is a flag wearing a value's clothes, and here it lands in a
+ * file the operator then runs — so it borrows this table rather than carrying a
+ * second copy of which providers exist.
+ *
+ * @throws naming the option, the way stageArgs does
+ */
+export function vetOption(name, value) {
+  const check = OPTIONS[name];
+  if (!check) throw new Error(`${name} is not an option`);
+  const result = check(value);
+  if (typeof result === 'string') throw new Error(`${name} ${result}`);
+  // Every entry answers ['--flag', value]; a boolean answers ['--flag'] alone,
+  // and `true` is then the only value it could have meant.
+  return result.length > 1 ? result[1] : true;
+}
+
 export function stageArgs(allowed = [], args = {}) {
   const out = [];
   // Refused here as well as in the loop, because the browser is where it is

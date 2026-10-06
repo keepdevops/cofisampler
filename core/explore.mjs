@@ -28,158 +28,20 @@ import { probePage, DEFAULT_SETTLE_MS } from './probe.mjs';
 import { digestEvidence } from './evidence.mjs';
 import { dismissConsent } from './consent.mjs';
 import { assertOpenDoor } from './access.mjs';
-import { collectNav, judgeTarget, isAdvance } from './explore-nav.mjs';
-import { collectorArgs, assertComplete, describeControl } from './descriptor.mjs';
-import { optionTargets, pickOption } from './explore-options.mjs';
+import { judgeTarget, isAdvance } from './explore-nav.mjs';
 import { findHelpLink, readHelp } from './help-page.mjs';
-import { flowRankBoost } from './knowledge/flows.mjs';
-import { lessonsInto } from './learned-cycle.mjs';
-import { followForward, walkRoute, pressAdvance } from './explore-walk.mjs';
+import { walkRoute } from './explore-walk.mjs';
+import { signature } from './explore-screen.mjs';
+import { readNav, walkBreadth } from './explore-breadth.mjs';
 
 // Re-exported: these were this module's surface before the rules moved into
-// their own file, and a split should not break anyone's import.
+// their own files, and a split should not break anyone's import.
 export { judgeTarget, isAdvance };
+export { signature, screenName } from './explore-screen.mjs';
+export { targetKey, targetQueue, ownStep, routeTo, routeKey, needsReplay, needsHome,
+  preferDirected, skipSiblingPicker } from './explore-route.mjs';
 
 export const DEFAULT_MAX_SCREENS = 12;
-
-/**
- * Read the page's navigation targets, and prove the schema came back whole.
- *
- * The assertion is the point of the wrapper. `page.evaluate` structured-clones
- * its result and checks nothing: a target missing `rel` or `formInputTypes` is
- * a perfectly valid object, and `mayOperate` then reads `undefined` — which is
- * indistinguishable from "this element does not have that attribute". Missing
- * read as NO, no selected a branch, and a lead-capture form was pressed for
- * being called "Search homes near me".
- *
- * So it throws here, at the seam, before anything judges anything. This is the
- * type system the isolate does not have.
- */
-async function readNav(page, navOpts = {}) {
-  return assertComplete(
-    await page.evaluate(collectNav, { ...collectorArgs(), ...navOpts }),
-    'explore-nav.mjs collectNav()',
-  );
-}
-
-/** One navigation target, deduped across home and per-screen rescans. */
-function targetKey(t) {
-  if (t?.kind === 'goto') return `goto:${t.href}`;
-  if (t?.kind === 'option') return `option:${t.selector}:${t.text}`;
-  return `${t?.kind}:${t?.text}`;
-}
-
-/**
- * A screen's identity, so two routes to the same view are not toured twice.
- * Exported so the LLM walk dedupes against exactly the same screens.
- *
- * Being too COARSE here is the expensive direction, and it is silent: two
- * different screens sharing a key are reported as "pressing it changed nothing
- * on the page" and dropped, so the tour exits 0, writes a valid profile, passes
- * doctor, and films one screen. Being too fine only tours a screen twice, which
- * is visible in the output and costs seconds.
- *
- * title + h1 + h2 + button-count alone was too coarse for any app that renders
- * its name ABOVE the region it switches — a Gradio app with seven tabs hashed
- * all seven to the home screen, because the h1 is the app title, there are no
- * h2s, and the buttons ARE the tab strip so the count never moves. h3 and the
- * per-kind control counts are what actually differ between such panels: those
- * seven tabs carried 5, 6, 2, 7, 7, 2 and 0 inputs. Counting the kinds
- * separately rather than totalling them keeps three checkboxes from colliding
- * with three radios.
- */
-/**
- * Whether the walk has to return to the front door before trying this target.
- *
- * exploreApp collects its targets ONCE, from the home screen, so every selector
- * it holds describes the home DOM. A target tried from somewhere else is being
- * clicked on a page that may not render it at all — and the failure is an 8s
- * actionability timeout reported as "could not open", which reads like the
- * control is broken rather than like the walk is standing in the wrong place.
- *
- * A tab is the exception both ways: it lives ON the screen it switches, the
- * strip is still there after the last one, and going home would undo it.
- *
- * `atHome` is deliberately NOT derived from the URL. The guard here used to be
- * `page.url() !== url`, which is silent on any application that switches
- * screens without navigating — after six tab switches the page was plainly not
- * home and the URL still said it was, so even cards were never sent back.
- */
-export function needsHome(target, state = {}) {
-  // Re-scanned from the screen the walk is standing on — the selector describes
-  // THIS page's DOM, not the front door's.
-  if (target?.fromHere) return false;
-  if (state.atHome) return false;
-  return target?.kind === 'card' || target?.kind === 'forward' || target?.kind === 'option';
-}
-
-/**
- * Directed exits first, then rank.
- *
- * After a wizard step, collectNav offers the next corridor button with
- * `fromHere`. Sibling picker cards are still in the queue at a better rank.
- * Sorting by rank alone goes home and clicks another card, which undoes the
- * walk this screen just opened.
- */
-export function preferDirected(a, b) {
-  const af = a?.t?.fromHere ? 0 : 1;
-  const bf = b?.t?.fromHere ? 0 : 1;
-  if (af !== bf) return af - bf;
-  return (a?.rank ?? 0) - (b?.rank ?? 0);
-}
-
-/**
- * One exclusive picker card is enough. Visiting every sibling then
- * `page.goto` home between them is the dead space between chapters; the
- * product is the corridor after the choice, not a catalogue of the grid.
- */
-export function skipSiblingPicker(t, screens = []) {
-  if (t?.kind !== 'card' && t?.kind !== 'option') return false;
-  return screens.some((s) => s.kind === 'card' || s.kind === 'option');
-}
-
-/**
- * What to call a screen. Its name becomes a CHAPTER in the finished video, and
- * the app picker counts screens by distinct name.
- *
- * An h1 is the best name a screen has, and preferring it unconditionally was
- * right until an application rendered one h1 ABOVE the region it switches. Then
- * every screen offers the same h1, every chapter reads the same, and a tour
- * that genuinely reached eight screens is reported as one. So an h1 is used
- * only while it still distinguishes; after that the control that opened the
- * screen is the more informative name — it is what a person clicked to get here.
- *
- * @param taken  names already used by screens kept so far. Read, never written:
- *               the caller decides whether to keep this screen after naming it.
- */
-export function screenName(probe, target, taken = new Set()) {
-  const h1 = probe?.copy?.h1?.[0];
-  const label = (target?.text || '').trim();
-  if (h1 && !taken.has(h1)) return h1;
-  if (label && !taken.has(label)) return label;
-  // Both are spoken for. Two routes can reach one screen and still probe
-  // differently enough to slip past the dedupe, and whatever the walk decides
-  // about that, the chapter list must not end up with two entries reading
-  // "Eval" — so suffix rather than collide.
-  const base = label || h1 || 'Screen';
-  if (!taken.has(base)) return base;
-  for (let n = 2; n < 100; n += 1) {
-    if (!taken.has(`${base} ${n}`)) return `${base} ${n}`;
-  }
-  return base;
-}
-
-export function signature(probe) {
-  const copy = probe.copy || {};
-  const n = (kind) => (probe[kind] || []).length;
-  const picked = (probe.selects || []).map((s) => s.value ?? '').join(',');
-  return [
-    copy.title, copy.h1?.[0], copy.h2?.[0], copy.h3?.[0],
-    n('buttons'), n('inputs'), n('checkboxes'), n('radios'), n('selects'),
-    n('ports'), picked,
-  ].join('|');
-}
-
 
 /**
  * Tour the application.
@@ -270,199 +132,39 @@ export async function exploreApp(url, opts = {}) {
       else log('  · --read-help: this app exposes no Help, Docs or About link');
     }
 
-    // A named route runs first and unconditionally: it is the one thing the
-    // person running this has actually told us about their application.
-    if (opts.route?.length) {
-      const routed = await walkRoute(page, opts.route, { settleMs, refuse, kind, seen, log });
-      screens.push(...routed.found);
-      tail = routed.tail;
-      if (opts.routeOnly) return { screens, skipped, tail, help };
-      try {
-        await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20000 });
-        await page.waitForTimeout(settleMs);
-      } catch { return { screens, skipped }; }
-    }
-
-    const targetKeys = new Set();
-    const queue = [];
-
-    const offerTargets = (raw, { fromHere = false } = {}) => {
-      const visited = screens.map((s) => s.name);
-      for (const t of raw) {
-        const key = targetKey(t);
-        if (targetKeys.has(key)) continue;
-        const j = judgeTarget(t, url, { followButtons: opts.followButtons, refuse, kind });
-        if (j.unknown) {
-          // Not a skip. See pickButtons in core/plan.mjs for why silence has to
-          // be a stop rather than a guess on a site we do not own.
-          throw new Error(`explore: ${j.reason}`);
-        }
-        if (!j.ok) {
-          skipped.push(`${t.text || '(unlabelled)'} — ${j.reason}  ${describeControl(t)}`);
-          continue;
-        }
-        targetKeys.add(key);
-        const boost = flowRankBoost(opts.knowledge, visited, t.text);
-        queue.push({
-          t: fromHere ? { ...t, fromHere: true } : t,
-          rank: j.rank - boost,
-        });
-      }
-      queue.sort(preferDirected);
-    };
-
-    const navOpts = { allCards: !!opts.exploreAllCards };
-    offerTargets(await readNav(page, navOpts));
-    offerTargets(optionTargets(home));
-    log(`  ${queue.length} place(s) to look, ${skipped.length} skipped`);
-
-    // Tracked by what the walk DID, not by the address bar — see needsHome().
-    // collectNav ran on the front door just above, so this is true here.
-    let atHome = true;
-
     // What this walk found out about individual controls, in the shape
     // learned.mjs folds. The browser path already DECIDED all three of these —
     // it reports them in `skipped` — it just threw the judgement away, so a
     // second tour of the same app walked into the same dead control.
     const lessons = [];
 
-    let qi = 0;
-    while (qi < queue.length) {
-      const { t } = queue[qi++];
-      if (screens.length >= maxScreens) {
-        skipped.push(`${t.text} — stopped at --max-screens ${maxScreens}`);
-        continue;
-      }
-      if (skipSiblingPicker(t, screens)) {
-        skipped.push(`${t.text} — one picker card is enough; going deeper instead`);
-        continue;
-      }
-
-      let beforeSig;
-      let beforeUrl;
+    // A named route runs first and unconditionally: it is the one thing the
+    // person running this has actually told us about their application.
+    if (opts.route?.length) {
+      const routed = await walkRoute(page, opts.route, {
+        settleMs, refuse, kind, seen, log, taken: new Set(screens.map((s) => s.name)),
+      });
+      screens.push(...routed.found);
+      tail = routed.tail;
+      if (opts.routeOnly) return { screens, skipped, tail, lessons, help };
       try {
-        // Go back BEFORE measuring. Measuring first would compare this target's
-        // result against a screen the walk was about to leave anyway, and every
-        // card would then look like it had changed something.
-        if (needsHome(t, { atHome })) {
-          await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20000 });
-          await page.waitForTimeout(settleMs);
-          atHome = true;
-        }
-        // Where the page stood before this target was tried, so a control that
-        // did nothing can be reported as such rather than as a duplicate screen.
-        beforeSig = signature(await probePage(page, {
-          ...opts, url: page.url(), settleMs: 0, log: () => {},
-        }));
-        beforeUrl = page.url();
-
-        if (t.kind === 'goto') {
-          await page.goto(t.href, { waitUntil: 'domcontentloaded', timeout: 20000 });
-        } else if (t.kind === 'option') {
-          await pickOption(page, t);
-        } else {
-          await page.locator(t.selector).filter({ hasText: t.text }).first()
-            .click({ timeout: 8000 });
-        }
-        atHome = false;
+        await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20000 });
         await page.waitForTimeout(settleMs);
       } catch (err) {
-        // One unreachable screen is not a reason to abandon the tour.
-        skipped.push(`${t.text} — could not open (${String(err.message).split('\n')[0]})`);
-        lessonsInto(lessons, { label: t.text, selector: t.selector, outcome: 'blocked' });
-        continue;
-      }
-
-      // Every click needed to GET here, so the video can retrace them. A card
-      // is one step; a card on a wizard is two.
-      //
-      // Recorded for anything reached by CLICKING, not just cards. A `forward`
-      // target — the button that moves an app on — used to record nothing, so
-      // plan-screen.mjs had no steps to replay and fell through to a `goto`. In
-      // a single-page application that reloads the front door, and every beat
-      // after it films the wrong screen: on a real React app that was 5 of 19
-      // beats, all downstream of three such gotos. `tab` is excluded because
-      // plan-screen has a tabTo branch that already returns to one properly.
-      const steps = t.kind === 'card' || t.kind === 'forward' || t.kind === 'option'
-        ? [{
-          selector: t.selector,
-          text: t.text,
-          ...(t.kind === 'option' ? { action: 'selectOption', option: t.option || t.text } : {}),
-        }] : [];
-
-      // Select-then-advance: the card changed nothing, so look for the control
-      // that moves the wizard on before concluding this is a dead end.
-      if (t.kind === 'card' && signature(await probePage(page, {
-        ...opts, url: page.url(), settleMs: 0, log: () => {},
-      })) === beforeSig && page.url() === beforeUrl) {
-        const advanced = await pressAdvance(page, settleMs);
-        if (advanced) {
-          steps.push(advanced);
-          log(`  · ${t.text} only selects — advanced with "${advanced.text}"`);
-        }
-      }
-
-      const probe = await probePage(page, { ...opts, url: page.url(), log: () => {} });
-      const sig = signature(probe);
-      if (seen.has(sig)) {
-        // Worth telling apart. "Nothing happened" means the control is not
-        // navigation at all — a selection in a wizard, or a screen the app
-        // could not render — and that is a fact about the app the person can
-        // act on. "Somewhere already toured" just means two routes, one screen.
-        const inert = sig === beforeSig && page.url() === beforeUrl;
-        skipped.push(inert
-          ? `${t.text} — pressing it changed nothing on the page`
-          : `${t.text} — the same screen as one already toured`);
-        // Only the first is a fact about the CONTROL. Reaching a screen another
-        // route already reached says nothing about this one, and recording it as
-        // inert would demote a perfectly good second way in.
-        if (inert) lessonsInto(lessons, { label: t.text, selector: t.selector, outcome: 'inert' });
-        continue;
-      }
-      seen.add(sig);
-
-      const arrived = {
-        name: screenName(probe, t, new Set(screens.map((s) => s.name))),
-        kind: t.kind,
-        url: page.url(),
-        selector: t.selector,
-        text: t.text,
-        steps,
-        probe,
-        digest: digestEvidence(probe),
-      };
-      screens.push(arrived);
-      lessonsInto(lessons, { label: t.text, selector: t.selector, outcome: 'ok' });
-      log(`  + ${t.kind === 'tab' ? 'tab' : 'screen'}: ${t.text}`);
-
-      const before = queue.length;
-      offerTargets(await readNav(page, navOpts), { fromHere: true, viaSteps: arrived.steps });
-      offerTargets(optionTargets(probe), { fromHere: true, viaSteps: arrived.steps });
-      if (queue.length > before) {
-        log(`  · ${queue.length - before} more place(s) from ${arrived.name}`);
-      }
-
-      // Then keep going forward from here rather than straight back to the
-      // front door. Breadth is what the loop above finds; this is depth.
-      // A picker card that advanced is already in a corridor. Waiting for
-      // --deep used to stop at Configure Agents and never open Workspace Prompt.
-      const keepGoing = opts.deep || t.kind === 'card' || t.kind === 'option'
-        || t.kind === 'forward';
-      if (keepGoing && screens.length < maxScreens) {
-        screens.push(...await followForward(page, arrived, {
-          settleMs,
-          refuse,
-          kind,
-          seen,
-          log,
-          budget: maxScreens - screens.length,
-          useLLM: opts.useLLM,
-          llm: opts.llm,
-          llmConfig: opts.llmConfig,
-          engines: opts.engines,
-        }));
+        // The route's screens and its closing press are already in hand, and
+        // are the part the operator asked for. Keep them — this used to return
+        // without `tail`, which dropped the route's "Launch" from the video
+        // without a word — and say why discovery never ran.
+        const why = String(err?.message || err).split('\n')[0];
+        log(`  ⚠ could not return to ${url} after the route (${why}) — no further discovery`);
+        skipped.push(`discovery after --path — could not return to ${url} (${why})`);
+        return { screens, skipped, tail, lessons, help };
       }
     }
+
+    const queue = await walkBreadth(page, {
+      url, opts, screens, skipped, lessons, seen, home, settleMs, refuse, kind, maxScreens, log,
+    });
 
     // ── And then, if a model is available, whatever the patterns missed ──────
     // Strictly additive: the pattern pass has already produced a usable tour,
@@ -475,7 +177,7 @@ export async function exploreApp(url, opts = {}) {
         // Everything the pattern pass already pressed. Without this the model
         // spends its whole budget re-suggesting controls that have been tried,
         // and every one comes back "led somewhere already toured".
-        tried: queue.map(({ t: x }) => x.text).filter(Boolean),
+        tried: queue.tried().map(({ t: x }) => x.text).filter(Boolean),
         refuse,
         kind,
         settleMs,

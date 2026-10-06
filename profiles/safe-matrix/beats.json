@@ -1,0 +1,162 @@
+{
+  "$comment": "Scaffolded by cofisample init from http://localhost:9001. Edit captions and timings here.",
+  "video": {
+    "width": 1600,
+    "height": 900,
+    "fps": 30,
+    "theme": "dark",
+    "url": "http://localhost:9001",
+    "title": "matrix-safe",
+    "tagline": "matrix-safe — a walkthrough"
+  },
+  "pacing": {
+    "settle": 0.45,
+    "captionFade": 0.35,
+    "typeDelay": 45
+  },
+  "beats": [
+    {
+      "id": "01-open",
+      "chapter": "matrix-safe",
+      "caption": "matrix-safe",
+      "action": "hold",
+      "selector": "#root",
+      "hold": 3.5,
+      "position": "center",
+      "weight": 100,
+      "pinned": true
+    },
+    {
+      "id": "10-select-0",
+      "chapter": "matrix-safe",
+      "caption": "Core C++ Developer (llama_cpp_binary)",
+      "action": "selectOption",
+      "selector": "#agent",
+      "option": "Core C++ Developer (llama_cpp_binary)",
+      "label": "Agent",
+      "hold": 2.5,
+      "position": "bottom",
+      "weight": 48
+    },
+    {
+      "id": "10-select-1",
+      "chapter": "matrix-safe",
+      "caption": "Docker Qwen2.5-14B (llama_cpp_python, CPU) (llama_c…",
+      "action": "selectOption",
+      "selector": "#agent",
+      "option": "Docker Qwen2.5-14B (llama_cpp_python, CPU) (llama_cpp_python)",
+      "label": "Agent",
+      "hold": 2.5,
+      "position": "bottom",
+      "weight": 47
+    },
+    {
+      "id": "10-select-2",
+      "chapter": "matrix-safe",
+      "caption": "Docker gemma-2-2b (llama_cpp_python, CPU) (llama_cp…",
+      "action": "selectOption",
+      "selector": "#agent",
+      "option": "Docker gemma-2-2b (llama_cpp_python, CPU) (llama_cpp_python)",
+      "label": "Agent",
+      "hold": 2.5,
+      "position": "bottom",
+      "weight": 46
+    },
+    {
+      "id": "10-select-3",
+      "chapter": "matrix-safe",
+      "caption": "exllamav2",
+      "action": "selectOption",
+      "selector": "#backend",
+      "option": "exllamav2",
+      "label": "Override",
+      "hold": 2.5,
+      "position": "bottom",
+      "weight": 45
+    },
+    {
+      "id": "10-select-4",
+      "chapter": "matrix-safe",
+      "caption": "llama_cpp_binary",
+      "action": "selectOption",
+      "selector": "#backend",
+      "option": "llama_cpp_binary",
+      "label": "Override",
+      "hold": 2.5,
+      "position": "bottom",
+      "weight": 44
+    },
+    {
+      "id": "10-select-5",
+      "chapter": "matrix-safe",
+      "caption": "llama_cpp_python",
+      "action": "selectOption",
+      "selector": "#backend",
+      "option": "llama_cpp_python",
+      "label": "Override",
+      "hold": 2.5,
+      "position": "bottom",
+      "weight": 43
+    },
+    {
+      "id": "10-select-6",
+      "chapter": "matrix-safe",
+      "caption": "C++",
+      "action": "selectOption",
+      "selector": "#lang",
+      "option": "C/C++",
+      "label": "Lang",
+      "hold": 2.5,
+      "position": "bottom",
+      "weight": 42
+    },
+    {
+      "id": "10-select-7",
+      "chapter": "matrix-safe",
+      "caption": "Python",
+      "action": "selectOption",
+      "selector": "#lang",
+      "option": "Python",
+      "label": "Lang",
+      "hold": 2.5,
+      "position": "bottom",
+      "weight": 41
+    },
+    {
+      "id": "10-select-8",
+      "chapter": "matrix-safe",
+      "caption": "TS",
+      "action": "selectOption",
+      "selector": "#lang",
+      "option": "JS/TS",
+      "label": "Lang",
+      "hold": 2.5,
+      "position": "bottom",
+      "weight": 40
+    },
+    {
+      "id": "20-to-1",
+      "chapter": "Docker Qwen2.5-14B (llama_cpp_python, CPU) (llama_cpp_python)",
+      "caption": "Docker Qwen2.5-14B (llama_cpp_python, CPU) (llama_cpp_python)",
+      "action": "selectOption",
+      "selector": "#agent",
+      "text": "Docker Qwen2.5-14B (llama_cpp_python, CPU) (llama_cpp_python)",
+      "option": "Docker Qwen2.5-14B (llama_cpp_python, CPU) (llama_cpp_python)",
+      "label": "Docker Qwen2.5-14B (llama_cpp_python, CPU) (llama_cpp_python)",
+      "hold": 2.5,
+      "position": "bottom",
+      "weight": 46
+    },
+    {
+      "id": "99-outro",
+      "chapter": "matrix-safe",
+      "caption": "matrix-safe",
+      "action": "hold",
+      "selector": "#root",
+      "hold": 3.5,
+      "position": "center",
+      "weight": 100,
+      "pinned": true
+    }
+  ]
+}

@@ -11,18 +11,12 @@ import { controlBeats, pickerCardLabels } from './plan-controls.mjs';
 import { sampleInput, willRepair, looksLikeCode, pickTypeInput } from './type-sample.mjs';
 import { isWorkSurface, isFormOpener } from './refusals.mjs';
 import { pickConnection } from './probe-controls.mjs';
-import { isSpecific } from './selector-rank.mjs';
+import { anchored } from './plan-pick.mjs';
+import { arrivalBeats } from './plan-arrival.mjs';
 
-/** A beat anchored to a probed element, or null when nothing is usable. */
-function anchored(el, beat, { matchByText = true } = {}) {
-  if (!el) return null;
-  const frame = el.frame ? { frame: el.frame } : {};
-  const selector = el.selector || el.tag;
-  if (!selector) return null;
-  const out = { ...beat, ...frame, selector };
-  if (matchByText && el.text && !isSpecific(selector)) out.text = el.text;
-  return out;
-}
+// Re-exported: plan-press.mjs and tests imported it from here before the
+// arrival logic moved to its own file.
+export { reloadReaches } from './plan-arrival.mjs';
 
 /** Two digits, so beat ids sort the way they play. */
 const seq = (n) => String(n).padStart(2, '0');
@@ -35,140 +29,28 @@ const seq = (n) => String(n).padStart(2, '0');
  * @param index   0 for home; later screens get a navigation beat first
  * @param weight  what this screen's beats are worth when the video is cut
  */
-/**
- * Two URLs that address the same page.
- *
- * Compared as URLs, not as strings, because the two sides come from different
- * places and spell the same address differently: `page.url()` normalises and
- * adds a trailing slash, while the URL a person types on the command line does
- * not. `http://localhost:5180` and `http://localhost:5180/` compared unequal,
- * so a single-page application's screens looked like different pages and each
- * got a `goto` — which reloads the front door and leaves every following beat
- * filming the wrong tab. Measured on a real app: 5 of 19 beats failed, all of
- * them downstream of one of these.
- *
- * The hash is dropped too. A router that keeps its state there is a real case,
- * but a hash route reached by CLICKING is still reached by clicking; the beat
- * that replays the click is right either way, and a goto to `#/` is not.
- */
-function sameUrl(a, b) {
-  if (!a || !b) return false;
-  try {
-    const x = new URL(a);
-    const y = new URL(b);
-    x.hash = '';
-    y.hash = '';
-    return x.href.replace(/\/$/, '') === y.href.replace(/\/$/, '');
-  } catch {
-    return String(a) === String(b);
-  }
-}
-
 export function screenBeats(screen, index, weight, opts) {
   const out = [];
   const p = screen.probe || {};
   const n = seq(index * 10 + 10);
 
-  // Getting there is itself a beat: it shows the navigation, which is half of
-  // what a viewer needs to believe they could use the app themselves.
-  if (index > 0) {
-    // STEPS WIN over a URL. In a single-page application every screen reports
-    // the same `url`, so a goto beat does not navigate to it — it reloads and
-    // lands back on the front door, and every beat after it films the wrong
-    // screen. Whenever the explorer recorded the clicks it took to get here,
-    // those clicks are the navigation.
-    const recorded = screen.steps?.length ? screen.steps : null;
-    const sameUrlAsHome = !screen.url || sameUrl(screen.url, opts.homeUrl);
+  out.push(...arrivalBeats(screen, index, weight, opts, n));
 
-    if (recorded || screen.kind === 'card' || screen.kind === 'option') {
-      // Only the steps this screen adds. They are stored cumulatively from the
-      // front door, so replaying all of them for every screen would walk the
-      // whole route again per scene.
-      const all = recorded || [{ selector: screen.selector, text: screen.text }];
-
-      // Trimming to the NEW steps is only valid along one forward chain, where
-      // each screen's steps really are a superset of the last one's. Card
-      // branches are SIBLINGS: each returns to the front door and picks its own
-      // card, so screen 3's [Hierarchical, Configure Agents] shares nothing with
-      // screen 2's [Orchestrator, Configure Agents].
-      //
-      // Trimming them anyway dropped the card click and left the video pressing
-      // "Configure Agents" on a picker where nothing was picked — a button the
-      // app quite correctly keeps disabled. Every branch replays in full.
-      const fresh = opts.sequential ? all.slice(opts.replayed ?? 0) : all;
-      const steps = fresh.length ? fresh : all.slice(-1);
-
-      // Back to the picker only when this screen branches off the front door.
-      // A sequential route continues from where the last screen left off, and
-      // sending it home would undo everything it just walked through.
-      //
-      // And never when the front door IS this screen's URL. In a single-page
-      // application "going back to the picker" is a full reload: the nav control
-      // was on screen the whole time and did not need one, and the reload throws
-      // away every earlier beat's work. Measured on a real React app — a beat
-      // had loaded a diagram, and each screen's back-goto reset the editor to
-      // empty, so the node editor two beats later had no nodes to connect.
-      if (!opts.sequential && !sameUrlAsHome) {
-        out.push({
-          id: `${n}-back-${index}`,
-          chapter: screen.name,
-          caption: opts.pickerCaption || 'Back to the start.',
-          action: 'goto',
-          url: opts.homeUrl,
-          hold: 1.6,
-          position: 'bottom',
-          weight: weight + 3,
-        });
-      }
-      opts.replayed = all.length;
-      steps.forEach((step, s) => {
-        const id = steps.length > 1 ? `${n}-to-${index}-${s + 1}` : `${n}-to-${index}`;
-        const pick = step.action === 'selectOption' || screen.kind === 'option';
-        out.push({
-          id,
-          chapter: screen.name,
-          caption: step.text,
-          action: pick ? 'selectOption' : 'click',
-          selector: step.selector,
-          text: step.text,
-          ...(pick ? { option: step.option || step.text } : {}),
-          label: step.text,
-          // The intermediate clicks are plumbing; only the last one arrives.
-          hold: s === steps.length - 1 ? 2.5 : 1.6,
-          position: 'bottom',
-          weight: weight + 2,
-          // Each step of a route only works because the one before it ran. A
-          // wizard's "Configure Agents" is disabled until a card is chosen, so
-          // dropping the card click to save four seconds leaves a beat that can
-          // never succeed. fit.mjs drops the dependants with it.
-          ...(s > 0 ? { needs: `${n}-to-${index}-${s}` } : {}),
-        });
-      });
-    } else if (screen.kind === 'tab') {
-      out.push({
-        id: `${n}-to-${index}`,
-        chapter: screen.name,
-        caption: `There is more under ${screen.text}.`,
-        action: 'tabTo',
-        selector: screen.selector || '[role="tab"]',
-        text: screen.text,
-        hold: 2.5,
-        position: 'bottom',
-        weight: weight + 2,
-      });
-    } else if (!sameUrlAsHome) {
-      out.push({
-        id: `${n}-to-${index}`,
-        chapter: screen.name,
-        caption: screen.name,
-        action: 'goto',
-        url: screen.url,
-        hold: 2.5,
-        position: 'bottom',
-        weight: weight + 2,
-      });
-    }
-  }
+  // The beat that got us here, if any — the last navigation beat pushed above.
+  // Its id varies (`-to-N`, `-to-N-2`, `tabTo`), so it is read back rather than
+  // recomputed, which would drift the moment a branch above changes shape.
+  //
+  // Read HERE rather than further down, because everything below only exists on
+  // the screen this beat reaches — the look, the controls and the typing alike.
+  // It used to be read between them, so only the controls declared it: a tour
+  // of Bootstrap pressed Search, planned a hover on the overlay's search bar
+  // and a type into #docsearch-input, and neither said it depended on the
+  // press. fit is then free to drop the press and keep a beat that types into
+  // a search box nothing opened.
+  //
+  // `undefined` on the screen the tour starts on, which is right: a `needs`
+  // pointing at a beat that was never planned drops its dependant every time.
+  const arrival = [...out].reverse().find((b) => /-(to|back)-/.test(b.id))?.id;
 
   // Then one beat that actually looks at the screen. A region that scrolls is
   // the better shot when there is one — it shows volume, which a static hold
@@ -191,6 +73,7 @@ export function screenBeats(screen, index, weight, opts) {
       hold: 2,
       position: 'top',
       weight,
+      ...(arrival ? { needs: arrival } : {}),
     });
   } else if (!operate) {
     const hold = anchored(landmark, {
@@ -201,6 +84,7 @@ export function screenBeats(screen, index, weight, opts) {
       hold: 2,
       position: 'bottom',
       weight,
+      ...(arrival ? { needs: arrival } : {}),
     }, { matchByText: false });
     if (hold) {
       hold.highlight = hold.selector;
@@ -211,11 +95,6 @@ export function screenBeats(screen, index, weight, opts) {
   // Whatever this screen can be OPERATED with: a box to tick, options to choose
   // between, a list to pick from, ports to wire. `opts.done` keeps each kind to
   // one beat across the whole video rather than one per screen.
-  // The beat that got us here, if any — the last navigation beat pushed above.
-  // Its id varies (`-to-N`, `-to-N-2`, `tabTo`), so it is read back rather than
-  // recomputed, which would drift the moment a branch above changes shape.
-  const arrival = [...out].reverse().find((b) => /-(to|back)-/.test(b.id))?.id;
-
   out.push(...controlBeats(p, {
     id: n,
     chapter: screen.name,
@@ -226,6 +105,8 @@ export function screenBeats(screen, index, weight, opts) {
     filmed: opts.filmedLabels || [],
     refuse: opts.refuse || [],
     kind: opts.kind || 'own-app',
+    graph: opts.graph || null,
+    notes: opts.notes,
   }));
 
   // Typing is only worth a beat on the screen built for it.
@@ -259,6 +140,7 @@ export function screenBeats(screen, index, weight, opts) {
         hold: 3,
         position: 'top',
         weight: weight - 1,
+        ...(arrival ? { needs: arrival } : {}),
       }, { matchByText: false });
       if (typed) {
         out.push(typed);

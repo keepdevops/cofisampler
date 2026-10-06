@@ -13,17 +13,21 @@ import { pickDialogLeave, isFormOpener } from './refusals.mjs';
 import { glideClick } from './cursor.mjs';
 
 /** Visible buttons in an open dialog, or [] if there is none. */
-export function collectDialogButtons({ visibleSrc } = {}) {
+export function collectDialogButtons({ visibleSrc, deepQuerySrc } = {}) {
   // Rebuilt from the source that arrived with the arguments — the definition
   // lives in core/page-helpers.mjs. Eight copies of this had drifted into three
   // variants, two of them missing the aria-hidden guard entirely.
   const visible = new Function(`return (${visibleSrc})`)();
-  const roots = Array.from(document.querySelectorAll('[role="dialog"], dialog, [aria-modal="true"]'))
+  // Rebuilt the same way; the definition lives in core/page-helpers.mjs.
+  // `document.querySelectorAll` stops at every shadow boundary, and a Bokeh
+  // or Panel app puts every widget behind one.
+  const deepQueryAll = new Function(`return (${deepQuerySrc})`)();
+  const roots = deepQueryAll(document, '[role="dialog"], dialog, [aria-modal="true"]')
     .filter(visible);
   if (!roots.length) return [];
   const out = [];
   for (const root of roots) {
-    for (const el of root.querySelectorAll('button, [role="button"]')) {
+    for (const el of deepQueryAll(root, 'button, [role="button"]')) {
       if (!visible(el)) continue;
       out.push({
         text: (el.innerText || '').split('\n')[0].replace(/\s+/g, ' ').trim(),

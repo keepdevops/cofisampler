@@ -1,0 +1,109 @@
+{
+  "$comment": "Scaffolded by cofisample init from http://localhost:5006/dashboard. Edit captions and timings here.",
+  "video": {
+    "width": 1600,
+    "height": 900,
+    "fps": 30,
+    "theme": "dark",
+    "url": "http://localhost:5006/dashboard",
+    "title": "Panel Application",
+    "tagline": "Panel Application — a walkthrough"
+  },
+  "pacing": {
+    "settle": 0.45,
+    "captionFade": 0.35,
+    "typeDelay": 45
+  },
+  "beats": [
+    {
+      "id": "01-open",
+      "chapter": "Panel Application",
+      "caption": "Job Search Explorer",
+      "action": "hold",
+      "selector": "body",
+      "hold": 3.5,
+      "position": "center",
+      "weight": 100,
+      "pinned": true,
+      "narration": "Explore job listings with geocoded locations."
+    },
+    {
+      "id": "10-select-0",
+      "chapter": "Job Search Explorer",
+      "caption": "Aerospace",
+      "action": "selectOption",
+      "selector": "select:nth-child(2)",
+      "option": "Space / Aerospace",
+      "label": "All profiles",
+      "hold": 2.5,
+      "position": "bottom",
+      "weight": 48,
+      "narration": "Selecting aerospace jobs."
+    },
+    {
+      "id": "10-select-1",
+      "chapter": "Job Search Explorer",
+      "caption": "General Software Engineer",
+      "action": "selectOption",
+      "selector": "select:nth-child(2)",
+      "option": "General Software Engineer",
+      "label": "All profiles",
+      "hold": 2.5,
+      "position": "bottom",
+      "weight": 47,
+      "narration": "Focusing on general software engineering roles."
+    },
+    {
+      "id": "10-select-2",
+      "chapter": "Job Search Explorer",
+      "caption": "SpaceX",
+      "action": "selectOption",
+      "selector": "div.choices",
+      "option": "SpaceX",
+      "label": "div.choices",
+      "hold": 2.5,
+      "position": "bottom",
+      "weight": 46,
+      "narration": "Filtering to SpaceX."
+    },
+    {
+      "id": "10-select-3",
+      "chapter": "Job Search Explorer",
+      "caption": "Stripe",
+      "action": "selectOption",
+      "selector": "div.choices",
+      "option": "Stripe",
+      "label": "div.choices",
+      "hold": 2.5,
+      "position": "bottom",
+      "weight": 45,
+      "narration": "Changing to Stripe."
+    },
+    {
+      "id": "20-to-1",
+      "chapter": "Space / Aerospace",
+      "caption": "Space / Aerospace",
+      "action": "selectOption",
+      "selector": "select:nth-child(2)",
+      "text": "Space / Aerospace",
+      "option": "Space / Aerospace",
+      "label": "Space / Aerospace",
+      "hold": 2.5,
+      "position": "bottom",
+      "weight": 46,
+      "narration": "Switching to the aerospace jobs tab."
+    },
+    {
+      "id": "99-outro",
+      "chapter": "Panel Application",
+      "caption": "64% geocoded",
+      "action": "hold",
+      "selector": "body",
+      "hold": 3.5,
+      "position": "center",
+      "weight": 100,
+      "pinned": true,
+      "narration": false
+    }
+  ]
+}

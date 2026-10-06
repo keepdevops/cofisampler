@@ -64,7 +64,7 @@ export function spokenText(beat) {
 }
 
 /**
- * Every beat that has something to say, as `{ id, start, end, text }`.
+ * Every beat that has something to say, as `{ id, start, end, text, voice }`.
  *
  * Beats degap collapsed to near-zero length are dropped: their caption is
  * already skipped by overlay.mjs, and a 0.0s cue is a subtitle no one can read
@@ -83,7 +83,10 @@ export function cuesFromTimeline(timeline) {
     const end = Number(beat.end);
     if (!Number.isFinite(start) || !Number.isFinite(end)) continue;
     if (end - start < CUE_MIN_SECONDS) continue;
-    cues.push({ id: beat.id, start, end, text });
+    // The role that speaks this line, or null for the profile's own voice.
+    // Carried on the cue rather than looked up later because narrate keys its
+    // clip cache on the resolved voice, and the cue is what it iterates.
+    cues.push({ id: beat.id, start, end, text, voice: beat.voice ?? null });
   }
   return cues;
 }

@@ -47,6 +47,11 @@ test('the llm topic requires both fields and refuses treating an app port as a m
   assert.match(body, /--llm-url/);
   assert.match(body, /matrix-safe/);
   assert.match(body, /\/v1\/models/);
+  assert.match(body, /--llm-path/);
+  assert.match(body, /Rank path graphs/);
+  assert.match(body, /8086/);
+  assert.match(body, /8088/);
+  assert.doesNotMatch(body, /CofiSwarm/);
 });
 
 test('unlearn sheds the last video; pipeline names Check setup then Make video', () => {

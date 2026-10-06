@@ -109,6 +109,7 @@ hc_capture() { hc_cli capture "$@"; }
 hc_degap()   { hc_require_ffmpeg; hc_cli degap   "$@"; }
 hc_overlay() { hc_cli overlay "$@"; }
 hc_narrate() { hc_require_ffmpeg; hc_cli narrate "$@"; }
+hc_revoice() { hc_require_ffmpeg; hc_cli revoice "$@"; }
 hc_render()  { hc_require_ffmpeg; hc_cli render  "$@"; }
 
 hc_build() {
@@ -219,7 +220,9 @@ Pipeline:
 Change the cut without re-recording:
   fit --target LEN    make it shorter or longer: squeezes holds, then drops the
                       lightest beats — 45, 1:30, 2m
+  revoice             swap the narration voice and re-render — no re-capture
   script              re-read the app and rewrite every caption and narration
+  voiceover           draft narration beat-by-beat with dialogue memory
   present             play the finished cut fullscreen and record you narrating
 
 Connect an application (no profile needed):

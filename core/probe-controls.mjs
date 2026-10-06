@@ -23,7 +23,10 @@
  */
 
 /* c8 ignore start — executes in the page, not under the test runner */
-export function collectControls({ maxPerKind, attrs, readerSrc, visibleSrc } = {}) {
+export function collectControls(
+  { maxPerKind, attrs, readerSrc, visibleSrc, disabledSrc, coveredSrc,
+    deepQuerySrc, scopeSrc } = {},
+) {
   // Everything this needs is declared INSIDE the function: the body is
   // serialised into the browser, where module scope does not exist. WHICH
   // fields the descriptor carries is the exception — that arrives as `attrs`,
@@ -43,6 +46,13 @@ export function collectControls({ maxPerKind, attrs, readerSrc, visibleSrc } = {
   // lives in core/page-helpers.mjs. Eight copies of this had drifted into three
   // variants, two of them missing the aria-hidden guard entirely.
   const visible = new Function(`return (${visibleSrc})`)();
+
+  // Both from core/page-helpers.mjs, rebuilt the same way. Every query and
+  // every uniqueness proof below goes through deepQueryAll: a Bokeh 3 widget
+  // — so every Panel control — lives inside an open shadow root, where
+  // `document.querySelectorAll` finds nothing and reports no error.
+  const deepQueryAll = new Function(`return (${deepQuerySrc})`)();
+  const scopeOf = new Function(`return (${scopeSrc})`)();
 
   /**
    * A structural path to `el`, from the nearest ancestor carrying an id.
@@ -85,7 +95,7 @@ export function collectControls({ maxPerKind, attrs, readerSrc, visibleSrc } = {
     const uniq = (s) => {
       if (!s) return null;
       let m;
-      try { m = document.querySelectorAll(s); } catch { return null; }
+      try { m = deepQueryAll(document, s); } catch { return null; }
       return m.length === 1 && m[0] === el ? s : null;
     };
 
@@ -149,16 +159,23 @@ export function collectControls({ maxPerKind, attrs, readerSrc, visibleSrc } = {
   };
 
   const rectOf = (el) => {
-    const r = el.getBoundingClientRect();
+    // Same guard as `visible`: a page may override this and return undefined.
+    // A zero box is honest here — `take` only uses it to key unlabelled
+    // controls apart, and a control we cannot measure is better described at
+    // the origin than not described at all.
+    const r = el.getBoundingClientRect?.() || { x: 0, y: 0, width: 0, height: 0 };
     return {
       x: Math.round(r.x), y: Math.round(r.y),
       w: Math.round(r.width), h: Math.round(r.height),
     };
   };
 
-  const disabled = (el) => el.disabled === true
-    || el.getAttribute('aria-disabled') === 'true'
-    || el.hasAttribute('disabled');
+  // Rebuilt from the source that arrived with the arguments, never written
+  // here. This copy asked three of the five questions the shared one asks, and
+  // this is the collector every checkbox, radio and select offer comes from —
+  // so a control inside a `<fieldset disabled>` was offered as usable.
+  const disabled = new Function(`return (${disabledSrc})`)();
+  const covered = new Function(`return (${coveredSrc})`)();
 
   /**
    * A control's LABEL, which is rarely inside the control itself. A checkbox is
@@ -169,13 +186,20 @@ export function collectControls({ maxPerKind, attrs, readerSrc, visibleSrc } = {
   const labelFor = (el) => {
     const aria = el.getAttribute('aria-label');
     if (aria) return clean(aria);
+    // Looked up in the control's OWN tree, not the document. An id inside a
+    // shadow root is invisible from outside it, so both of these resolved to
+    // null for every widget in a Panel app — and an unlabelled control has
+    // nothing to dedupe on, so they then collapse into one another.
+    const scope = scopeOf(el);
     const by = el.getAttribute('aria-labelledby');
     if (by) {
-      const t = document.getElementById(by);
+      const t = scope.getElementById
+        ? scope.getElementById(by)
+        : scope.querySelector(`#${CSS.escape(by)}`);
       if (t) return clean(t.innerText);
     }
     if (el.id) {
-      const lab = document.querySelector(`label[for="${CSS.escape(el.id)}"]`);
+      const lab = scope.querySelector(`label[for="${CSS.escape(el.id)}"]`);
       if (lab) return clean(lab.innerText);
     }
     const wrapping = el.closest('label');
@@ -205,12 +229,16 @@ export function collectControls({ maxPerKind, attrs, readerSrc, visibleSrc } = {
     return '';
   };
 
-  // Both halves or neither. `attrs || []` used to be the fallback here, which is
-  // the silent failure this module exists to end: an empty list reads every
+  // All of it or none of it. `attrs || []` used to be the fallback here, which
+  // is the silent failure this module exists to end: an empty list reads every
   // element as having no structure at all, and no structure reads as "no".
-  if (!attrs?.length || !readerSrc) {
+  // disabledSrc is checked here rather than where it is rebuilt, because
+  // `new Function` over undefined does not throw — it hands back a `disabled`
+  // that is undefined, and the TypeError then arrives per element, mid-probe.
+  if (!attrs?.length || !readerSrc || !disabledSrc || !coveredSrc) {
     throw new Error('collectControls: build the arguments with collectorArgs() — '
-      + 'attrs and readerSrc travel together or the descriptors come back empty');
+      + 'attrs, readerSrc, disabledSrc and coveredSrc travel together or the '
+      + 'descriptors come back empty');
   }
   // The shared reader, rebuilt from the source that arrived with the arguments.
   // It cannot be imported — this whole body is serialised into a realm with no
@@ -223,6 +251,7 @@ export function collectControls({ maxPerKind, attrs, readerSrc, visibleSrc } = {
     selectors: sel(el),
     selector: null,
     disabled: disabled(el),
+    covered: covered(el),
     rect: rectOf(el),
     // Every key in the schema, written by the shared reader. Always collected,
     // in every mode: the probe does not know which mode will read it, and a
@@ -232,11 +261,11 @@ export function collectControls({ maxPerKind, attrs, readerSrc, visibleSrc } = {
     ...extra,
   });
 
-  const take = (nodes, extra) => {
+  const take = (nodes, extra, opts = {}) => {
     const out = [];
     const seen = new Set();
     for (const el of nodes) {
-      if (!visible(el)) continue;
+      if (!opts.evenHidden && !visible(el)) continue;
       const item = base(el, extra ? extra(el) : {});
       // Any candidate works as the identity here: every one of them was proved
       // to match exactly one element, so two distinct controls can never share
@@ -257,26 +286,60 @@ export function collectControls({ maxPerKind, attrs, readerSrc, visibleSrc } = {
   };
 
   const q = (s) => {
-    try { return Array.from(document.querySelectorAll(s)); } catch { return []; }
+    try { return deepQueryAll(document, s); } catch { return []; }
   };
 
   // ── Graph ports ───────────────────────────────────────────────────────────
-  const PORTS = [
+  // Split in two, because the halves carry different amounts of evidence.
+  // A named library class IS a graph port — nothing else ships them. The
+  // generic three are a guess: `[class*="handle"]` is also every column-resize
+  // grip in a Tabulator table and the thumb of a range slider, and a Panel
+  // dashboard duly reported 24 ports, which is two more than pickConnection
+  // needs to plan a connection drag across a data table.
+  const PORTS_LIB = [
     '.react-flow__handle',            // React Flow
     '[data-handleid]',
     '.rete-socket', '.socket',        // Rete
     '.litegraph .slot',               // LiteGraph
     '.jtk-endpoint',                  // jsPlumb
     '.drawflow .output', '.drawflow .input',  // Drawflow
-    '[class*="port"]', '[class*="handle"]', '[class*="connector"]',
   ].join(',');
+  const PORTS_GUESS = ['[class*="port"]', '[class*="handle"]', '[class*="connector"]'].join(',');
+  const PORTS = `${PORTS_LIB},${PORTS_GUESS}`;
 
   /** Which node a port belongs to, so a connection beat can name both ends. */
+  // Handles are often opacity:0 until hover. visible() treats that as hidden.
+  const portShown = (el) => {
+    const r = el.getBoundingClientRect?.();
+    if (!r || r.width < 4 || r.height < 4) return false;
+    const s = getComputedStyle(el);
+    if (s.visibility === 'hidden' || s.display === 'none') return false;
+    return !el.closest('[aria-hidden="true"], [inert]');
+  };
+
   const nodeOf = (el) => {
-    const node = el.closest(
-      '.react-flow__node, .rete-node, .litegraph .node, .drawflow-node, [data-nodeid], [class*="node"]');
-    if (!node) return null;
-    return clean(node.innerText) || node.getAttribute('data-nodeid') || null;
+    const NODE = '.react-flow__node, .rete-node, .litegraph .node, .drawflow-node, [data-nodeid], [class*="node"]';
+    // [class*=node] also matches cf-node__handle / *-node-handle. Start at
+    // the parent so the port is not its own node.
+    // No \b: class tokens are often foo__handle, and `_` is a word character.
+    const start = /handle|port|connector|socket|slot|endpoint/i
+      .test(String(el.className || ''))
+      ? el.parentElement
+      : el;
+    const node = start?.closest(NODE);
+    if (!node || node === el) return null;
+    const named = clean(node.innerText)
+      || node.getAttribute('data-nodeid')
+      || node.getAttribute('data-id');
+    if (named) return named;
+    // Icon-only boxes have empty innerText. That is still a node — returning
+    // null here dropped every generic [class*=handle] that was not a named
+    // library class, and no connection was ever planned.
+    const box = node.getBoundingClientRect?.();
+    if (box && (box.width || box.height)) {
+      return `node@${Math.round(box.left)},${Math.round(box.top)}`;
+    }
+    return 'node';
   };
 
   return {
@@ -307,10 +370,13 @@ export function collectControls({ maxPerKind, attrs, readerSrc, visibleSrc } = {
       let listed = native;
       if (!listed.length) {
         const id = el.getAttribute('aria-controls');
-        const box = (id && document.getElementById(id)) || el;
+        const scope = scopeOf(el);
+        const box = (id && (scope.getElementById
+          ? scope.getElementById(id)
+          : scope.querySelector(`#${CSS.escape(id)}`))) || el;
         const seen = new Set();
         listed = [];
-        for (const o of box.querySelectorAll('[role="option"]')) {
+        for (const o of deepQueryAll(box, '[role="option"]')) {
           const t = optionText(o);
           if (!t || seen.has(t)) continue;
           seen.add(t);
@@ -338,10 +404,17 @@ export function collectControls({ maxPerKind, attrs, readerSrc, visibleSrc } = {
      * input on the left or top.
      */
     ports: take(q(PORTS).filter((el) => {
-      const r = el.getBoundingClientRect();
+      if (!portShown(el)) return false;
+      const r = el.getBoundingClientRect?.();
+      if (!r) return false;
       // A port is small and roughly square. Without this, every element whose
       // class merely contains "handle" — panel handles, drag bars — is a port.
-      return r.width <= 48 && r.height <= 48 && Math.abs(r.width - r.height) <= 24;
+      if (!(r.width <= 48 && r.height <= 48 && Math.abs(r.width - r.height) <= 24)) return false;
+      // And it belongs to a graph. A named library class is proof on its own;
+      // a guessed one has to sit inside something node-shaped, or a table's
+      // resize grips become a wiring diagram — a beat that drags one column
+      // edge onto another and calls it connecting two nodes.
+      return el.matches(PORTS_LIB) || nodeOf(el) !== null;
     }), (el) => ({
       node: nodeOf(el),
       side: (() => {
@@ -351,9 +424,16 @@ export function collectControls({ maxPerKind, attrs, readerSrc, visibleSrc } = {
         const pos = (el.getAttribute('data-handlepos') || '').toLowerCase();
         if (pos === 'right' || pos === 'bottom') return 'source';
         if (pos === 'left' || pos === 'top') return 'target';
+        const host = el.parentElement?.closest(
+          '.react-flow__node, .rete-node, .litegraph .node, .drawflow-node, [data-nodeid], [class*="node"]');
+        if (host && host !== el) {
+          const nr = host.getBoundingClientRect();
+          const pr = el.getBoundingClientRect();
+          return (pr.left + pr.width / 2) >= (nr.left + nr.width / 2) ? 'source' : 'target';
+        }
         return null;
       })(),
-    })),
+    }), { evenHidden: true }),
   };
 }
 /* c8 ignore stop */
@@ -368,7 +448,7 @@ export function collectControls({ maxPerKind, attrs, readerSrc, visibleSrc } = {
  * @returns { from, to } or null when there is no sensible pair
  */
 export function pickConnection(ports = []) {
-  const usable = ports.filter((p) => p.selector && !p.disabled);
+  const usable = ports.filter((p) => p.selector && !p.disabled && !p.covered);
   if (usable.length < 2) return null;
 
   const sources = usable.filter((p) => p.side === 'source');

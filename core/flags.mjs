@@ -53,7 +53,7 @@ export const COMMANDS = {
     summary: 'validate the profile and the toolchain without recording',
     flags: {
       profile: PROFILE,
-      url: { arg: 'URL', doc: "override the profile's video.url" },
+      url: { type: 'url', arg: 'URL', doc: "override the profile's video.url" },
       driver: DRIVER,
       'bridge-port': { type: 'number', arg: 'N', doc: 'ImGui bridge port (default: the profile\'s)' },
       'no-serve': { type: 'boolean', doc: "do not try to start the profile's app" },
@@ -67,7 +67,7 @@ export const COMMANDS = {
     summary: 'record the app → work/base.webm, work/timeline.json',
     flags: {
       profile: PROFILE,
-      url: { arg: 'URL', doc: "override the profile's video.url" },
+      url: { type: 'url', arg: 'URL', doc: "override the profile's video.url" },
       work: WORK,
       only: { arg: 'a,b', doc: 'run just these beat ids' },
       'keep-open': { type: 'boolean', doc: 'leave the browser open when done' },
@@ -120,13 +120,33 @@ export const COMMANDS = {
     summary: "re-read the app and rewrite each beat's caption and narration",
     flags: {
       profile: PROFILE,
-      url: { arg: 'URL', doc: "override the profile's video.url" },
+      url: { type: 'url', arg: 'URL', doc: "override the profile's video.url" },
       writer: { arg: 'W', doc: 'dialogue writer: heuristic, cloud, or auto' },
+      tone: { arg: 'T', doc: 'sales pitch for this run: dry, benefit, problem, punchy (overrides narration.style)' },
       llm: LLM_ENGINE,
       'llm-url': LLM_URL,
       'llm-model': LLM_MODEL,
       settle: { type: 'number', arg: 'N', doc: 'seconds to let the app render first (default 1.5)' },
       'dry-run': { type: 'boolean', doc: 'print the rewrite without saving it' },
+      'from-take': { type: 'boolean', doc: 'rewrite from what the last capture filmed (work/effects.json), no re-probe' },
+      overwrite: { type: 'boolean', doc: 'with --from-take: also replace lines a person edited' },
+      'overwrite-beats': { arg: 'IDS', doc: 'with --from-take: replace these beats\' lines even if hand-edited (comma-separated)' },
+    },
+  },
+  voiceover: {
+    group: 'pipeline',
+    summary: 'draft narration beat-by-beat with short/mid/long dialogue memory',
+    flags: {
+      profile: PROFILE,
+      url: { type: 'url', arg: 'URL', doc: "override the profile's video.url" },
+      writer: { arg: 'W', doc: 'dialogue writer: heuristic, cloud, or auto' },
+      llm: LLM_ENGINE,
+      'llm-url': LLM_URL,
+      'llm-model': LLM_MODEL,
+      settle: { type: 'number', arg: 'N', doc: 'seconds to let the app render first (default 1.5)' },
+      'dry-run': { type: 'boolean', doc: 'print lines; do not remember or save' },
+      speak: { type: 'boolean', doc: 'note that TTS preview is via narrate after --save' },
+      save: { type: 'boolean', doc: 'write accepted narrations into beats.json (keeps .bak)' },
     },
   },
   fit: {
@@ -174,8 +194,28 @@ export const COMMANDS = {
       offset: { type: 'number', arg: 'N', doc: 'shift every caption by N seconds', forward: true },
       loop: { type: 'boolean', doc: 'trim the outro for a seamless loop', forward: true },
       'no-av1': { type: 'boolean', doc: 'skip the AV1 pass', forward: true },
+      // Judging a re-voiced narration only needs the mp4; WebM and AV1 are the
+      // publishing cuts `build` makes. Skipping them is most of what makes a
+      // re-voice seconds instead of minutes.
+      'mp4-only': { type: 'boolean', doc: 'encode only hero.mp4 (skip WebM and AV1)', forward: true },
       'av1-crf': { type: 'number', arg: 'N', doc: 'AV1 quality (lower is bigger)', forward: true },
       'av1-preset': { type: 'number', arg: 'N', doc: 'AV1 speed/size tradeoff', forward: true },
+    },
+  },
+  revoice: {
+    group: 'pipeline',
+    summary: 'swap the narration voice and re-render — no re-capture',
+    flags: {
+      profile: PROFILE,
+      work: WORK,
+      dist: { arg: 'DIR', doc: 'override the dist directory' },
+      provider: { arg: 'P', doc: 'voice engine: say, local, cloud, or auto' },
+      voice: { arg: 'V', doc: 'provider-specific voice name or id' },
+      rate: { type: 'number', arg: 'N', doc: 'words per minute (default 170)' },
+      // Off by default: trying a voice should cost nothing you have to undo.
+      save: { type: 'boolean', doc: "write this voice into the profile's narration block" },
+      // mp4 only by default — see core/render.sh's --mp4-only.
+      all: { type: 'boolean', doc: 'render every cut (WebM and AV1 too), not just the mp4' },
     },
   },
   build: {
@@ -200,7 +240,7 @@ export const COMMANDS = {
     flags: {
       // Same relaxation as `probe`: a native window has no URL. cli.mjs refuses
       // a URL-less init for the browser driver, where it does mean something.
-      url: { arg: 'URL', doc: 'the running app, e.g. http://localhost:3000' },
+      url: { type: 'url', arg: 'URL', doc: 'the running app, e.g. http://localhost:3000' },
       driver: DRIVER,
       'bridge-port': { type: 'number', arg: 'N', doc: 'ImGui bridge port (default $COFISAMPLE_BRIDGE_PORT)' },
       'bundle-id': BUNDLE_ID,
@@ -231,7 +271,7 @@ export const COMMANDS = {
       // tour-command.mjs refuses a URL-less tour for the BROWSER driver, where
       // its absence does mean something — the same relaxation `probe` and `init`
       // took when the first native driver landed.
-      url: { arg: 'URL', doc: 'the running app, e.g. http://localhost:3000' },
+      url: { type: 'url', arg: 'URL', doc: 'the running app, e.g. http://localhost:3000' },
       driver: DRIVER,
       'bundle-id': BUNDLE_ID,
       pid: PID,
@@ -239,7 +279,9 @@ export const COMMANDS = {
       name: { arg: 'N', doc: "profile name (default: the url's hostname)" },
       dir: { arg: 'D', doc: 'where to write it (default: profiles/<name>)' },
       writer: { arg: 'W', doc: 'write the dialogue too: heuristic, cloud, or auto' },
+      tone: { arg: 'T', doc: 'sales pitch for this run: dry, benefit, problem, punchy (overrides narration.style)' },
       'max-screens': { type: 'number', arg: 'N', doc: 'how many screens to visit (default: from --target, else 12)' },
+      'max-hold': { type: 'number', arg: 'S', doc: 'longest a beat may be held to reach --target, in seconds (default 3.5; a sales pitch wants 6–7)' },
       // Pressing is ON by default: a hero video exists to show what a product
       // does, and what it does lives behind its buttons. See core/plan.mjs.
       'no-press': { type: 'boolean', doc: 'do not press any button (film navigation only)' },
@@ -254,13 +296,16 @@ export const COMMANDS = {
       'llm-explore': { type: 'boolean', doc: 'let the model find screens the patterns missed' },
       deep: { type: 'boolean', doc: "follow the app's flow forward, not just out from the home screen" },
       'no-deep': { type: 'boolean', doc: 'stay at the front door even when --target is long' },
-      'explore-all-cards': { type: 'boolean', doc: 'also follow payoff verbs (Edit, Launch, ...) as destinations during discovery, not just corridor buttons (a fuller inventory, a longer walk)' },
+      'explore-all-cards': { type: 'boolean', doc: 'visit every card in a picker grid, not just one (a chapter per card, a longer walk)' },
       'read-help': { type: 'boolean', doc: "read the app's own Help/Docs page for what it says it does" },
       refuse: { arg: 'A,B', doc: 'labels to leave alone, e.g. "Reindex everything"' },
       allow: { arg: 'A,B', doc: 'deprecated — cofisample presses by default; use --refuse to hold something back' },
       path: { arg: 'A,B,C', doc: 'walk this exact route of control labels, in order' },
       'path-only': { type: 'boolean', doc: 'film only the --path route, skipping discovery' },
       force: { type: 'boolean', doc: 'overwrite an existing profile' },
+      films: { arg: 'A,B', doc: 'cut several films from one walk: hero, walkthrough, pitch, social, spotlight, howto, or all' },
+      'from-map': { arg: 'FILE', doc: 'cut --films from a saved walk (profiles/<app>.map.json) without the app running' },
+      aim: { arg: 'SCREEN', doc: 'with --films spotlight/howto: the screen to aim at (default: the busiest / longest route)' },
       settle: { type: 'number', arg: 'N', doc: 'seconds to let each screen render (default 1.5)' },
       // A site we do not own. Inverts the press policy to an allowlist and
       // relaxes startup/fingerprint, which assume an app you can boot.
@@ -286,7 +331,7 @@ export const COMMANDS = {
     flags: {
       // Not required any more: a native app has no URL, and the imgui driver
       // finds its target through the bridge port instead.
-      url: { arg: 'URL', doc: 'the running app, e.g. http://localhost:3000' },
+      url: { type: 'url', arg: 'URL', doc: 'the running app, e.g. http://localhost:3000' },
       driver: DRIVER,
       'bridge-port': { type: 'number', arg: 'N', doc: 'ImGui bridge port (default $COFISAMPLE_BRIDGE_PORT)' },
       'bundle-id': BUNDLE_ID,
@@ -322,7 +367,7 @@ export const COMMANDS = {
     summary: 'open a browser, sign in by hand, save the session',
     flags: {
       profile: PROFILE,
-      url: { arg: 'URL', doc: 'the page to sign in on' },
+      url: { type: 'url', arg: 'URL', doc: 'the page to sign in on' },
       out: { arg: 'FILE', doc: 'where to write the session (default <profile>/auth.json)' },
     },
   },
@@ -350,6 +395,23 @@ COMMANDS.agent.flags = {
   // Opt-in: capture needs a browser and render needs ffmpeg, and every lap's
   // screens, flows and lessons are written without either.
   build: { type: 'boolean', doc: 'also capture and render each lap (needs a browser and ffmpeg)' },
+  prefer: { type: 'boolean', doc: 'lock this lap\'s path-beam graph after it is scored' },
+  'prefer-attempt': {
+    arg: 'ID',
+    doc: 'lock a remembered attempt (12-hex id) before this run films',
+  },
+  // Opt-in. The model only ranks graphKeys the probe already produced; dispose
+  // still drops invalid keys, refusals and lost attempts. Not --llm-explore —
+  // that flag finds screens, and agent-strategy must not turn this one on.
+  'llm-path': {
+    type: 'boolean',
+    doc: 'let llama-server rank path-beam graphs (or --llm / --llm-url); code still validates every key',
+  },
+  // `agent --films`: films that improve lap by lap (core/films-agent.mjs).
+  budget: { arg: 'D', doc: 'with --films: stop after this long — 90s, 30m, 1h (checked between steps)' },
+  variants: { type: 'number', arg: 'N', doc: 'with --films: scripts written per film per pass, across the team (default: one per writer)' },
+  narrations: { type: 'number', arg: 'N', doc: 'with --films: most model calls this run may spend on dialogue — writers, editor and checker (default 24)' },
+  team: { arg: 'SPEC', doc: 'with --films: writer=engine[:model],…,editor=…,checker=… (default: every local model writes, the first edits)' },
 };
 
 export const COMMAND_NAMES = Object.keys(COMMANDS);

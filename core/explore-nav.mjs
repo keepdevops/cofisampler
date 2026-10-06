@@ -15,6 +15,9 @@
 // that list. It answered ahead of mayOperate on every navigation target and had
 // already drifted five entries behind — see the note on isForbidden itself.
 import { mayOperate, workBoost, isTeardown, isForbidden } from './refusals.mjs';
+// Reachability, which is a different question from policy: mayOperate answers
+// "should this be pressed", operable() answers "can it be pressed at all".
+import { operable } from './descriptor.mjs';
 
 export { mayOperate, isForbidden };
 
@@ -34,6 +37,27 @@ const LOW_VALUE = /(settings|preferences|profile|account|billing|admin|help|supp
 const ADVANCE = /^(continue|next|proceed|configure|review|get started)\b|→\s*$/i;
 
 /**
+ * A picker card is a title plus a sentence of explanation.
+ *
+ * Shared `btn` / `cf-btn` on a toolbar is three-plus siblings with distinct
+ * labels and is not a card grid. Treating it as one made "Workspace Prompt"
+ * a card, so skipSiblingPicker dropped it after Orchestrator and pressForward
+ * never saw a forward target.
+ *
+ * A LINK card needs only a title plus any detail. The 12-character blurb is
+ * what tells a button card from a toolbar; a link is a destination already,
+ * and a listing's detail line is a price — "$425,000" is 8 — so the button bar
+ * rejected every listing on a listings site. One-line link rows (a footer, a
+ * breadcrumb) still fail: they have no second line at all.
+ */
+export function isCardCopy(innerText, { link = false } = {}) {
+  const lines = String(innerText || '').split('\n').map((s) => s.trim()).filter(Boolean);
+  if (lines.length < 2) return false;
+  const rest = lines.slice(1).join(' ');
+  return rest.length >= (link ? 1 : 12) && !/^[→\-–—]+$/.test(rest);
+}
+
+/**
  * Navigation targets, in the page's own order.
  *
  * Runs in the browser, so it is self-contained — every constant it needs is
@@ -48,8 +72,13 @@ const ADVANCE = /^(continue|next|proceed|configure|review|get started)\b|→\s*$
 /* c8 ignore start — executes in the page, not under the test runner */
 export function collectNav(
   /** @type {{ attrs?: Array<[string, string]>, readerSrc?: string, visibleSrc?: string,
-       allCards?: boolean }} */
-  { attrs, readerSrc, visibleSrc, allCards } = {},
+   *           disabledSrc?: string, coveredSrc?: string, deepQuerySrc?: string,
+   *           tabCandidates?: string, isTabSrc?: string,
+   *           allCards?: boolean }} */
+  {
+    attrs, readerSrc, visibleSrc, disabledSrc, coveredSrc, deepQuerySrc, tabCandidates, isTabSrc,
+    allCards,
+  } = {},
 ) {
   const ATTRS = attrs;
   // --explore-all-cards. One member per grid is the default because enqueueing
@@ -65,6 +94,22 @@ export function collectNav(
   // lives in core/page-helpers.mjs. Eight copies of this had drifted into three
   // variants, two of them missing the aria-hidden guard entirely.
   const visible = new Function(`return (${visibleSrc})`)();
+  // Same trip, same reason: the definition lives in core/page-helpers.mjs. A
+  // navigation target that the app has switched off is not a place to look —
+  // clicking it buys an 8s actionability timeout reported as "could not open".
+  const disabled = new Function(`return (${disabledSrc})`)();
+  const covered = new Function(`return (${coveredSrc})`)();
+  // Same trip again. Navigation is the path where the miss is total rather
+  // than partial: a Bokeh 3 tab strip — every Panel app has one — lives inside
+  // an open shadow root, so `document.querySelectorAll('.tab')` returns
+  // nothing and the whole application tours as a single screen.
+  const deepQueryAll = new Function(`return (${deepQuerySrc})`)();
+  const q = (sel_) => {
+    try { return deepQueryAll(document, sel_); } catch { return []; }
+  };
+  // What counts as ONE tab, from core/page-helpers.mjs — not the strip around
+  // them, and not a data table's cells.
+  const isTab = new Function(`return (${isTabSrc})`)();
   /**
    * A selector that resolves to THIS element and no other.
    *
@@ -102,7 +147,7 @@ export function collectNav(
     const uniq = (s) => {
       if (!s) return null;
       let m;
-      try { m = document.querySelectorAll(s); } catch { return null; }
+      try { m = deepQueryAll(document, s); } catch { return null; }
       return m.length === 1 && m[0] === el ? s : null;
     };
     /**
@@ -116,10 +161,10 @@ export function collectNav(
     const withText = (s) => {
       if (!s) return null;
       let m;
-      try { m = document.querySelectorAll(s); } catch { return null; }
+      try { m = deepQueryAll(document, s); } catch { return null; }
       const mine = (el.innerText || '').trim();
       if (!mine) return null;
-      const hits = Array.from(m).filter((n) => (n.innerText || '').trim() === mine);
+      const hits = m.filter((n) => (n.innerText || '').trim() === mine);
       return hits.length === 1 && hits[0] === el ? s : null;
     };
     if (el.id && !/^[0-9]/.test(el.id)) {
@@ -190,7 +235,7 @@ export function collectNav(
 
   // Links first: a link names a destination, which is the strongest signal an
   // application gives about what its screens are.
-  for (const el of document.querySelectorAll(
+  for (const el of q(
     'nav a[href], [role="navigation"] a[href], aside a[href], header a[href], [class*="sidebar"] a[href]')) {
     const a = /** @type {HTMLAnchorElement} */ (el);
     if (!visible(a)) continue;
@@ -201,16 +246,25 @@ export function collectNav(
     seen.add(href);
     // readControl first: `href` here is the RESOLVED a.href, and judgeTarget
     // builds a URL from it. The raw attribute must not overwrite it.
-    out.push({ kind: 'goto', selector: sel(a), ...readControl(a, ATTRS, { text: text.slice(0, 40) }), href });
+    out.push({
+      kind: 'goto', selector: sel(a), disabled: disabled(a), covered: covered(a),
+      ...readControl(a, ATTRS, { text: text.slice(0, 40) }), href,
+    });
   }
 
-  for (const el of document.querySelectorAll('[role="tab"], .tab, [class*="tab-item"]')) {
+  // The shared vocabulary, from core/page-helpers.mjs. The copy that used to
+  // be written out here knew nothing of `bk-tab`, so a Panel app's two tabs
+  // were not ranked low as places to look — they were never candidates.
+  for (const el of q(tabCandidates).filter(isTab)) {
     const t = /** @type {HTMLElement} */ (el);
     if (!visible(t)) continue;
     const text = clean(t.innerText || t.getAttribute('aria-label'));
     if (!text || seen.has(`tab:${text}`)) continue;
     seen.add(`tab:${text}`);
-    out.push({ kind: 'tab', selector: sel(t) || '[role="tab"]', ...readControl(t, ATTRS, { text: text.slice(0, 40) }) });
+    out.push({
+      kind: 'tab', selector: sel(t) || '[role="tab"]', disabled: disabled(t), covered: covered(t),
+      ...readControl(t, ATTRS, { text: text.slice(0, 40) }),
+    });
   }
 
   // Card pickers. Plenty of applications navigate with neither links nor tabs:
@@ -225,7 +279,7 @@ export function collectNav(
   // filmed Orchestrator, then Hierarchical, then Router — the same screen three
   // times, one selection apart — and never reached the screen after the picker.
   // See pickExclusiveMember for that bug in full.
-  const grids = (nodes) => {
+  const grids = (nodes, { link = false } = {}) => {
     const groups = new Map();
     for (const el of nodes) {
       if (!visible(el)) continue;
@@ -242,6 +296,15 @@ export function collectNav(
     for (const [cls, members] of groups) {
       const labels = new Set(members.map((m) => m.text));
       if (members.length < 3 || labels.size !== members.length) continue;
+      // Same body as isCardCopy — this function cannot import it. A test in
+      // core/explore.test.mjs pins the thresholds in both copies.
+      const cardCopy = (el) => {
+        const lines = (el.innerText || '').split('\n').map((s) => s.trim()).filter(Boolean);
+        if (lines.length < 2) return false;
+        const rest = lines.slice(1).join(' ');
+        return rest.length >= (link ? 1 : 12) && !/^[→\-–—]+$/.test(rest);
+      };
+      if (!members.every((m) => cardCopy(m.el))) continue;
       const chosen = members.find((x) => {
         const on = x.el.getAttribute('aria-checked') === 'true'
           || x.el.getAttribute('aria-pressed') === 'true'
@@ -253,11 +316,15 @@ export function collectNav(
     return picked;
   };
 
-  for (const { cls, chosen, members } of grids(document.querySelectorAll('button, [role="button"]'))) {
+  for (const { cls, chosen, members } of grids(q('button, [role="button"]'))) {
     for (const m of (ALL ? members : [chosen])) {
       if (seen.has(`card:${m.text}`)) continue;
       seen.add(`card:${m.text}`);
-      out.push({ kind: 'card', selector: sel(m.el) || `${m.tag}.${cls}`, ...readControl(m.el, ATTRS, { text: m.text }) });
+      out.push({
+        kind: 'card', selector: sel(m.el) || `${m.tag}.${cls}`,
+        disabled: disabled(m.el), covered: covered(m.el),
+        ...readControl(m.el, ATTRS, { text: m.text }),
+      });
     }
   }
 
@@ -275,9 +342,9 @@ export function collectNav(
   // protocol, same-host and bare-fragment checks the link path already does,
   // and it is not gated behind --follow-buttons, which is about pressing things
   // that are not links.
-  const linkGrids = /** @type {HTMLAnchorElement[]} */ (Array.from(document.querySelectorAll('a[href]')))
+  const linkGrids = /** @type {HTMLAnchorElement[]} */ (q('a[href]'))
     .filter((a) => !seen.has(a.href));   // already taken by the nav loop
-  for (const { cls, chosen, members } of grids(linkGrids)) {
+  for (const { cls, chosen, members } of grids(linkGrids, { link: true })) {
     for (const m of (ALL ? members : [chosen])) {
       if (seen.has(`card:${m.text}`) || seen.has(m.el.href)) continue;
       seen.add(`card:${m.text}`);
@@ -285,6 +352,7 @@ export function collectNav(
       out.push({
         kind: 'goto',
         selector: sel(m.el) || `${m.tag}.${cls}`,
+        disabled: disabled(m.el), covered: covered(m.el),
         ...readControl(m.el, ATTRS, { text: m.text }),
         href: m.el.href,   // resolved, like the nav loop — see the note there
       });
@@ -309,7 +377,7 @@ export function collectNav(
   // "Fix ✦" was collected as a forward target, toured as its own screen, and
   // dropped by fit — so the button the video exists to show never ran.
   const ACTS = /^(launch|run|deploy|execute|generate|build|compile|train|simulate|analyse|analyze|evaluate|process|submit|publish|render|send|start|go|play|invoke|trigger|apply|fix|convert|view|add|create|new|edit|save|update|import|export|upload|download|copy|duplicate|clone|share|invite|refresh|reload|retry|cancel|back|previous|close|choose|pick|select|restore|reset|auto-tune|shutdown|stop)\b/i;
-  for (const el of document.querySelectorAll('button, [role="button"]')) {
+  for (const el of q('button, [role="button"]')) {
     const b = /** @type {HTMLElement} */ (el);
     if (!visible(b)) continue;
     const text = clean(b.innerText);
@@ -332,12 +400,34 @@ export function collectNav(
     const selector = sel(b)
       || (cls ? `${b.tagName.toLowerCase()}.${cls}` : b.tagName.toLowerCase());
     seen.add(`fwd:${text}`);
-    out.push({ kind: 'forward', selector, ...readControl(b, ATTRS, { text }) });
+    out.push({
+      kind: 'forward', selector, disabled: disabled(b), covered: covered(b),
+      ...readControl(b, ATTRS, { text }),
+    });
   }
 
   return out;
 }
 /* c8 ignore stop */
+/**
+ * Both shapes of "off", because two different producers write this key.
+ *
+ * `collectNav` and `probe.mjs` write a BOOLEAN from the shared predicate in
+ * core/page-helpers.mjs. A descriptor that reached here another way carries the
+ * ATTRIBUTE instead, where presence is the signal and `getAttribute` returns
+ * `''` for `<button disabled>` — falsy, so a `!target.disabled` test would read
+ * a disabled button as live. That is the bug this function exists to not have.
+ *
+ * `aria-disabled` is compared to `'true'` rather than tested for presence:
+ * `aria-disabled="false"` is an author saying ENABLED.
+ */
+function isDisabled(target) {
+  const own = target?.disabled;
+  if (own === true) return true;
+  if (typeof own === 'string' && own !== 'false') return true;
+  return target?.ariaDisabled === 'true';
+}
+
 /**
  * Is this worth visiting, and is it safe to?
  *
@@ -352,6 +442,15 @@ export function collectNav(
 export function judgeTarget(target, startUrl, opts = {}) {
   const text = target?.text || '';
   if (!text) return { ok: false, rank: 99, reason: 'no label' };
+  // Before any rule about whether we WANT to press it: can it be pressed at
+  // all? Playwright waits for a disabled control to become enabled and gives up
+  // at 8s with nothing but "Timeout 8000ms exceeded", which reads like a wrong
+  // selector — so cofi's "Configure Agents", disabled until a card is chosen,
+  // cost eight seconds and a misleading skip line every time the walk came back
+  // to it. Named as disabled here so the skip says what actually happened.
+  if (isDisabled(target)) {
+    return { ok: false, rank: 99, reason: 'disabled — the app has switched it off' };
+  }
   if (isForbidden(text)) {
     return { ok: false, rank: 99, reason: 'destructive or terminal — not pressed' };
   }
@@ -494,6 +593,17 @@ export function pickAdvance(candidates = [], tried = [], policy = null) {
   return (candidates || []).find((c) => {
     const text = String(c?.text || '').trim();
     if (!text || done.has(text.toLowerCase())) return false;
+    // Reachability before vocabulary. "Next" is a perfectly good advance verb
+    // and one under an open overlay still cannot be clicked: a tour of
+    // Bootstrap pressed Search, filmed the overlay, then chained forward
+    // through the page beneath it and lost five beats to
+    // `DocSearch-Container … intercepts pointer events`, 15s each.
+    //
+    // Asked HERE rather than in the collector for the reason `covered()` is
+    // only ever reported by the page: the DOM answers what is on top, Node
+    // decides what may be driven. A candidate carrying neither field is the
+    // ordinary case, not a refusal — see operable().
+    if (!operable(c)) return false;
     return isAdvance(text, [], policy);
   }) || null;
 }

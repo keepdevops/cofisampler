@@ -1,0 +1,35 @@
+# Python is optional for cofisample. The engine is Node; the only Python it ever
+# runs is tools/kokoro_tts.py, spawned by the `local` TTS provider
+# (core/tts/local.mjs). Skip this file if you narrate with `say` or a cloud voice.
+#
+#   python3 -m venv ~/.cofisample/venv          # local.mjs prefers this path
+#   ~/.cofisample/venv/bin/pip install -r requirements.txt
+#
+# One file covers macOS arm64 (M-series) and Linux x86_64: every package below
+# ships prebuilt wheels for both, including the native pieces (onnxruntime,
+# libsndfile inside soundfile, espeak-ng inside espeakng-loader), so neither
+# needs a compiler or a system package. Linux needs glibc >= 2.28 (Ubuntu 20.04,
+# Debian 10, RHEL 8 or newer): onnxruntime, numpy and soundfile publish only
+# manylinux_2_28 x86_64 wheels, and on an older distro pip falls back to building
+# from source and fails.
+#
+# Needs Python >= 3.12 (numpy 2.5's floor). Versions are the ones in a venv that
+# renders today (Python 3.14). The `~=`
+# allows patch updates only: kokoro-onnx is pre-1.0 and has changed its
+# constructor between minors, and a TTS that breaks mid-build fails as a missing
+# narration track, not as an install error.
+#
+# Model files (~300MB) are not pip packages. Download kokoro-v1.0.onnx and
+# voices-v1.0.bin from https://github.com/thewh1teagle/kokoro-onnx/releases into
+# ~/.cofisample/models/ (or point COFISAMPLE_KOKORO_MODEL / _VOICES at them).
+
+# Exact, not ~=: 0.4.9 declares Python <3.14, so ~=0.4.7 would install 0.4.9 on
+# 3.12/3.13 and 0.4.7 on 3.14 — two machines, two versions. 0.4.7 runs on all.
+kokoro-onnx==0.4.7
+soundfile~=0.14.0
+numpy~=2.5.2
+
+# Pulled in by kokoro-onnx; pinned here so both machines resolve the same build.
+onnxruntime~=1.29.0
+phonemizer-fork~=3.3.1
+espeakng-loader~=0.2.4

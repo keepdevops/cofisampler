@@ -1,0 +1,123 @@
+{
+  "$comment": "Scaffolded by cofisample init from http://localhost:3000. Edit captions and timings here.",
+  "video": {
+    "width": 1600,
+    "height": 900,
+    "fps": 30,
+    "theme": "dark",
+    "url": "http://localhost:3000",
+    "title": "Cofiswarm",
+    "tagline": "Cofiswarm — a walkthrough"
+  },
+  "pacing": {
+    "settle": 0.45,
+    "captionFade": 0.35,
+    "typeDelay": 45
+  },
+  "beats": [
+    {
+      "id": "01-open",
+      "chapter": "Cofiswarm",
+      "caption": "Local Multi-Agent LLM Workbench",
+      "action": "hold",
+      "selector": "#root",
+      "hold": 3.5,
+      "position": "center",
+      "weight": 100,
+      "pinned": true
+    },
+    {
+      "id": "10-see-0",
+      "chapter": "Choose Coordinator",
+      "caption": "Choose Coordinator",
+      "action": "hover",
+      "hold": 3.5,
+      "position": "bottom",
+      "weight": 50,
+      "selector": "header.cf-header",
+      "highlight": "header.cf-header"
+    },
+    {
+      "id": "20-back-1",
+      "chapter": "Configure Agents Orchestrator",
+      "caption": "Back to the start.",
+      "action": "goto",
+      "url": "http://localhost:3000",
+      "hold": 1.6,
+      "position": "bottom",
+      "weight": 47
+    },
+    {
+      "id": "20-to-1-1",
+      "chapter": "Configure Agents Orchestrator",
+      "caption": "Orchestrator",
+      "action": "click",
+      "selector": "button.cf-pattern-card",
+      "text": "Orchestrator",
+      "label": "Orchestrator",
+      "hold": 1.6,
+      "position": "bottom",
+      "weight": 46
+    },
+    {
+      "id": "20-to-1-2",
+      "chapter": "Configure Agents Orchestrator",
+      "caption": "Configure Agents",
+      "action": "click",
+      "selector": "button",
+      "text": "Configure Agents",
+      "label": "Configure Agents",
+      "hold": 2.5,
+      "position": "bottom",
+      "weight": 46,
+      "needs": "20-to-1-1"
+    },
+    {
+      "id": "81-do",
+      "chapter": "Configure Agents Orchestrator",
+      "caption": "✎ Edit",
+      "action": "click",
+      "hold": 2.5,
+      "position": "bottom",
+      "weight": 43,
+      "selector": "div:nth-child(2) > div:nth-child(4) > div:nth-child(1) > aside:nth-child(1) > ul:nth-child(3) > li:nth-child(1) > div:nth-child(2) > button:nth-child(1)",
+      "text": "✎ Edit",
+      "label": "✎ Edit",
+      "needs": "20-to-1-2"
+    },
+    {
+      "id": "81-result",
+      "chapter": "Configure Agents Orchestrator",
+      "caption": "And here is the result.",
+      "action": "awaitResult",
+      "needs": "81-do",
+      "timeout": 30,
+      "quiet": 1.5,
+      "hold": 3.5,
+      "position": "bottom",
+      "weight": 44
+    },
+    {
+      "id": "81-read",
+      "chapter": "Configure Agents Orchestrator",
+      "caption": "Everything, end to end.",
+      "action": "scroll",
+      "selector": "div.cf-screen",
+      "scrollSeconds": 3,
+      "hold": 3.5,
+      "position": "top",
+      "weight": 39
+    },
+    {
+      "id": "99-outro",
+      "chapter": "Cofiswarm",
+      "caption": "Local Multi-Agent LLM Workbench",
+      "action": "hold",
+      "selector": "#root",
+      "hold": 3.5,
+      "position": "center",
+      "weight": 100,
+      "pinned": true
+    }
+  ]
+}

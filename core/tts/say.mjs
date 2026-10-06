@@ -11,6 +11,7 @@
  * narrate.mjs's assembly graph expects from every provider.
  */
 
+import { sayVoiceLine } from './voice-info.mjs';
 import { spawnSync } from 'node:child_process';
 import { existsSync, rmSync } from 'node:fs';
 
@@ -39,11 +40,33 @@ export function unavailableReason() {
     : '"say" is not on PATH, which is unusual for macOS — check your shell PATH.';
 }
 
-/** The installed voices, for a useful error when a profile names a missing one. */
-function voices() {
+/**
+ * The installed voices — for a useful error when a profile names a missing one,
+ * and for the wizard's voice picker, which must never carry its own copy of a
+ * list the provider can answer for itself.
+ */
+export function voices() {
   const r = spawnSync('say', ['-v', '?'], { encoding: 'utf8' });
   if (r.status !== 0 || !r.stdout) return [];
-  return r.stdout.split('\n').map((l) => l.split(/\s{2,}/)[0]).filter(Boolean);
+  // The same two-or-more-spaces split this always used to take the name — the
+  // locale is simply its next field. Gender stays 'unknown' for all 184: see
+  // voice-info.mjs on why a name is not evidence of one.
+  return r.stdout.split('\n').map(sayVoiceLine).filter(Boolean);
+}
+
+/**
+ * The "not installed" hint for a failed synthesis — pulled out of synthesize()
+ * so it can be tested without actually failing `say`. `voices()` returns
+ * `{ id, gender, locale }` objects (it used to return plain names), so this
+ * must compare and render `.id`, never the object itself — `installed.includes(voice)`
+ * is always false against objects and `.join(', ')` on them prints
+ * "[object Object]", which is exactly what shipped before this was split out.
+ */
+export function missingVoiceHint(installed, voice) {
+  if (!installed.length || installed.some((v) => v.id === voice)) return '';
+  return `\n  "${voice}" is not installed. Available: ` +
+    `${installed.slice(0, 12).map((v) => v.id).join(', ')}…` +
+    '\n  Add voices in System Settings → Accessibility → Spoken Content.';
 }
 
 /**
@@ -64,11 +87,7 @@ export async function synthesize(opts) {
     throw new Error(`tts(say): could not run say — ${said.error.message}`);
   }
   if (said.status !== 0) {
-    const installed = voices();
-    const hint = installed.length && !installed.includes(voice)
-      ? `\n  "${voice}" is not installed. Available: ${installed.slice(0, 12).join(', ')}…` +
-        '\n  Add voices in System Settings → Accessibility → Spoken Content.'
-      : '';
+    const hint = missingVoiceHint(voices(), voice);
     throw new Error(
       `tts(say): failed on "${text.slice(0, 40)}…" — ${(said.stderr || '').trim()}${hint}`);
   }

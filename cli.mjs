@@ -24,16 +24,18 @@
  */
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { OVERRIDE_FILE, parseVoiceOverride, resolveVoice, voiceToSave } from './core/voice.mjs';
 import { fileURLToPath } from 'node:url';
 import { loadProfile } from './core/profile.mjs';
+import { setNarrationVoice } from './core/profile-edit.mjs';
 import { lookupTopic, formatTopic, topicsUsage } from './core/help.mjs';
 import { resolveDriver } from './core/driver/index.mjs';
 import { repairCommand } from './core/repair-command.mjs';
 import { runDegap } from './core/degap.mjs';
 import { runOverlay } from './core/overlay.mjs';
-import { runNarrate } from './core/narrate.mjs';
+import { runNarrate, hasCut } from './core/narrate.mjs';
 import { presentCommand } from './core/present-command.mjs';
 import { writeManifest } from './core/manifest.mjs';
 import { stampRun } from './core/stamp.mjs';
@@ -41,8 +43,10 @@ import { reportUncleanBuild } from './core/capture.mjs';
 import { probeUrl } from './core/probe.mjs';
 import { scaffoldProfile, proposeBeats } from './core/scaffold.mjs';
 import { composeScript, scriptCommand } from './core/script-command.mjs';
+import { voiceoverCommand } from './core/voiceover-command.mjs';
+import { rememberDialogue } from './core/dialogue-memory.mjs';
 import { llmConfigFrom, llmEngineFrom } from './core/llm/config.mjs';
-import { tourCommand, fitCommand, walkFlagsFromProfile } from './core/tour-command.mjs';
+import { tourCommand, fitCommand, walkFlagsFromProfile, walkTour, cutTour } from './core/tour-command.mjs';
 import { agentCommand } from './core/agent-command.mjs';
 import { forget } from './core/learned-cycle.mjs';
 import { shedCut } from './core/shed.mjs';
@@ -53,7 +57,18 @@ import { startServer } from './core/server.mjs';
 import { captureLogin } from './core/login.mjs';
 import { doctor } from './core/doctor.mjs';
 import { parseArgs } from './core/args.mjs';
+import { saveGenerated, markAllGenerated, loadGenerated, recordGenerated, keepHandEdits } from './core/script/generated.mjs';
+import { filmsCommand, deeperFlags } from './core/films-command.mjs';
 import { COMMAND_NAMES, RENDER_FORWARD, usage, commandHelp } from './core/flags.mjs';
+import { filmsAgent, walkFromMap } from './core/films-agent.mjs';
+import { writePass } from './core/team-pass.mjs';
+import { parseTeam, teamFromServers, makeCap } from './core/writing-team.mjs';
+import { renderScripts } from './core/scripts-report.mjs';
+import { filmFlags } from './core/films.mjs';
+import { saveWalk, loadWalk } from './core/walk-file.mjs';
+import { discoverLlms } from './core/llm/discover.mjs';
+import { budgets } from './core/word-budget.mjs';
+import { styleFor } from './core/script/tones.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const log = (m) => process.stdout.write(`${m}\n`);
@@ -156,12 +171,125 @@ async function nativeCommand(driver, config) {
  * A build that could not run at all (no Chromium, no ffmpeg) reports one failure
  * rather than none: a zero here would score as a clean lap.
  */
+function effectsFromTake(dir) {
+  const p = join(dir, 'work', 'effects.json');
+  if (!existsSync(p)) return [];
+  try {
+    const fx = JSON.parse(readFileSync(p, 'utf8'));
+    if (Array.isArray(fx)) return fx;
+    if (fx?.beats && typeof fx.beats === 'object') return Object.values(fx.beats);
+  } catch {
+    // A half-written take is no effects, not a failed lap — captureFailures
+    // already names what went wrong on camera.
+  }
+  return [];
+}
+
 function buildForAgent(dir) {
   const r = spawnSync(process.execPath, [join(HERE, 'cli.mjs'), 'build', '--profile', dir],
     { stdio: 'inherit' });
   const failures = statusFor(dir).timeline?.failures || [];
   const ok = !r.error && r.status === 0;
-  return { ok, failures: failures.length > 0 ? failures : (ok ? [] : ['build']) };
+  return {
+    ok,
+    failures: failures.length > 0 ? failures : (ok ? [] : ['build']),
+    effects: effectsFromTake(dir),
+  };
+}
+
+/**
+ * The wizard's per-machine voice pick, or null.
+ *
+ * Reported when it is ignored rather than silently dropped: a file that holds
+ * nothing usable and a file that was never written must not look the same, or
+ * the answer to "why is this the wrong voice" is invisible.
+ */
+function voiceOverrideFor(profile, log = () => {}) {
+  const path = join(profile.dir, OVERRIDE_FILE);
+  if (!existsSync(path)) return null;
+  let parsed = null;
+  try {
+    parsed = parseVoiceOverride(readFileSync(path, 'utf8'));
+  } catch (err) {
+    log(`  ⚠ could not read ${path}: ${err.message}`);
+    return null;
+  }
+  if (!parsed) {
+    log(`  ⚠ ignoring ${path} — it holds nothing usable (delete it to stop this)`);
+    return null;
+  }
+  return parsed;
+}
+
+// The profile one tour or one film is written to. Shared so a film is
+// exactly the profile a plain tour would write — driver block, generated
+// dialogue hashes, analysis.md, registration — plus, when re-cutting over
+// an existing film, the person's dialogue edits kept and beats.json.bak.
+// `kind` and `driverName` default to this run's flags; a film re-cut from a
+// saved walk passes the WALK's, so its profile is what was actually walked.
+function scaffoldTour(flags, log, out, dir, profileName, {
+  keepEdits = false,
+  kind = flags['third-party'] ? 'third-party' : 'own-app',
+  driverName = flags.driver,
+} = {}) {
+  let beats = out.beats;
+  let generated = markAllGenerated(out.beats);
+  const beatsPath = join(dir, 'beats.json');
+  if (keepEdits && existsSync(beatsPath)) {
+    const raw = readFileSync(beatsPath, 'utf8');
+    writeFileSync(`${beatsPath}.bak`, raw);
+    const parsed = JSON.parse(raw);
+    const before = Array.isArray(parsed) ? parsed : (parsed.beats || []);
+    const prev = loadGenerated(dir);
+    const kept = keepHandEdits(before, out.beats, prev);
+    beats = kept.beats;
+    generated = recordGenerated(prev || {}, before, beats);
+    for (const k of kept.kept) log(`  · kept your edit: ${k}`);
+  }
+  const scaffolded = scaffoldProfile({
+    dir,
+    name: profileName,
+    title: out.title,
+    probe: out.screens[0].probe,
+    proposal: { beats, notes: out.notes },
+    pacing: out.pacing,
+    themeTokens: flags['theme-tokens'] || null,
+    force: !!flags.force,
+    log,
+    kind,
+    // The tour scaffolded nothing about its driver until 2026-08-11, so a
+    // native profile came out with no driver block, `capture` fell back to the
+    // browser, and every ax:/imgui: beat failed separately with nothing saying
+    // why. resolveDriver is the one place that decides which driver a name
+    // means, so it decides here too.
+    driver: driverSpec(
+      resolveDriver(driverName, { bundleId: flags['bundle-id'], pid: flags.pid, port: flags['bridge-port'] }),
+      flags,
+      { port: flags['bridge-port'] }),
+  });
+  // Every line of a fresh tour is a writer's. Recorded now so a later
+  // `script --from-take` can tell them from the ones a person edits next.
+  saveGenerated(scaffolded.dir, generated);
+
+  if (out.dialogueLines?.length) {
+    rememberDialogue(out.name, out.dialogueLines, { digest: out.dialogueDigest });
+  }
+
+  // The written read, beside the video it describes. Never fatal: the profile
+  // and beats are the primary artifacts and a failed write of the secondary
+  // one must not lose a completed walk — but loud, because a silent absence
+  // reads as "this site had nothing to say".
+  try {
+    const analysisPath = join(scaffolded.dir, 'dist', 'analysis.md');
+    mkdirSync(dirname(analysisPath), { recursive: true });
+    writeFileSync(analysisPath, out.analysis);
+    log(`\u2713 wrote ${analysisPath}`);
+  } catch (err) {
+    log(`  \u26a0 could not write the analysis: ${err.message}`);
+  }
+  const entry = addApp(scaffolded.dir, profileName);
+  log(`✓ registered "${entry.name}" — ${entry.dir}`);
+  return scaffolded.dir;
 }
 
 async function main() {
@@ -243,9 +371,12 @@ async function main() {
         probe: found, beats: proposal.beats, name, writer: flags.writer, log,
         llm: llmConfigFrom(flags),
         engine: llmEngineFrom(flags),
+        profileName: name,
       });
       proposal.beats = written.beats;
       proposal.notes.push(...written.notes);
+      proposal.dialogueLines = written.dialogueLines;
+      proposal.dialogueDigest = written.digest;
     }
     // Awaited BEFORE the object literal: `command: nativeCommand(...)` put a
     // Promise straight into the generated profile, which stringifies to
@@ -263,6 +394,9 @@ async function main() {
       driver: driverSpec(driver, flags,
         { port: config.port || process.env.COFISAMPLE_BRIDGE_PORT }, command),
     });
+    if (proposal.dialogueLines?.length) {
+      rememberDialogue(name, proposal.dialogueLines, { digest: proposal.dialogueDigest });
+    }
     const entry = addApp(out.dir, name);
     log(`\u2713 registered "${entry.name}" \u2014 ${entry.dir}`);
     log('');
@@ -273,40 +407,141 @@ async function main() {
   }
 
   if (command === 'tour') {
+
+    // Several films from one walk — see core/films-command.mjs.
+    if (flags.films) {
+      const base = flags.dir ? resolve(flags.dir) : join(HERE, 'profiles');
+      const res = await filmsCommand({
+        flags, log,
+        dirFor: (app, film) => join(base, `${app}-${film}`),
+        mapPath: (app) => join(base, `${app}.map.json`),
+        scaffold: (out, film, dir, meta) => scaffoldTour(flags, log, out, dir, `${out.name}-${film}`, {
+          keepEdits: !!flags.force, kind: meta.kind, driverName: meta.driver ?? flags.driver,
+        }),
+      });
+      log('');
+      for (const r of res.results) {
+        if ('dir' in r) log(`  ✓ ${r.film}: cofisample build --profile ${r.dir}`);
+        else if ('failed' in r) log(`  ✗ ${r.film}: failed — ${r.failed}`);
+        else log(`  · ${r.film}: skipped — ${r.skipped}`);
+      }
+      // A film that failed is a failed run, even when the others were written.
+      if (res.results.some((r) => 'failed' in r)) process.exitCode = 1;
+      return;
+    }
+
     const out = await tourCommand({ flags, log });
-    const dir = resolve(flags.dir || join(HERE, 'profiles', out.name));
     // The tour already probed every screen; scaffold writes the profile around
     // the beats it planned rather than proposing its own from one screen.
-    const scaffolded = scaffoldProfile({
-      dir,
-      name: out.name,
-      title: out.title,
-      probe: out.screens[0].probe,
-      proposal: { beats: out.beats, notes: out.notes },
-      themeTokens: flags['theme-tokens'] || null,
-      force: !!flags.force,
-      log,
-      kind: flags['third-party'] ? 'third-party' : 'own-app',
-      // The tour scaffolded nothing about its driver until 2026-08-11, so a
-      // native profile came out with no driver block, `capture` fell back to the
-      // browser, and every ax:/imgui: beat failed separately with nothing saying
-      // why. resolveDriver is the one place that decides which driver a name
-      // means, so it decides here too.
-      driver: driverSpec(
-        resolveDriver(flags.driver, { bundleId: flags['bundle-id'], pid: flags.pid, port: flags['bridge-port'] }),
-        flags,
-        { port: flags['bridge-port'] }),
-    });
-    const entry = addApp(scaffolded.dir, out.name);
-    log(`✓ registered "${entry.name}" — ${entry.dir}`);
+    const dir = resolve(flags.dir || join(HERE, 'profiles', out.name));
+    const made = scaffoldTour(flags, log, out, dir, out.name);
     log('');
     log('  next:');
-    log(`    cofisample doctor --profile ${scaffolded.dir}`);
-    log(`    cofisample build  --profile ${scaffolded.dir}`);
+    log(`    cofisample doctor --profile ${made}`);
+    log(`    cofisample build  --profile ${made}`);
     return;
   }
 
   if (command === 'agent') {
+    // `agent --films`: films that improve lap by lap — see core/films-agent.mjs.
+    if (flags.films) {
+
+      const base = flags.dir ? resolve(flags.dir) : join(HERE, 'profiles');
+      const team = flags.team ? parseTeam(flags.team) : teamFromServers((await discoverLlms()).servers);
+      const cap = makeCap(flags.narrations ?? 24);
+      const variants = flags.variants ?? team.writers.length;
+      const who = (m) => m.model || m.engine;
+      log(`▸ team: writers ${team.writers.map(who).join(', ')}`
+        + (team.editor ? ` · editor ${who(team.editor)}` : '')
+        + (team.checker ? ` · checker ${who(team.checker)}` : ''));
+      const credit = {};
+      const lapOf = {};
+      // What the team wrote, per film, across laps. Written beside beats.json
+      // AFTER each save: a re-scaffold sheds work/ and dist/ (the last cut does
+      // not belong to the next), so anything kept there would be wiped.
+      const pages = {};
+      const drafts = {};
+      let saved = null;
+
+      const res = await filmsAgent({
+        flags, log, cap,
+        deps: {
+          walk: async (f) => {
+            if (f['from-map'] && !saved) {
+              const doc = loadWalk(resolve(String(f['from-map'])), { driver: f.driver });
+              saved = walkFromMap(doc, f);
+              return saved;
+            }
+            const w = await walkTour({ flags: deeperFlags(f), log });
+            saveWalk(join(base, `${w.name}.map.json`), w, {
+              app: w.name, url: f.url ?? null, driver: f.driver && f.driver !== 'auto' ? String(f.driver) : 'cdp',
+              kind: w.kind, exploredAt: new Date().toISOString(),
+            });
+            saved = w;
+            return w;
+          },
+          // The team writes dialogue in `write`, so the cut itself writes none.
+          cut: async (w, film, f) => cutTour(w, { flags: { ...filmFlags(film, f).flags, writer: undefined }, log }),
+          write: async (out, film) => {
+            lapOf[film] = (lapOf[film] || 0) + 1;
+            // The film's tone reaches the team as a style brief — the cloud
+            // writer writes in it, the heuristic one only says it cannot.
+            const tone = filmFlags(film, flags, true).flags.tone;
+            const pass = await writePass({
+              beats: out.beats, team, variants, cap, credit, log,
+              base: {
+                probe: out.screens[0].probe, digest: out.screens[0].digest,
+                digests: Object.fromEntries(out.screens.map((s) => [s.name, s.digest])),
+                name: out.name, budgets: budgets(out.beats, out.pacing), profileName: out.name,
+                style: styleFor({}, tone), llm: llmConfigFrom(flags),
+              },
+            });
+            for (const [w, c] of Object.entries(pass.credit)) credit[w] = (credit[w] || 0) + c;
+            pages[film] = `${renderScripts(film, lapOf[film], pass)}\n${pages[film] || ''}`;
+            // Each writer's UNEDITED draft, so what the editor changed is visible.
+            drafts[film] = pass.scripts.map((sc) => ({
+              writer: sc.writer,
+              draft: sc.draft.map((b) => ({ id: b.id, caption: b.caption, narration: b.narration })),
+            }));
+            return pass;
+          },
+          save: async (out, film) => {
+            const dir = scaffoldTour({ ...flags, force: true }, log, out,
+              join(base, `${out.name}-${film}`), `${out.name}-${film}`,
+              // The WALK's driver: a map walked with ax re-cut without --driver
+              // must still get an ax driver block, or every beat fails.
+              { keepEdits: true, kind: saved?.kind, driverName: saved?.driver ?? flags.driver });
+            if (pages[film]) writeFileSync(join(dir, 'scripts.md'), pages[film]);
+            if (drafts[film]) writeFileSync(join(dir, 'variants.json'), `${JSON.stringify(drafts[film], null, 2)}\n`);
+            return dir;
+          },
+          capture: async (dir) => {
+            const r = spawnSync(process.execPath, [join(HERE, 'cli.mjs'), 'capture', '--profile', dir, '--repair'],
+              { stdio: 'inherit' });
+            const tl = join(dir, 'work', 'timeline.json');
+            if (r.error || !existsSync(tl)) {
+              return { ok: false, timeline: null, effects: [], why: r.error?.message || `capture exited ${r.status}` };
+            }
+            return { ok: true, timeline: JSON.parse(readFileSync(tl, 'utf8')), effects: effectsFromTake(dir) };
+          },
+          // beats.json and its generated-dialogue hashes AS CAPTURED, so the
+          // best lap can be put back exactly — capture --repair rewrites both.
+          snapshot: async (dir) => Object.fromEntries(['beats.json', 'dialogue.generated.json']
+            .filter((f) => existsSync(join(dir, f))).map((f) => [f, readFileSync(join(dir, f), 'utf8')])),
+          restore: async (dir, snap) => {
+            for (const [f, text] of Object.entries(snap)) writeFileSync(join(dir, f), text);
+          },
+          writeFile: (p, t) => writeFileSync(p, t),
+          mapPath: (app) => join(base, `${app}.map.json`),
+        },
+      });
+      log('');
+      log(`✓ ${res.stopped} — report: ${join(base, `${res.app}.agent.md`)}`);
+      for (const f of res.films) log(`  ${f.name}: ${f.status}${f.why ? ` — ${f.why}` : ''}`);
+      process.exitCode = res.exitCode;
+      return;
+    }
+
     // --profile names an app already connected: the loop then runs against the
     // URL that profile was toured from and writes back into its directory. That
     // is how the web UI reaches this command, since server-run.mjs always sends
@@ -487,6 +722,11 @@ async function main() {
     return;
   }
 
+  if (command === 'voiceover') {
+    await voiceoverCommand({ profile, flags, log });
+    return;
+  }
+
   // Also never part of `build`, and for the same reason: it rewrites beats.json.
   // Unlike `script` it needs nothing running, so a re-cut costs no app.
   if (command === 'fit') {
@@ -569,15 +809,22 @@ async function main() {
     || (profile.presenter.enabled && profile.presenter.audio === 'narration');
   if (command === 'narrate' || (command === 'build' && speaks)) {
     const n = profile.narration;
+    // One reader for all three places a voice can be chosen — the flag, the
+    // wizard's .cofisample-voice, and the profile. The wizard used to honour
+    // its override while this path ignored it, so the same profile spoke
+    // differently depending on which door you came through. See core/voice.mjs.
+    const chosen = resolveVoice({
+      narration: n, override: voiceOverrideFor(profile, log), flags,
+    });
     await runNarrate({
       work,
       dist: flags.dist ? resolve(flags.dist) : profile.dist,
-      provider: flags.provider ?? n.provider,
-      // Only the flag. The profile's voice is read from `config` inside
-      // narrate, where the resolved provider is known — a voice name means
-      // nothing outside the engine it belongs to.
-      voice: flags.voice,
-      rate: flags.rate ?? n.rate,
+      provider: chosen.provider,
+      // Still only a voice CHOSEN for this run. The profile's own voice is
+      // resolved inside narrate from `config`, where the provider is known —
+      // a voice name means nothing outside the engine it belongs to.
+      voice: chosen.voiceFromProfile ? undefined : chosen.voice,
+      rate: chosen.rate,
       maxTempo: flags['max-tempo'] ?? n.maxTempo,
       // The whole block, because the local provider's command and model paths
       // live in it and there is no flag worth inventing for each one.
@@ -597,6 +844,99 @@ async function main() {
       log,
     });
     if (command === 'narrate') return;
+  }
+
+  if (command === 'revoice') {
+    // Nothing to re-voice means this is a build, not a re-voice. Said before
+    // anything runs, because half-running narrate against an empty work
+    // directory produces a confusing failure two stages later.
+    //
+    // Asked through narrate.mjs, which owns which file IS the cut. This used to
+    // require base.degapped.mp4 outright and degap writes one only when there
+    // was dead air to remove — so a tight capture, which is the ordinary case,
+    // could never be re-voiced, and the message below named a fix that cannot
+    // produce the missing file. narrate falls back to base.webm and render
+    // prefers rather than requires; one rule, one owner.
+    if (!hasCut(work) || !existsSync(join(work, 'timeline.json'))) {
+      throw new Error(
+        `revoice: ${work} holds no cut to re-voice.\n`
+        + `    Shoot one first:  cofisample build --profile ${flags.profile || '.'}`);
+    }
+    // A cast cannot be saved away by accident. `--save` writes ONE resolved
+    // voice into the narration block; doing that after a collapse would
+    // leave narration.cast in the file, outranked and unused, and the next
+    // build would quietly be a monologue. Five seconds of hand-editing beats
+    // a video that stopped holding a conversation without saying so. Checked
+    // here, before render, for the same reason as the guard above: refusing
+    // after a full render makes the user wait through one just to be told
+    // the flag combination is unsupported.
+    if (flags.save && profile.narration?.cast && Object.keys(profile.narration.cast).length > 0) {
+      throw new Error(
+        'revoice --save refuses to write over a cast: this profile defines '
+        + `${Object.keys(profile.narration.cast).join(', ')} in narration.cast, and --save `
+        + 'would leave them unused.\n'
+        + '  Re-voice without --save to hear it, then edit narration.cast in profile.mjs.');
+    }
+    const n = profile.narration;
+    const dist = flags.dist ? resolve(flags.dist) : profile.dist;
+    // Same one reader as narrate — see the comment above resolveVoice there.
+    // A second derivation would let the wizard's pick silently not apply here.
+    const chosen = resolveVoice({
+      narration: n, override: voiceOverrideFor(profile, log), flags,
+    });
+    await runNarrate({
+      work,
+      dist,
+      // resolveVoice, never a second derivation — see core/voice.mjs.
+      provider: chosen.provider,
+      voice: chosen.voiceFromProfile ? undefined : chosen.voice,
+      rate: chosen.rate,
+      maxTempo: n.maxTempo,
+      config: n,
+      presenter: {
+        ...presenterConfig(profile, flags),
+        asr: { ...(n.asr || {}) },
+      },
+      log,
+    });
+    // The drift guard in render.sh is satisfied by construction here: the base
+    // video was not touched, so the new narration is measured against the same
+    // cut the old one was. No exemption is added for a stage that "knows" the
+    // video did not change — that is how such guards stop working.
+    render(profile, { ...flags, work, dist, 'mp4-only': !flags.all });
+    writeManifest({ work, dist, log });
+
+    // Only after the render succeeded. render() throws on a non-zero exit, so
+    // reaching here means the video really has this voice — writing the profile
+    // first would, on every failure, manufacture exactly the disagreement
+    // between profile and artifact that --save exists to prevent.
+    if (flags.save) {
+      const path = join(profile.dir, 'profile.mjs');
+      const src = readFileSync(path, 'utf8');
+      // `chosen`, never the raw flags: `--save` with no --provider/--voice (a
+      // sidecar-only run) has flags.provider/flags.voice both undefined, which
+      // setNarrationVoice reads as "nothing to write" — the CLI would still
+      // stamp .bak and log success, and the profile would revert to its old
+      // voice on the next plain `build`. Saving the raw flags also let a bare
+      // `--voice nova --save` write a voice name beside whatever provider the
+      // profile already had, pairing it with the wrong engine. `chosen` is the
+      // pair that was actually just rendered, which is the one thing --save
+      // is supposed to make durable.
+      const out = setNarrationVoice(src, voiceToSave(chosen));
+      if (out.refuse) {
+        log(`  ⚠ ${out.refuse}`);
+      } else if (out.source === src) {
+        // Nothing actually changed the text — either there was nothing to
+        // write, or the profile already said exactly this. Either way a .bak
+        // and a "✓ saved" would claim an edit that never happened.
+        log('  saved: nothing changed — the profile already matches this voice');
+      } else {
+        writeFileSync(`${path}.bak`, src);
+        writeFileSync(path, out.source);
+        log(`✓ saved to ${path} (previous kept as profile.mjs.bak)`);
+      }
+    }
+    return;
   }
 
   if (command === 'render' || command === 'build') {

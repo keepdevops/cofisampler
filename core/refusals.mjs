@@ -261,7 +261,7 @@ export function isCancel(label) {
  * when Cancel is missing or disabled (Save itself disabled is the original trap).
  */
 export function pickDialogLeave(buttons = []) {
-  const enabled = (buttons || []).filter((b) => b && !b.disabled);
+  const enabled = (buttons || []).filter((b) => b && !b.disabled && !b.covered);
   const text = (b) => b.text || b.label || '';
   return enabled.find((b) => isCancel(text(b)))
     || enabled.find((b) => isCommit(text(b)))

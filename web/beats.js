@@ -7,7 +7,10 @@
  */
 
 import { $, el, api, say, state, markDirty } from './shared.js';
-import { readNarration, writeNarration, writePosition, CAPTION_SOFT, CAPTION_POSITIONS } from './beats-fields.js';
+import {
+  readNarration, writeNarration, writePosition, readVoice, writeVoice,
+  CAPTION_SOFT, CAPTION_POSITIONS,
+} from './beats-fields.js';
 import { renderTourMap } from './tour-map.js';
 import { drawHotspots, KINDS, CONTROL_KINDS } from './connect.js';
 import { buildInsertedBeat, buildConnectionBeat } from './beat-insert.js';
@@ -105,6 +108,28 @@ export function renderBeats() {
     muteLab.append(mute, document.createTextNode(' silent'));
     muteLab.title = 'Do not speak this beat — title cards and holds that only need the caption';
     row.append(muteLab);
+
+    // Hidden entirely on a profile with no cast: a select whose only option
+    // is "the profile voice" is a control that does nothing, and a control
+    // that does nothing reads as broken.
+    const roles = state.cast || [];
+    if (roles.length > 0) {
+      const voiceLab = el('label', 'pick beatvoice');
+      voiceLab.append(document.createTextNode('Voice '));
+      const sel = el('select', 'voicerole');
+      sel.setAttribute('aria-label', 'Which cast role speaks this beat');
+      for (const [value, label] of [['', 'the profile voice'], ...roles.map((r) => [r, r])]) {
+        const opt = document.createElement('option');
+        opt.value = value;
+        opt.textContent = label;
+        sel.append(opt);
+      }
+      sel.value = readVoice(b);
+      sel.onchange = () => { writeVoice(b, sel.value); markDirty(); };
+      voiceLab.append(sel);
+      row.append(voiceLab);
+    }
+
     li.append(row);
 
     list.append(li);

@@ -146,6 +146,50 @@ test('fewer than two usable ports is no connection', () => {
   ]), null);
 });
 
+test('an empty path pick does not invent a wire to score against ∅', () => {
+  const ports = [
+    { selector: '#o1', side: 'source', node: 'Loader', disabled: false },
+    { selector: '#i1', side: 'target', node: 'Transform', disabled: false },
+  ];
+  const invented = controlBeats({ ports }).filter((b) => b.action === 'connect');
+  const empty = controlBeats({ ports }, {
+    graph: { wires: [], models: [] },
+  }).filter((b) => b.action === 'connect');
+  assert.equal(invented.length, 1);
+  assert.equal(empty.length, 0);
+});
+
+test('a named graph is wired instead of pickConnection\'s first pair', () => {
+  const ports = [
+    { selector: '#o1', side: 'source', node: 'Loader', disabled: false },
+    { selector: '#i1', side: 'target', node: 'Transform', disabled: false },
+    { selector: '#o2', side: 'source', node: 'Coder', disabled: false },
+    { selector: '#i2', side: 'target', node: 'Reviewer', disabled: false },
+  ];
+  const auto = controlBeats({ ports }).find((b) => b.action === 'connect');
+  const named = controlBeats({ ports }, {
+    graph: { wires: [{ from: 'Coder', to: 'Reviewer' }], models: [] },
+  }).filter((b) => b.action === 'connect');
+  assert.equal(named.length, 1);
+  assert.equal(named[0].from, '#o2');
+  assert.equal(named[0].to, '#i2');
+  assert.notEqual(named[0].from, auto.from);
+});
+
+test('a graph model pick films that option, not the first three on the select', () => {
+  const selects = [{
+    selector: '#m',
+    text: 'LLM model',
+    options: ['tiny', 'base', 'large'],
+    value: 'tiny',
+    disabled: false,
+  }];
+  const named = controlBeats({ selects }, {
+    graph: { wires: [], models: [{ field: 'LLM model', value: 'large' }] },
+  }).filter((b) => b.action === 'selectOption');
+  assert.deepEqual(named.map((b) => b.option), ['large']);
+});
+
 test('a connection beat names both ends', () => {
   const beats = controlBeats({
     ports: [
@@ -157,6 +201,19 @@ test('a connection beat names both ends', () => {
   assert.equal(c.from, '#o');
   assert.equal(c.to, '#i');
   assert.match(c.caption, /Loader → Model/);
+});
+
+test('an icon-only node is never captioned by its position', () => {
+  const beats = controlBeats({
+    ports: [
+      { selector: '#o', side: 'source', node: 'node@312,140', disabled: false },
+      { selector: '#i', side: 'target', node: 'Model', disabled: false },
+    ],
+  });
+  const c = beats.find((b) => b.action === 'connect');
+  assert.equal(c.caption, 'Wire it up.');
+  // The label stays: path-attempt keys stored graphs by it.
+  assert.equal(c.fromLabel, 'node@312,140');
 });
 
 test('the same wire is not dragged twice across two screens', () => {

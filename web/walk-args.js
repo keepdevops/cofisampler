@@ -8,10 +8,10 @@
 
 import { llmSpawnArgs } from './llm-fields.js';
 
-function writerLlm({ url, model } = {}) {
+function writerLlm({ url, model, engine } = {}) {
   // matrix-safe lists local_mlx_agent on :9000. That is not a chat writer.
   if (/_agent$/i.test(String(model || ''))) return {};
-  return llmSpawnArgs({ url, model });
+  return llmSpawnArgs({ url, model, engine });
 }
 
 /** The length the next walk should fit to. A chip pick beats the last video. */
@@ -35,11 +35,11 @@ export function lengthLabel(target, presets) {
  * they picked — without it a tour logs "no --target" and keeps the last
  * length. `writer` rewrites captions so the last narrative does not survive.
  */
-export function walkSpawnArgs({ laps, build, target, url, model } = {}) {
+export function walkSpawnArgs({ laps, build, target, url, model, llmPath, engine } = {}) {
   if (!target) {
     throw new Error('Walk needs a length — pick one of the Re-cut chips');
   }
-  const llm = writerLlm({ url, model });
+  const llm = writerLlm({ url, model, engine });
   return {
     laps: laps ?? 3,
     build: !!build,
@@ -47,6 +47,7 @@ export function walkSpawnArgs({ laps, build, target, url, model } = {}) {
     target,
     writer: llm.llm ? 'auto' : 'heuristic',
     ...llm,
+    ...(llmPath ? { 'llm-path': true } : {}),
   };
 }
 

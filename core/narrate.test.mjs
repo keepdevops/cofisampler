@@ -10,7 +10,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fitTempo, mixGraph, TAIL_GAP } from './audio.mjs';
-import { DEFAULTS, resolveVoice } from './narrate.mjs';
+import { DEFAULTS, resolveVoice, clipName } from './narrate.mjs';
 
 test('a line that already fits is left at its natural speed', () => {
   const fit = fitTempo(2.0, 3.4);
@@ -108,4 +108,23 @@ test('defaults are conservative: auto provider, sane rate, humane tempo cap', ()
   assert.ok(DEFAULTS.rate >= 140 && DEFAULTS.rate <= 200);
   assert.ok(DEFAULTS.maxTempo > 1 && DEFAULTS.maxTempo <= 1.5);
   assert.ok(TAIL_GAP > 0 && TAIL_GAP < 0.5);
+});
+
+// ── Cache key: text + speaker + rate ────────────────────────────────────────
+
+test('two roles on one engine are two different clips', () => {
+  // The cache key decides whether re-casting a beat re-synthesises it. Keyed
+  // on text+rate alone, a line moved from the narrator to the customer would
+  // silently reuse the narrator's audio.
+  const cue = { id: '30-ask', text: 'Can it read my Postgres?' };
+  const a = clipName(cue, { provider: 'local', voice: 'af_heart' }, 170);
+  const b = clipName(cue, { provider: 'local', voice: 'am_michael' }, 170);
+  assert.notEqual(a, b);
+});
+
+test('the same speaker on the same line is the same clip', () => {
+  const cue = { id: '30-ask', text: 'Can it read my Postgres?' };
+  assert.equal(
+    clipName(cue, { provider: 'say', voice: 'Daniel' }, 170),
+    clipName(cue, { provider: 'say', voice: 'Daniel' }, 170));
 });

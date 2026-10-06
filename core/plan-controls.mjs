@@ -14,9 +14,12 @@
  * exactly one, which demonstrates a checkbox rather than a product.
  */
 
+import { openerFor } from './plan-disclosure.mjs';
 import { pickConnection } from './probe-controls.mjs';
 
 import { mayOperate, NOISE, bareLabel } from './refusals.mjs';
+import { operable } from './descriptor.mjs';
+import { spokenLabel } from './spoken-label.mjs';
 
 /** Three+ radios in one group is a picker grid, not a pair of tabs. */
 const PICKER_GROUP = 3;
@@ -53,7 +56,7 @@ export function pickerCardLabels(probe) {
 // a form that collects an email is refused on a site we do not own, and that is
 // invisible from the label alone.
 const usable = (c, /** @type {import('./refusals.mjs').Policy} */ policy = []) => Boolean(
-  c && !c.disabled && c.selector && mayOperate(c, policy).ok,
+  c && operable(c) && c.selector && mayOperate(c, policy).ok,
 );
 
 /**
@@ -130,9 +133,19 @@ export function shortOption(option) {
   return tail.length > 52 ? `${tail.slice(0, 51).replace(/[\s._-]+$/, '')}…` : tail;
 }
 
+/**
+ * An option whose label carries the time it was made. "Hello from cofisample ·
+ * 1 run · 5:26:09 PM" is a different string on the next run, so a beat that
+ * names it can only ever fail: capture opened the Past sessions list and found
+ * no such option. Seconds or AM/PM, or "… ago" — a bare "1:30" is a duration
+ * and "16:9" a ratio, and both are real choices.
+ */
+const VOLATILE = /\b\d{1,2}:\d{2}:\d{2}\b|\b\d{1,2}:\d{2}\s?[AP]M\b|\bago\b|\bjust now\b/i;
+
 export function otherOptions(s) {
   return (s.options || [])
-    .filter((o) => o && o !== s.value && !PLACEHOLDER.test(String(o).trim()));
+    .filter((o) => o && o !== s.value && !PLACEHOLDER.test(String(o).trim())
+      && !VOLATILE.test(String(o)));
 }
 
 /** How many other options a single dropdown is worth filming. */
@@ -158,6 +171,44 @@ function pickSelects(list = [], /** @type {import('./refusals.mjs').Policy} */ p
   return out;
 }
 
+function pickSelectsFor(list = [], policy, graph) {
+  if (graph && !graph.models?.length) return [];
+  if (graph?.models?.length) {
+    const out = [];
+    for (const m of graph.models) {
+      const s = list.find((c) => usable(c, policy) && (c.text === m.field || c.label === m.field));
+      if (!s) continue;
+      const opts = (s.options || []).map((o) => (typeof o === 'string' ? o : o?.text));
+      if (!opts.includes(m.value)) continue;
+      out.push({ control: s, option: m.value });
+    }
+    return out;
+  }
+  return pickSelects(list, policy);
+}
+
+function portName(p) {
+  return p.node || p.text || p.selector;
+}
+
+function pairForWire(ports, wire) {
+  const u = (ports || []).filter((p) => p.selector && !p.disabled && !p.covered);
+  const from = u.find((p) => portName(p) === wire.from);
+  const to = u.find((p) => p !== from && portName(p) === wire.to);
+  return from && to ? { from, to } : null;
+}
+
+function connectPairs(ports, graph) {
+  // An explicit empty pick (the agent's ∅) must not invent a wire — that
+  // scored a connection against a lap that claimed to film nothing.
+  if (graph && !graph.wires?.length) return [];
+  if (graph?.wires?.length) {
+    return graph.wires.map((w) => pairForWire(ports, w)).filter(Boolean);
+  }
+  const one = pickConnection(ports);
+  return one ? [one] : [];
+}
+
 /**
  * Beats for everything this screen can be operated with.
  *
@@ -175,10 +226,11 @@ function pickSelects(list = [], /** @type {import('./refusals.mjs').Policy} */ p
  * @param {{checkboxes?: import('./descriptor.mjs').Descriptor[],
  *          radios?: import('./descriptor.mjs').Descriptor[],
  *          selects?: import('./descriptor.mjs').Descriptor[],
- *          ports?: import('./descriptor.mjs').Descriptor[]}} probe
+ *          ports?: import('./descriptor.mjs').Descriptor[],
+ *          buttons?: import('./descriptor.mjs').Descriptor[]}} probe
  *        a probed screen — whole descriptors, because the tick paths ask
  *        mayOperate the same question the press path does
- * @param {object} opts  `{ id, chapter, weight, seen, filmed, refuse, kind }` — `seen` is a Set of
+ * @param {object} opts  `{ id, chapter, weight, seen, filmed, refuse, kind, notes }` — `seen` is a Set of
  *        labels already filmed anywhere in the video, so a control sitting in a
  *        sidebar on every screen is demonstrated once rather than six times
  * @returns beats, possibly empty
@@ -251,7 +303,35 @@ export function controlBeats(probe = {}, opts = {}) {
     });
   }
 
-  for (const picked of pickSelects(fresh(probe.selects), policy)) {
+  for (const picked of pickSelectsFor(fresh(probe.selects), policy, opts.graph)) {
+    // A listbox inside a menu the explorer left open (core/plan-disclosure.mjs):
+    // capture finds the menu closed. Open it before EVERY pick — choosing an
+    // option closes it — or, with nothing to open it, say so and plan nothing.
+    const gate = openerFor(picked.control, probe.buttons || [], policy);
+    if (gate.refused) {
+      opts.notes?.push(gate.refused);
+      continue;
+    }
+    let from = needsArrival;
+    if (gate.opener) {
+      const id = `${n}-open-${step}`;
+      out.push({
+        id,
+        chapter,
+        caption: gate.opener.text || 'Open the menu.',
+        action: 'click',
+        selector: gate.opener.selector,
+        ...(gate.opener.text ? { text: gate.opener.text } : {}),
+        label: gate.opener.text || gate.opener.selector,
+        ensureExpanded: true,
+        hold: 1,
+        position: 'bottom',
+        narration: false,
+        weight: weightNow(),
+        ...needsArrival,
+      });
+      from = { needs: id };
+    }
     out.push({
       id: `${n}-select-${step}`,
       chapter,
@@ -263,7 +343,7 @@ export function controlBeats(probe = {}, opts = {}) {
       hold: 2.5,
       position: 'bottom',
       weight: weightNow(),
-      ...needsArrival,
+      ...from,
     });
   }
 
@@ -283,18 +363,22 @@ export function controlBeats(probe = {}, opts = {}) {
   // Keyed on the PAIR, not on "a connection was filmed": a different pair on a
   // later screen is a different thing to show and should still be planned. The
   // two ends are sorted so the same wire cannot come back the other way round.
-  const pair = pickConnection(probe.ports);
-  const wireKey = pair
-    ? `connect:${[pair.from.selector, pair.to.selector].sort().join('|')}`
-    : null;
-  if (pair && !seen.has(wireKey)) {
+  const pairs = connectPairs(probe.ports, opts.graph);
+  let connectN = 0;
+  for (const pair of pairs) {
+    const wireKey = `connect:${[pair.from.selector, pair.to.selector].sort().join('|')}`;
+    if (seen.has(wireKey)) continue;
     seen.add(wireKey);
+    const suffix = connectN === 0 ? '' : `-${connectN}`;
+    connectN += 1;
+    // An icon-only node is named by its position for identity; on screen that
+    // reads "node@312,140 → Model", so an unnamed end falls back to the verb.
+    const fromName = spokenLabel(pair.from.node, pair.from.selector);
+    const toName = spokenLabel(pair.to.node, pair.to.selector);
     out.push({
-      id: `${n}-connect`,
+      id: `${n}-connect${suffix}`,
       chapter,
-      caption: pair.from.node && pair.to.node
-        ? `${pair.from.node} → ${pair.to.node}`
-        : 'Wire it up.',
+      caption: fromName && toName ? `${fromName} → ${toName}` : 'Wire it up.',
       action: 'connect',
       from: pair.from.selector,
       to: pair.to.selector,

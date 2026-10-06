@@ -16,7 +16,7 @@
  */
 
 import { probePage } from './probe.mjs';
-import { signature } from './explore.mjs';
+import { signature, screenName } from './explore-screen.mjs';
 import { digestEvidence } from './evidence.mjs';
 import { chooseNext } from './navigate.mjs';
 import { optionControls, pickOption } from './explore-options.mjs';
@@ -24,7 +24,7 @@ import { collectorArgs, assertComplete } from './descriptor.mjs';
 
 /** Labels a model may choose from. Everything visible and clickable, named. */
 /* c8 ignore start — executes in the page, not under the test runner */
-export function collectControls({ attrs, readerSrc, visibleSrc } = {}) {
+export function collectControls({ attrs, readerSrc, visibleSrc, coveredSrc, deepQuerySrc } = {}) {
   // The FOURTH collector, and the one whose output the model gets to choose
   // from. It emitted `{ label, kind, tag }` — three keys — so on a site we do
   // not own every control the navigator proposed reached mayOperate as a bare
@@ -36,6 +36,14 @@ export function collectControls({ attrs, readerSrc, visibleSrc } = {}) {
   // lives in core/page-helpers.mjs. Eight copies of this had drifted into three
   // variants, two of them missing the aria-hidden guard entirely.
   const visible = new Function(`return (${visibleSrc})`)();
+  const covered = new Function(`return (${coveredSrc})`)();
+  // Rebuilt the same way; the definition lives in core/page-helpers.mjs.
+  // `document.querySelectorAll` stops at every shadow boundary, and a Bokeh
+  // or Panel app puts every widget behind one.
+  const deepQueryAll = new Function(`return (${deepQuerySrc})`)();
+  const q = (sel) => {
+    try { return deepQueryAll(document, sel); } catch { return []; }
+  };
 
   // Same reader as every other collector: a loop over the list it was handed,
   // naming no field. See core/descriptor.mjs.
@@ -56,7 +64,10 @@ export function collectControls({ attrs, readerSrc, visibleSrc } = {}) {
   const out = [];
   const seen = new Set();
   const add = (el, kind) => {
-    if (!visible(el) || el.disabled) return;
+    // `covered` asked here rather than reported, because this collector hands
+    // the model a menu to CHOOSE from: a control behind a modal proposed as a
+    // destination is a navigation that cannot happen.
+    if (!visible(el) || el.disabled || covered(el)) return;
     const label = clean(el.innerText || el.getAttribute('aria-label') || el.placeholder);
     if (!label || label.length > 60 || seen.has(label)) return;
     seen.add(label);
@@ -65,13 +76,13 @@ export function collectControls({ attrs, readerSrc, visibleSrc } = {}) {
     out.push({ label, kind, ...readControl(el, ATTRS, { text: label }) });
   };
 
-  for (const el of document.querySelectorAll('button, [role="button"]')) add(el, 'button');
-  for (const el of document.querySelectorAll('a[href]')) add(el, 'link');
-  for (const el of document.querySelectorAll('[role="tab"]')) add(el, 'tab');
-  for (const el of document.querySelectorAll('input[type="text"], input:not([type]), textarea')) {
+  for (const el of q('button, [role="button"]')) add(el, 'button');
+  for (const el of q('a[href]')) add(el, 'link');
+  for (const el of q('[role="tab"]')) add(el, 'tab');
+  for (const el of q('input[type="text"], input:not([type]), textarea')) {
     add(el, 'input');
   }
-  for (const el of document.querySelectorAll('select, [role="combobox"], [role="listbox"]')) {
+  for (const el of q('select, [role="combobox"], [role="listbox"]')) {
     add(el, 'select');
   }
   return out.slice(0, 30);
@@ -128,6 +139,9 @@ export async function walkWithLLM(page, opts = {}) {
   const seen = opts.seen || new Set();
   const screens = [];
   const skipped = [];
+  // Names already in use — the screens the pattern pass reached — so a screen
+  // found here under the same h1 is named for the control that reached it.
+  const names = new Set(opts.visited || []);
   // Seeded with whatever the pattern pass already pressed, so the model spends
   // its budget on what the patterns could NOT see.
   const tried = [...(opts.tried || [])];
@@ -194,8 +208,10 @@ export async function walkWithLLM(page, opts = {}) {
     }
     seen.add(sig);
 
+    const name = screenName(probe, { text: decision.control.label }, names);
+    names.add(name);
     screens.push({
-      name: probe.copy?.h1?.[0] || decision.control.label,
+      name,
       kind: 'llm',
       url: page.url(),
       selector: step.selector,

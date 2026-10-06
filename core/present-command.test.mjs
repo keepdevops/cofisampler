@@ -227,3 +227,78 @@ test('without a readable timeline the prompter is empty, and the take still runs
   assert.deepEqual(take.prompter, []);
   assert.equal(calls.present.length, 1);
 });
+
+
+/* ── a take that nothing composites is a performance thrown away ──────────── */
+
+/**
+ * `present` recorded four takes into one real profile's capture/ and none of
+ * them reached a video: scaffold ships the presenter block commented out, so
+ * `profile.presenter.enabled` is false, and presenterConfig in cli.mjs turns
+ * the layer on only for an explicit `--presenter FILE`. Writing the clip was
+ * the last thing that happened to it.
+ *
+ * So a take that lands writes the block, the way `revoice --save` writes a
+ * voice — and, like that one, only AFTER the take succeeds. See
+ * addPresenterTake in core/profile-edit.mjs for what it refuses.
+ */
+
+/** A profile directory with the stock, commented-out presenter block. */
+function stockProfile() {
+  const dir = mkdtempSync(join(tmpdir(), 'cofisample-present-profile-'));
+  mkdirSync(join(dir, 'capture'), { recursive: true });
+  mkdirSync(join(dir, 'work'), { recursive: true });
+  writeFileSync(join(dir, 'profile.mjs'),
+    "export default {\n  name: 'demo',\n"
+    + "  // presenter: { enabled: true, source: './capture/me.mp4' },\n};\n");
+  return dir;
+}
+
+test('a take that lands points the profile at itself', async () => {
+  const dir = stockProfile();
+  try {
+    await presentCommand({
+      profile: { dir, dist: join(dir, 'dist'), presenter: {} },
+      flags: {}, work: join(dir, 'work'), log: () => {},
+      deps: { runPresent: async (o) => { writeFileSync(o.out, 'take-bytes'); return { out: o.out }; } },
+    });
+    const written = readFileSync(join(dir, 'profile.mjs'), 'utf8');
+    assert.match(written, /presenter: \{ enabled: true/);
+    assert.match(written, /source: '\.\/capture\/presenter\.mp4'/,
+      'the path must be relative to the profile, not this machine');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('a take that never happened leaves the profile alone', async () => {
+  // The reason revoice --save writes only after the render succeeds: a profile
+  // pointing at a clip that is not there fails every later build.
+  const dir = stockProfile();
+  const before = readFileSync(join(dir, 'profile.mjs'), 'utf8');
+  try {
+    await assert.rejects(presentCommand({
+      profile: { dir, dist: join(dir, 'dist'), presenter: {} },
+      flags: {}, work: join(dir, 'work'), log: () => {},
+      deps: { runPresent: async () => { throw new Error('camera in use'); } },
+    }));
+    assert.equal(readFileSync(join(dir, 'profile.mjs'), 'utf8'), before);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('a profile that cannot be edited says so and keeps the take', async () => {
+  // Refusing is addPresenterTake's job; not losing the recording is this one's.
+  // A take is a person's performance — it must survive a failed edit.
+  const dir = stockProfile();
+  writeFileSync(join(dir, 'profile.mjs'),
+    "export default {\n  name: 'demo',\n  presenter: { enabled: false },\n};\n");
+  const said = [];
+  try {
+    await presentCommand({
+      profile: { dir, dist: join(dir, 'dist'), presenter: {} },
+      flags: {}, work: join(dir, 'work'), log: (m) => said.push(String(m)),
+      deps: { runPresent: async (o) => { writeFileSync(o.out, 'take-bytes'); return { out: o.out }; } },
+    });
+    assert.match(readFileSync(join(dir, 'capture', 'presenter.mp4'), 'utf8'), /take-bytes/);
+    assert.ok(said.some((m) => /already configures a presenter/.test(m)),
+      `the refusal must reach the operator — got: ${said.join(' | ')}`);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

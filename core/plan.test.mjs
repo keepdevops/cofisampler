@@ -194,6 +194,176 @@ test('agent work outranks ordinary work, which still outranks furniture', () => 
   assert.equal(best(['Save changes', 'Configure Agents']), 'Configure Agents');
 });
 
+test('a press that leaves the page is filmed after every other press on its screen', () => {
+  // Every press on a screen is anchored to ONE probe of it. The first press
+  // that follows a link throws that page away, and every later press then aims
+  // a selector at a document that is no longer loaded. A tour of Bootstrap
+  // pressed "Read the docs" and then failed on #home-tab and #profile-tab —
+  // two controls that exist, on the page the tour had just left.
+  //
+  // Ordering, not refusing: the link is still pressed, last, where it can only
+  // cost beats that have already been filmed.
+  const screens = [home({
+    buttons: [
+      { text: 'Read the docs', selector: 'a.btn', href: 'http://app.test/docs', disabled: false },
+      { text: 'Run analysis', selector: '#run', href: null, disabled: false },
+      { text: 'Export to CSV', selector: '#csv', href: null, disabled: false },
+    ],
+  })];
+  const clicks = planTour({ screens, name: 'app' }).beats
+    .filter((b) => b.action === 'click').map((b) => b.label);
+  assert.deepEqual(clicks.slice(-1), ['Read the docs']);
+  assert.ok(clicks.includes('Run analysis') && clicks.includes('Export to CSV'), clicks.join(', '));
+});
+
+test('a second link press is filmed from a page that is back on screen', () => {
+  // Deferring the leavers to the end of the block fixes the beats in FRONT of
+  // them and nothing else: the first link still navigates, and the second link
+  // press is then aimed at a document the browser has left. Bootstrap's
+  // Download page plans four of them in a row — three guaranteed failures.
+  //
+  // Every one is still pressed. What goes between them is a goto back to the
+  // screen, which is the same rule the tour already follows between screens,
+  // and it needs no guess about whether a given href actually navigated.
+  const screens = [{
+    ...home({
+      buttons: [
+        { text: 'Download source', selector: '#a', href: 'http://app.test/a.zip', disabled: false },
+        { text: 'Download examples', selector: '#b', href: 'http://app.test/b.zip', disabled: false },
+        { text: 'View in Marketplace', selector: '#c', href: 'http://vs.test/x', disabled: false },
+      ],
+    }),
+    url: 'http://app.test/download',
+  }];
+  const { beats } = planTour({ screens, name: 'app' });
+  const tail = beats.filter((b) => b.action === 'click' || b.action === 'goto')
+    .map((b) => `${b.action}:${b.label || b.url}`);
+  // No return before the FIRST one: the screen is already on camera. One after
+  // the LAST one, though — the next screen is often reached by pressing
+  // something ON this one, and that route step is planned from this page.
+  assert.deepEqual(tail, [
+    'click:Download source',
+    'goto:http://app.test/download',
+    'click:Download examples',
+    'goto:http://app.test/download',
+    'click:View in Marketplace',
+    'goto:http://app.test/download',
+  ]);
+
+  // And the chain, because fit drops by weight and these are the lightest beats
+  // in the cut: a press that needs a reload to be reachable must say so, or fit
+  // takes the reload and leaves the press to fail on the wrong page.
+  const byId = new Map(beats.map((b) => [b.id, b]));
+  const returns = beats.filter((b) => b.action === 'goto' && /-back-/.test(b.id));
+  assert.equal(returns.length, 3);
+  // Silent. These are plumbing — a 1.6s reload nobody asked for — and they
+  // inherit the screen's name as their caption, which the narrator then reads
+  // aloud: "Build fast, responsive sites with Bootstrap" is six words and ran
+  // 0.37s past its window even at 1.35x. The caption stays; it re-announces
+  // the screen for a reader, and costs no time.
+  for (const back of returns) assert.equal(back.narration, false, back.id);
+  for (const press of beats.filter((b) => b.action === 'click' && b.needs)) {
+    assert.ok(byId.has(press.needs), `${press.id} needs a beat that is not in the cut`);
+  }
+  const afterReturn = beats.filter((b) => b.action === 'click')
+    .filter((b) => byId.get(b.needs)?.action === 'goto');
+  assert.equal(afterReturn.length, 2, 'each press after a return is anchored to it');
+});
+
+test('an in-page link is not treated as leaving', () => {
+  // `#section` and javascript: go nowhere. Reordering on those would shuffle a
+  // screen's presses for no reason, and the order they are in is the ranking.
+  const screens = [home({
+    buttons: [
+      { text: 'Run analysis', selector: '#run', href: '#results', disabled: false },
+      { text: 'Export to CSV', selector: '#csv', href: null, disabled: false },
+    ],
+  })];
+  const clicks = planTour({ screens, name: 'app' }).beats
+    .filter((b) => b.action === 'click').map((b) => b.label);
+  assert.deepEqual(clicks, ['Run analysis', 'Export to CSV']);
+});
+
+test('a second press on a screen is filmed from a page that is back on screen', () => {
+  // The href rule above catches a link. It cannot catch a <button> that
+  // navigates by script, which has no href to read — and a tour of Devin
+  // planned three of them on one screen: "Continue with GitHub" left for an
+  // OAuth page, and the two behind it failed with "nothing matches
+  // button.relative" — controls that exist, on the page just abandoned.
+  //
+  // Guessing which buttons navigate is what the href rule already refuses to
+  // do. The invariant is the same either way: a press is anchored to a probe of
+  // ONE screen, and arrival guarantees that screen is up for the FIRST press
+  // only. Everything after it needs a return.
+  const screens = [{
+    ...home({
+      buttons: [
+        { text: 'Continue with GitHub', selector: 'button.a', disabled: false },
+        { text: 'Continue with Windsurf', selector: 'button.b', disabled: false },
+        { text: 'Continue with Google', selector: 'button.c', disabled: false },
+      ],
+    }),
+    url: 'http://app.test/welcome',
+  }];
+  const { beats } = planTour({ screens, name: 'app' });
+  const tail = beats.filter((b) => b.action === 'click' || b.action === 'goto')
+    .map((b) => `${b.action}:${b.label || b.url}`);
+  // Between, not after: a lone press on a screen is the common case and has
+  // never been seen to strand a block, so it does not pay 1.6s for a reload.
+  // A link still gets its trailing return — that rule is not weakened here.
+  assert.deepEqual(tail, [
+    'click:Continue with GitHub',
+    'goto:http://app.test/welcome',
+    'click:Continue with Windsurf',
+    'goto:http://app.test/welcome',
+    'click:Continue with Google',
+  ]);
+  const byId = new Map(beats.map((b) => [b.id, b]));
+  const returns = beats.filter((b) => b.action === 'goto' && /-back-/.test(b.id));
+  assert.equal(returns.length, 2);
+  for (const back of returns) assert.equal(back.narration, false, back.id);
+  // fit drops by weight, and a press that needs a reload to be reachable must
+  // say so or fit takes the reload and leaves the press to fail.
+  const afterReturn = beats.filter((b) => b.action === 'click')
+    .filter((b) => byId.get(b.needs)?.action === 'goto');
+  assert.equal(afterReturn.length, 2, 'each press after a return is anchored to it');
+});
+
+test('a screen with no URL of its own presses once and says what that costs', () => {
+  // Reached by pressing through a flow, so there is nothing to reload. Same
+  // answer the link path gives: press the first, and name the rest in the notes
+  // rather than filming a beat that can only fail.
+  const screens = [{
+    ...home({
+      buttons: [
+        { text: 'Continue with GitHub', selector: 'button.a', disabled: false },
+        { text: 'Continue with Windsurf', selector: 'button.b', disabled: false },
+      ],
+    }),
+    url: null,
+  }];
+  const { beats, notes } = planTour({ screens, name: 'app' });
+  const clicks = beats.filter((b) => b.action === 'click').map((b) => b.label);
+  assert.deepEqual(clicks, ['Continue with GitHub']);
+  assert.ok(notes.some((n) => /Continue with Windsurf/.test(n) && /no URL of its own/.test(n)),
+    notes.join('\n'));
+});
+
+test('a form arc is never interrupted by a return', () => {
+  // open → type → save is one arc across three beats, and a reload between them
+  // throws away the state the arc exists to show. The rule is about presses
+  // anchored to the same probe, not about every press.
+  const screens = [home({
+    buttons: [
+      { text: 'Edit invoice', selector: '#edit', disabled: false },
+      { text: 'Save', selector: '#save', disabled: false },
+    ],
+    inputs: [{ selector: '#title', type: 'text', label: 'Title' }],
+  })];
+  const { beats } = planTour({ screens, name: 'app' });
+  assert.equal(beats.filter((b) => /-back-/.test(b.id)).length, 0);
+});
+
 test('the ranking is a boost, never a refusal', () => {
   // Nothing here may narrow what cofisample presses: a screen whose only button is
   // ordinary still gets pressed.
@@ -909,4 +1079,44 @@ test('the planner rules on the CONTROL, not just its label', () => {
 test('a refused control is reported, never silently missing', () => {
   const { notes } = planTour({ screens: [listings()], name: 'x', kind: 'third-party' });
   assert.match(notes.join('\n'), /Contact agent/);
+});
+
+// ── one typing beat per video, whichever planner emits it ──────────────────
+//
+// Two paths type: screenBeats (a plain screen's input) and plan.mjs's press
+// block (after a form opener). The "already typed" flag used to live on two
+// different objects — `state` in one, the caller's `opts` in the other — so
+// neither path saw the other's beat and a tour typed twice.
+
+const plainWithSearch = () => ({
+  ...screen('Search'),
+  probe: { ...screen('Search').probe, buttons: [],
+    inputs: [{ selector: '#q', tag: 'input', disabled: false }] },
+});
+const formWithEdit = () => ({
+  ...screen('Cards'),
+  probe: { ...screen('Cards').probe,
+    buttons: [
+      { text: 'Edit', selector: '#edit', disabled: false },
+      { text: 'Save changes', selector: '#save', disabled: false },
+    ],
+    inputs: [{ selector: 'textarea.desc', tag: 'textarea', disabled: false, text: '' }] },
+});
+
+test('a plain screen typed first means the later form is not typed into again', () => {
+  const { beats } = planTour({ screens: [home({ buttons: [] }), plainWithSearch(), formWithEdit()], name: 'x' });
+  const types = beats.filter((b) => b.action === 'type').map((b) => b.selector);
+  assert.deepEqual(types, ['#q'], `got ${types.join(', ')}`);
+});
+
+test('a form typed first means a later plain screen is not typed into again', () => {
+  const { beats } = planTour({ screens: [home({ buttons: [] }), formWithEdit(), plainWithSearch()], name: 'x' });
+  const types = beats.filter((b) => b.action === 'type').map((b) => b.selector);
+  assert.deepEqual(types, ['textarea.desc'], `got ${types.join(', ')}`);
+});
+
+test('planning does not write into the options it was given', () => {
+  const opts = { screens: [home({ buttons: [] }), formWithEdit()], name: 'x' };
+  planTour(opts);
+  assert.equal('typedOn' in opts, false);
 });

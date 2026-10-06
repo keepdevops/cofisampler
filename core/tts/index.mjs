@@ -78,3 +78,39 @@ export function resolveProvider(requested, config = {}) {
 export function defaultVoice(provider) {
   return provider.DEFAULT_VOICE || null;
 }
+
+/**
+ * What a provider can be asked to speak as, or [] when it cannot say.
+ *
+ * Optional on the provider contract on purpose: an engine driven by a
+ * configured command template genuinely does not know its own roster, and an
+ * empty list means "name one yourself", never "this engine has no voices".
+ */
+export function voicesFor(provider, config = {}) {
+  if (typeof provider?.voices !== 'function') return [];
+  try {
+    return provider.voices(config) || [];
+  } catch (err) {
+    // Listing is a convenience; a provider that cannot enumerate must not stop
+    // a run that would have synthesised perfectly well.
+    console.error(`tts: could not list ${provider.name} voices — ${err.message}`);
+    return [];
+  }
+}
+
+/**
+ * Every provider with its availability, default voice and roster — one call, so
+ * a UI offering a choice does not have to know the provider list exists.
+ */
+export function voiceReport(config = {}) {
+  return PROVIDERS.map((p) => {
+    const usable = p.available(config);
+    return {
+      name: p.name,
+      available: usable,
+      reason: usable ? null : p.unavailableReason(config),
+      defaultVoice: p.DEFAULT_VOICE || null,
+      voices: usable ? voicesFor(p, config) : [],
+    };
+  });
+}

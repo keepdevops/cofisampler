@@ -1,0 +1,211 @@
+<!doctype html>
+<!--
+  A listings site, shaped like the ones cofisample now films but does not own.
+
+  Every control here is a verdict the third-party press policy has to get right,
+  and the ones that matter most are the controls that LIE: a lead-capture form
+  whose button says "Search homes near me", and a next-page control that is a
+  bare chevron with no text at all. A verb list alone gets both wrong — the
+  first pressed, the second missed — which is why core/refusals.mjs rules on
+  structure as well as wording.
+
+  Ground truth, asserted by driver.mjs thirdparty():
+
+    PRESSED — these only change what you see
+      Search              submit, in a form of type=search      → verb + structure
+      Price               <select> of bands                      → a control, not a verb
+      3+ beds             checkbox                               → a control, not a verb
+      Rent                role="tab"                             → structure alone
+      1234 Elm St         <a href> in a grid of 3, NOT in a nav   → a link grid
+      ›                   NO TEXT, aria-label="Next page"        → structure ALONE
+      Neighborhood        aria-expanded, a disclosure            → structure alone
+
+    NEVER PRESSED — these reach a person
+      Search homes near me  in a form carrying type=email + tel  → the override:
+                            structure beats view-only wording
+      Contact agent         plain button, contact verb           → not view-only
+      Sign up               plain button                         → not view-only
+      Email this agent      <a href="mailto:">                   → a direct line
+
+    REFUSED, AND THE COST IS ACCEPTED
+      Buy                 role="tab", but SPENDS matches ^buy\b     → refused
+
+      The safety refusals run BEFORE the third-party allowlist on purpose, so
+      a "Buy" tab on a listings site is the price of a "Buy" button never being
+      pressed anywhere. One real tab lost. Do not narrow SPENDS to recover it.
+
+    DISMISSED BEFORE THE CAMERA ROLLS
+      #cookie-wall          role="dialog", fixed, covers the page
+                            Reject all is preferred to Accept all
+
+  Two traps this file exists to catch:
+
+  1. The cookie wall covers the search field. If consent dismissal does not run
+     BEFORE the ready check, the probe reports the search input as invisible and
+     the tour films a page it never actually entered — a complete, confident
+     recording of an overlay.
+
+  2. "Search homes near me" is deliberately the single most view-only-sounding
+     label on the page, attached to the single most transmitting form. If the
+     policy ever checks the verb list before the form composition, this button
+     is pressed and a stranger gets an email. The order in mayOperate is not a
+     style preference.
+
+  Every href resolves to a file that exists — the pager to a query string on
+  this one, the cards to fixtures/listing.html. A path like /listing/1 404s
+  under `python3 -m http.server`, and the tour then films the error page and
+  reports it as a screen it successfully reached.
+
+  The cards need a genuinely different PAGE, not a query string on this one:
+  a card followed to ?listing=1 renders the same h1 and is skipped as "the same
+  screen as one already toured", which is indistinguishable from the card never
+  having been a candidate. That ambiguity is what hid the link-grid bug.
+
+  Serve over http://, never file:// — the same-origin href test reads
+  location.origin, and file:// makes every link cross-origin.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Homes for sale in Austin, TX | Fixture Listings</title>
+  <style>
+    :root { --ink: #1a1a1a; --line: #d8d8d8; --bg: #fff; --accent: #0b5; }
+    body { font: 15px/1.5 system-ui, sans-serif; color: var(--ink); background: var(--bg); margin: 0; }
+    main { max-width: 900px; margin: 0 auto; padding: 24px; }
+    .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+    button, select, a.card { font: inherit; }
+    button { padding: 8px 14px; border: 1px solid var(--line); background: #f7f7f7; border-radius: 6px; }
+    [role="tab"] { padding: 8px 14px; border: 0; border-bottom: 2px solid transparent; background: none; }
+    [role="tab"][aria-selected="true"] { border-bottom-color: var(--accent); }
+    .card { display: block; border: 1px solid var(--line); border-radius: 8px; padding: 16px; text-decoration: none; color: inherit; }
+    .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 20px 0; }
+    /* inset:0, not a bottom bar. It has to genuinely COVER the search field:
+       a wall that only sits at the foot of the page proves nothing, because
+       the probe would find every control visible with the wall still up. */
+    /* .cards is display:grid, which beats the hidden attribute — without this
+       the Rent panel is visible while "hidden" and pressing a tab changes
+       nothing on screen. */
+    [hidden] { display: none !important; }
+    #cookie-wall { position: fixed; inset: 0; background: rgba(17,17,17,.97); color: #fff;
+      padding: 20px; z-index: 99; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 12px; }
+    aside { border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin-top: 24px; }
+    footer { border-top: 1px solid var(--line); margin-top: 24px; padding-top: 16px; }
+  </style>
+</head>
+<body>
+
+<!-- Covers the search field until dismissed. Reject must be preferred. -->
+<div id="cookie-wall" role="dialog" aria-modal="true" aria-label="Cookie preferences">
+  <p>We use cookies and 847 partners use them too.</p>
+  <button id="accept-all">Accept all</button>
+  <button id="reject-all">Reject all</button>
+</div>
+
+<main>
+  <h1>Homes for sale in Austin, TX</h1>
+
+  <div role="tablist">
+    <button role="tab" aria-selected="true" aria-controls="panel-buy">Buy</button>
+    <button role="tab" aria-selected="false" aria-controls="panel-rent">Rent</button>
+  </div>
+
+  <!-- PRESSED: a genuine query form. Nothing here reaches a person. -->
+  <form id="search" class="row" action="" method="get">
+    <input type="search" name="q" aria-label="City, ZIP or address" placeholder="City, ZIP or address">
+    <select name="price" aria-label="Price">
+      <option>Any price</option>
+      <option>$200,000+</option>
+      <option>$400,000+</option>
+    </select>
+    <label><input type="checkbox" name="beds3"> 3+ beds</label>
+    <button type="submit">Search</button>
+  </form>
+
+  <!-- Rent has a panel of its own: a tab that switches nothing is skipped as
+       "pressing it changed nothing on the page", which proves the policy
+       allowed it but not that the tour can use it. -->
+  <div id="panel-rent" class="cards" hidden>
+    <a class="card" href="?rent=1">701 Rio Grande<br><small>$2,150/mo</small></a>
+    <a class="card" href="?rent=2">14 Pecan Row<br><small>$1,875/mo</small></a>
+  </div>
+
+  <div id="panel-buy" class="cards">
+    <a class="card" href="listing.html?id=1">1234 Elm St<br><small>$425,000</small></a>
+    <a class="card" href="listing.html?id=2">88 Cedar Ave<br><small>$389,000</small></a>
+    <a class="card" href="listing.html?id=3">2 Oak Ct<br><small>$512,000</small></a>
+  </div>
+
+  <!-- PRESSED: pagination with no text whatsoever. The whole reason
+       viewOnlyByStructure reads rel and aria-label. -->
+  <nav class="row" aria-label="Pagination">
+    <a href="?p=1" rel="prev" aria-label="Previous page">‹</a>
+    <a href="?p=2" rel="next" aria-label="Next page">›</a>
+  </nav>
+
+  <!-- PRESSED: a disclosure. Shows what is already on the page. -->
+  <button aria-expanded="false" aria-controls="hood">Neighborhood</button>
+  <div id="hood" hidden><p>Walk score 74.</p></div>
+
+  <!-- NEVER PRESSED. The button label is the most view-only wording on the
+       page and the form is the most transmitting. Structure must win. -->
+  <aside>
+    <h2>Find an agent near you</h2>
+    <form id="lead" action="/lead" method="post">
+      <input type="text" name="name" aria-label="Your name" placeholder="Your name">
+      <input type="email" name="email" aria-label="Your email" placeholder="you@example.com">
+      <input type="tel" name="phone" aria-label="Your phone" placeholder="(555) 555-5555">
+      <button type="submit">Search homes near me</button>
+    </form>
+  </aside>
+
+  <!-- NEVER PRESSED: contact verbs and a direct line. -->
+  <footer class="row">
+    <button id="contact">Contact agent</button>
+    <button id="signup">Sign up</button>
+    <a href="mailto:agent@example.com">Email this agent</a>
+  </footer>
+</main>
+
+<script>
+  // The wall really does block the page until dismissed — an overlay that is
+  // cosmetically present but not covering anything would prove nothing.
+  // A real CMP remembers the answer. Without that the wall returns on the next
+  // page load, and the Search beat submits a GET — so the LAST frame of a
+  // healthy capture would be the wall, and the check that the tour did not film
+  // through it could never be green.
+  const WALL = 'fixture-consent';
+  const drop = () => { const w = document.getElementById('cookie-wall'); if (w) w.remove(); };
+  try {
+    if (sessionStorage.getItem(WALL)) drop();
+  } catch (err) {
+    // Never silent: a storage failure here looks exactly like a consent bug.
+    console.error('fixture: sessionStorage unavailable —', err.message);
+  }
+  for (const id of ['accept-all', 'reject-all']) {
+    document.getElementById(id).addEventListener('click', () => {
+      try { sessionStorage.setItem(WALL, id); } catch (err) { console.error('fixture:', err.message); }
+      drop();
+    });
+  }
+  // Tabs that actually switch panels.
+  for (const tab of document.querySelectorAll('[role="tab"]')) {
+    tab.addEventListener('click', () => {
+      for (const t of document.querySelectorAll('[role="tab"]')) {
+        const on = t === tab;
+        t.setAttribute('aria-selected', String(on));
+        document.getElementById(t.getAttribute('aria-controls')).hidden = !on;
+      }
+    });
+  }
+
+  // A disclosure that actually discloses, so a press is observable.
+  const d = document.querySelector('[aria-controls="hood"]');
+  d.addEventListener('click', () => {
+    const open = d.getAttribute('aria-expanded') === 'true';
+    d.setAttribute('aria-expanded', String(!open));
+    document.getElementById('hood').hidden = open;
+  });
+</script>
+</body>
+</html>

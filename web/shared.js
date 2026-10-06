@@ -25,6 +25,10 @@ export const state = {
   structuralDirty: false,
   probe: null,
   running: false,
+  // Role names from the open profile's narration.cast, set when the voice
+  // panel loads /api/voices. The beats panel's role picker reads this
+  // instead of fetching the roster a second time.
+  cast: [],
 };
 
 /**

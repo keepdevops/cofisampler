@@ -65,6 +65,7 @@ export const COMMON = {
 
   caption: str('burned into the picture — keep to 52 chars, most feeds autoplay muted'),
   narration: { type: 'string|boolean', note: 'spoken over the beat; false keeps it silent; absent falls back to the caption' },
+  voice: str('which cast role speaks this beat; absent is the profile voice — see narration.cast'),
   chapter: str('groups beats into a chapter in the player'),
 
   selector: sel('what the beat operates on'),
@@ -110,6 +111,7 @@ export const PACING = {
   settle: secs('pause after an action before the next (goto skips this)'),
   captionFade: secs('how long caption/ring layers fade in and out — overlay, no recapture'),
   typeDelay: num('ms between typed characters'),
+  maxHold: secs('longest fit may stretch a hold (default 3.5, at most 15) — longer holds give the narration more words'),
 };
 
 /** Fields specific to one action. Never redeclare a COMMON field here. */
@@ -126,8 +128,10 @@ export const ACTIONS = {
     expect: sel('confirm the click landed by waiting for this'),
     timeout: secs('how long to wait for `expect`'),
     enableTimeout: secs('how long to wait for a disabled control to enable'),
+    appearTimeout: secs('how long to wait for the control to render (default 5)'),
     glideMs: num('cursor travel time in milliseconds'),
     optional: bool('skip instead of failing when the control is not on this screen'),
+    ensureExpanded: bool('a menu opener: press only if aria-expanded is not already "true"'),
   },
   hover: {
     selector: { ...sel('what to hover'), required: true },
@@ -227,6 +231,10 @@ export const TIMELINE = {
   // Absent means "speak the caption"; false means "stay silent". An
   // unconditional copy writes `undefined` and loses the difference.
   narration: 'when-set',
+  // Absent means "the profile's own voice"; a string names a role in
+  // narration.cast. An unconditional copy would write `undefined` and make
+  // "no role" indistinguishable from a role that failed to resolve.
+  voice: 'when-set',
   // Absent means "the profile default"; false means "hide the pip for this
   // beat", which a full-frame title plate wants for its brand mark.
   presenter: 'when-set',

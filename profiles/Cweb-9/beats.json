@@ -1,0 +1,67 @@
+{
+  "$comment": "Scaffolded by cofisample init from https://commons.wikimedia.org/wiki/Main_Page. Edit captions and timings here.",
+  "video": {
+    "width": 1600,
+    "height": 900,
+    "fps": 30,
+    "theme": "dark",
+    "url": "https://commons.wikimedia.org/wiki/Main_Page",
+    "title": "Wikimedia Commons",
+    "tagline": "Wikimedia Commons — a walkthrough"
+  },
+  "pacing": {
+    "settle": 0.45,
+    "captionFade": 0.35,
+    "typeDelay": 45
+  },
+  "beats": [
+    {
+      "id": "01-open",
+      "chapter": "Wikimedia Commons",
+      "caption": "If you are browsing Commons for the first time, you…",
+      "action": "hold",
+      "selector": "main",
+      "hold": 3.5,
+      "position": "center",
+      "weight": 100,
+      "pinned": true,
+      "narration": "Wikimedia Commons."
+    },
+    {
+      "id": "10-see-0",
+      "chapter": "Wikimedia Commons",
+      "caption": "English",
+      "action": "hover",
+      "hold": 3.5,
+      "position": "bottom",
+      "weight": 50,
+      "selector": "header.vector-header",
+      "highlight": "header.vector-header"
+    },
+    {
+      "id": "10-ask-0",
+      "chapter": "Wikimedia Commons",
+      "caption": "Search Wikimedia Commons",
+      "action": "type",
+      "text": "Wikimedia Commons",
+      "submit": false,
+      "hold": 3,
+      "position": "top",
+      "weight": 49,
+      "selector": "#searchInput",
+      "narration": "Search Wikimedia Commons [ctrl-option-f]."
+    },
+    {
+      "id": "99-outro",
+      "chapter": "Wikimedia Commons",
+      "caption": "If you are browsing Commons for the first time, you…",
+      "action": "hold",
+      "selector": "main",
+      "hold": 3.5,
+      "position": "center",
+      "weight": 100,
+      "pinned": true,
+      "narration": false
+    }
+  ]
+}

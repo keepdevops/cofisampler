@@ -17,6 +17,7 @@
 
 import { $, el, api, say, state } from './shared.js';
 import { runStage } from './runner.js';
+import { foldInTake } from './present-fold.js';
 
 /** How the verdict levels colour, using the same classes as the status row. */
 const TONE = { ok: 'good', quiet: 'warn', hot: 'warn', unknown: 'warn', silent: 'bad' };
@@ -202,7 +203,16 @@ export function wirePresent() {
     // recorded past a muted microphone is silent, exits zero, and is not
     // discovered until it is played back.
     if (args['no-check']) say('  ⚠ recording without the pre-flight — the microphone is unproven.');
-    runStage('present', e.target, args);
+    // A take is not a video until something composites it. `present` writes the
+    // clip and points profile.mjs at it; overlay and render are what put it on
+    // screen — the third line of the order in core/present.mjs. Running only the
+    // first left four takes in one profile's capture/ and none in a video.
+    foldInTake(async (stage) => {
+      if (stage !== 'present') {
+        say(`▸ folding the take into the video — ${stage}`);
+      }
+      return runStage(stage, e.target, stage === 'present' ? args : undefined);
+    });
   };
   // A setting that was changed and then forgotten is a take recorded under it.
   // The summary carries the non-defaults so the panel says what it will do even

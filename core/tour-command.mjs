@@ -21,11 +21,14 @@
  * minutes, which narrate.mjs can only paper over by speeding every line up.
  */
 
+import { styleFor } from './script/tones.mjs';
 import { copyFileSync, existsSync, writeFileSync } from 'node:fs';
 import { exploreApp, DEFAULT_MAX_SCREENS } from './explore.mjs';
 import { DRIVER_NAMES, driverNamed } from './driver/index.mjs';
 import { planTour } from './plan.mjs';
+import { analysisMarkdown } from './analysis.mjs';
 import { recall, remember } from './learned-cycle.mjs';
+import { fromNavigation, rememberCapabilities } from './capability.mjs';
 import { rottenStrategies } from './learned-records.mjs';
 import { index as indexKnowledge } from './knowledge/retrieve.mjs';
 import { recordsFrom } from './knowledge/records.mjs';
@@ -73,6 +76,31 @@ export function walkKindFor(flags = {}) {
     throw new Error(`tour: unknown driver "${want}". One of: ${DRIVER_NAMES.join(', ')}`);
   }
   return chosen.kind;
+}
+
+/**
+ * What this tour's profile is called: --name, else the URL's host.
+ *
+ * --url is optional on purpose (a native app has none), so a bare
+ * `new URL(flags.url)` threw "Invalid URL" — naming neither the flag nor the
+ * command — for every native tour that forgot --name. Same guard `init` has.
+ */
+export function tourName(flags = {}) {
+  if (flags.name) return flags.name;
+  if (!flags.url) {
+    const kind = walkKindFor(flags);
+    if (kind === 'native') {
+      throw new Error(`tour: --name is required for the ${flags.driver} driver — it has no URL to take one from`);
+    }
+    throw new Error('tour: --url is required for the browser driver');
+  }
+  let host;
+  try {
+    host = new URL(flags.url).hostname;
+  } catch (err) {
+    throw new Error(`tour: --url "${flags.url}" is not a URL (${err.message})`, { cause: err });
+  }
+  return host.replace(/[^a-z0-9]+/gi, '-');
 }
 
 /**
@@ -141,6 +169,16 @@ async function walkApp(flags, { name, refuse, kind, log, learnedOpts }) {
     opts: learnedOpts,
     log,
   });
+  // What the walk found the app can do, beside what it learned about controls.
+  // Screen 0 is the front door: nothing was pressed to reach it.
+  const run = new Date().toISOString();
+  // Logged, not thrown, matching remember() above: a store that cannot take a
+  // record must not cost a tour that already walked the app.
+  try {
+    rememberCapabilities(name, (out.screens || []).slice(1).map((s) => fromNavigation(s, run)), learnedOpts || {});
+  } catch (err) {
+    log(`  ⚠ could not remember capabilities in the learned store: ${err.message}`);
+  }
   return out;
 }
 
@@ -165,6 +203,18 @@ async function walkNative(chosen, flags, { name, refuse, log }) {
   });
 }
 
+/**
+ * Whether the walk visits every picker sibling rather than the first.
+ *
+ * `--all-siblings` is set by `tour --films`. `--explore-all-cards` implies it:
+ * that flag alone made collectNav list every card, and the breadth walk then
+ * skipped all but one as "one picker card is enough" — a flag that asked for
+ * every card and filmed exactly one.
+ */
+export function walksAllSiblings(flags = {}) {
+  return !!flags['all-siblings'] || !!flags['explore-all-cards'];
+}
+
 /** The Chromium explorer. */
 function walkBrowser(flags, { refuse, kind, log, rotted, knowledge }) {
   const budget = walkBudget(flags);
@@ -184,12 +234,10 @@ function walkBrowser(flags, { refuse, kind, log, rotted, knowledge }) {
     // switch; --llm / --llm-url only name the engine when that switch is on.
     useLLM: !!flags['llm-explore'],
     deep: budget.deep,
-    // Off by default: the default walk already visits every card/option
-    // sibling, but stops short of following a payoff verb (Edit, Launch, ...)
-    // as if it were a destination — those are work ON a screen, pressed by the
-    // press planner, not corridors. This opts into following them too, for a
-    // full inventory of the app rather than one hero-video path through it.
+    // Off by default: collectNav reports one member per card grid, so a hero
+    // video shows the choice once rather than once per card. This lists them all.
     exploreAllCards: !!flags['explore-all-cards'],
+    allSiblings: walksAllSiblings(flags),
     // Go and read the app's own Help or Docs page for prose about the product.
     // Costs one page load before anything is filmed, so it is asked for.
     readHelp: !!flags['read-help'],
@@ -209,30 +257,29 @@ function reportFit(out, log) {
   for (const n of out.notes) log(`  · ${n}`);
 }
 
+/** --refuse, parsed once: the walk and the planner must see the same list. */
+export function parseRefuse(flags = {}) {
+  return flags.refuse
+    ? String(flags.refuse).split(',').map((x) => x.trim()).filter(Boolean) : [];
+}
+
 /**
- * Tour an application and scaffold a profile for the video.
+ * Walk the application once: the half of a tour that needs it running.
  *
- * @param opts { flags, log, scaffold } — scaffold is injected so cli.mjs owns
- *        the writing and this stays testable without a filesystem.
- * @returns { beats, notes, screens, seconds }
+ * @param opts { flags, log, learnedOpts }
+ * @returns { name, kind, refuse, screens, skipped, tail, lessons, help }
  */
-export async function tourCommand(opts = {}) {
+export async function walkTour(opts = {}) {
   const log = opts.log || ((m) => process.stdout.write(`${m}\n`));
   const flags = opts.flags || {};
-  const name = flags.name || new URL(flags.url).hostname.replace(/[^a-z0-9]+/gi, '-');
-  const target = parseTarget(flags.target);
-
-  const refuse = flags.refuse
-    ? String(flags.refuse).split(',').map((x) => x.trim()).filter(Boolean) : [];
-  // ONE policy, built once and threaded. --refuse used to be parsed twice here —
-  // once for the walk and again inside the planTour call below — so a change to
-  // one parse silently did not reach the other half of the tour.
+  const name = tourName(flags);
+  // ONE policy, built once and threaded — see parseRefuse.
+  const refuse = parseRefuse(flags);
   const kind = flags['third-party'] ? 'third-party' : 'own-app';
   if (kind === 'third-party') {
     log('  · third-party: pressing only what provably changes the view');
   }
-
-  log(`▸ touring "${name}" at ${flags.url}`);
+  log(`▸ touring "${name}" at ${flags.url || `the running ${flags.driver} app`}`);
   const budget = walkBudget(flags);
   if (flags.target) {
     log(`  · ${clock(parseTarget(flags.target))} → up to ${budget.maxScreens} screen(s)`
@@ -245,6 +292,22 @@ export async function tourCommand(opts = {}) {
     learnedOpts: opts.learnedOpts,
   });
   for (const s of skipped) log(`  · skipped ${s}`);
+  return { name, kind, refuse, screens, skipped, tail, lessons, help };
+}
+
+/**
+ * Plan, fit and write a video from a walk: the half of a tour that does not
+ * need the app running, so it can run many times over one walk.
+ *
+ * @param walk  what walkTour returns, or the same shape loaded from disk
+ * @param opts  { flags, log, learnedOpts }
+ */
+export async function cutTour(walk, opts = {}) {
+  const log = opts.log || ((m) => process.stdout.write(`${m}\n`));
+  const flags = opts.flags || {};
+  const { name, kind, refuse, screens, skipped, tail, lessons, help } = walk;
+  const style = styleFor({}, flags.tone);
+  const target = parseTarget(flags.target);
 
   const home0 = screens[0].digest || {};
   const productTitle = home0.brand
@@ -264,8 +327,14 @@ export async function tourCommand(opts = {}) {
     // pressed and watched do nothing was still chosen as the screen's press —
     // a beat that can only fail verification and film as a broken take.
     lessons: lessons || [],
+    graph: flags.graph || null,
   });
-  const pacing = { settle: 0.45, captionFade: 0.35, typeDelay: 45 };
+  const pacing = {
+    settle: 0.45, captionFade: 0.35, typeDelay: 45,
+    // Longer holds, more words a beat: what a sales pitch needs. fit refuses
+    // a value out of range (holdCeiling) rather than quietly clamping it.
+    ...(flags['max-hold'] !== undefined ? { maxHold: Number(flags['max-hold']) } : {}),
+  };
 
   let beats = planned.beats;
   const notes = [...planned.notes];
@@ -296,6 +365,8 @@ export async function tourCommand(opts = {}) {
   }
 
   // Dialogue LAST, and to the budgets the fit produced.
+  let dialogueLines = null;
+  let dialogueDigest = null;
   if (flags.writer) {
     try {
       const written = await composeScript({
@@ -308,10 +379,15 @@ export async function tourCommand(opts = {}) {
         budgets: budgets(beats, pacing),
         digests: Object.fromEntries(screens.map((s) => [s.name, s.digest])),
         appHelp: help?.text || null,
+        profileName: name,
+        style,
+        tone: flags.tone,
         log,
       });
       beats = written.beats;
       notes.push(...written.notes);
+      dialogueLines = written.dialogueLines || null;
+      dialogueDigest = written.digest || null;
     } catch (err) {
       const msg = String(err.message || err).split('\n')[0];
       log(`  · dialogue skipped — ${msg}`);
@@ -326,7 +402,46 @@ export async function tourCommand(opts = {}) {
   return {
     beats, notes, screens, pacing, name, title: productTitle, dropped,
     seconds: estimate(beats, pacing).seconds,
+    dialogueLines,
+    dialogueDigest,
+    // The written read of the site, from data the walk already collected and
+    // the planner discards. Returned rather than written here for the same
+    // reason the profile is: cli.mjs owns the filesystem, and this stays
+    // testable without one.
+    analysis: analysisMarkdown({
+      name, url: flags.url, screens, skipped, policy: { refuse, kind },
+      capabilities: Object.values(recall(name, opts.learnedOpts || {}, () => {}).store.capabilities || {}),
+    }),
   };
+}
+
+/**
+ * Tour an application and scaffold a profile for the video.
+ *
+ * @param opts { flags, log, learnedOpts }
+ * @returns what cutTour returns
+ */
+export async function tourCommand(opts = {}) {
+  const flags = opts.flags || {};
+  // Only `tour --films` reads these. Without it they would be silently ignored
+  // — and --from-map would walk the live app it was meant to replace.
+  if (flags['from-map'] || flags.aim) {
+    throw new Error('tour: --from-map and --aim only work with --films — add --films <list>');
+  }
+  // Everything that can be refused is refused BEFORE the walk, in the order it
+  // always was: a mistyped --tone, a tone with no model, a missing --url/--name,
+  // an unreadable --target — none of them should cost a two-minute walk.
+  styleFor({}, flags.tone);
+  // No writer means no dialogue at all, and heuristic writes the same lines
+  // under every tone — either way the pitch would vanish without a word.
+  if (flags.tone && (!flags.writer || flags.writer === 'heuristic')) {
+    throw new Error(`tour: --tone ${flags.tone} needs a model to write in it — add --writer cloud `
+      + '(with COFISAMPLE_LLM_URL / --llm-url, or an API key), or drop --tone');
+  }
+  tourName(flags);
+  parseTarget(flags.target);
+  const walk = await walkTour(opts);
+  return cutTour(walk, opts);
 }
 
 /**

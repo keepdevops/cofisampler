@@ -18,6 +18,9 @@ import { tourCommand } from './tour-command.mjs';
 import { agentCommand } from './agent-command.mjs';
 import { describe } from './agent-strategy.mjs';
 import { parseLlmUrl, parseLlmModel } from './llm/config.mjs';
+import { parseAppUrl } from './app-url.mjs';
+import { vetOption } from './server-run.mjs';
+import { checkProfileName } from './profile-name.mjs';
 
 /**
  * Every registered application, with what its video amounts to.
@@ -86,6 +89,17 @@ export async function appsRoute(req, url, ctx) {
   if (req.method === 'POST' && url.pathname === '/api/connect') {
     const body = await readBody(req);
     if (!body.url) throw new Error('url is required');
+    // Normalised once, here, because five things below read it — the probe,
+    // the driver spec, the scaffolded video.url, and the profile NAME, which
+    // is `new URL(...).hostname` and comes out empty for a scheme-less host.
+    body.url = parseAppUrl(body.url);
+    // Before the probe, because this is the one thing that can be wrong without
+    // the app being up — and because the name becomes the directory scaffolded
+    // below. A typed name used to go straight through, so `profiles/grok
+    // movies/` was created and only the first tour's recall() found out.
+    if (body.name !== undefined && body.name !== null && body.name !== '') {
+      checkProfileName(body.name, 'connect');
+    }
     const chosen = driverFromConnect(body);
     // A native app has no hostname worth naming a profile after — 127.0.0.1
     // became the title card "127-0-0-1" over a JSON dump. Look at it already
@@ -110,6 +124,17 @@ export async function appsRoute(req, url, ctx) {
       }
     }
 
+    // The narration voice the picker chose. Vetted against the same table
+    // /api/run uses — this one does not spawn, but the values are written into
+    // a profile.mjs the operator then runs, so a '-'-leading value must not
+    // survive here either. Refuses rather than dropping: a silently ignored
+    // choice ships a video in the wrong voice, which is what core/tts refuses
+    // to do everywhere else.
+    const narration = {
+      provider: body.provider ? vetOption('provider', body.provider) : null,
+      voice: body.voice ? vetOption('voice', body.voice) : null,
+    };
+
     // Two ways to connect. `tour` walks the whole application and can fit the
     // result to a length and write its dialogue; without it this stays the
     // original single-screen scaffold, which is still the right answer for a
@@ -123,14 +148,20 @@ export async function appsRoute(req, url, ctx) {
         ...(spec?.port ? { 'bridge-port': spec.port } : {}),
         target: body.target || undefined,
         writer: body.writer || undefined,
+        // Vetted like the voice above: refused, never dropped.
+        tone: body.tone ? vetOption('tone', body.tone) : undefined,
+        'max-hold': body.maxHold !== undefined && body.maxHold !== null && body.maxHold !== ''
+          ? vetOption('max-hold', body.maxHold) : undefined,
         'max-screens': body.maxScreens || undefined,
         'no-follow-buttons': !!body.noFollowButtons,
+        'explore-all-cards': !!body.exploreAllCards,
         deep: body.deep !== false,
         'no-press': !!body.noPress,
         refuse: body.refuse || undefined,
         path: body.path || undefined,
         'path-only': !!body.pathOnly,
         'llm-explore': !!body.llmExplore,
+        'llm-path': !!body.llmPath,
         'read-help': !!body.readHelp,
         llm: body.llm || (body.llmUrl ? 'compatible' : undefined),
         'llm-url': body.llmUrl ? parseLlmUrl(body.llmUrl) : undefined,
@@ -157,6 +188,7 @@ export async function appsRoute(req, url, ctx) {
         proposal: { beats: toured.beats, notes: toured.notes },
         force: !!body.force,
         driver: spec,
+        narration,
       });
       json(res, 200, {
         ...addApp(scaffolded.dir, name),
@@ -188,6 +220,7 @@ export async function appsRoute(req, url, ctx) {
     const driverName = chosen || driverFromConnect({ ...body, probe });
     const out = scaffoldProfile({
       dir, name, probe, force: !!body.force, driver: scaffoldDriver(driverName, body.url),
+      narration,
     });
     json(res, 200, { ...addApp(out.dir, name), notes: out.notes, beats: out.beats.length });
     return true;

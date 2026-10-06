@@ -42,6 +42,7 @@ case "$cmd" in
   degap|cut)         hc_degap   "$@" ;;
   overlay|captions)  hc_overlay "$@" ;;
   narrate|speak)     hc_narrate "$@" ;;
+  revoice)           hc_revoice "$@" ;;
   render|encode)     hc_render  "$@" ;;
   build|all)         hc_build   "$@" ;;
   loop)              hc_loop    "$@" ;;

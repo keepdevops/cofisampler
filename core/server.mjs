@@ -32,6 +32,7 @@ import { fileURLToPath } from 'node:url';
 import { appsRoute } from './server-apps.mjs';
 import { loadProfile } from './profile.mjs';
 import { probeTarget } from './driver/probe-target.mjs';
+import { parseAppUrl } from './app-url.mjs';
 import { replayAndProbe } from './probe.mjs';
 
 import { BACKUP_SUFFIX } from './script-command.mjs';
@@ -42,6 +43,7 @@ import { listenOnFreePort, alsoListenIpv6 } from './listen.mjs';
 import { discoverLlms } from './llm/discover.mjs';
 import { handleChat } from './llm/chat-route.mjs';
 import { helpPayload } from './help.mjs';
+import { voiceReport } from './tts/index.mjs';
 import { validateBeats } from './beats-validate.mjs';
 import { resolveActions } from '../actions/builtin.mjs';
 import { shedCut } from './shed.mjs';
@@ -113,6 +115,22 @@ async function startupFor(dir) {
   }
 }
 
+/**
+ * The narration block a profile gives its TTS providers, or {} when there is
+ * no profile — `local` reads its voices file from here, the rest ignore it.
+ * A bad or missing profile must not fail the voice list; it should just come
+ * back generic, the same way /api/devices never fails on a bad machine.
+ */
+async function narrationConfigFor(dir) {
+  if (!dir) return {};
+  try {
+    return (await loadProfile(profileDir(dir))).narration || {};
+  } catch (err) {
+    console.error(`voices: could not load profile ${dir} — ${err.message}`);
+    return {};
+  }
+}
+
 /** Serve a file with Range support — video seeking needs 206s. */
 function sendFile(req, res, file) {
   const size = statSync(file).size;
@@ -164,6 +182,20 @@ async function route(req, res, url) {
       console.error(`devices: ${err.message}`);
       return json(res, 200, { video: [], audio: [], error: err.message });
     }
+  }
+  if (req.method === 'GET' && url.pathname === '/api/voices') {
+    // voiceReport never throws and never invents: an engine that cannot
+    // enumerate answers [], which the picker reads as "type a name".
+    // The cast rides along because it is narration config too, and this is
+    // the endpoint that already has the profile's narration block open. It
+    // must NOT go on /api/beats: that route answers beats.json verbatim and
+    // PUTs it straight back, so an extra key there would be written into the
+    // user's script.
+    const narration = await narrationConfigFor(q.get('profile'));
+    return json(res, 200, {
+      providers: voiceReport(narration),
+      cast: Object.keys(narration?.cast || {}),
+    });
   }
   if (req.method === 'GET' && url.pathname === '/api/llm') {
     // Same shape as /api/devices: a property of the machine, never a 500.
@@ -226,8 +258,12 @@ async function route(req, res, url) {
     return json(res, 200, { ok: true, beats: spec.beats.length, backup, shed });
   }
   if (req.method === 'POST' && url.pathname === '/api/probe') {
-    const { url: target, width, height, settle, driver } = await readBody(req);
-    if (!target) throw new Error('url is required');
+    const { url: raw, width, height, settle, driver } = await readBody(req);
+    if (!raw) throw new Error('url is required');
+    // The same check `--url` gets. Connect's field arrives prefilled, so the
+    // shape that reaches here is a paste around http://localhost:3000, and
+    // Chromium's ERR_NAME_NOT_RESOLVED names neither half of it.
+    const target = parseAppUrl(raw);
     // `settle` arrives in seconds from the UI, same units as the --settle flag.
     let ms;
     if (settle != null && settle !== '') {

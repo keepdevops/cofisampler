@@ -12,7 +12,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { index, query, tokenise, MIN_SCORE } from './retrieve.mjs';
+import { index, query, queryPhrases, tokenise, MIN_SCORE } from './retrieve.mjs';
 
 const labels = (hits) => hits.map((h) => h.id);
 
@@ -127,6 +127,17 @@ test('kind narrows the search to one sort of record', () => {
   const hits = query(APP, 'home datasets run', { kind: 'screen' });
   assert.ok(hits.length > 0);
   assert.ok(hits.every((h) => h.kind === 'screen'));
+});
+
+test('kinds allowlists several record sorts', () => {
+  const i = index([
+    { id: 'p1', kind: 'phrase', text: 'Everything lives under Projects' },
+    { id: 'c1', kind: 'claim', text: 'Deploy starts a swarm' },
+    { id: 'ctrl', kind: 'control', text: 'Projects' },
+  ]);
+  const hits = query(i, 'projects', { kinds: ['phrase', 'claim'], k: 5 });
+  assert.ok(hits.every((h) => h.kind === 'phrase' || h.kind === 'claim'));
+  assert.equal(queryPhrases(i, 'projects')[0].kind, 'phrase');
 });
 
 test('results are ordered by score, highest first', () => {

@@ -1,0 +1,66 @@
+{
+  "$comment": "Scaffolded by cofisample init from https://www.rox.com/. Edit captions and timings here.",
+  "video": {
+    "width": 1600,
+    "height": 900,
+    "fps": 30,
+    "theme": "dark",
+    "url": "https://www.rox.com/",
+    "title": "Rox",
+    "tagline": "Rox — a walkthrough"
+  },
+  "pacing": {
+    "settle": 0.45,
+    "captionFade": 0.35,
+    "typeDelay": 45
+  },
+  "beats": [
+    {
+      "id": "01-open",
+      "chapter": "Rox",
+      "caption": "Revenue Agents for the Global 2000",
+      "action": "hold",
+      "selector": "body",
+      "hold": 3.5,
+      "position": "center",
+      "weight": 100,
+      "pinned": true,
+      "narration": "Rox automates revenue with AI."
+    },
+    {
+      "id": "10-see-0",
+      "chapter": "Revenue agents for the Global 2000",
+      "caption": "Everything, end to end.",
+      "action": "scroll",
+      "selector": "div.framer-8toMP",
+      "scrollSeconds": 3,
+      "hold": 3.5,
+      "position": "top",
+      "weight": 50,
+      "narration": "Rox handles pipeline generation, lead qualification, meeting booking, deal management, and account expansion."
+    },
+    {
+      "id": "20-to-1",
+      "chapter": "At Rox, we’re building the applied AI re",
+      "caption": "At Rox, we’re building the applied AI research and engineering stack for autonomous revenue",
+      "action": "goto",
+      "url": "https://www.rox.com/research",
+      "hold": 2.5,
+      "position": "bottom",
+      "weight": 46,
+      "narration": "Rox is dedicated to research and engineering for autonomous revenue."
+    },
+    {
+      "id": "99-outro",
+      "chapter": "Rox",
+      "caption": "Revenue Agents for the Global 2000",
+      "action": "hold",
+      "selector": "body",
+      "hold": 3.5,
+      "position": "center",
+      "weight": 100,
+      "pinned": true,
+      "narration": false
+    }
+  ]
+}

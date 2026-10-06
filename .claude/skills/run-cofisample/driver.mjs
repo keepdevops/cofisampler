@@ -33,7 +33,7 @@
  */
 
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, rmSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mayOperate } from '../../../core/refusals.mjs';
@@ -53,6 +53,7 @@ const TABS_PORT = 5172;      // fixtures/tabs.html — see nav() below
 const HELP_PORT = 5177;      // fixtures/help.html — see help() below
 const THIRDPARTY_PORT = 5178; // fixtures/thirdparty.html — see thirdparty() below
 const CSP_PORT = 5179;       // a header-sending server — see csp() below
+const FILMS_PORT = 5183;     // fixtures/origin — see films() below
 const PLAYER_PORT = 4173;
 const UI_PORT = 4180;
 
@@ -75,7 +76,56 @@ function hc(args, opts = {}) {
 function bg(cmd, args, name) {
   const p = spawn(cmd, args, { cwd: UNIT, stdio: 'ignore', detached: false });
   children.push({ p, name });
+  // Written down so a run that dies before stopAll() can be cleaned up by the
+  // NEXT run — precisely, by pid, rather than by pattern. See reapLeftovers().
+  remember(p.pid, [cmd, ...args].join(' '));
   return p;
+}
+
+/** Where this run notes the servers it started, for the next run to find. */
+const PIDFILE = join(OUT, 'driver-servers.json');
+
+function remember(pid, cmdline) {
+  if (!pid) return;
+  mkdirSync(OUT, { recursive: true });
+  let live = [];
+  try { live = JSON.parse(readFileSync(PIDFILE, 'utf8')); } catch { /* first one */ }
+  live.push({ pid, cmdline });
+  try {
+    writeFileSync(PIDFILE, JSON.stringify(live));
+  } catch (err) {
+    // Never fatal: the cost is a leftover server next run, not a broken run.
+    log(`  ⚠ could not record pid ${pid} (${err.message})`);
+  }
+}
+
+/**
+ * Stop servers a PREVIOUS driver run left behind.
+ *
+ * This used to be `pkill -f 'cli.mjs web'`, which matches every such process on
+ * the machine — so a `shoot` that only takes a screenshot tore down whatever
+ * web UI the person at the keyboard happened to be using, one it never started
+ * and could not see. It took three deaths and a reproduction to notice, because
+ * the failure lands in the browser as "the server closed the connection" and
+ * leaves nothing in any log: a killed process writes no stack.
+ *
+ * A pid is exact. The recorded command line guards against pid REUSE — the pid
+ * may since belong to something else entirely, and killing that would be the
+ * same bug with a smaller blast radius.
+ */
+function reapLeftovers() {
+  let live = [];
+  try { live = JSON.parse(readFileSync(PIDFILE, 'utf8')); } catch { return; }
+  for (const { pid, cmdline } of live) {
+    const now = spawnSync('ps', ['-p', String(pid), '-o', 'command='], { encoding: 'utf8' });
+    const running = (now.stdout || '').trim();
+    if (!running || running !== cmdline) continue;   // gone, or somebody else's now
+    try {
+      process.kill(pid, 'SIGTERM');
+      log(`  · stopped a server left by an earlier run (pid ${pid})`);
+    } catch { /* raced us to it */ }
+  }
+  try { rmSync(PIDFILE, { force: true }); } catch { /* nothing to remove */ }
 }
 
 /**
@@ -130,9 +180,10 @@ async function shoot(url, outFile, { width = 1440, height = 900, wait = 1500 } =
 
 function stopAll() {
   for (const { p } of children) { try { p.kill('SIGTERM'); } catch { /* gone */ } }
-  // The preview and web servers are cofisample's own; stop any that outlived us.
-  spawnSync('pkill', ['-f', 'player/serve.mjs'], { stdio: 'ignore' });
-  spawnSync('pkill', ['-f', 'cli.mjs web'], { stdio: 'ignore' });
+  // Only what THIS run started, which `children` already holds. Anything an
+  // earlier run left is reaped at startup, by pid — never by pattern, and never
+  // a process this driver did not spawn. See reapLeftovers().
+  try { rmSync(PIDFILE, { force: true }); } catch { /* nothing to remove */ }
   // `tour` registers what it scaffolds, so the controls run would otherwise
   // leave a fixture profile in the user's app picker after every smoke.
   // Every profile any command here scaffolds. Add to this when you add a
@@ -445,6 +496,25 @@ async function help() {
     ? ok('help: a field quotes the hint beside it')
     : bad(`help: the search field should quote its <small>, got ${JSON.stringify(textFor('Search jobs…'))}`);
 
+  // A card that describes itself INSIDE its own button. Eight of these were on
+  // screen in a real app, carrying the best product copy it had, and every one
+  // was dropped: the sentence is a child, and nearbyHint reads siblings only.
+  /^Classifies each request/.test(textFor('Router') || '')
+    ? ok('help: a card quotes the description inside its own button')
+    : bad(`help: Router should quote its inner description, got ${JSON.stringify(textFor('Router'))}`);
+
+  // The label of a multi-line control is its FIRST LINE, the way probe.mjs and
+  // explore-nav.mjs already name a card. Without that, the label is the name
+  // and the description run together, and describes() then sees a repeat.
+  help_.some((h) => h.label === 'Router')
+    ? ok('help: a card is labelled by its name, not by its whole innerText')
+    : bad(`help: no entry labelled "Router" — got ${JSON.stringify(help_.map((h) => h.label))}`);
+
+  // Rejected: the sentence inside is the name again with a particle.
+  textFor('Archive all') == null
+    ? ok('help: a card whose inner sentence repeats its name is refused')
+    : bad(`help: "Archive all" took ${JSON.stringify(textFor('Archive all'))} as a description`);
+
   const sections = found.copy?.sections || [];
   const schedules = sections.find((s) => s.heading === 'Schedules');
   schedules && /^Cron, or an event/.test(schedules.text)
@@ -453,6 +523,18 @@ async function help() {
 
   // A heading followed by another heading has no blurb, and must not borrow the
   // next section's — that reads as fluent, plausible and about the wrong thing.
+  // An h1 with a sub-paragraph is THE hero pattern, and sections queried
+  // h2/h3 only — so a screen whose single heading is an h1 contributed nothing.
+  const console_ = sections.find((s) => s.heading === 'Console');
+  console_ && /^Every job you run/.test(console_.text)
+    ? ok('help: an h1 takes the paragraph under it')
+    : bad(`help: the h1 should carry its blurb, got ${JSON.stringify(console_)}`);
+
+  // 35 characters. The old floor was 40, which a real tagline missed by one.
+  found.copy?.lede === 'Every job you run, on one schedule.'
+    ? ok('help: a short sentence still reads as the page lede')
+    : bad(`help: lede should be the h1 blurb, got ${JSON.stringify(found.copy?.lede)}`);
+
   sections.some((s) => s.heading === 'Bare')
     ? bad('help: "Bare" has no paragraph and was given one anyway')
     : ok('help: a heading with no paragraph borrows nobody else\'s');
@@ -817,7 +899,86 @@ async function ui() {
 
 // ── main ─────────────────────────────────────────────────────────────────────
 
+/**
+ * One walk, every film, every film captured.
+ *
+ * `tour --films all` on fixtures/origin: a link, then clicks, then a tab two
+ * screens deep — the shape that broke replay before. Each film is captured for
+ * real; a film whose beats cannot be filmed is a red line here, not a broken
+ * video someone finds later. Then the saved walk is re-cut with --aim, which
+ * needs no browser for the cut itself.
+ */
+async function films() {
+  const url = `http://localhost:${FILMS_PORT}/origin/index.html`;
+  if (!await waitFor(url, 1)) {
+    bg('python3', ['-m', 'http.server', String(FILMS_PORT),
+      '--directory', join(SKILL_DIR, 'fixtures')], 'films-fixture');
+    if (!await waitFor(url)) { bad(`films fixture never answered on :${FILMS_PORT}`); return false; }
+  }
+  ok(`films fixture on :${FILMS_PORT}`);
+
+  const base = join(OUT, 'films');
+  rmSync(base, { recursive: true, force: true });
+  const made = hc(['tour', '--url', url, '--name', 'hc-films', '--dir', base,
+    '--films', 'all', '--writer', 'heuristic']);
+  if (made.code !== 0) { bad(`tour --films: ${made.out.trim().split('\n').pop()}`); return false; }
+
+  const mapPath = join(base, 'hc-films.map.json');
+  existsSync(mapPath) ? ok('the walk was saved') : bad(`no saved walk at ${mapPath}`);
+
+  for (const film of ['hero', 'walkthrough', 'pitch', 'social', 'spotlight', 'howto']) {
+    const dir = join(base, `hc-films-${film}`);
+    if (!existsSync(join(dir, 'beats.json'))) { bad(`${film}: no profile written`); continue; }
+    const cap = hc(['capture', '--profile', dir]);
+    let failures = [];
+    try {
+      failures = JSON.parse(readFileSync(join(dir, 'work', 'timeline.json'), 'utf8')).failures || [];
+    } catch (err) { failures = [`no timeline (${err.message})`]; }
+    cap.code === 0 && failures.length === 0
+      ? ok(`${film}: captured, no failed beats`)
+      : bad(`${film}: capture exit ${cap.code}, ${failures.length} failed — ${JSON.stringify(failures[0]).slice(0, 160)}`);
+  }
+
+  const recut = hc(['tour', '--from-map', mapPath, '--name', 'hc-films', '--dir', base,
+    '--films', 'spotlight', '--aim', 'History', '--force', '--writer', 'heuristic']);
+  recut.code === 0 && existsSync(join(base, 'hc-films-spotlight', 'beats.json.bak'))
+    ? ok('--from-map --aim re-cut spotlight, previous beats kept as .bak')
+    : bad(`re-cut: ${recut.out.trim().split('\n').pop()}`);
+  return failed === 0;
+}
+
+/**
+ * Films that improve lap by lap — two laps, the heuristic writer, the origin
+ * fixture. Lap 2 must not walk again, and every film must end finished,
+ * plateaued (out of laps) or skipped by name — never blocked.
+ */
+async function agentFilms() {
+  const url = `http://localhost:${FILMS_PORT}/origin/index.html`;
+  if (!await waitFor(url, 1)) {
+    bg('python3', ['-m', 'http.server', String(FILMS_PORT), '--directory', join(SKILL_DIR, 'fixtures')], 'films-fixture');
+    if (!await waitFor(url)) { bad(`films fixture never answered on :${FILMS_PORT}`); return false; }
+  }
+  const base = join(OUT, 'agent-films');
+  rmSync(base, { recursive: true, force: true });
+  const run = hc(['agent', '--url', url, '--name', 'hc-af', '--dir', base, '--films', 'hero,howto',
+    '--laps', '2', '--team', 'writer=heuristic', '--narrations', '4']);
+  const walks = (run.out.match(/▸ touring "hc-af"/g) || []).length;
+  walks === 1 ? ok('walked once across two laps') : bad(`walked ${walks} times`);
+  const report = join(base, 'hc-af.agent.md');
+  existsSync(report) ? ok('run report written') : bad(`no report at ${report}`);
+  const text = existsSync(report) ? readFileSync(report, 'utf8') : '';
+  /\| (hero|howto) \| blocked/.test(text) ? bad('a film ended blocked') : ok('no film blocked');
+  existsSync(join(base, 'hc-af-hero', 'scripts.md')) ? ok('hero scripts.md written') : bad('no hero scripts.md');
+  run.code === 0 ? ok('exit 0') : bad(`exit ${run.code}: ${run.out.trim().split('\n').pop()}`);
+  return failed === 0;
+}
+
 const [cmd = 'smoke', ...rest] = process.argv.slice(2);
+
+// A previous run that was killed before its `finally` may have left a server
+// holding a port this one needs. Reaped by recorded pid, so nothing outside
+// this driver is ever touched.
+reapLeftovers();
 
 try {
   switch (cmd) {
@@ -829,12 +990,15 @@ try {
       await help();
       await thirdparty();
       await csp();
+      await films();
       break;
     case 'controls': await controls(); break;
     case 'nav': await nav(); break;
     case 'help': await help(); break;
     case 'thirdparty': await thirdparty(); break;
     case 'csp': await csp(); break;
+    case 'films': await films(); break;
+    case 'agent-films': await agentFilms(); break;
     case 'serve-demo':
       await serveDemo();
       log('  (leave this running; ctrl-c to stop)');

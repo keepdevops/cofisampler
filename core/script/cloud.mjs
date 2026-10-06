@@ -64,7 +64,7 @@ const SCHEMA = {
   additionalProperties: false,
 };
 
-const SYSTEM = `You write the script for a short product video of a real web application.
+export const SYSTEM = `You write the script for a short product video of a real web application.
 
 You are given EVIDENCE — text actually observed on the page — and a PLAN of beats
 already recorded in order. Write one line per beat, in the plan's order.
@@ -105,10 +105,26 @@ Rules, in order of importance:
    "scroll" beat is a survey; a "hold" beat is a title card.
 4. The first beat introduces the product. The last is a closing card — give it
    a short caption and narration "" so the video ends on the picture.
-5. No second person plural marketing voice, no "unleash", "seamless",
-   "revolutionize", "game-changing", "empower". Write plainly.
+5. Never "unleash", "seamless", "revolutionize", "game-changing", "empower".
+   Write plainly — unless a VOICE is given, in which case write in that voice,
+   marketing register included. A VOICE changes how a line sounds,
+   never what it claims: rules 1, 5 and 7 hold whatever it says.
+
+   When a VOICE asks for benefits (feature → benefit), say what a step does,
+   then what it gets the viewer — and take that benefit from the EVIDENCE: the
+   application's own help, sections and lede, or what an effect showed,
+   never from what such products usually promise. "Orchestrator splits a goal
+   and hands each part to a specialist" is a benefit the evidence states;
+   "ship faster" is one it does not.
 6. typeText is "" unless the beat's action is "type". When it is, write a short
    realistic query for this specific application.
+7. A plan entry may carry "effect" — what the page actually showed after that
+   beat ran, measured on the recording. When it is present, the narration says
+   what the effect shows, in the application's own words: cause, then the
+   effect. "states" is a thing whose condition changed ("Agent 1":
+   "Idle→Running") — say what it became. When "effect" is null, the beat
+   changed nothing visible: claim no outcome for it, and describe only what
+   was pressed.
 
 The beats are one story, not six independent labels. Across the whole plan:
 
@@ -153,6 +169,36 @@ function flowLine(flow) {
   return ['', `FLOW (the screens this video walks, in order): ${names.join(' → ')}`];
 }
 
+/** Mid/long-term dialogue memory for the prompt. */
+function memoryLines(opts) {
+  const blocks = [];
+  const avoid = (opts.avoid || []).filter(Boolean);
+  const claims = (opts.claims || []).filter(Boolean);
+  const stockBan = (opts.stockBan || []).filter(Boolean);
+  if (avoid.length) {
+    blocks.push(
+      '',
+      'AVOID THESE PHRASES (already used in earlier scripts of this app — do not reuse):',
+      ...avoid.map((t) => `- ${t}`),
+    );
+  }
+  if (claims.length) {
+    blocks.push(
+      '',
+      'ALREADY CLAIMED (do not contradict; do not restate as if new):',
+      ...claims.map((t) => `- ${t}`),
+    );
+  }
+  if (stockBan.length) {
+    blocks.push(
+      '',
+      'STOCK BANS (cross-app boilerplate — never use these stems):',
+      ...stockBan.map((t) => `- ${t}`),
+    );
+  }
+  return blocks;
+}
+
 /**
  * The second pass, when lines came back over their word budget.
  *
@@ -166,6 +212,19 @@ const RETRY_NOTE = [
   'part of a longer video that is otherwise already written, so do not re-open or',
   'close the story here. Say the same thing in fewer words: cut detail, never',
   'accuracy, and stay under each beat\'s "words" number.',
+];
+
+/**
+ * The other second pass (core/script/thin.mjs): lines a pitch left thin. Same
+ * framing as RETRY_NOTE, for the same reason — the short plan is not the video.
+ */
+const LONGER_NOTE = [
+  '',
+  'These beats are a REWRITE of lines that used too little of their room. They are',
+  'part of a longer video that is otherwise already written, so do not re-open or',
+  'close the story here. Each beat has room for its "words" number: use most of it.',
+  'Say what the step does, then what it gets the viewer — taken from the EVIDENCE.',
+  'Add nothing the evidence does not support; a short true line beats a long invented one.',
 ];
 
 /**
@@ -202,6 +261,17 @@ export async function write(opts = {}) {
 
   const prompt = [
     `APPLICATION: ${opts.name || opts.digest?.title || 'this application'}`,
+    ...(opts.style ? [
+      '',
+      'VOICE (the video author\'s brief — how the lines should sound):',
+      opts.style,
+    ] : []),
+    ...(opts.example ? [
+      '',
+      'EXAMPLE of a line in this voice, about some other product. Copy its shape, not its words —',
+      'every noun and every claim must still come from the EVIDENCE:',
+      opts.example,
+    ] : []),
     '',
     'EVIDENCE (observed on the page):',
     JSON.stringify(opts.digest ?? {}, null, 2),
@@ -213,10 +283,11 @@ export async function write(opts = {}) {
     ] : []),
     ...helpLine(opts.appHelp),
     ...flowLine(opts.flow),
+    ...memoryLines(opts),
     '',
     'PLAN (beats already recorded, in order):',
     JSON.stringify(opts.plan ?? [], null, 2),
-    ...(opts.retry ? RETRY_NOTE : []),
+    ...(opts.retry === 'longer' ? LONGER_NOTE : (opts.retry ? RETRY_NOTE : [])),
     '',
     'Write one line for every beat in the plan, using each beat\'s id exactly.',
   ].join('\n');

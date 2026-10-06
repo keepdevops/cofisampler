@@ -9,6 +9,8 @@
  * everything else already uses.
  */
 
+import { pageHelpers } from './page-helpers.mjs';
+import { operable } from './descriptor.mjs';
 import { otherOptions } from './plan-controls.mjs';
 
 /** A combobox whose options are not in the DOM until it is opened. */
@@ -25,7 +27,7 @@ export function needsHarvest(s) {
 export function optionTargets(probe = {}) {
   const out = [];
   for (const s of probe.selects || []) {
-    if (!s?.selector || s.disabled) continue;
+    if (!s?.selector || !operable(s)) continue;
     for (const option of otherOptions(s)) {
       out.push({
         // The SELECT's own descriptor, with the option's label over the top.
@@ -57,9 +59,16 @@ export function optionControls(probe = {}) {
   return optionTargets(probe).map((t) => ({ ...t, label: t.text, kind: 'option' }));
 }
 
-const collectOpenOptions = () => Array.from(document.querySelectorAll('[role="option"]'))
-  .map((o) => (o.innerText || o.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim())
-  .filter(Boolean);
+const collectOpenOptions = ({ deepQuerySrc }) => {
+  // Rebuilt the same way; the definition lives in core/page-helpers.mjs. The
+  // menu a custom picker opens is frequently inside the widget's own shadow
+  // root, where `document.querySelectorAll` cannot see it — and an empty list
+  // here is indistinguishable from a picker that did not open.
+  const deepQueryAll = new Function(`return (${deepQuerySrc})`)();
+  return deepQueryAll(document, '[role="option"]')
+    .map((o) => (o.innerText || o.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
+};
 
 /**
  * Open empty comboboxes, read the options that appear, close them.
@@ -75,7 +84,7 @@ export async function harvestSelectOptions(page, selects = []) {
     try {
       await page.locator(s.selector).first().click({ timeout: 2000 });
       await page.waitForTimeout(200);
-      const options = await page.evaluate(collectOpenOptions);
+      const options = await page.evaluate(collectOpenOptions, pageHelpers());
       if (options.length) s.options = [...new Set(options)].slice(0, 12);
       await page.keyboard.press('Escape').catch(() => {});
       await page.locator('body').click({ position: { x: 2, y: 2 }, timeout: 500 }).catch(() => {});

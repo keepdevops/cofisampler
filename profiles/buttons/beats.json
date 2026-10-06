@@ -1,0 +1,239 @@
+{
+  "$comment": "Scaffolded by cofisample init from https://getbootstrap.com/docs/5.3/components/buttons/. Edit captions and timings here.",
+  "video": {
+    "width": 1600,
+    "height": 900,
+    "fps": 30,
+    "theme": "dark",
+    "url": "https://getbootstrap.com/docs/5.3/components/buttons/",
+    "title": "Buttons",
+    "tagline": "Buttons — a walkthrough"
+  },
+  "pacing": {
+    "settle": 0.45,
+    "captionFade": 0.35,
+    "typeDelay": 45
+  },
+  "beats": [
+    {
+      "id": "01-open",
+      "chapter": "Buttons",
+      "caption": "Bootstrap v5.3",
+      "action": "hold",
+      "selector": "main",
+      "hold": 1.6,
+      "position": "center",
+      "weight": 100,
+      "pinned": true,
+      "narration": "Buttons."
+    },
+    {
+      "id": "10-see-0",
+      "chapter": "Buttons",
+      "caption": "Base class",
+      "action": "scroll",
+      "selector": "aside.bd-sidebar",
+      "scrollSeconds": 3,
+      "hold": 1.6,
+      "position": "top",
+      "weight": 50,
+      "narration": "Base class, end to end."
+    },
+    {
+      "id": "20-to-1",
+      "chapter": "Build fast, responsive sites with Bootstrap",
+      "caption": "Build fast, responsive sites with Bootstrap",
+      "action": "goto",
+      "url": "https://getbootstrap.com/",
+      "hold": 1.6,
+      "position": "bottom",
+      "weight": 46
+    },
+    {
+      "id": "20-see-1",
+      "chapter": "Build fast, responsive sites with Bootstrap",
+      "caption": "Build fast, responsive sites with Bootstrap",
+      "action": "hover",
+      "hold": 1.6,
+      "position": "bottom",
+      "weight": 44,
+      "selector": "header.navbar",
+      "highlight": "header.navbar",
+      "narration": "Powerful, extensible, and feature-packed frontend toolkit."
+    },
+    {
+      "id": "30-to-2",
+      "chapter": "Build fast, responsive sites with Bootstrap",
+      "caption": "One click: Search.",
+      "action": "click",
+      "selector": "[aria-label=\"Search (Command+K)\"]",
+      "text": "Search",
+      "label": "Search",
+      "hold": 1.6,
+      "position": "bottom",
+      "weight": 40,
+      "narration": "Search — and that is…"
+    },
+    {
+      "id": "30-see-2",
+      "chapter": "Build fast, responsive sites with Bootstrap",
+      "caption": "Build fast, responsive sites with Bootstrap",
+      "action": "hover",
+      "hold": 1.6,
+      "position": "bottom",
+      "weight": 38,
+      "selector": "header.navbar",
+      "highlight": "header.navbar"
+    },
+    {
+      "id": "30-ask-2",
+      "chapter": "Build fast, responsive sites with Bootstrap",
+      "caption": "Search docs",
+      "action": "type",
+      "text": "docs",
+      "submit": false,
+      "hold": 1.6,
+      "position": "top",
+      "weight": 37,
+      "selector": "#docsearch-input",
+      "narration": "Ask it directly — Search docs."
+    },
+    {
+      "id": "40-to-3",
+      "chapter": "Alerts",
+      "caption": "Alerts",
+      "action": "goto",
+      "url": "https://getbootstrap.com/docs/5.3/components/alerts/#javascript-behavior",
+      "hold": 1.6,
+      "position": "bottom",
+      "weight": 34
+    },
+    {
+      "id": "40-see-3",
+      "chapter": "Alerts",
+      "caption": "Examples",
+      "action": "scroll",
+      "selector": "aside.bd-sidebar",
+      "scrollSeconds": 3,
+      "hold": 1.6,
+      "position": "top",
+      "weight": 32,
+      "narration": "Examples, end to end."
+    },
+    {
+      "id": "50-to-4",
+      "chapter": "Alerts",
+      "caption": "Search — done.",
+      "action": "click",
+      "selector": "[aria-label=\"Search (Command+K)\"]",
+      "text": "Search",
+      "label": "Search",
+      "hold": 1.6,
+      "position": "bottom",
+      "weight": 28,
+      "narration": "One press of Search, and…"
+    },
+    {
+      "id": "50-see-4",
+      "chapter": "Alerts",
+      "caption": "Examples",
+      "action": "scroll",
+      "selector": "aside.bd-sidebar",
+      "scrollSeconds": 3,
+      "hold": 1.6,
+      "position": "top",
+      "weight": 26
+    },
+    {
+      "id": "60-to-5",
+      "chapter": "Download",
+      "caption": "Download",
+      "action": "goto",
+      "url": "https://getbootstrap.com/docs/5.3/getting-started/download/",
+      "hold": 1.6,
+      "position": "bottom",
+      "weight": 22
+    },
+    {
+      "id": "60-see-5",
+      "chapter": "Download",
+      "caption": "Compiled CSS and JS",
+      "action": "scroll",
+      "selector": "aside.bd-sidebar",
+      "scrollSeconds": 3,
+      "hold": 1.6,
+      "position": "top",
+      "weight": 20,
+      "narration": "Download ready-to-use compiled code for Bootstrap v5.3."
+    },
+    {
+      "id": "70-to-6",
+      "chapter": "Download",
+      "caption": "Search — done.",
+      "action": "click",
+      "selector": "[aria-label=\"Search (Command+K)\"]",
+      "text": "Search",
+      "label": "Search",
+      "hold": 1.6,
+      "position": "bottom",
+      "weight": 16
+    },
+    {
+      "id": "70-see-6",
+      "chapter": "Download",
+      "caption": "Compiled CSS and JS",
+      "action": "scroll",
+      "selector": "aside.bd-sidebar",
+      "scrollSeconds": 3,
+      "hold": 1.6,
+      "position": "top",
+      "weight": 14
+    },
+    {
+      "id": "80-to-7",
+      "chapter": "Examples",
+      "caption": "Examples",
+      "action": "goto",
+      "url": "https://getbootstrap.com/docs/5.3/examples/",
+      "hold": 1.6,
+      "position": "bottom",
+      "weight": 10
+    },
+    {
+      "id": "80-see-7",
+      "chapter": "Examples",
+      "caption": "Examples",
+      "action": "hover",
+      "hold": 1.6,
+      "position": "bottom",
+      "weight": 8,
+      "selector": "header.navbar",
+      "highlight": "header.navbar",
+      "narration": "Quickly get a project started with…"
+    },
+    {
+      "id": "90-to-8",
+      "chapter": "Examples",
+      "caption": "Search — done.",
+      "action": "click",
+      "selector": "[aria-label=\"Search (Command+K)\"]",
+      "text": "Search",
+      "label": "Search",
+      "hold": 1.6,
+      "position": "bottom",
+      "weight": 4
+    },
+    {
+      "id": "99-outro",
+      "chapter": "Buttons",
+      "caption": "Bootstrap v5.3",
+      "action": "hold",
+      "selector": "main",
+      "hold": 1.6,
+      "position": "center",
+      "weight": 100,
+      "pinned": true,
+      "narration": false
+    }
+  ]
+}

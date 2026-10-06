@@ -11,9 +11,10 @@
  *   work/chapters.json      — chapter list + title/tagline (legacy players)
  *   work/manifest.json      — the identity half of the viewer manifest
  *
- * This stage never touches the browser recording, so look/caption changes are
- * cheap: edit beats.json, re-run overlay + render. Recapture only if actions,
- * highlight selectors, or video.width/height changed.
+ * Captions and narration are the copy capture froze into timeline.json — this
+ * stage never reads beats.json. After a take, `script --from-take` writes both
+ * files; then overlay + narrate + render, no recapture. Recapture only if
+ * actions, highlight selectors, or video.width/height changed.
  */
 
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';

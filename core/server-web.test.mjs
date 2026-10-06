@@ -83,3 +83,34 @@ test('the chat SSE parser is the same file the tests import', async () => {
   assert.equal(res.status, 200);
   assert.match(await res.text(), /export function parseJsonValues/);
 });
+
+test('/api/voices reports every provider, and never omits an unusable one', async () => {
+  const res = await fetch(`${base}/api/voices`);
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.ok(Array.isArray(body.providers));
+  const names = body.providers.map((p) => p.name);
+  for (const n of ['say', 'local', 'cloud']) assert.ok(names.includes(n), n);
+  // An engine that is not installed is reported as unavailable WITH a reason,
+  // never omitted: a picker that silently hides an engine looks broken.
+  for (const p of body.providers) {
+    if (!p.available) assert.ok(p.reason && p.reason.length > 0, `${p.name} needs a reason`);
+    assert.ok(Array.isArray(p.voices));
+  }
+});
+
+test('/api/connect refuses a typed name that cannot be a profile directory', async () => {
+  // The DERIVED name is sanitised (`hostname.replace(/[^a-z0-9]+/gi, '-')`); a
+  // typed one used to go straight through, and it becomes both a directory and,
+  // later, a store filename. So the web path could scaffold `profiles/grok
+  // movies/` successfully and only fail 40s into the first tour, leaving a
+  // profile that can never build. Refused where the name is accepted instead.
+  const res = await fetch(`${base}/api/connect`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ url: 'http://127.0.0.1:1/', name: 'grok movies' }),
+  });
+  assert.equal(res.status, 400);
+  const body = await res.json();
+  assert.match(body.error || '', /try "grok-movies"/);
+});

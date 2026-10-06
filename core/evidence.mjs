@@ -18,7 +18,7 @@
  */
 
 /* c8 ignore start — executes in the page, not under the test runner */
-export function collectCopy({ visibleSrc } = {}) {
+export function collectCopy({ visibleSrc, deepQuerySrc, scopeSrc } = {}) {
   // Declared INSIDE the function, not at module scope: this whole body is
   // serialised and evaluated in the browser, where a module-level constant
   // does not exist. A closure over one is a ReferenceError at probe time.
@@ -39,13 +39,24 @@ export function collectCopy({ visibleSrc } = {}) {
   // lives in core/page-helpers.mjs. Eight copies of this had drifted into three
   // variants, two of them missing the aria-hidden guard entirely.
   const visible = new Function(`return (${visibleSrc})`)();
+  // Both from core/page-helpers.mjs, rebuilt the same way. `dq` replaces every
+  // `document.querySelectorAll` here: a Bokeh 3 page keeps its headings, its
+  // tab strip and its placeholders inside open shadow roots, so this collector
+  // reported a Panel dashboard as a page with no copy at all — and the title
+  // card then said "Panel Application", which is Bokeh's default, over an app
+  // called Job Search Explorer.
+  const deepQueryAll = new Function(`return (${deepQuerySrc})`)();
+  const scopeOf = new Function(`return (${scopeSrc})`)();
+  const dq = (root, s_) => {
+    try { return deepQueryAll(root, s_); } catch { return []; }
+  };
 
   // Headings in DOM order, deduped, capped. Order is the page's own sense of
   // importance and is worth keeping — an h1 is the product, an h2 is a section.
   const headings = (sel, cap) => {
     const seen = new Set();
     const out = [];
-    for (const el of document.querySelectorAll(sel)) {
+    for (const el of dq(document, sel)) {
       if (!visible(el)) continue;
       const t = clean(el.innerText).slice(0, 120);
       if (!t || t.length < 2 || seen.has(t) || NOISE.test(t)) continue;
@@ -56,19 +67,31 @@ export function collectCopy({ visibleSrc } = {}) {
     return out;
   };
 
-  // The lede: the first paragraph long enough to be a sentence rather than a
-  // label. This is where a landing page states what the product is for.
+  // The lede: the first paragraph that is a SENTENCE rather than a label. This
+  // is where a landing page states what the product is for.
+  //
+  // Counted in words, not characters. The floor was 40 characters, and a real
+  // application's tagline — "It defines how agents will collaborate." — is 39.
+  // It sat directly under the h1 on the screen the video opens on, and missed
+  // by one character; the digest came back with no lede at all and the writer
+  // opened the video on a paraphrase of the page title. A character count was
+  // never the question being asked. Five words is: it keeps "Choose
+  // Coordinator" and "Recent activity" out without measuring the wrong thing.
   let lede = null;
-  for (const p of document.querySelectorAll('p, [class*="subtitle"], [class*="tagline"], [class*="lede"]')) {
+  for (const p of dq(document, 'p, [class*="subtitle"], [class*="tagline"], [class*="lede"]')) {
     if (!visible(p)) continue;
     const t = clean(p.innerText);
-    if (t.length >= 40 && t.length <= 400 && !NOISE.test(t)) { lede = t.slice(0, MAX_TEXT); break; }
+    if (t.split(' ').filter(Boolean).length >= 5 && t.length <= 400 && !NOISE.test(t)) {
+      lede = t.slice(0, MAX_TEXT);
+      break;
+    }
   }
 
   // An empty state describes the feature in its own words, and is the single
   // most quotable text on most application screens.
   let emptyState = null;
-  for (const el of document.querySelectorAll(
+  for (const el of dq(
+    document,
     '[class*="empty"], [class*="placeholder"], [class*="no-results"], [data-empty]')) {
     if (!visible(el)) continue;
     const t = clean(el.innerText);
@@ -78,7 +101,7 @@ export function collectCopy({ visibleSrc } = {}) {
   const labels = (sel, cap) => {
     const seen = new Set();
     const out = [];
-    for (const el of document.querySelectorAll(sel)) {
+    for (const el of dq(document, sel)) {
       if (!visible(el)) continue;
       const t = clean(el.innerText || el.getAttribute('aria-label') || '').slice(0, 40);
       if (!t || seen.has(t) || NOISE.test(t)) continue;
@@ -89,7 +112,7 @@ export function collectCopy({ visibleSrc } = {}) {
     return out;
   };
 
-  const logo = document.querySelector('[class*="logo"] img, img[class*="logo"], [class*="brand"] img');
+  const [logo] = dq(document, '[class*="logo"] img, img[class*="logo"], [class*="brand"] img');
 
   // ── what the app says about its own controls ─────────────────────────────
   //
@@ -126,7 +149,12 @@ export function collectCopy({ visibleSrc } = {}) {
   const describedBy = (el) => {
     const ids = (el.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean);
     for (const id of ids) {
-      const target = document.getElementById(id);
+      // Scoped to the element's own tree: an id inside a shadow root is
+      // invisible from the document, so this read null for every widget.
+      const scope = scopeOf(el);
+      const target = scope.getElementById
+        ? scope.getElementById(id)
+        : scope.querySelector(`#${CSS.escape(id)}`);
       const t = target ? clean(target.innerText || target.textContent) : '';
       if (t) return t;
     }
@@ -151,14 +179,53 @@ export function collectCopy({ visibleSrc } = {}) {
     return '';
   };
 
+  /**
+   * The description a control carries INSIDE itself.
+   *
+   * A picker card is a name and a sentence in one button — every "choose a
+   * template" grid is built this way — so the best copy on the screen is a
+   * CHILD of the control, where `nearbyHint` (siblings only) cannot reach it.
+   * A real 8-card picker had eight product sentences on screen and handed the
+   * writer none of them; narration then described the clicks instead.
+   *
+   * This is not the mistake nearbyHint's comment warns about. That one searched
+   * the PARENT's subtree, which for a button in <body> is the whole page. This
+   * searches the control's own subtree, which is bounded by the control — the
+   * text is, by construction, about the thing being pressed.
+   */
+  const insideHint = (el) => {
+    for (const kid of dq(el, HINT)) {
+      if (visible(kid)) return clean(kid.innerText);
+    }
+    return '';
+  };
+
   const help = [];
   const helped = new Set();
-  for (const el of document.querySelectorAll(
+  for (const el of dq(
+    document,
     'button, a, [role="button"], [role="tab"], input, select, textarea')) {
     if (help.length >= 10) break;
     if (!visible(el)) continue;
+    // A control's NAME, with any description it carries removed.
+    //
+    // `clean` flattens newlines, so a self-describing card came back labelled
+    // "Router Classifies each request and sends it to…" — not what anyone calls
+    // that control, and enough to make describes() read the description as a
+    // repeat of the label. It also has to match the label the BEAT carries, or
+    // `helpFor` in the writer never pairs the two up.
+    //
+    // Both layouts, because cards use both: a flex column puts the name on its
+    // own line, while plain inline spans put the whole card on one. Taking the
+    // first line covers the former; subtracting the description covers the
+    // latter, and neither is safe to assume on its own.
+    const inside = insideHint(el);
+    const line1 = clean((el.innerText || '').split('\n')[0]);
+    const named = inside && line1.endsWith(inside)
+      ? clean(line1.slice(0, -inside.length))
+      : line1;
     const label = clean(
-      el.innerText || el.getAttribute('aria-label') || el.getAttribute('placeholder') || '',
+      named || el.getAttribute('aria-label') || el.getAttribute('placeholder') || '',
     ).slice(0, 40);
     if (!label || helped.has(label) || NOISE.test(label)) continue;
     // In order of how deliberate the author was being. An aria-label is only
@@ -170,6 +237,7 @@ export function collectCopy({ visibleSrc } = {}) {
       describedBy(el),
       aria.length > label.length + 8 ? aria : '',
       nearbyHint(el),
+      inside,
     ].find((t) => t && describes(t, label));
     if (!text) continue;
     helped.add(label);
@@ -180,7 +248,11 @@ export function collectCopy({ visibleSrc } = {}) {
   // to someone already inside it. The nav gives a screen's NAME; this gives what
   // the screen is for.
   const sections = [];
-  for (const h of document.querySelectorAll('h2, h3')) {
+  // h1 included: a screen whose only heading is its h1, with the blurb under
+  // it, is the commonest hero layout there is — and querying h2/h3 alone meant
+  // such a screen contributed no sections at all. `headings` already reports
+  // the h1's TEXT; this is the sentence beneath it, which nothing else read.
+  for (const h of dq(document, 'h1, h2, h3')) {
     if (sections.length >= 6) break;
     if (!visible(h)) continue;
     const heading = clean(h.innerText).slice(0, 60);
@@ -220,7 +292,7 @@ export function collectCopy({ visibleSrc } = {}) {
     nav: labels('nav a, [role="navigation"] a, [role="tab"]', 8),
     // Placeholders are instructions written by the app's own authors — exactly
     // the register a narration line wants.
-    placeholders: Array.from(document.querySelectorAll('input[placeholder], textarea[placeholder]'))
+    placeholders: dq(document, 'input[placeholder], textarea[placeholder]')
       .filter(visible).map((el) => clean(el.getAttribute('placeholder'))).filter(Boolean).slice(0, 6),
   };
 }

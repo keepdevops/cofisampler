@@ -13,6 +13,8 @@
  * Pure — no I/O — so the validation rules are directly testable.
  */
 
+import { spokenLabel } from '../spoken-label.mjs';
+
 /** What fits on a caption card at a glance. Past this it is a paragraph. */
 export const CAPTION_SOFT = 52;
 
@@ -35,10 +37,11 @@ const collapse = (s) => String(s).replace(/\s+/g, ' ').trim();
 /**
  * Check one written line against one beat.
  *
+ * @param opts { fromTake } — a rewrite from the take may not change what was typed
  * @returns { patch, notes } — patch is the fields to apply (possibly empty),
  *          notes explain everything that was refused and why.
  */
-function checkLine(line, beat) {
+export function checkLine(line, beat, opts = {}) {
   const patch = {};
   const notes = [];
   const id = beat.id;
@@ -92,7 +95,11 @@ function checkLine(line, beat) {
   // is a selector disambiguator and overwriting it breaks the match.
   const typeText = typeof line.typeText === 'string' ? collapse(line.typeText) : '';
   if (typeText) {
-    if (beat.action !== 'type') {
+    if (opts.fromTake) {
+      // A rewrite from the take happens AFTER the query was typed on camera. A
+      // new one would narrate one search over footage of another.
+      notes.push(`${id}: typeText refused — it was typed on camera; re-capture to change it`);
+    } else if (beat.action !== 'type') {
       notes.push(`${id}: ignored typeText — this beat's action is "${beat.action}", not "type"`);
     } else {
       patch.text = typeText.slice(0, 120);
@@ -107,13 +114,14 @@ function checkLine(line, beat) {
  *
  * @param beats   the beats as they are now
  * @param script  { lines: [{ id, caption?, narration?, chapter?, typeText? }] }
+ * @param opts    { fromTake } — a rewrite from the take may not change what was typed
  * @returns { beats, notes, changed } — beats is a NEW array; the input is not
  *          mutated, so a caller can diff or discard the result.
  * @throws if the script is not shaped like a script at all — a writer that
  *         returned prose instead of lines is a bug worth surfacing, not
  *         something to silently treat as "no changes".
  */
-export function applyScript(beats, script) {
+export function applyScript(beats, script, opts = {}) {
   if (!Array.isArray(beats)) throw new Error('applyScript: beats is not an array');
   const lines = script?.lines;
   if (!Array.isArray(lines)) {
@@ -136,7 +144,7 @@ export function applyScript(beats, script) {
       notes.push(`${id}: written twice — kept the first line`);
       continue;
     }
-    const { patch, notes: lineNotes } = checkLine(line, beat);
+    const { patch, notes: lineNotes } = checkLine(line, beat, opts);
     notes.push(...lineNotes);
     // A field written to the value it already held is not a change. Counting it
     // as one makes "6 of 6 beats rewritten" print above a diff showing three,
@@ -172,6 +180,16 @@ export function beatPlan(beats = []) {
     else if (b.text && b.action !== 'type') line.target = b.text;
     if (b.chapter) line.chapter = b.chapter;
     if (b.caption) line.currentCaption = b.caption;
+    if (b.action === 'connect') {
+      // `from`/`to` are SELECTORS — the very thing this function withholds — and
+      // a label can be one too, or a positional "node@x,y". Only a real name is
+      // handed over; an unnamed end is left out and the writer words around it.
+      const from = spokenLabel(b.fromLabel, b.from);
+      const to = spokenLabel(b.toLabel, b.to);
+      if (from) line.from = from;
+      if (to) line.to = to;
+    }
+    if (b.option) line.option = b.option;
     return line;
   });
 }

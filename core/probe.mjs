@@ -16,7 +16,7 @@
  * unreadable and are reported as such rather than silently skipped.
  */
 
-import { pageHelpers } from './page-helpers.mjs';
+import { pageHelpers, OVERLAY_OWNER_SRC } from './page-helpers.mjs';
 import { chromium } from 'playwright-core';
 import { resolveExecutable } from './browser.mjs';
 import { collectCopy } from './evidence.mjs';
@@ -50,7 +50,21 @@ export const DEFAULT_SETTLE_MS = 1500;
  * loop stays here; the list arrives.
  */
 /* c8 ignore start — executes in the page, not under the test runner */
-function collect({ maxPerKind, attrs, readerSrc, visibleSrc }) {
+function collect({
+  maxPerKind, attrs, readerSrc, visibleSrc, disabledSrc, coveredSrc, deepQuerySrc,
+  tabCandidates, isTabSrc,
+}) {
+  // Rebuilt from the source that arrived with the arguments; the definition
+  // lives in core/page-helpers.mjs. Every query below goes through it, because
+  // `document.querySelectorAll` stops at every shadow boundary and a Bokeh or
+  // Panel app puts every widget behind one — the light DOM of such a page is
+  // genuinely empty, so the probe reported nothing and nothing looked wrong.
+  const deepQueryAll = new Function(`return (${deepQuerySrc})`)();
+  // What counts as ONE tab, from core/page-helpers.mjs. Written out here as
+  // `.tab`, it matched no Bokeh strip and this file and explore-nav.mjs each
+  // had their own idea of the answer.
+  const isTab = new Function(`return (${isTabSrc})`)();
+
   const path = (el) => {
     const parts = [];
     let node = el;
@@ -90,17 +104,17 @@ function collect({ maxPerKind, attrs, readerSrc, visibleSrc }) {
     const uniq = (s) => {
       if (!s) return null;
       let m;
-      try { m = document.querySelectorAll(s); } catch { return null; }
+      try { m = deepQueryAll(document, s); } catch { return null; }
       return m.length === 1 && m[0] === el ? s : null;
     };
     /** Unique once the element's own label is applied, the way callers use it. */
     const withText = (s) => {
       if (!s) return null;
       let m;
-      try { m = document.querySelectorAll(s); } catch { return null; }
+      try { m = deepQueryAll(document, s); } catch { return null; }
       const mine = (el.innerText || '').trim();
       if (!mine) return null;
-      const hits = Array.from(m).filter((n) => (n.innerText || '').trim() === mine);
+      const hits = m.filter((n) => (n.innerText || '').trim() === mine);
       return hits.length === 1 && hits[0] === el ? s : null;
     };
 
@@ -180,11 +194,13 @@ function collect({ maxPerKind, attrs, readerSrc, visibleSrc }) {
 
   // A control that cannot be driven. Reported rather than dropped — a picker
   // should still show it — but never chosen for a beat, because Playwright will
-  // sit on it until the click times out.
-  const disabled = (el) => el.disabled === true
-    || el.getAttribute('aria-disabled') === 'true'
-    || el.hasAttribute('disabled')
-    || (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') && el.readOnly === true;
+  // sit on it until the click times out. Rebuilt from the source that arrived
+  // with the arguments; the definition lives in core/page-helpers.mjs, because
+  // this copy was the only one and the navigation path had none.
+  const disabled = new Function(`return (${disabledSrc})`)();
+  // The same, one predicate later: something on top of a control is a third
+  // way it cannot be driven. Reported, never dropped — see `take` below.
+  const covered = new Function(`return (${coveredSrc})`)();
 
   // Both halves or neither. `attrs || []` used to be the fallback here, which is
   // the silent failure this module exists to end: an empty list reads every
@@ -220,12 +236,14 @@ function collect({ maxPerKind, attrs, readerSrc, visibleSrc }) {
       // `rect` lets a UI draw a hotspot over a screenshot of the page — which is
       // how cofisample offers visual element picking without iframing the app (most
       // apps send X-Frame-Options and cannot be framed at all).
-      const r = el.getBoundingClientRect();
+      const r = el.getBoundingClientRect?.() || { x: 0, y: 0, width: 0, height: 0 };
       const off = disabled(el);
-      (off ? held : out).push({
+      const under = covered(el);
+      (off || under ? held : out).push({
         selectors: s,
         selector: null,
         disabled: off,
+        covered: under,
         rect: {
           x: Math.round(r.x), y: Math.round(r.y),
           w: Math.round(r.width), h: Math.round(r.height),
@@ -245,18 +263,30 @@ function collect({ maxPerKind, attrs, readerSrc, visibleSrc }) {
     return out.concat(held).slice(0, maxPerKind);
   };
 
-  const q = (s) => Array.from(document.querySelectorAll(s));
+  const q = (s) => deepQueryAll(document, s);
 
   return {
     title: document.title || null,
     buttons: take([...q('button'), ...q('[role="button"]'), ...q('a.btn'), ...q('.btn')]),
-    tabs: take([...q('[role="tab"]'), ...q('.tab'), ...q('nav a')]),
+    // `nav a` stays local: a menu is not a tab strip, and it needs no
+    // narrowing — an anchor inside <nav> is unambiguous.
+    tabs: take([...q(tabCandidates).filter(isTab), ...q('nav a')]),
     inputs: take([...q('input[type="text"]'), ...q('input:not([type])'),
       ...q('input[type="search"]'), ...q('textarea'), ...q('[contenteditable="true"]')]),
     // Regions worth a scroll beat: they actually overflow.
     scrollables: take(q('*').filter((el) => {
       if (el === document.documentElement || el === document.body) return false;
-      const box = el.getBoundingClientRect();
+      // A page can lie about its own DOM. `getBoundingClientRect` is spec'd to
+      // return a DOMRect, but a site that stubs or overrides it hands back
+      // undefined — and this filter runs over EVERY element, so one such node
+      // threw and took the entire probe down with it:
+      //
+      //   TypeError: Cannot read properties of undefined (reading 'height')
+      //
+      // Skipping the element is right. A collector's job is to report what it
+      // could see, and one unreadable node is not a reason to see nothing.
+      const box = el.getBoundingClientRect?.();
+      if (!box) return false;
       // The app shell that fills the viewport is a pan of the whole product,
       // not a document. That beat was the dead scroll on a node editor.
       if (box.height >= window.innerHeight * 0.9 && box.width >= window.innerWidth * 0.9) {
@@ -358,6 +388,23 @@ export async function probePage(page, opts = {}) {
     // rarely what the page is about.
     const copy = await page.evaluate(collectCopy, pageHelpers());
 
+    // What owns the page, if anything does — a search overlay, a modal, a
+    // cookie wall that survived dismissal. Read once per probe rather than per
+    // control: this is a fact about the VIEWPORT, and `signature()` needs it to
+    // tell one overlay opened from four screens apart from four screens. See
+    // overlayOwner() in core/page-helpers.mjs.
+    //
+    // Never fails a probe. A page mid-navigation is a null answer, and null
+    // here means "nothing owns the page", which is also the ordinary case.
+    let overlay = null;
+    try {
+      overlay = await page.evaluate(
+        (src) => new Function(`return (${src})`)()(document), OVERLAY_OWNER_SRC,
+      );
+    } catch (err) {
+      log(`  · could not read what owns the page (${String(err.message).split('\n')[0]})`);
+    }
+
     // The controls that are not buttons: checkboxes, radios, selects, and the
     // ports of a node graph. An application is operated with these, so a
     // walkthrough that cannot see them can only ever film navigation.
@@ -440,6 +487,7 @@ export async function probePage(page, opts = {}) {
       settleMs: opts.settleMs ?? DEFAULT_SETTLE_MS,
       shot,
       copy,
+      overlay,
       ...found,
       ...controls,
     };

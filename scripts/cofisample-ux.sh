@@ -68,7 +68,7 @@ ux_connect() {
 
   echo
   echo "  An OpenAI-compatible server writes better captions. Leave blank to stay offline."
-  echo "  llama.cpp: http://127.0.0.1:8080/v1   Ollama: http://127.0.0.1:11434/v1"
+  echo "  llama.cpp: http://127.0.0.1:8085/v1   Ollama: http://127.0.0.1:11434/v1"
   echo "  start llama.cpp:  ./scripts/cofisample up llm"
   local llmurl llmmodel extra=()
   llmurl="$(ux_ask 'LLM server URL (blank = offline)' '')" || return 0
@@ -99,7 +99,7 @@ ux_connect() {
   local go
   go="$(ux_ask 'build the video now? (y/N)' 'N')" || return 0
   case "$go" in
-    y|Y|yes) PROFILE_DIR="$dir"; ux_run_build ;;
+    y|Y|yes) PROFILE_DIR="$dir"; ux_voice_load; ux_run_build ;;
     *) ux_ask 'press enter' >/dev/null || true ;;
   esac
 }
@@ -107,9 +107,14 @@ ux_connect() {
 # ── Per-app menu ─────────────────────────────────────────────────────────────
 ux_app_menu() {
   local name="$1"
+  # Re-read every pass: the voice override lives in a file, so a build that just
+  # ran, or an edit made in another terminal, shows here rather than surprising
+  # the next narrate.
+  ux_voice_load
   while true; do
     ux_head "$name"
     echo "  profile  $PROFILE_DIR"
+    echo "  voice    $(ux_voice_line)"
     echo
     hc_status
     ux_startup
@@ -117,6 +122,7 @@ ux_app_menu() {
     echo "  [b] build (capture → degap → overlay → narrate → render)"
     echo "  [c] capture only        [g] degap        [o] overlay      [r] render"
     echo "  [n] narrate (speak the captions, write hero.srt + hero.vtt)"
+    echo "  [v] voice (engine, voice, words per minute)"
     echo "  [d] doctor (validate)   [p] preview in a browser"
     echo "  [e] show beats          [x] clean work/"
     echo "  [m] back to apps        [q] quit"
@@ -128,9 +134,10 @@ ux_app_menu() {
       c) ux_run hc_capture ;;
       g) ux_run hc_degap ;;
       o) ux_run hc_overlay ;;
-      n) ux_run hc_narrate ;;
+      n) ux_voice_args; ux_run hc_narrate ${UX_VOICE_ARGS[@]+"${UX_VOICE_ARGS[@]}"} ;;
       r) ux_run hc_render ;;
       d) ux_run hc_doctor ;;
+      v) ux_voice ;;
       p) ux_preview ;;
       e) ux_show_beats ;;
       x) hc_clean; ux_ask 'press enter' >/dev/null || true ;;
@@ -167,7 +174,12 @@ ux_run() {
 ux_run_build() {
   echo
   hc_warn "  This records the live app. It can take minutes if the app is slow."
-  hc_build || hc_warn "  (build reported a problem — see above)"
+  # The chosen voice reaches build too, not just narrate — build runs narrate
+  # inside itself, and a menu that changed the voice only for the [n] stage
+  # would leave [b] shipping the profile's voice with no sign it had.
+  ux_voice_args
+  hc_build ${UX_VOICE_ARGS[@]+"${UX_VOICE_ARGS[@]}"} \
+    || hc_warn "  (build reported a problem — see above)"
   echo
   ux_ask 'press enter' >/dev/null || true
 }

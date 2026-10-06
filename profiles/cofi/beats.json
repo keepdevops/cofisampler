@@ -25,7 +25,7 @@
       "position": "center",
       "weight": 100,
       "pinned": true,
-      "narration": "Cofiswarm."
+      "narration": "CofiSwarm."
     },
     {
       "id": "10-see-0",
@@ -33,7 +33,7 @@
       "caption": "Choose Coordinator",
       "action": "hover",
       "hold": 3.5,
-      "position": "bottom",
+      "position": "top",
       "weight": 50,
       "selector": "header.cf-header",
       "highlight": "header.cf-header"
@@ -47,7 +47,7 @@
       "text": "Orchestrator",
       "label": "Orchestrator",
       "hold": 1.6,
-      "position": "bottom",
+      "position": "top",
       "weight": 46,
       "narration": "That is Orchestrator doing its…"
     },
@@ -60,7 +60,7 @@
       "text": "Configure Agents",
       "label": "Configure Agents",
       "hold": 2.5,
-      "position": "bottom",
+      "position": "top",
       "weight": 46,
       "needs": "20-to-1-1",
       "narration": "Configure Agents, and the app takes it from…"
@@ -74,7 +74,7 @@
       "text": "Workspace Prompt",
       "label": "Workspace Prompt",
       "hold": 2.5,
-      "position": "bottom",
+      "position": "top",
       "weight": 40,
       "narration": "Workspace Prompt — and that is the whole…"
     },
@@ -87,7 +87,7 @@
       "text": "💬 Session",
       "label": "💬 Session",
       "hold": 1.6,
-      "position": "bottom",
+      "position": "top",
       "weight": 34,
       "narration": "One press of 💬 Session…"
     },
@@ -100,7 +100,7 @@
       "text": "📊 Live Statistics",
       "label": "📊 Live Statistics",
       "hold": 2.5,
-      "position": "bottom",
+      "position": "top",
       "weight": 34,
       "needs": "40-to-3-1",
       "narration": "That is 📊 Live Statistics doing its job."
@@ -114,7 +114,7 @@
       "text": "🧹 Clear KV cache",
       "label": "🧹 Clear KV cache",
       "hold": 1.6,
-      "position": "bottom",
+      "position": "top",
       "weight": 28,
       "narration": "🧹 Clear KV cache, and…"
     },
@@ -127,7 +127,7 @@
       "text": "Cleared ✓",
       "label": "Cleared ✓",
       "hold": 1.6,
-      "position": "bottom",
+      "position": "top",
       "weight": 28,
       "needs": "50-to-4-1",
       "narration": "Cleared ✓ — and that…"
@@ -141,7 +141,7 @@
       "text": "▸ History",
       "label": "▸ History",
       "hold": 1.6,
-      "position": "bottom",
+      "position": "top",
       "weight": 28,
       "needs": "50-to-4-2",
       "narration": "One press of ▸ History…"
@@ -155,7 +155,7 @@
       "text": "▾ History",
       "label": "▾ History",
       "hold": 1.6,
-      "position": "bottom",
+      "position": "top",
       "weight": 28,
       "needs": "50-to-4-3",
       "narration": "That is ▾ History doing…"
@@ -169,7 +169,7 @@
       "text": "🚀 Launch Agent Swarm",
       "label": "🚀 Launch Agent Swarm",
       "hold": 1.6,
-      "position": "bottom",
+      "position": "top",
       "weight": 28,
       "needs": "50-to-4-4",
       "narration": "🚀 Launch Agent Swarm, and…"
@@ -183,7 +183,7 @@
       "text": "+ New Prompt",
       "label": "+ New Prompt",
       "hold": 2.5,
-      "position": "bottom",
+      "position": "top",
       "weight": 28,
       "needs": "50-to-4-5",
       "narration": "+ New Prompt — and that is the…"

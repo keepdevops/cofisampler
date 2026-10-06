@@ -17,6 +17,7 @@ import { splitSse } from '../core/llm/chat-parse.mjs';
 import { chosenTarget, lengthLabel, walkSpawnArgs, recutConfirm } from './walk-args.js';
 import { wireHelp } from './help.js';
 import { formatScore } from './score.js';
+import { loadVoicePicker, wireRevoice } from './voice-picker.js';
 
 // ── Apps ────────────────────────────────────────────────────────────────────
 async function fetchApps() {
@@ -194,6 +195,13 @@ async function selectApp(dir) {
   const app = state.apps.find((a) => a.dir === dir);
   $('#appurl').textContent = app?.url || '';
   await renderLengths(app);
+  // A profile can pin a narration config (a fixed voice, a local engine only,
+  // a cast) so this is loaded per-profile, not once at startup like the LLM
+  // scan — and BEFORE renderBeats, because renderBeats reads state.cast to
+  // decide whether each row gets a Voice control. Fetching it after would
+  // draw every row with last profile's cast (or none) until something else
+  // happened to re-render.
+  await loadVoicePicker();
   try {
     state.spec = await api(`/api/beats?dir=${encodeURIComponent(dir)}`);
     renderBeats();
@@ -386,9 +394,11 @@ function recutArgs() {
   return walkSpawnArgs({
     laps: Number($('#agentlaps').value) || 3,
     build: !!$('#agentbuild').checked,
+    llmPath: !!$('#agentllmpath')?.checked,
     target,
     url: $('#llmurl')?.value,
     model: $('#llmmodel')?.value,
+    engine: $('#llmengine')?.value,
   });
 }
 
@@ -600,6 +610,7 @@ loadLlmServers();
 wireAgentChat();
 onAfterRun(refreshStatus);
 wirePresent();
+wireRevoice();
 wireSave();
 wireInsert();
 wireConnect(loadApps, { refreshList: rebuildPicker });

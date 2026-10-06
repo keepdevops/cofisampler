@@ -42,7 +42,7 @@ export default {
   // disagreement refuses: a renamed title or an added tab is fine. Delete this
   // to turn the check off.
   fingerprint: {
-    "title": "CofiSwarm — Local Multi-Agent LLM Workbench",
+    "title": "Cofiswarm — Local Multi-Agent LLM Workbench",
     "ready": "#root",
     "nav": []
   },
@@ -78,6 +78,10 @@ export default {
   narration: {
     enabled: true,
     provider: 'local',
+    // How the writer should sound (cofisample script). Changes the voice of
+    // the lines, never what they may claim.
+    style: 'A developer showing a teammate what their local agent swarm can do: '
+      + 'dry, confident and specific. Verbs over adjectives; say what each step is for.',
   },
 
   // A webcam clip composited into a corner. Each beat may set its own corner

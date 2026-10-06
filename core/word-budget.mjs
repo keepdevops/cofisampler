@@ -11,20 +11,48 @@
 import { estimate } from './duration.mjs';
 
 /**
- * The word budget each beat's dialogue has, at this length.
- *
- * This is how a length target reaches the SCRIPT. A 30-second cut and a
- * 2-minute cut of the same app should not carry the same narration, and a
- * writer handed a per-beat budget writes to it instead of being sped up
- * afterwards to 1.35x by narrate.mjs.
+ * Words that fit in a slot of this many seconds. 0.6s is left as air, so a
+ * line does not start on the cut and run into the next beat.
  */
+export function wordsFor(seconds, rate = 170) {
+  const usable = Math.max(0, Number(seconds) - 0.6);
+  return Math.max(0, Math.floor((usable * rate) / 60));
+}
+
 export function budgets(beats, pacing, rate = 170) {
   const { perBeat } = estimate(beats, pacing);
-  return Object.fromEntries(perBeat.map((b) => {
-    const usable = Math.max(0, b.seconds - 0.6);
-    return [b.id, Math.max(0, Math.floor((usable * rate) / 60))];
+  return Object.fromEntries(perBeat.map((b) => [b.id, wordsFor(b.seconds, rate)]));
+}
+
+/**
+ * Budgets from what was FILMED, not predicted.
+ *
+ * After a take the real length of every beat is known, so the duration model's
+ * estimate is strictly worse. Reads timeline.json as it stands — degapped or
+ * not, its slots are the ones the captions will be laid on.
+ */
+export function takeBudgets(timeline, rate = 170, { silent = new Set() } = {}) {
+  const beats = timeline?.beats || [];
+  return Object.fromEntries(beats.map((b, i) => {
+    const own = wordsFor(Number(b.end) - Number(b.start), rate);
+    // narrate.mjs gives a line everything up to the next SPOKEN line, so the
+    // silent beats straight after it are its room too. Told only its own slot,
+    // the writer cut a pitch to seven words over eleven seconds of air.
+    let end = Number(b.end);
+    for (let j = i + 1; j < beats.length && silent.has(beats[j].id); j++) end = Number(beats[j].end);
+    if (end === Number(b.end)) return [b.id, own];
+    return [b.id, Math.max(own, Math.min(LENT_CAP, wordsFor(end - Number(b.start), rate)))];
   }));
 }
+
+/**
+ * The most words a line may take by BORROWING silent beats' time. A line
+ * over a press and its sixteen-second silent wait would otherwise be told 40+
+ * words and, told to aim just under, write a paragraph. Twenty-eight is two
+ * short sentences — what a step does and what it gets you — about ten seconds
+ * at 170 wpm. Only borrowed room is capped; a beat's own slot never is.
+ */
+export const LENT_CAP = 28;
 
 /** What a beat actually says out loud — narration, or the caption it falls back to. */
 export function spokenWords(beat) {

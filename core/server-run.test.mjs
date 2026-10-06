@@ -12,7 +12,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { STAGES, stageArgs, OPTIONS, dropReason } from './server-run.mjs';
+import { STAGES, stageArgs, OPTIONS, dropReason, vetOption } from './server-run.mjs';
 
 const PRESENT = STAGES.present.opts;
 const CHECK = STAGES.check.opts;
@@ -145,7 +145,7 @@ test('every option a stage declares has a validator', () => {
 test('every validator refuses a value that could read as a flag', () => {
   // Not every option takes a string, so this only asserts the string ones —
   // but those are the ones that could carry "--profile /etc" into argv.
-  const stringy = ['voice', 'presenter', 'asr-model', 'only', 'llm-url', 'llm-model'];
+  const stringy = ['voice', 'presenter', 'asr-model', 'only', 'llm-url', 'llm-model', 'prefer-attempt'];
   for (const opt of stringy) {
     assert.throws(() => stageArgs([opt], { [opt]: '--profile' }),
       /wants|must be/, `${opt} accepted a flag-shaped value`);
@@ -200,6 +200,45 @@ test('--build is present-or-absent, not a truthy string', () => {
   assert.throws(() => stageArgs(STAGES.agent.opts, { build: 'true' }), /must be true or false/);
   assert.throws(() => stageArgs(STAGES.agent.opts, { build: '--profile' }),
     /must be true or false/);
+});
+
+test('--llm-path is present-or-absent, not a truthy string', () => {
+  assert.deepEqual(stageArgs(STAGES.agent.opts, { 'llm-path': true }), ['--llm-path']);
+  assert.throws(() => stageArgs(STAGES.agent.opts, { 'llm-path': 'true' }), /must be true or false/);
+});
+
+test('Walk can spawn llama-server for path ranking, without implying --llm-explore', () => {
+  assert.deepEqual(stageArgs(STAGES.agent.opts, {
+    'llm-path': true,
+    llm: 'llama-server',
+    'llm-url': 'http://127.0.0.1:8080/v1',
+  }), ['--llm-path', '--llm', 'llama-server', '--llm-url', 'http://127.0.0.1:8080/v1']);
+  assert.ok(!STAGES.agent.opts.includes('llm-explore'));
+});
+
+test('Walk accepts llama-server on the :8086 chat door', () => {
+  assert.deepEqual(stageArgs(STAGES.agent.opts, {
+    'llm-path': true,
+    llm: 'llama-server',
+    'llm-url': 'http://127.0.0.1:8086/v1',
+    target: '1:00',
+    writer: 'auto',
+    force: true,
+  }), [
+    '--llm-path',
+    '--llm', 'llama-server',
+    '--llm-url', 'http://127.0.0.1:8086/v1',
+    '--target', '1:00',
+    '--writer', 'auto',
+    '--force',
+  ]);
+});
+
+test('--prefer-attempt is an id, never a flag-shaped value', () => {
+  assert.deepEqual(stageArgs(STAGES.agent.opts, { 'prefer-attempt': 'abc123def456' }),
+    ['--prefer-attempt', 'abc123def456']);
+  assert.throws(() => stageArgs(STAGES.agent.opts, { 'prefer-attempt': '--profile' }),
+    /attempt id/);
 });
 
 test('a rate or tempo outside what a voice can do is refused', () => {
@@ -286,8 +325,64 @@ test('a profile serve command can never be driven from the browser', () => {
   assert.equal(OPTIONS.serve, undefined);
   assert.equal(OPTIONS['serve-command'], undefined);
   for (const [stage, spec] of Object.entries(STAGES)) {
-    for (const opt of spec.options || []) {
+    // `opts`, the key STAGES actually uses. This read `options` and so looped
+    // over nothing, passing however many serve flags a stage declared.
+    for (const opt of spec.opts || []) {
       assert.ok(!/^serve/.test(opt), `${stage} must not expose "${opt}" to the browser`);
     }
   }
+});
+
+// ── revoice ────────────────────────────────────────────────────────────────
+
+test('the browser may run revoice, with the voice options', () => {
+  assert.ok(STAGES.revoice);
+  for (const o of ['provider', 'voice', 'rate', 'save', 'all']) {
+    assert.ok(STAGES.revoice.opts.includes(o), `revoice should accept ${o}`);
+  }
+});
+
+test('a voice that would become a flag is refused, not cleaned up', () => {
+  // The documented trap: a `-`-leading value must never reach spawn's argv.
+  assert.equal(typeof OPTIONS.voice('--profile'), 'string');   // a reason, not argv
+  assert.deepEqual(OPTIONS.voice('af_heart'), ['--voice', 'af_heart']);
+});
+
+test('an absurdly long voice is refused', () => {
+  assert.equal(typeof OPTIONS.voice('a'.repeat(300)), 'string');
+});
+
+// ── vetOption ───────────────────────────────────────────────────────────────
+// /api/connect writes a provider and voice into a profile.mjs rather than into
+// argv, so it needs the VALUE, not the flag pair. It vets it against this same
+// table: a second hand-written copy of "which providers exist" is exactly the
+// duplication doctor.mjs once shipped and rejected working profiles over.
+
+test('vetOption returns the value a stage would have passed through', () => {
+  assert.equal(vetOption('provider', 'say'), 'say');
+  assert.equal(vetOption('voice', 'Samantha'), 'Samantha');
+});
+
+test('vetOption refuses what stageArgs refuses, naming the option', () => {
+  // A '-'-leading value must never survive — it is a flag wearing a value's
+  // clothes, and here it would be written into a file the user then runs.
+  assert.throws(() => vetOption('voice', '--profile'), /voice wants a voice name/);
+  assert.throws(() => vetOption('provider', 'elevenlabs'), /provider/);
+  assert.throws(() => vetOption('voice', 'x'.repeat(65)), /64 characters/);
+});
+
+test('vetOption refuses an option that is not in the table at all', () => {
+  assert.throws(() => vetOption('nonesuch', 'x'), /nonesuch/);
+});
+
+test('script --from-take options are vetted, and a dash-leading id list is refused', () => {
+  assert.equal(vetOption('from-take', true), true);
+  assert.throws(() => vetOption('from-take', 'true'));
+  assert.equal(vetOption('overwrite', true), true);
+  assert.equal(vetOption('overwrite-beats', '20-to-1-2,20-see-1'), '20-to-1-2,20-see-1');
+  assert.equal(vetOption('overwrite-beats', 'Go-1'), 'Go-1');
+  assert.throws(() => vetOption('overwrite-beats', '--profile'), /beat ids/);
+  assert.throws(() => vetOption('overwrite-beats', 'a,,b'), /beat ids/);
+  assert.ok(STAGES.script.opts.includes('from-take'));
+  assert.ok(STAGES.script.opts.includes('overwrite-beats'));
 });

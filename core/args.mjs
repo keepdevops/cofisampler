@@ -13,6 +13,7 @@
 import {
   COMMANDS, flagsOf, isBooleanFlagName, commandsAccepting,
 } from './flags.mjs';
+import { parseAppUrl } from './app-url.mjs';
 
 /** Levenshtein, for "did you mean" on a mistyped flag. */
 function editDistance(a, b) {
@@ -116,6 +117,15 @@ export function parseArgs(argv) {
     if (value === null || value === undefined) throw new Error(`--${name} needs a value`);
     if (spec?.type === 'number' && !Number.isFinite(Number(value))) {
       throw new Error(`--${name} must be a number (got "${value}")`);
+    }
+    // A URL is checked and normalised HERE rather than in each command, so
+    // every command that opens a page rejects the same values for the same
+    // reasons. Chromium's own complaint arrives too late to name the fix.
+    if (spec?.type === 'url') {
+      try {
+        flags[name] = parseAppUrl(value);
+      } catch (err) { throw new Error(`--${name} ${err.message}`); }
+      continue;
     }
     flags[name] = value;
   }

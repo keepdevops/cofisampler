@@ -62,6 +62,9 @@ export const DESCRIPTOR_ATTRS = [
   // so these two attributes are the only thing that says what it does.
   ['rel', 'rel'],
   ['aria-label', 'ariaLabel'],
+  // What to type: a hint, not a value. Without it, two inputs that share a
+  // class look identical and pickTypeInput cannot prefer a prompt over a search.
+  ['placeholder', 'placeholder'],
 ];
 
 /**
@@ -78,6 +81,8 @@ export const DESCRIPTOR_KEYS = [
   ...DESCRIPTOR_ATTRS.map(([, key]) => key),
   'inForm',
   'formInputTypes',
+  // The open disclosure this control sits inside — see readControl.
+  'behind',
 ];
 
 /**
@@ -91,12 +96,41 @@ export const DESCRIPTOR_KEYS = [
  * @property {string|null} type
  * @property {string|null} rel
  * @property {string|null} ariaLabel
+ * @property {string|null} placeholder
  * @property {boolean} inForm
  * @property {string[]} formInputTypes   input types of the enclosing form
+ * @property {{ text: string|null, ariaControls: string|null }|null} behind
+ *           the expanded disclosure this control is only visible through
  *
  * Every field is REQUIRED. `null` means the element does not have it; absent
  * means the collector is broken, and `assertComplete` is what tells them apart.
  */
+
+/**
+ * May cofisample drive this control at all?
+ *
+ * Not a policy question — `mayOperate` in core/refusals.mjs answers that. This
+ * is the mechanical one: is there anything to drive? Two facts say no, and both
+ * are COLLECTED rather than decided in the page:
+ *
+ *   disabled  the application has switched it off
+ *   covered   something is on top of it
+ *
+ * One predicate because there were about to be fourteen. Every site that chose
+ * a control read `!c.disabled` and each would have grown `&& !c.covered`
+ * separately — which is how the refusal list ended up in three copies with only
+ * one of them carrying the consequential verbs, and how `visible()` ended up in
+ * eight copies in three variants. The pure-reporting callers (analysis.mjs,
+ * evidence.mjs, the counts in probe.mjs) keep reading `disabled` on its own:
+ * a control behind a modal is not one the application disabled, and a summary
+ * that says so would be lying about the app.
+ *
+ * @param {{ disabled?: boolean, covered?: boolean }} control
+ * @returns {boolean}
+ */
+export function operable(control) {
+  return !!control && !control.disabled && !control.covered;
+}
 
 /**
  * Read one element into the schema. Runs INSIDE the page.
@@ -122,6 +156,31 @@ export function readControl(el, attrs, extra = {}) {
     // the rules need — 'true' / 'false' / null — and a falsy-coalesce turns
     // "this disclosure is closed" into "this is not a disclosure".
     out[key] = el.getAttribute(attr);
+  }
+  // Behind which OPEN disclosure? The explorer leaves menus open, so the probe
+  // reports their contents as if they were on the page; core/plan-disclosure.mjs
+  // presses the opener first. Two structural answers, nothing guessed: an
+  // aria-controls naming a container we are in, or a menu/listbox whose
+  // expanded toggle sits beside it. An open accordion elsewhere is neither.
+  // The text is read the way probe.mjs labels a button, so the planner can find
+  // the opener among the buttons by label.
+  const label = (o) => ((o.innerText || '').trim().split('\n')[0].slice(0, 60)) || null;
+  const doc = el.ownerDocument;
+  out.behind = null;
+  for (const o of doc ? doc.querySelectorAll('[aria-expanded="true"]') : []) {
+    if (o === el || o.contains(el)) continue;
+    const ids = (o.getAttribute('aria-controls') || '').split(/\s+/).filter(Boolean);
+    if (ids.some((id) => doc.getElementById(id)?.contains(el))) {
+      out.behind = { text: label(o), ariaControls: o.getAttribute('aria-controls') };
+      break;
+    }
+  }
+  const pop = out.behind ? null : el.closest('[role="menu"], [role="listbox"]');
+  // Three levels: a toggle and its menu share a wrapper, and a wider search
+  // reaches unrelated toggles.
+  for (let a = pop?.parentElement, up = 0; a && up < 3 && !out.behind; a = a.parentElement, up += 1) {
+    const o = Array.from(a.querySelectorAll('[aria-expanded="true"]')).find((x) => !pop.contains(x));
+    if (o) out.behind = { text: label(o), ariaControls: o.getAttribute('aria-controls') };
   }
   const form = el.closest('form');
   if (!form) {

@@ -29,11 +29,23 @@ const STORE = {
       text: 'def main():\n    pass\n', seen: 1,
     },
   },
+  phrases: {
+    'everything lives under projects': {
+      text: 'Everything lives under Projects', kind: 'narration', uses: 2,
+    },
+  },
+  claims: {
+    'deploy starts a swarm': {
+      text: 'Deploy starts a swarm', source: 'help', uses: 1,
+    },
+  },
 };
 
 test('every section becomes records, tagged by kind', () => {
   const kinds = new Set(recordsFrom(STORE).map((r) => r.kind));
-  assert.deepEqual([...kinds].sort(), ['anchor', 'beat', 'control', 'flow', 'sample', 'screen']);
+  assert.deepEqual([...kinds].sort(), [
+    'anchor', 'beat', 'claim', 'control', 'flow', 'phrase', 'sample', 'screen',
+  ]);
 });
 
 test('a record carries the evidence a caller has to act on', () => {
@@ -66,4 +78,14 @@ test('a typed sample is findable by editor, not only by its bytes', () => {
 
 test('the app name rides along, so records from several apps stay separable', () => {
   assert.ok(recordsFrom(STORE).every((r) => r.app === 'demo'));
+});
+
+test('capabilities are projected and searchable by their effect words', () => {
+  const recs = recordsFrom({ app: 'a', capabilities: {
+    'g|launch|swarm': { verb: 'launch', noun: 'swarm', variants: ['agent'], object: 'Agent Swarm', where: 'G', effect: { appeared: { headings: ['Run log'] } }, seen: 2 },
+  } });
+  const c = recs.find((r) => r.kind === 'capability');
+  assert.equal(c.id, 'capability:g|launch|swarm');
+  assert.ok(c.text.includes('shows Run log'));
+  assert.ok(c.text.includes('swarm') && c.text.includes('agent'));
 });

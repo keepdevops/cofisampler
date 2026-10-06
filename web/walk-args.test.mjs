@@ -46,6 +46,48 @@ test('walk args overwrite beats at that length and rewrite captions', () => {
   });
 });
 
+test('--llm-path is opt-in on Walk, never implied by an LLM writer', () => {
+  const off = walkSpawnArgs({ laps: 2, target: '1:00' });
+  assert.equal(off['llm-path'], undefined);
+  const on = walkSpawnArgs({ laps: 2, target: '1:00', llmPath: true });
+  assert.equal(on['llm-path'], true);
+  assert.equal(on['llm-explore'], undefined);
+  const withWriter = walkSpawnArgs({
+    laps: 2, target: '1:00',
+    url: 'http://127.0.0.1:8092/v1', model: 'qwen2.5',
+  });
+  assert.equal(withWriter['llm-path'], undefined);
+  assert.equal(withWriter['llm-explore'], undefined);
+});
+
+test('path ranking on a llama.cpp door names llama-server, not compatible', () => {
+  const out = walkSpawnArgs({
+    laps: 2,
+    target: '1:00',
+    url: 'http://127.0.0.1:8080/v1',
+    llmPath: true,
+  });
+  assert.equal(out['llm-path'], true);
+  assert.equal(out.llm, 'llama-server');
+  assert.equal(out['llm-url'], 'http://127.0.0.1:8080/v1');
+  assert.equal(out['llm-model'], undefined);
+  assert.equal(out.writer, 'auto');
+  assert.equal(out['llm-explore'], undefined);
+});
+
+test('path ranking on :8086 names llama-server without --llm-explore', () => {
+  const out = walkSpawnArgs({
+    laps: 3,
+    target: '1:00',
+    url: 'http://127.0.0.1:8086/v1',
+    llmPath: true,
+  });
+  assert.equal(out['llm-path'], true);
+  assert.equal(out.llm, 'llama-server');
+  assert.equal(out['llm-url'], 'http://127.0.0.1:8086/v1');
+  assert.equal(out['llm-explore'], undefined);
+});
+
 test('an LLM server writes the new captions instead of keeping the last narrative', () => {
   const out = walkSpawnArgs({
     laps: 3,

@@ -26,6 +26,12 @@ test('always available — a baked-in default, checked with nothing configured',
   });
 });
 
+test('default door is 127.0.0.1 — up llama binds that, not ::1 via localhost', () => {
+  bare(() => {
+    assert.match(llamaServer.DEFAULT_URL, /^http:\/\/127\.0\.0\.1:\d+\/v1$/);
+  });
+});
+
 async function withStub(handler, fn) {
   // Only this suite's own POST reaches the handler. Anything else — a port scan
   // from a test file running in parallel, a stray probe — gets a 404 instead of

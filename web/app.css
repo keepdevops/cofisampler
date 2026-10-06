@@ -359,7 +359,18 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
 
 /* The screenshot picker: hotspots over a still of the app, because most apps
    cannot be iframed (X-Frame-Options) — see core/probe.mjs. */
-.shotwrap { position: relative; margin-top: var(--space-md); line-height: 0; }
+/* overflow: hidden is load-bearing, not tidiness. The shot is the viewport and
+   the rects cover the whole page, so a long app's below-the-fold boxes used to
+   paint straight down over the dialog form underneath the picture. Hotspots.js
+   drops the ones with no picture under them; this clips the ones that straddle
+   an edge. */
+.shotwrap {
+  position: relative;
+  margin-top: var(--space-md);
+  line-height: 0;
+  overflow: hidden;
+  border-radius: var(--radius);
+}
 .shotwrap img { width: 100%; border-radius: var(--radius); border: 1px solid var(--border); }
 .hot {
   position: absolute;
@@ -380,6 +391,9 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
   background: transparent;
   opacity: 0.6;
 }
+/* No label, no chip: attr() on a missing attribute is the empty string, which
+   still paints a padded background square over the control. */
+.hot:not([data-label])::after { content: none; }
 /* Interactive hotspots — the insert-a-beat picker, not the display-only
    connect dialog. */
 .hot.pickable { cursor: pointer; }
@@ -393,8 +407,17 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
   background: var(--bg);
   padding: 0 4px;
   border-radius: 3px;
+  /* Capped, because the label is drawn over somebody else's screenshot: an
+     untruncated one covered the picture it was meant to annotate. The whole
+     string stays in the title tooltip. */
   white-space: nowrap;
+  max-width: 22ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
+/* A box at the very top of the shot: its label would hang off the picture and
+   be clipped, so it wears it inside instead. */
+.hot[data-labelinside]::after { top: 0; }
 
 /* The tour options on the connect dialog. Indented and quieter than the fields
    above them: they are a branch off the main flow, not more of it. */

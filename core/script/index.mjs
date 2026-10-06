@@ -10,6 +10,10 @@
  *   available(config)          boolean, checked at call time
  *   unavailableReason(config)  a sentence naming the fix, printed when it is not
  *   write({ digest, plan, name, log }) → Promise<{ lines }>
+ *     A line may carry `alternatives: [{ caption?, narration? }]` — other
+ *     candidates for the same beat. composeScript ranks them against the
+ *     primary and the existing line (core/script/rank.mjs); a writer that
+ *     offers none is ranked against the existing line only.
  *
  * `digest` is what the page said about itself (core/evidence.mjs), `plan` is
  * what each beat does (core/script/apply.mjs). Neither carries a selector: a

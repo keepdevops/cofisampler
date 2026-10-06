@@ -128,3 +128,60 @@ test('the plan shows a writer what beats do, never how they find things', () => 
   assert.equal(JSON.stringify(plan).includes('#go'), false);
   assert.equal(JSON.stringify(plan).includes('input'), false);
 });
+
+test('a connect beat is shown as named ends, not selectors', () => {
+  const plan = beatPlan([{
+    id: '20-connect', action: 'connect',
+    from: '#a-out', to: '#b-in',
+    fromLabel: 'Coordinator', toLabel: 'Researcher',
+    caption: 'Wire it up.',
+  }]);
+  assert.deepEqual(plan[0], {
+    id: '20-connect', action: 'connect',
+    from: 'Coordinator', to: 'Researcher',
+    currentCaption: 'Wire it up.',
+  });
+  assert.equal(JSON.stringify(plan).includes('#a-out'), false);
+});
+
+test('a selectOption beat is shown as the field and the chosen value', () => {
+  const plan = beatPlan([{
+    id: '15-model', action: 'selectOption',
+    selector: 'select#m', option: 'Qwen 2.5', label: 'Agent model',
+  }]);
+  assert.deepEqual(plan[0], {
+    id: '15-model', action: 'selectOption',
+    target: 'Agent model', option: 'Qwen 2.5',
+  });
+  assert.equal(JSON.stringify(plan).includes('select#m'), false);
+});
+
+test('fromTake refuses typeText — the query was already typed on camera', () => {
+  const testBeats = [{ id: 'ask', action: 'type', text: 'invoices', caption: 'Search' }];
+  const out = applyScript(testBeats, { lines: [{ id: 'ask', typeText: 'unpaid invoices', caption: 'Find unpaid ones' }] }, { fromTake: true });
+  assert.equal(out.beats[0].text, 'invoices');
+  assert.equal(out.beats[0].caption, 'Find unpaid ones');
+  assert.ok(out.notes.some((n) => /ask: typeText refused/.test(n)));
+});
+
+test('without fromTake typeText still writes a type beat', () => {
+  const testBeats = [{ id: 'ask', action: 'type', text: 'invoices' }];
+  const out = applyScript(testBeats, { lines: [{ id: 'ask', typeText: 'unpaid invoices' }] });
+  assert.equal(out.beats[0].text, 'unpaid invoices');
+});
+
+test('beatPlan never hands a writer a selector or a positional node name for a wire', () => {
+  const plan = beatPlan([
+    { id: 'named', action: 'connect', from: '#o', to: '#i', fromLabel: 'Loader', toLabel: 'Model' },
+    { id: 'raw', action: 'connect', from: 'div.h:nth-of-type(2)', to: '#i',
+      fromLabel: 'div.h:nth-of-type(2)', toLabel: 'node@540,140' },
+    { id: 'bare', action: 'connect', from: '#o', to: '#i' },
+  ]);
+  assert.equal(plan[0].from, 'Loader');
+  assert.equal(plan[0].to, 'Model');
+  for (const p of plan.slice(1)) {
+    assert.equal('from' in p, false, JSON.stringify(p));
+    assert.equal('to' in p, false, JSON.stringify(p));
+  }
+  assert.doesNotMatch(JSON.stringify(plan), /nth-of-type|node@|#o|#i/);
+});

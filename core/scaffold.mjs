@@ -11,7 +11,8 @@
  * nothing to hang it on.
  */
 
-import { writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { narrationSource, replaceNarrationSource } from './profile-edit.mjs';
+import { writeFileSync, mkdirSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { shedCut } from './shed.mjs';
 import { fingerprint } from './fingerprint.mjs';
@@ -73,6 +74,7 @@ const PACING = { settle: 0.45, captionFade: 0.35, typeDelay: 45 };
 // Chrome and utility controls make a poor headline action for a hero video.
 // Scoring only — a utility button is still pressed when it is the only one.
 import { mayOperate, UTILITY, workBoost } from './refusals.mjs';
+import { operable } from './descriptor.mjs';
 
 /**
  * A beat referencing an element, or null when the probe found nothing usable.
@@ -118,7 +120,7 @@ function pickButton(buttons = [], refuse = [], kind = 'own-app') {
   // refused the same label. Filtered rather than penalised, for the reason in
   // plan.mjs: a refusal expressed as a score is one tweak from being outvoted.
   const scored = buttons
-    .filter((b) => !b.disabled && mayOperate(b, { refuse, kind }).ok)
+    .filter((b) => operable(b) && mayOperate(b, { refuse, kind }).ok)
     .map((b, i) => {
     const t = (b.text || '').trim();
     let score = -i * 0.1;                                  // gently prefer DOM order
@@ -197,7 +199,7 @@ export function proposeBeats(probe, name) {
       + 'toggles are skipped) — no click beat');
   }
 
-  const tab = probe.tabs?.find((t) => !t.disabled);
+  const tab = probe.tabs?.find(operable);
   if (tab?.text) {
     mutate.push({
       ...(tab.frame ? { frame: tab.frame } : {}),
@@ -215,7 +217,7 @@ export function proposeBeats(probe, name) {
   }
 
   // Disabled/read-only inputs swallow a type beat the same way.
-  const input = probe.inputs?.find((i) => !i.disabled);
+  const input = probe.inputs?.find(operable);
   const type = elementBeat(input, {
     id: '05-type',
     chapter: 'Ask it something',
@@ -279,7 +281,8 @@ function fingerprintSource(print) {
   return JSON.stringify(print, null, 2).split('\n').join('\n  ');
 }
 
-function profileSource(name, url, ready, themeTokens, print, driver = {}, kind = 'own-app') {
+function profileSource(name, url, ready, themeTokens, print, driver = {}, kind = 'own-app',
+  narration = {}) {
   const third = kind === 'third-party';
   // Nothing to boot: it is someone else's site and it is already running.
   // Emitted as an empty literal rather than omitted, so the file still shows
@@ -384,7 +387,11 @@ ${printNote}
   // provider's own default is always present.
   narration: {
     enabled: true,
-    provider: 'local',
+    provider: '${narration.provider || 'local'}',${narration.voice ? `
+    // Chosen when this application was connected. \`cofisample revoice --voice V
+    // --save\` replaces it after hearing one; deleting the line falls back to
+    // this engine's own default.
+    voice: '${narration.voice}',` : ''}
   },
 
   // A webcam clip composited into a corner. Each beat may set its own corner
@@ -414,6 +421,11 @@ ${printNote}
  *             not just used here: a --third-party tour that only set the press
  *             policy for its own run would leave a profile that the next
  *             `cofisample build --profile .` runs under own-app rules.
+ *   narration { provider, voice } chosen when the application was connected.
+ *             Either may be null: "Kokoro, its own default voice" is a real
+ *             answer, and inventing a voice id to go with a provider is the
+ *             failure this must not commit — a pinned id that is missing fails
+ *             at NARRATE, after the capture.
  *   proposal  an already-built { beats, notes }, so a caller that has run the
  *             dialogue writer over the proposed beats can scaffold the written
  *             version instead of the plain one. Omitted, the beats are proposed
@@ -444,10 +456,30 @@ export function scaffoldProfile(opts) {
   const ready = probe.ready || 'body';
   const { beats, notes } = opts.proposal || proposeBeats(probe, name);
 
+  // How the video SOUNDS is the person's, not the tour's. A --force re-tour
+  // used to write the stock narration block over a hand-written one, and a
+  // `style` brief had to be pasted back after every tour. Carried verbatim
+  // (core/profile-edit.mjs:narrationSource) unless the caller chose a voice
+  // just now — Connect's picker is a fresh decision. The replaced file is kept
+  // as profile.mjs.bak either way, so nothing a person wrote is only in memory.
+  const choseNow = opts.narration && Object.keys(opts.narration).length > 0;
+  let kept = null;
+  if (force && existsSync(profilePath)) {
+    const old = readFileSync(profilePath, 'utf8');
+    writeFileSync(`${profilePath}.bak`, old);
+    if (!choseNow && /\bnarration\s*:/.test(old)) {
+      kept = narrationSource(old);
+      log(kept
+        ? '\u2713 kept the narration block from the profile it replaced'
+        : '  \u26a0 could not read the narration block in the profile it replaced — '
+          + 'wrote the stock one; your settings are in profile.mjs.bak');
+    }
+  }
+
   mkdirSync(dir, { recursive: true });
-  writeFileSync(profilePath,
-    profileSource(name, probe.url, ready, themeTokens, fingerprint(probe), opts.driver || {},
-      opts.kind || 'own-app'));
+  const generated = profileSource(name, probe.url, ready, themeTokens, fingerprint(probe), opts.driver || {},
+    opts.kind || 'own-app', opts.narration || {});
+  writeFileSync(profilePath, (kept && replaceNarrationSource(generated, kept)) || generated);
   writeFileSync(beatsPath, `${JSON.stringify({
     $comment: `Scaffolded by cofisample init from ${probe.url}. Edit captions and timings here.`,
     // title/tagline are what the preview player calls this app. Seeded from the
@@ -458,7 +490,9 @@ export function scaffoldProfile(opts) {
     // when nothing better was observed.
     video: videoBlock(probe, { ...opts, name }),
     ...(driverBlock(opts.driver || {}) ? { driver: driverBlock(opts.driver) } : {}),
-    pacing: PACING,
+    // The tour's chosen hold ceiling, so a later `fit` stretches to the same
+    // pace (core/fit.mjs:holdCeiling). The rest is the measured default.
+    pacing: opts.pacing?.maxHold !== undefined ? { ...PACING, maxHold: opts.pacing.maxHold } : PACING,
     beats,
   }, null, 2)}\n`);
 

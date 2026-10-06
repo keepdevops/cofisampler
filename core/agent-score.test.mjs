@@ -54,6 +54,19 @@ test('the payoff outranks every other single thing a lap can find', () => {
   assert.equal(POINTS.payoff, best);
 });
 
+test('a filmed named wire and a model pick score, and dropped echoes cost', () => {
+  const { score, breakdown } = scoreLap({ wires: 1, models: 2, effects: 3, echoes: 1 });
+  assert.equal(score,
+    POINTS.wire + 2 * POINTS.modelPick + 3 * POINTS.effect + POINTS.echo);
+  assert.deepEqual(breakdown.map((b) => b.what), ['wires', 'models', 'effects', 'echoes']);
+});
+
+test('path terms that found something count as progress, echoes do not', () => {
+  const found = progressOf(scoreLap({ screens: 4, wires: 1, models: 1, effects: 1 }).breakdown);
+  assert.equal(found, POINTS.wire + POINTS.modelPick + POINTS.effect);
+  assert.equal(progressOf(scoreLap({ echoes: 4, dropped: 1 }).breakdown), 0);
+});
+
 // ── refusing bad evidence rather than scoring it as zero ────────────────────
 
 test('a count that is not a whole number is refused, naming the field', () => {
@@ -139,4 +152,10 @@ test('what a lap paid does not count as having learned anything', () => {
   // nothing new, and must read as stalled rather than as busy.
   const { breakdown } = scoreLap({ screens: 4, refused: 2, captureFailures: 1 });
   assert.equal(progressOf(breakdown), 0);
+});
+
+test('a line over its word budget costs a point — films score their dialogue', () => {
+  const r = scoreLap({ screens: 2, tight: 3 });
+  assert.equal(r.score, 2 * 1 + 3 * -1);
+  assert.deepEqual(r.breakdown.find((b) => b.what === 'tight'), { what: 'tight', count: 3, each: -1, points: -3 });
 });

@@ -77,6 +77,24 @@ export function hasEvidence(fp) {
 }
 
 /**
+ * Has this page said enough for the comparison to MEAN anything yet?
+ *
+ * `hasEvidence` answers "is anyone home"; this answers "is what decides here
+ * yet". Screens decide, so a profile that recorded screens waits for screens:
+ * a server-rendered <title> under a `ready: 'body'` selector satisfies
+ * hasEvidence on the first poll, before a single nav item exists, and the
+ * comparison then runs against a nav of one. A profile with too few recorded
+ * screens to compare waits for nothing more, or it would spend the whole
+ * budget every run and check nothing at the end of it.
+ */
+export function readyToJudge(recorded, seen) {
+  if (!hasEvidence(seen)) return false;
+  const was = (recorded?.nav || []).length;
+  const now = (seen?.nav || []).length;
+  return !(was >= MIN_SCREENS && now < MIN_SCREENS);
+}
+
+/**
  * Compare what was recorded at scaffold time with what is answering now.
  *
  * @param recorded  the profile's fingerprint, or null/absent
@@ -110,6 +128,22 @@ export function compareFingerprint(recorded, observed) {
 
   if (wasNav.length < MIN_SCREENS) return out;
 
+  // The same rule, applied to the page instead of the profile: too few screens
+  // ON SCREEN and the overlap means nothing either. `ready` can be satisfied —
+  // `body` always is — and the title can be server-rendered, so hasEvidence()
+  // is true while the nav is still painting. coverr.co refused itself that
+  // way: identical title on both lines, "1 of 8 recorded screen(s)", and
+  // advice to start the application that was already running. A false refusal
+  // teaches people to delete the fingerprint, and then the real mismatch sails
+  // through. The wrong app renders its OWN nav, so this costs nothing: three
+  // screens of someone else's is still a refusal.
+  if (nowNav.length < MIN_SCREENS) {
+    out.warnings.push(
+      `only ${nowNav.length} screen(s) on the page against ${wasNav.length} recorded`
+      + ' — too little to judge which application this is, so it was not judged');
+    return out;
+  }
+
   const present = new Set(nowNav);
   const kept = wasNav.filter((n) => present.has(n));
   out.coverage = kept.length / wasNav.length;
@@ -131,4 +165,40 @@ export function compareFingerprint(recorded, observed) {
     '  start the right application, or re-scaffold:  cofisample init --url <url> --force',
   ].join('\n');
   return out;
+}
+
+/**
+ * Read the page until the answer means something, then judge it once.
+ *
+ * The policy, and both bugs it is made of:
+ *
+ *  - **Wait for what decides.** A `ready: 'body'` selector and a
+ *    server-rendered <title> satisfy `hasEvidence` before a nav exists.
+ *  - **A refusal must survive the whole wait; agreement is final.** coverr.co
+ *    paints five top-level nav items and REPLACES them with eight submenu
+ *    items a second later. Both pass `readyToJudge`, and the first shares one
+ *    name with what was recorded — so the check refused the right application
+ *    at 0ms and would have passed it at 1500ms. Disagreement is the cheap
+ *    direction to be patient in: it costs the budget only on a run that is
+ *    about to fail anyway.
+ *
+ * `read` and `wait` are the seams; capture passes the page.
+ *
+ * @returns { seen, verdict, reads } — `verdict` null when the page never said
+ *          enough, which the caller must report rather than treat as a pass.
+ */
+export async function judgeFingerprint({ recorded, read, wait, tries = 10, delayMs = 300 }) {
+  let seen = null;
+  let verdict = null;
+  let reads = 0;
+  for (let i = 0; i < tries; i += 1) {
+    seen = await read();
+    reads += 1;
+    if (readyToJudge(recorded, seen)) {
+      verdict = compareFingerprint(recorded, seen);
+      if (!verdict.refuse) break;
+    }
+    if (i < tries - 1) await wait(delayMs);
+  }
+  return { seen, verdict, reads };
 }

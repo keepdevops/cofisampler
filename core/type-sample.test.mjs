@@ -7,14 +7,63 @@ import { index } from './knowledge/retrieve.mjs';
 test('a prompt textarea outranks a search box on the same screen', () => {
   const picked = pickTypeInput([
     { selector: '#filter', tag: 'input', disabled: false },
-    { selector: '#prompt', tag: 'textarea', disabled: false, placeholder: 'Workspace prompt' },
+    { selector: '#prompt', tag: 'textarea', disabled: false, placeholder: 'Write a prompt' },
   ]);
   assert.equal(picked.selector, '#prompt');
+});
+
+test('a prompt field outranks a search field that shares its class', () => {
+  // Same class, search first in the DOM: without type/placeholder scoring the
+  // type beat films the filter and never the composer.
+  const picked = pickTypeInput([
+    {
+      selector: 'input.field',
+      tag: 'input',
+      type: 'search',
+      disabled: false,
+      placeholder: 'Search…',
+    },
+    {
+      selector: 'input.field.composer',
+      tag: 'input',
+      disabled: false,
+      placeholder: 'Message…',
+    },
+  ]);
+  assert.equal(picked.selector, 'input.field.composer');
+});
+
+test('an aria-label of Search is a filter, even without type=search', () => {
+  const picked = pickTypeInput([
+    { selector: 'input.field', tag: 'input', disabled: false, ariaLabel: 'Search' },
+    { selector: 'textarea.field', tag: 'textarea', disabled: false, placeholder: 'Message' },
+  ]);
+  assert.equal(picked.selector, 'textarea.field');
+});
+
+test('a search placeholder loses even when the other field is not prompt-named', () => {
+  // The sibling's hint can be "Ask a question" with none of prompt/message/
+  // composer in it. SEARCHISH on the filter is what decides.
+  const picked = pickTypeInput([
+    { selector: 'input.a', tag: 'input', disabled: false, placeholder: 'Search…', type: 'search' },
+    { selector: 'input.b', tag: 'input', disabled: false, placeholder: 'Ask a question' },
+  ]);
+  assert.equal(picked.selector, 'input.b');
 });
 
 test('a search box still gets the greeting', () => {
   const input = { selector: '#q', tag: 'input', text: '' };
   assert.equal(looksLikeCode(input), false);
+  assert.equal(sampleInput(input), GREETING);
+});
+
+test('the placeholder is a hint, not what to type', () => {
+  const input = {
+    selector: 'input.field',
+    tag: 'input',
+    text: 'Message…',
+    placeholder: 'Message…',
+  };
   assert.equal(sampleInput(input), GREETING);
 });
 
@@ -89,6 +138,41 @@ test('a field that is only a wrapper still types something broken', () => {
   );
   assert.equal(/@startuml/.test(typed), false);
   assert.match(typed, /startuml/);
+});
+
+test('a remembered sample does not fill a search filter', () => {
+  const knowledge = index(recordsFrom({
+    app: 'x',
+    samples: {
+      'type:input.field': {
+        kind: 'type', selector: 'input.field',
+        text: 'john',
+      },
+    },
+  }));
+  const typed = sampleInput(
+    { selector: 'input.field', tag: 'input', text: '', placeholder: 'Search…', type: 'search' },
+    { knowledge },
+  );
+  assert.equal(typed, GREETING);
+  assert.equal(typed.includes('john'), false);
+});
+
+test('a remembered sample still fills an empty prompt', () => {
+  const knowledge = index(recordsFrom({
+    app: 'x',
+    samples: {
+      'type:input.field': {
+        kind: 'type', selector: 'input.field',
+        text: 'Ship the report by Friday',
+      },
+    },
+  }));
+  const typed = sampleInput(
+    { selector: 'input.field', tag: 'input', text: '', placeholder: 'Message…' },
+    { knowledge },
+  );
+  assert.match(typed, /Ship the report/);
 });
 
 test('a retrieved sample is what gets typed when the field is empty', () => {

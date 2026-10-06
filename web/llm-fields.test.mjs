@@ -31,6 +31,56 @@ test('both fields become the flags the spawn allowlist already knows', () => {
   });
 });
 
+test('a local llama.cpp door uses llama-server and does not demand a model', () => {
+  assert.deepEqual(llmSpawnArgs({ url: 'http://127.0.0.1:8080/v1' }), {
+    'llm-url': 'http://127.0.0.1:8080/v1',
+    llm: 'llama-server',
+  });
+  assert.deepEqual(llmSpawnArgs({ url: 'http://localhost:9001/v1', model: 'Qwen.gguf' }), {
+    'llm-url': 'http://localhost:9001/v1',
+    'llm-model': 'Qwen.gguf',
+    llm: 'llama-server',
+  });
+});
+
+test('local chat doors :8086–:8088 are llama-server, not compatible', () => {
+  for (const port of [8086, 8087, 8088]) {
+    assert.deepEqual(llmSpawnArgs({ url: `http://127.0.0.1:${port}/v1` }), {
+      'llm-url': `http://127.0.0.1:${port}/v1`,
+      llm: 'llama-server',
+    });
+  }
+});
+
+test('Connect on :8087 names llama-server and does not send llmExplore', () => {
+  const body = llmConnectBody({ url: 'http://127.0.0.1:8087/v1' });
+  assert.equal(body.llm, 'llama-server');
+  assert.equal(body.llmUrl, 'http://127.0.0.1:8087/v1');
+  assert.equal(body.llmExplore, undefined);
+});
+
+test('picking llama-server uses that engine even on a non-door URL, model optional', () => {
+  assert.deepEqual(llmSpawnArgs({
+    url: 'http://127.0.0.1:8092/v1',
+    engine: 'llama-server',
+  }), {
+    'llm-url': 'http://127.0.0.1:8092/v1',
+    llm: 'llama-server',
+  });
+  assert.deepEqual(llmSpawnArgs({ engine: 'llama-server' }), { llm: 'llama-server' });
+});
+
+test('explicit compatible still needs a model name', () => {
+  assert.throws(
+    () => llmSpawnArgs({ url: 'http://127.0.0.1:8080/v1', engine: 'compatible' }),
+    /both a server URL and a model/,
+  );
+  assert.throws(
+    () => llmConnectBody({ url: 'http://127.0.0.1:8092/v1', model: '' }),
+    /both a server URL and a model/,
+  );
+});
+
 test('the connect body uses camelCase, matching the rest of /api/connect', () => {
   assert.deepEqual(llmConnectBody({
     url: 'http://127.0.0.1:8092/v1',
@@ -105,4 +155,42 @@ test('an empty scan names matrix-safe as the control plane, not a missing writer
   assert.match(hint, /9001/);
   assert.match(hint, /not a writer/);
   assert.doesNotMatch(hint, /No LLM server answered on :9000/);
+});
+
+test('an empty scan names the llama.cpp doors it actually probes, including :8086–:8088', () => {
+  const hint = llmEmptyHint([]);
+  assert.match(hint, /8080/);
+  assert.match(hint, /8086/);
+  assert.match(hint, /8088/);
+  assert.doesNotMatch(hint, /8090/);
+  assert.doesNotMatch(hint, /CofiSwarm/i);
+});
+
+test('a llama.cpp door with no listed model is still a picker button', () => {
+  assert.deepEqual(llmPicks([{
+    port: 8087,
+    url: 'http://127.0.0.1:8087/v1',
+    models: [],
+  }]), [{
+    url: 'http://127.0.0.1:8087/v1',
+    model: '',
+    label: 'llama.cpp · :8087',
+    preferred: false,
+  }]);
+});
+
+test('embeddings :8090 is never a picker button, even if a chat id leaked', () => {
+  assert.deepEqual(llmPicks([{
+    port: 8090,
+    url: 'http://127.0.0.1:8090/v1',
+    models: [{ id: 'nomic-embed-text-v1.5.f16.gguf' }, { id: 'Qwen2.5-14B' }],
+  }]), []);
+});
+
+test('an embeddings-only listing on another port is not offered as a writer', () => {
+  assert.deepEqual(llmPicks([{
+    port: 8092,
+    url: 'http://127.0.0.1:8092/v1',
+    models: [{ id: 'nomic-embed-text-v1.5.f16.gguf' }],
+  }]), []);
 });

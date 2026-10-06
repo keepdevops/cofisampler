@@ -19,130 +19,17 @@
  * explore.mjs actually saw, and a beat with nothing to hang on is skipped.
  */
 
-import { awaitBeat, AGENT_RESULT_TIMEOUT, pickerCardLabels } from './plan-controls.mjs';
+import { awaitBeat } from './plan-controls.mjs';
 import { screenBeats } from './plan-screen.mjs';
 import { orderScreensByFlow } from './knowledge/flows.mjs';
-
-import { mayOperate, bareLabel, UTILITY, AGENT_WORK, workBoost, viewBoost, isWorkSurface,
-  isFormOpener, isCommit, isStarter, isTeardown, pickDialogLeave } from './refusals.mjs';
-import { isSpecific } from './selector-rank.mjs';
-import { isPlaceName } from './explore-nav.mjs';
-
-/** History / Live Statistics after launch — not "Session" or any one-word tab. */
-function isAfterWork(label) {
-  if (!isPlaceName(label)) return false;
-  const words = bareLabel(label).split(/\s+/).filter(Boolean);
-  if (words.length >= 2) return true;
-  return /^(history|statistics|stats|logs|reports)\b/i.test(words[0] || '');
-}
-import { CODE_HOST, pickTypeInput, sampleInput, willRepair, looksLikeCode } from './type-sample.mjs';
-import { describeControl } from './descriptor.mjs';
+import { bareLabel, isTeardown } from './refusals.mjs';
+import { CODE_HOST } from './type-sample.mjs';
+import { placeOf } from './plan-pick.mjs';
+import { pressPlanner } from './plan-press.mjs';
 
 /** Weight of the first screen's beats; each later screen is worth less. */
 const SCREEN_WEIGHT = 50;
 const SCREEN_STEP = 6;
-
-/**
- * The buttons worth filming on a screen, best first, or [].
- *
- * Same scoring as scaffold.mjs's pickButton, plus the short refusal check in
- * core/refusals.mjs — which holds back only what would end the session, destroy
- * the subject of the video, or spend money. Deploy, Run, Launch, Generate and
- * Fix are pressed: they are what the product does.
- *
- * Scoring returns a pool; pressBeatsFor then keeps one sequence per chapter.
- *
- * A refused button is FILTERED, not merely penalised. It used to score -100 and
- * survive on the "> 0" test at the end, which happened to work — but a refusal
- * expressed as a preference is one scoring tweak away from being outvoted.
- *
- * @returns `{ buttons, refused }` — refusals are returned so the caller can say
- *   why there is no click beat, rather than leaving the user to guess.
- */
-const PRESS_PER_SCREEN = 4;
-/** A work surface (launch + session + stats) earns more presses than a toolbar. */
-const PRESS_WORK_SURFACE = 8;
-
-function pressCap(probe) {
-  if (isWorkSurface(probe)) return PRESS_WORK_SURFACE;
-  if (pickerCardLabels(probe).size) return 1;
-  return PRESS_PER_SCREEN;
-}
-
-function pickButtons(buttons = [], refuse = [], inert = new Set(), cap = PRESS_PER_SCREEN, kind = 'own-app') {
-  const refused = [];
-  const candidates = buttons.filter((b) => !b.disabled).filter((b) => {
-    // The whole CONTROL, not its label. On a site we do not own, the structural
-    // rules in refusals.mjs are what catch a lead-capture form wearing a
-    // view-only button — pass a bare string and every one of them is dead code.
-    const verdict = mayOperate(b, { refuse, kind });
-    // UNKNOWN is not a skip. A control cofisample cannot read is a broken
-    // collector, and carrying on would press or skip on a coin toss — which is
-    // what the lead-form incident actually was. Fail the tour and name the fix.
-    if (verdict.unknown) throw new Error(`plan: ${verdict.reason}`);
-    // The DESCRIPTOR, not the label. The run that exposed the polarity flip
-    // logged "skipped Search homes near me", which is the bare-label view — the
-    // very view that was wrong. describeControl omits empty fields, so an
-    // ordinary button still prints as one short pair.
-    if (!verdict.ok) refused.push(`${verdict.reason}  ${describeControl(b)}`);
-    return verdict.ok;
-  });
-  const scored = candidates.map((b, i) => {
-    const t = (b.text || '').trim();
-    let score = -i * 0.1;
-    if (t.length >= 3) score += 3;
-    if (/\s/.test(t)) score += 2;
-    if (!t) score -= 5;
-    if (t.length > 0 && t.length <= 2) score -= 4;
-    // UTILITY is own-app editorial: it calls search, help and settings chrome.
-    // On a site we do not own, the controls it penalises are the only ones we
-    // are allowed to press, so applying it there filters the tour down to
-    // nothing. See viewBoost in core/refusals-score.mjs.
-    const thirdParty = kind === 'third-party';
-    if (!thirdParty && (UTILITY.test(t) || UTILITY.test(b.selector || ''))) score -= 6;
-    // The button that runs the product outranks everything else on the screen.
-    // Big enough to beat DOM order and the multi-word bonus together: given
-    // "Configure Agents" and "🚀 Launch Agent Swarm", the swarm is the shot.
-    // Shared with scaffold.mjs's pickButton — one scoring rule, two callers.
-    score += thirdParty ? viewBoost(t) : workBoost(t);
-    // What the tour already found out. A control it pressed and watched change
-    // nothing is a poor shot: the beat can only ever fail verification and film
-    // as a broken take. Calculator's "All Clear" and "Change Sign" were both
-    // recorded inert during exploration and both were then planned as the
-    // press, so the evidence existed and simply never reached here.
-    //
-    // A PENALTY, never a filter — learned.mjs is explicit that inert is not a
-    // trap: "Run" can start a background job and look identical for a second,
-    // and refusing those would take the product out of the video of the
-    // product. Ranked last still means pressed when it is the best there is.
-    if (inert.has(bareLabel(t).toLowerCase())) score -= 4;
-    return { b, score };
-  });
-  scored.sort((x, y) => y.score - x.score);
-  const top = scored.filter((s) => s.score > 0).slice(0, cap).map((s) => s.b);
-  // Edit / Save must survive a crowded toolbar: the cap used to keep Add Agent
-  // and Workspace Prompt and drop the card the video is supposed to finish.
-  const keep = new Set(top);
-  for (const b of candidates) {
-    const t = b.text || '';
-    if ((isFormOpener(t) || isCommit(t)) && !keep.has(b)) {
-      top.push(b);
-      keep.add(b);
-    }
-  }
-  return { buttons: top, refused };
-}
-
-/** A beat anchored to a probed element, or null when nothing is usable. */
-function anchored(el, beat, { matchByText = true } = {}) {
-  if (!el) return null;
-  const frame = el.frame ? { frame: el.frame } : {};
-  const selector = el.selector || el.tag;
-  if (!selector) return null;
-  const out = { ...beat, ...frame, selector };
-  if (matchByText && el.text && !isSpecific(selector)) out.text = el.text;
-  return out;
-}
 
 /**
  * Plan a video.
@@ -218,6 +105,14 @@ export function planTour(opts = {}) {
     refuse: opts.refuse || [],
     kind: opts.kind || 'own-app',
     knowledge: opts.knowledge || null,
+    graph: opts.graph || null,
+    // The tour's notes, so a control the screen planner refuses is named.
+    notes,
+    // Whether the video already has its typing beat. ONE flag for both paths
+    // that type — screenBeats (a plain screen) and emitType below (after a form
+    // opener). It used to live on `state` in one and on the caller's `opts` in
+    // the other, so neither saw the other's beat and a tour typed twice.
+    typedOn: false,
   };
   // A press must happen while ITS screen is on screen. Emitting every press at
   // the END of the video is what the first version did, and three of four beats
@@ -227,19 +122,6 @@ export function planTour(opts = {}) {
   // screen's own block, last — observation before mutation, exactly the ordering
   // rule scaffold.mjs follows — and the next screen re-navigates from home.
   const pressLabels = new Set(state.filmedLabels.map((l) => bareLabel(l).toLowerCase()));
-  // And the same control by POSITION, which a label cannot always catch. One
-  // physical control can present two identities: macOS Calculator's clear key
-  // reports itself as "Clear" while there is input and "All Clear" once there
-  // is none, with a different accessibility id for each. The label rule below
-  // sees two buttons; the screen has one, and pressing it a second time is a
-  // guaranteed no-op that fails verification and films as a broken take.
-  //
-  // Keyed on the rect, which both probe paths carry (core/probe.mjs for the
-  // browser, ax-map.mjs for accessibility). Absent, this rule simply does not
-  // apply — it never invents an identity that was not measured.
-  const placeOf = (c) => (c?.rect && Number.isFinite(c.rect.x)
-    ? `${Math.round(c.rect.x)},${Math.round(c.rect.y)},${Math.round(c.rect.w)},${Math.round(c.rect.h)}`
-    : null);
   // Seeded with the ROUTE STEPS, exactly as filmedLabels is. The real collision
   // on Calculator was not between two presses: the step that REACHED the second
   // screen pressed the clear key while it read "Clear", and that screen's own
@@ -254,166 +136,18 @@ export function planTour(opts = {}) {
       .filter((l) => l.outcome === 'inert')
       .map((l) => String(l.label || '').toLowerCase().trim())
       .filter(Boolean));
-  let pressed = 0;
   const teardownAt = [...screens.keys()].reverse()
     .find((i) => (screens[i].probe?.buttons || []).some((b) => isTeardown(b.text || '')));
 
-  const pressBeatsFor = (screen, i, made = []) => {
-    if (opts.press === false) return [];
-    const alreadyPlaced = [];
-    const probe = screen.probe;
-    const skipCards = isWorkSurface(probe) ? new Set() : pickerCardLabels(probe);
-    const fresh = (probe?.buttons || [])
-      .filter((b) => !pressLabels.has(bareLabel(b.text || '').toLowerCase()))
-      .filter((b) => !skipCards.has(bareLabel(b.text || '').toLowerCase()))
-      .filter((b) => {
-        const place = placeOf(b);
-        if (!place || !pressedAt.has(place)) return true;
-        alreadyPlaced.push(b.text || place);
-        return false;
-      });
-    const { buttons, refused } = pickButtons(fresh, opts.refuse, inertLabels, pressCap(probe), opts.kind);
-    for (const label of alreadyPlaced) {
-      notes.push(`not pressed again: "${label}" is the same control as one already filmed, `
-        + 'in a different state');
-    }
-    for (const reason of refused) notes.push(`not pressed: ${reason}`);
-    const n = 80 + i;
-    const arrival = [...made].reverse()
-      .find((b) => b.action === 'click' || b.action === 'goto' || b.action === 'tabTo');
-    const out = [];
-    let k = 0;
-    let typedHere = false;
-
-    const emitType = (submit) => {
-      if (typedHere) return;
-      const work = isWorkSurface(probe);
-      const form = (probe?.buttons || []).some((b) => isFormOpener(b.text || ''));
-      if (!work && !form) return;
-      if (opts.typedOn === true && !work) return;
-      const input = pickTypeInput(probe?.inputs, {
-        refuse: opts.refuse || [], kind: opts.kind || 'own-app',
-      });
-      if (!input) return;
-      const repair = willRepair(probe?.buttons);
-      if (looksLikeCode(input) && !repair) return;
-      const typed = anchored(input, {
-        id: `${n}-ask`,
-        chapter: screen.name,
-        caption: work ? 'Give it a prompt.' : 'Type, and it responds.',
-        action: 'type',
-        text: sampleInput(input, { repair, knowledge: opts.knowledge }),
-        submit,
-        hold: 3,
-        position: 'top',
-        weight: 44 - i,
-      }, { matchByText: false });
-      if (!typed) return;
-      const last = [...out].reverse().find((b) => b.action === 'click');
-      if (last) typed.needs = last.id;
-      out.push(typed);
-      typedHere = true;
-      opts.typedOn = true;
-      if (submit) {
-        out.push(awaitBeat({
-          id: `${n}-asked`,
-          chapter: screen.name || 'The result',
-          caption: 'And here is the result.',
-          weight: 48 - i,
-          needs: typed.id,
-          timeout: AGENT_RESULT_TIMEOUT,
-        }));
-      }
-    };
-
-    const emitClicks = (list) => {
-      for (const button of list) {
-        k += 1;
-        const click = anchored(button, {
-          id: k === 1 ? `${n}-do` : `${n}-do-${k}`,
-          chapter: screen.name || 'Do something',
-          caption: button.text ? `${button.text}` : 'One click does the work.',
-          action: 'click',
-          hold: 2.5,
-          position: 'bottom',
-          weight: 45 - i - k,
-        });
-        if (!click) continue;
-        click.label = button.text || click.selector;
-        if (arrival) click.needs = arrival.id;
-        pressLabels.add(bareLabel(button.text || '').toLowerCase());
-        const place = placeOf(button);
-        if (place) pressedAt.add(place);
-        pressed += 1;
-        out.push(click);
-        out.push(awaitBeat({
-          id: k === 1 ? `${n}-result` : `${n}-result-${k}`,
-          chapter: screen.name || 'The result',
-          caption: 'And here is the result.',
-          weight: 46 - i - k,
-          needs: click.id,
-          ...(AGENT_WORK.test(bareLabel(button.text || ''))
-            ? { timeout: AGENT_RESULT_TIMEOUT } : {}),
-        }));
-      }
-    };
-
-    const allOpeners = buttons.filter((b) => isFormOpener(b.text || ''));
-    const edits = allOpeners.filter((b) => /^edit\b/i.test(bareLabel(b.text || '')));
-    // One card, then Save or Cancel. Clicking every ✎ Edit on the roster opens
-    // a modal the rest of the capture cannot reach through.
-    const openers = (edits.length ? edits : allOpeners).slice(0, 1);
-    const allStarters = buttons.filter((b) => isStarter(b.text || ''));
-    const launches = allStarters.filter((b) => /^launch\b/i.test(bareLabel(b.text || '')));
-    const starters = launches.length ? launches : allStarters.slice(0, 1);
-    const commits = openers.length
-      ? buttons.filter((b) => isCommit(b.text || '') && !isFormOpener(b.text || ''))
-      : [];
-    const tearing = buttons.filter((b) => isTeardown(b.text || ''));
-    const teardowns = i === teardownAt ? tearing : [];
-    const used = new Set([...openers, ...allStarters, ...commits, ...tearing]);
-    // A form is one arc (open → type → save). A launched work surface is
-    // launch → prompt → named places (Live Statistics), not Run + Session + New.
-    const rest = openers.length
-      ? []
-      : (isWorkSurface(probe) && starters.length
-        ? buttons.filter((b) => !used.has(b) && isAfterWork(b.text || ''))
-        : buttons.filter((b) => !used.has(b)));
-
-    emitClicks(openers);
-    if (openers.length) emitType(false);
-    emitClicks(commits);
-    if (openers.length && commits.length === 0) {
-      const leave = pickDialogLeave(fresh);
-      if (leave) emitClicks([leave]);
-    }
-    emitClicks(starters);
-    if (isWorkSurface(probe)) emitType(true);
-    emitClicks(rest);
-    if (isWorkSurface(probe)) {
-      const scrollable = (probe?.scrollables || [])[0];
-      if (scrollable?.selector) {
-        out.push({
-          id: `${n}-read`,
-          chapter: screen.name,
-          caption: 'Everything, end to end.',
-          action: 'scroll',
-          selector: scrollable.selector,
-          scrollSeconds: 3,
-          hold: 2,
-          position: 'top',
-          weight: 40 - i,
-        });
-      }
-    }
-    emitClicks(teardowns);
-    return out;
-  };
+  const planner = pressPlanner({
+    opts, state, notes, homeUrl: home.url,
+    pressLabels, pressedAt, inertLabels, teardownAt,
+  });
 
   screens.forEach((screen, i) => {
     const weight = SCREEN_WEIGHT - i * SCREEN_STEP;
     const made = screenBeats(screen, i, weight, state);
-    const presses = pressBeatsFor(screen, i, made);
+    const presses = planner.beatsFor(screen, i, made);
     if (made.length === 0 && presses.length === 0) {
       notes.push(`${screen.name}: nothing worth filming on it — skipped`);
       return;
@@ -422,7 +156,7 @@ export function planTour(opts = {}) {
   });
 
   if (opts.press === false) notes.push('buttons left alone (--no-press)');
-  else if (pressed === 0) notes.push('no button meaningful enough to press on any screen');
+  else if (planner.pressed() === 0) notes.push('no button meaningful enough to press on any screen');
 
   // Trailing route steps that opened no screen — the "Launch" at the end of a
   // flow. Filmed just before the outro, which is where they happen.

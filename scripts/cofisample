@@ -22,6 +22,7 @@ export REPO_ROOT SCRIPT_DIR
 # shellcheck disable=SC1091
 source "$SCRIPT_DIR/cofisample-core.sh"
 source "$SCRIPT_DIR/cofisample-ux.sh"
+source "$SCRIPT_DIR/cofisample-voice.sh"
 source "$SCRIPT_DIR/cofisample-servers.sh"
 source "$SCRIPT_DIR/cofisample-shutdown.sh"
 
@@ -84,6 +85,7 @@ case "$cmd" in
   overlay|captions)  hc_overlay "$@" ;;
   narrate|speak)     hc_narrate "$@" ;;
   render|encode)     hc_render  "$@" ;;
+  revoice)           hc_revoice "$@" ;;
   build|all)         hc_build   "$@" ;;
   loop)              hc_loop    "$@" ;;
   serve|preview)     hc_serve   "$@" ;;

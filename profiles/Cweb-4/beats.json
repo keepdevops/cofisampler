@@ -1,0 +1,55 @@
+{
+  "$comment": "Scaffolded by cofisample init from https://iptvplayer.stream/free-m3u8-hls-test-streams-urls. Edit captions and timings here.",
+  "video": {
+    "width": 1600,
+    "height": 900,
+    "fps": 30,
+    "theme": "dark",
+    "url": "https://iptvplayer.stream/free-m3u8-hls-test-streams-urls",
+    "title": "Free M3U8 Test URLs",
+    "tagline": "Free M3U8 Test URLs — a walkthrough"
+  },
+  "pacing": {
+    "settle": 0.45,
+    "captionFade": 0.35,
+    "typeDelay": 45
+  },
+  "beats": [
+    {
+      "id": "01-open",
+      "chapter": "Free M3U8 Test URLs",
+      "caption": "20+ Working HLS Streams for Testing",
+      "action": "hold",
+      "selector": "#root",
+      "hold": 3.5,
+      "position": "center",
+      "weight": 100,
+      "pinned": true,
+      "narration": "Free M3U8 Test URLs."
+    },
+    {
+      "id": "10-see-0",
+      "chapter": "Free M3U8 & HLS Test Streams",
+      "caption": "Free M3U8 & HLS Test Streams",
+      "action": "hover",
+      "hold": 3.5,
+      "position": "bottom",
+      "weight": 50,
+      "selector": "header.sticky",
+      "highlight": "header.sticky",
+      "narration": "20+ verified working M3U8 test URLs for testing HLS players, streaming…"
+    },
+    {
+      "id": "99-outro",
+      "chapter": "Free M3U8 Test URLs",
+      "caption": "20+ Working HLS Streams for Testing",
+      "action": "hold",
+      "selector": "#root",
+      "hold": 3.5,
+      "position": "center",
+      "weight": 100,
+      "pinned": true,
+      "narration": false
+    }
+  ]
+}

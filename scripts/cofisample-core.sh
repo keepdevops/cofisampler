@@ -132,6 +132,7 @@ hc_degap()   { hc_require_ffmpeg; hc_cli degap   "$@"; }
 hc_overlay() { hc_cli overlay "$@"; }
 hc_narrate() { hc_require_ffmpeg; hc_cli narrate "$@"; }
 hc_render()  { hc_require_ffmpeg; hc_cli render  "$@"; }
+hc_revoice() { hc_require_ffmpeg; hc_cli revoice "$@"; }
 
 hc_build() {
   hc_require_ffmpeg
@@ -273,12 +274,14 @@ Pipeline:
   overlay             render caption/ring layers
   narrate             speak the captions   → work/narration.m4a, hero.srt/.vtt
   render              composite + encode   → dist/hero.mp4, hero.webm, poster.jpg
+  revoice             swap the narration voice and re-render — no re-capture
   build | all         all of them, in order
 
 Change the cut without re-recording:
   fit --target LEN    make it shorter or longer: squeezes holds, then drops the
                       lightest beats — 45, 1:30, 2m
   script              re-read the app and rewrite every caption and narration
+  voiceover           draft narration beat-by-beat with dialogue memory
   present             play the finished cut fullscreen and record you narrating
 
 Connect an application (no profile needed):
@@ -305,7 +308,7 @@ Other:
 
   Long-running servers (these outlive the terminal you start them from):
   up [web|serve|llm]  start one detached, and say where it landed
-                      llm starts llama-server on :8080 with COFISAMPLE_LLAMA_MODEL
+                      llm starts llama-server on :8085 with COFISAMPLE_LLAMA_MODEL
                       (or Llama-3.1-8B-Instruct if that GGUF is on this machine)
   stop [web|serve|llm] stop it — all of them if you name none
   servers | ps        what is running
@@ -324,7 +327,7 @@ Profile resolution:
   --profile DIR  >  $COFISAMPLE_PROFILE  >  .cofisample-profile  >  ./profile.mjs
 
 Examples:
-  ./scripts/cofisample up llm                           # llama.cpp on :8080
+  ./scripts/cofisample up llm                           # llama.cpp on :8085
   ./scripts/cofisample up web
   ./scripts/cofisample init --url http://localhost:5173    # connect any app
   ./scripts/cofisample profile ~/myapp/hero-video          # remember one

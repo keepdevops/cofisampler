@@ -1,0 +1,55 @@
+{
+  "$comment": "Scaffolded by cofisample init from https://castr.com/hlsplayer/. Edit captions and timings here.",
+  "video": {
+    "width": 1600,
+    "height": 900,
+    "fps": 30,
+    "theme": "dark",
+    "url": "https://castr.com/hlsplayer/",
+    "title": "Castr",
+    "tagline": "Castr — a walkthrough"
+  },
+  "pacing": {
+    "settle": 0.45,
+    "captionFade": 0.35,
+    "typeDelay": 45
+  },
+  "beats": [
+    {
+      "id": "01-open",
+      "chapter": "Castr",
+      "caption": "Free HLS Player",
+      "action": "hold",
+      "selector": "main",
+      "hold": 3.5,
+      "position": "center",
+      "weight": 100,
+      "pinned": true,
+      "narration": "Castr."
+    },
+    {
+      "id": "10-see-0",
+      "chapter": "Free HLS stream tester & online M3U8 player",
+      "caption": "Free HLS stream tester & online M3U8 player",
+      "action": "hover",
+      "hold": 3.5,
+      "position": "bottom",
+      "weight": 50,
+      "selector": "header.mkt-header",
+      "highlight": "header.mkt-header",
+      "narration": "A free online HLS player and stream tester: play any browser-accessible…"
+    },
+    {
+      "id": "99-outro",
+      "chapter": "Castr",
+      "caption": "Free HLS Player",
+      "action": "hold",
+      "selector": "main",
+      "hold": 3.5,
+      "position": "center",
+      "weight": 100,
+      "pinned": true,
+      "narration": false
+    }
+  ]
+}

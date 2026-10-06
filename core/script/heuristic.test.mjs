@@ -273,6 +273,26 @@ test('several presses with no help do not narrate one sentence twice', async () 
   assert.equal(new Set(shapes).size, shapes.length, `templates repeated: ${shapes.join(' | ')}`);
 });
 
+test('a connect beat names the two nodes, not "wire it up"', async () => {
+  const l = byId((await write({
+    digest,
+    plan: [{ id: '20-connect', action: 'connect', from: 'Coordinator', to: 'Researcher' }],
+  })).lines)['20-connect'];
+  assert.equal(l.caption, 'Coordinator → Researcher');
+  assert.match(l.narration, /Coordinator/);
+  assert.match(l.narration, /Researcher/);
+  assert.doesNotMatch(l.narration, /wire it up/i);
+});
+
+test('a model pick names the field and the value', async () => {
+  const l = byId((await write({
+    digest,
+    plan: [{ id: '15-model', action: 'selectOption', target: 'Agent model', option: 'Qwen 2.5' }],
+  })).lines)['15-model'];
+  assert.equal(l.caption, 'Agent model: Qwen 2.5');
+  assert.match(l.narration, /Qwen 2\.5/);
+});
+
 test('the same tour written twice produces the same lines', async () => {
   // The varied fallbacks are chosen by beat index, never at random: this
   // writer's value is that its output is reproducible and checkable by eye.
@@ -332,4 +352,58 @@ test('help is never borrowed from a control with a different label', async () =>
   })).lines)['90-do'];
   assert.doesNotMatch(l.narration, /Pushes this workspace live/);
   assert.match(l.narration, /Deploy again/, 'and it falls back rather than going silent');
+});
+
+test('a wire between unnamed nodes writes no selector and no coordinates', async () => {
+  const { beatPlan } = await import('./apply.mjs');
+  const plan = beatPlan([{
+    id: '40-wire', action: 'connect', chapter: 'Graph',
+    from: 'div.cf-node__handle.source:nth-of-type(2)', to: '[data-handleid="in-3"]',
+    fromLabel: 'div.cf-node__handle.source:nth-of-type(2)', toLabel: 'node@540,140',
+  }]);
+  const out = await write({ digest: { title: 'CofiSwarm', headings: ['Graph'] }, plan });
+  assert.doesNotMatch(JSON.stringify(out.lines), /nth-of-type|data-handleid|node@/);
+});
+
+test('a line dropped because an earlier script used it is reported, not silent', async () => {
+  const logs = [];
+  const plan = [{ id: 'go', action: 'click', target: 'Launch', effect: { appeared: { headings: ['Run log'] } } }];
+  await write({ digest: { title: 'Cofi', headings: ['Home'] }, plan,
+    avoid: ['Launch brings up Run log.'], log: (m) => logs.push(m) });
+  assert.ok(logs.some((m) => /go: narration repeats a line already used — dropped/.test(m)), logs.join('\n'));
+});
+
+test('a beat with an effect offers its items and its label line as alternatives', async () => {
+  const plan = [{ id: 'go', action: 'click', target: 'Run report', words: 12,
+    effect: { appeared: { items: ['Report generated for 40 invoices.', 'Export'] } } }];
+  const out = await write({ digest: { title: 'Ledgerly', headings: ['Home'] }, plan });
+  const line = out.lines[0];
+  assert.match(line.caption, /Report generated for 40 invoices/);
+  const caps = line.alternatives.map((a) => a.caption);
+  assert.ok(caps.includes('Report generated for 40 invoices.'));
+  assert.ok(caps.includes('Export'));
+  assert.ok(line.alternatives.some((a) => /Run report/.test(a.caption || a.narration || '')), 'the label line is kept');
+  for (const a of line.alternatives) {
+    if (typeof a.narration === 'string') assert.ok(a.narration.split(/\s+/).length <= 12, a.narration);
+  }
+});
+
+test('a beat without an effect has no alternatives', async () => {
+  const out = await write({ digest: { title: 'Ledgerly', headings: ['Home'] }, plan: [{ id: 'go', action: 'click', target: 'Run report', words: 40 }] });
+  assert.equal(out.lines[0].alternatives, undefined);
+});
+
+// Live gate 2026-10-01: short beats clipped every sentence to "…", so a clipped line won.
+test('a clipped primary on a click beat gets a short alternative: the target', async () => {
+  const out = await write({ digest: { title: 'Cofi', headings: ['Home'] }, plan: [{ id: 'go', action: 'click', target: 'Orchestrator', words: 3 }] });
+  assert.match(out.lines[0].narration, /…$/);
+  assert.deepEqual(out.lines[0].alternatives, [{ narration: 'Orchestrator.' }]);
+});
+
+test('a clipped primary on an effect beat gets the first appeared item as an alternative', async () => {
+  const plan = [{ id: 'go', action: 'click', target: 'Run report', words: 5,
+    effect: { appeared: { items: ['Report generated for 40 invoices.', 'Export'] } } }];
+  const out = await write({ digest: { title: 'Ledgerly', headings: ['Home'] }, plan });
+  assert.match(out.lines[0].narration, /…$/);
+  assert.ok(out.lines[0].alternatives.some((a) => a.narration === 'Report generated for 40 invoices.'));
 });

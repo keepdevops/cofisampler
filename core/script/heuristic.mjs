@@ -16,6 +16,13 @@
  * given confident sentences about nothing.
  */
 
+import { clip, sentence } from './prose.mjs';
+import { effectLine, effectCandidates } from './effect-line.mjs';
+import { EFFECT_KINDS } from '../effect.mjs';
+import {
+  createWorkingSet, noteLine, echoes, phraseKey,
+} from '../dialogue-memory.mjs';
+
 export const name = 'heuristic';
 
 export function available() {
@@ -25,24 +32,6 @@ export function available() {
 export function unavailableReason() {
   return 'always available';
 }
-
-/** Trim to a whole word, so a caption never ends mid-syllable. */
-function clip(text, max) {
-  const s = String(text).replace(/\s+/g, ' ').trim();
-  if (s.length <= max) return s;
-  const cut = s.slice(0, max);
-  const space = cut.lastIndexOf(' ');
-  return (space > max * 0.5 ? cut.slice(0, space) : cut).replace(/[,;:.\s]+$/, '');
-}
-
-/** A sentence, however the source punctuated it. */
-const sentence = (text) => {
-  const s = String(text).replace(/\s+/g, ' ').trim();
-  if (!s) return null;
-  // An ellipsis already ends the sentence — appending a full stop after one
-  // gives "amount….", which a TTS engine reads as a stumble.
-  return /[.!?…]["')\]]?$/.test(s) ? s : `${s}.`;
-};
 
 /** The first of several candidates that actually has content. */
 const first = (...xs) => xs.find((x) => typeof x === 'string' && x.trim().length > 0) || null;
@@ -153,14 +142,14 @@ function sectionFor(d, heading) {
  * output is reproducible and checkable by eye against the evidence it was given,
  * and a line that changes between two runs of the same tour is neither.
  */
-const PRESS_LINES = [
+export const PRESS_LINES = [
   (what) => `${what} — and that is the whole step`,
   (what) => `One press of ${what}, and the work starts`,
   (what) => `That is ${what} doing its job`,
   (what) => `${what}, and the app takes it from there`,
 ];
 
-const PRESS_CAPTIONS = [
+export const PRESS_CAPTIONS = [
   (what) => `One click: ${what}.`,
   (what) => `${what} — done.`,
   (what) => `Now: ${what}.`,
@@ -255,7 +244,7 @@ function writeBeat(beat, d, ctx) {
     // trailing ellipsis belong to the placeholder, though, not to the query —
     // "Search invoices…" is an instruction; "invoices" is what a person types.
     // "Search invoices by client" → "invoices by client" reads as a query.
-    // "Ask the coordinator team anything" → "the coordinator team anything"
+    // "Ask the team anything" → "the team anything"
     // does not: a determiner after the verb means the rest is a sentence
     // fragment, not something a person would type into a box.
     const stripped = prompt.replace(/^(search|type|ask|enter|find)\b[\s.…:]*/i, '').trim();
@@ -268,6 +257,29 @@ function writeBeat(beat, d, ctx) {
       narration: says
         ? sentence(clip(says, 180))
         : sentence(`Ask it directly — ${clip(prompt, 80)}`),
+    };
+  }
+
+  if (beat.action === 'connect') {
+    const from = beat.from;
+    const to = beat.to;
+    if (!from || !to) return {};
+    return {
+      caption: clip(`${from} → ${to}`, 52),
+      narration: sentence(`${from} hands work to ${to}`),
+    };
+  }
+
+  if (beat.action === 'selectOption' || beat.action === 'choose') {
+    const field = beat.target;
+    const value = beat.option;
+    if (!value) return {};
+    const who = field ? `${field}: ${value}` : String(value);
+    return {
+      caption: clip(who, 52),
+      narration: field
+        ? sentence(`${field} is ${value}`)
+        : sentence(`Choose ${value}`),
     };
   }
 
@@ -318,6 +330,21 @@ export function toBudget(text, words) {
 }
 
 /**
+ * An alternative gets what the primary gets: the beat's word budget and the
+ * in-pass echo check. A candidate must not win by being the one line that
+ * skipped the budget. Not noted in `ws` — it has not been said yet.
+ */
+function budgeted(a, words, ws) {
+  const out = {};
+  if (typeof a.caption === 'string' && a.caption.trim()) out.caption = a.caption;
+  if (typeof a.narration === 'string' && a.narration.trim() && !echoes(ws, a.narration)) {
+    const n = Number.isFinite(Number(words)) ? toBudget(a.narration, Number(words)) : a.narration;
+    if (n) out.narration = n;
+  }
+  return out;
+}
+
+/**
  * Write a script.
  *
  * @param opts { digest, plan, name, digests, appHelp } — a plan entry may carry
@@ -328,6 +355,7 @@ export function toBudget(text, words) {
 export async function write(opts = {}) {
   const d = opts.digest || {};
   const plan = opts.plan || [];
+  const log = opts.log || (() => {});
   const headings = (d.headings || []).filter((h) => h && h.length >= 3);
   const product = productName(d, opts.name);
 
@@ -336,10 +364,12 @@ export async function write(opts = {}) {
   // but the headings a beat talks about must come from the screen it is on.
   const perScreen = opts.digests || {};
   const lines = [];
-  // A tour's home screen supplies the pitch to the opening card AND to the
-  // first screen's beat, which lands as the same sentence twice, five seconds
-  // apart. Saying a line once is the floor for sounding written.
-  const said = new Set();
+  // Short-term memory for this write. Mid-term avoid/stockBan from dialogue
+  // memory are seeded so a re-script does not reopen with the same lines.
+  const ws = createWorkingSet();
+  for (const prior of [...(opts.avoid || []), ...(opts.stockBan || [])]) {
+    if (prior) noteLine(ws, { text: String(prior), kind: 'narration' });
+  }
 
   plan.forEach((beat, i) => {
     const local = perScreen[beat.chapter] || d;
@@ -347,7 +377,9 @@ export async function write(opts = {}) {
       ? headings
       : (local.headings || []).filter((h) => h && h.length >= 3);
 
-    const patch = writeBeat(beat, local, {
+    // An observed effect beats anything inferred from the page's labels: it is
+    // what pressing the control was filmed doing.
+    const labelPatch = writeBeat(beat, local, {
       product,
       headings: localHeadings,
       isFirst: i === 0,
@@ -357,20 +389,37 @@ export async function write(opts = {}) {
       i,
       appHelp: opts.appHelp || null,
     });
+    const effectPatch = effectLine(beat);
+    const patch = { ...labelPatch, ...effectPatch };
+    // When an effect replaced the label line, both stay in the running: the
+    // effect is evidence, not automatically the better sentence. Ranking
+    // (core/script/rank.mjs) decides; the primary is unchanged when it does not run.
+    const alternatives = Object.keys(effectPatch).length
+      ? [...effectCandidates(beat), { caption: labelPatch.caption, narration: labelPatch.narration }]
+        .map((a) => budgeted(a, beat.words, ws))
+        .filter((a) => typeof a.caption === 'string' || typeof a.narration === 'string')
+      : [];
+
+    // Live gate 2026-10-01: short beats clip every cause→effect sentence to "…",
+    // so every candidate scored clipped −3 and a clipped line won. When the
+    // primary ends up clipped, one short whole line competes with it. Built
+    // BEFORE the primary is noted in `ws`, or the echo check would reject it
+    // for repeating the primary it is meant to replace.
+    const first = EFFECT_KINDS.flatMap((k) => beat.effect?.appeared?.[k] || [])[0];
+    const shortText = beat.effect ? (first && sentence(first)) : (beat.target && sentence(beat.target));
+    const shortBudgeted = shortText ? budgeted({ narration: shortText }, beat.words, ws) : {};
+    const shortAlt = typeof shortBudgeted.narration === 'string' ? shortBudgeted : null;
 
     if (typeof patch.narration === 'string') {
-      // Containment, not equality. The opening card says "Ledgerly. Close your
-      // books without a spreadsheet." and the first screen says "Close your
-      // books without a spreadsheet." — different strings, same sentence, and
-      // an equality check hears them as two lines.
-      const key = patch.narration.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ')
-        .replace(/\s+/g, ' ').trim();
-      const echo = [...said].some((prior) => prior.includes(key) || key.includes(prior));
-      // Dropping it is right rather than paraphrasing: with no narration the
-      // beat speaks its caption (see subtitles.mjs spokenText), which is the
-      // screen's name — short, accurate, and not a repeat.
-      if (echo) delete patch.narration;
-      else said.add(key);
+      // Containment / trigram via dialogue-memory.echoes — same spirit as the
+      // old said Set. Dropping beats caption (subtitles.mjs spokenText).
+      if (echoes(ws, patch.narration)) {
+        // Said, not silent: a dropped line falls back to the caption, and a
+        // silent drop is how a re-run once lost every line it had written.
+        log(`  · ${beat.id}: narration repeats a line already used — dropped (caption remains)`);
+        delete patch.narration;
+      }
+      else noteLine(ws, { text: patch.narration, kind: 'narration', beatId: beat.id });
     }
     // A beat's window sets how much can be said in it. Trimming to whole
     // sentences first keeps the line a line; only a budget too small for even
@@ -379,7 +428,13 @@ export async function write(opts = {}) {
       patch.narration = toBudget(patch.narration, Number(beat.words));
       if (!patch.narration) delete patch.narration;
     }
-    if (Object.keys(patch).length > 0) lines.push({ id: beat.id, ...patch });
+    if (typeof patch.narration === 'string' && patch.narration.endsWith('…') && shortAlt) alternatives.push(shortAlt);
+    if (typeof patch.caption === 'string' && phraseKey(patch.caption)) {
+      noteLine(ws, { text: patch.caption, kind: 'caption', beatId: beat.id });
+    }
+    if (Object.keys(patch).length > 0 || alternatives.length) {
+      lines.push({ id: beat.id, ...patch, ...(alternatives.length ? { alternatives } : {}) });
+    }
   });
   return { lines };
 }

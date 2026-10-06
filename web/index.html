@@ -57,13 +57,78 @@
       <details id="advanced" class="opts">
         <summary>Advanced</summary>
         <div id="startup" class="startup" hidden></div>
-        <div class="row wrap" id="advstages">
-          <button data-stage="capture">Record the app</button>
-          <button data-stage="degap" class="ghost">Cut silence</button>
-          <button data-stage="overlay" class="ghost">Add captions</button>
-          <button data-stage="narrate" class="ghost">Speak it</button>
-          <button data-stage="render" class="ghost">Export</button>
-        </div>
+        <!-- The five stages Make video runs, as their own disclosure rather
+             than a bare row: every group inside Advanced is a named panel that
+             carries its own sentence, so none of them has to be explained by a
+             paragraph sixty lines away. -->
+        <details class="opts" id="stepbox">
+          <summary>Run one step at a time</summary>
+          <div class="row wrap" id="advstages">
+            <button data-stage="capture">Record the app</button>
+            <button data-stage="degap" class="ghost">Cut silence</button>
+            <button data-stage="overlay" class="ghost">Add captions</button>
+            <button data-stage="narrate" class="ghost">Speak it</button>
+            <button data-stage="render" class="ghost">Export</button>
+          </div>
+          <p class="muted small">Record / Cut silence / Add captions / Speak it /
+            Export are the same steps Make video runs, one at a time. Each hands
+            off to the next through work/, so run them in order after a change.</p>
+        </details>
+        <!-- Re-voice an existing cut without re-capturing or re-rendering.
+             The provider list comes from /api/voices, which never omits an
+             uninstalled engine — it disables it and says why instead.
+
+             A named disclosure with a sentence of its own, the same shape the
+             connect dialog's voice panel has — one module draws both sets of
+             controls, and the markup around them should not say they are
+             different things. This one carries two controls connect cannot:
+             "keep this voice", because here trying a voice must cost nothing
+             you have to undo, and the button itself. -->
+        <details class="opts" id="voicebox">
+          <summary>Choose the narration voice</summary>
+          <div class="row wrap" id="voicerow">
+            <label class="pick">Voice provider
+              <select id="voiceprovider" aria-label="Voice provider"><option value="">loading…</option></select>
+            </label>
+            <!-- A real <select> when the engine can list its own roster (all
+                 184 of say's, unknown gender and all), so you choose rather
+                 than type. `voicename` is the free-text fallback for an engine
+                 (ElevenLabs ids) that comes back with voices: [] — it cannot
+                 enumerate itself, so typing is the honest answer there. Only
+                 one of the two is visible at a time; see syncVoice(). -->
+            <label class="pick">Voice
+              <select id="voiceselect" aria-label="Voice" hidden></select>
+              <input id="voicename" type="text" placeholder="pick a provider first" autocomplete="off">
+            </label>
+            <!-- Stays visible and enabled/disabled rather than appearing and
+                 vanishing per provider — a control that disappears as you
+                 switch provider reads as a bug. Disabled reason lives in
+                 #gendernote beside it. -->
+            <label class="pick">Gender
+              <select id="voicegender" aria-label="Filter voices by gender">
+                <option value="any">Any</option>
+                <option value="female">Female</option>
+                <option value="male">Male</option>
+              </select>
+            </label>
+            <span id="gendernote" class="muted small"></span>
+            <label class="pick">Words/min
+              <input id="voicerate" type="number" min="60" max="400" step="5"
+                placeholder="profile" aria-label="Speaking rate, words per minute">
+            </label>
+            <label class="pick check">
+              <input id="voicesave" type="checkbox">
+              keep this voice
+            </label>
+            <button id="revoice" class="ghost" disabled>Re-voice</button>
+          </div>
+          <p id="voicenote" class="muted small" aria-live="polite"></p>
+          <p class="muted small">Re-voice speaks the cut again in the chosen voice
+            — no re-recording, no re-render of the picture, so it is the cheap way
+            to hear one before you keep it. Nothing is written into the profile
+            unless "keep this voice" is ticked, and even then only the engine and
+            voice — Words/min applies to this Re-voice alone.</p>
+        </details>
         <details class="opts" id="llmopts">
           <summary>LLM server (optional)</summary>
           <div id="llmpicks" class="llmpicks"></div>
@@ -73,6 +138,13 @@
           <label>Model name or path
             <input id="llmmodel" type="text" placeholder="the model that server lists" autocomplete="off">
           </label>
+          <label>Engine
+            <select id="llmengine">
+              <option value="">from the URL</option>
+              <option value="llama-server">llama-server</option>
+              <option value="compatible">compatible (needs a model name)</option>
+            </select>
+          </label>
           <p class="muted small">Walks overwrite the last cut at the Re-cut length
             above, with new captions. Fill both fields to write them with this
             model; leave blank to stay offline. Same fields as Connect — the last
@@ -80,7 +152,8 @@
           <div class="agentchat" id="agentchat">
             <p class="muted small">Chat uses the URL and Model fields above — that
               exact GGUF id, not a guessed “strong” name. llama.cpp is usually
-              <code>http://127.0.0.1:8080/v1</code> and whatever <code>GET /v1/models</code> lists.</p>
+              <code>http://127.0.0.1:8080/v1</code> or <code>:8086</code>–<code>:8088</code>
+              and whatever <code>GET /v1/models</code> lists.</p>
             <p class="muted small" id="agentusing"></p>
             <div id="agentlog" class="agentlog" aria-live="polite"></div>
             <div class="row wrap">
@@ -89,36 +162,47 @@
             </div>
           </div>
         </details>
-        <div class="row wrap" id="agentrow">
-          <label class="pick">Walks
-            <input id="agentlaps" type="number" min="1" max="5" step="1" value="3">
-          </label>
-          <label class="pick check">
-            <input id="agentbuild" type="checkbox"> Make a video each walk
-          </label>
-          <button id="doagentrun" class="ghost">Walk the app again</button>
-          <button id="dounlearn" class="ghost">Forget lessons</button>
-        </div>
-        <p class="muted small">Walk the app again overwrites beats.json at the
-          length you picked (Re-cut to) and deletes the last video in work/ and
-          dist/. Forget lessons does the same after wiping what cofisample learned
-          about this app — the previous store is kept as a .bak.
-          Record / Cut silence / Add captions / Speak it / Export are the same
-          steps Make video runs, one at a time.</p>
+        <details class="opts" id="walkbox">
+          <summary>Walk the app again</summary>
+          <div class="row wrap" id="agentrow">
+            <label class="pick">Walks
+              <input id="agentlaps" type="number" min="1" max="5" step="1" value="3">
+            </label>
+            <label class="pick check">
+              <input id="agentbuild" type="checkbox"> Make a video each walk
+            </label>
+            <label class="pick check">
+              <input id="agentllmpath" type="checkbox"> Rank path graphs with the model
+            </label>
+            <button id="doagentrun" class="ghost">Walk the app again</button>
+            <button id="dounlearn" class="ghost">Forget lessons</button>
+          </div>
+          <p class="muted small">Walk the app again overwrites beats.json at the
+            length you picked (Re-cut to) and deletes the last video in work/ and
+            dist/. Forget lessons does the same after wiping what cofisample
+            learned about this app — the previous store is kept as a .bak.
+            Rank path graphs uses the URL and model above (or llama-server);
+            the walk still only films keys the probe offered.</p>
+        </details>
 
-        <h2>Record yourself</h2>
-        <div class="row wrap">
-          <label class="pick">Camera
-            <select id="camera" aria-label="Camera"><option value="">default</option></select>
-          </label>
-          <label class="pick">Microphone
-            <select id="mic" aria-label="Microphone"><option value="">default</option></select>
-          </label>
-          <button id="docheck" class="ghost">Check camera &amp; mic</button>
-          <button id="dopresent">Record a take</button>
-        </div>
-        <details id="takeopts" class="opts">
-          <summary>Take settings<span id="optsum" class="muted small"></span></summary>
+        <!-- #optsum rides this summary rather than a nested "Take settings"
+             one: once Record yourself is a disclosure of its own, a second
+             disclosure inside it buys nothing and costs a level of depth. The
+             warning about a skipped pre-flight now shows where you will see it.
+             The two output areas live under the buttons that write them —
+             #checkout is Check camera & mic, #takeout is Record a take. -->
+        <details class="opts" id="presentbox">
+          <summary>Record yourself<span id="optsum" class="muted small"></span></summary>
+          <div class="row wrap">
+            <label class="pick">Camera
+              <select id="camera" aria-label="Camera"><option value="">default</option></select>
+            </label>
+            <label class="pick">Microphone
+              <select id="mic" aria-label="Microphone"><option value="">default</option></select>
+            </label>
+            <button id="docheck" class="ghost">Check camera &amp; mic</button>
+            <button id="dopresent">Record a take</button>
+          </div>
           <div class="row wrap">
             <label class="pick">Countdown
               <input id="countdown" type="number" min="0" max="30" step="1" value="3">
@@ -141,10 +225,10 @@
             <b>R</b> starts over, <b>Esc</b> abandons the lot. Skipping the
             pre-flight records without proving the microphone is live, which is the
             one failure that looks like a success.</p>
+          <p id="devnote" class="muted small"></p>
+          <div id="checkout" class="checkout"></div>
+          <div id="takeout" class="status"></div>
         </details>
-        <p id="devnote" class="muted small"></p>
-        <div id="checkout" class="checkout"></div>
-        <div id="takeout" class="status"></div>
         <div id="status" class="status"></div>
       </details>
     </section>
@@ -208,9 +292,16 @@
             <label>Model name or path
               <input id="tourllmmodel" type="text" placeholder="the model that server lists" autocomplete="off">
             </label>
-            <p class="muted small">llama.cpp, Ollama, LM Studio, Groq, OpenRouter —
-              anything with <code>/v1/chat/completions</code>. A localhost URL
-              keeps screens on this machine. Leave blank to stay offline.</p>
+            <label>Engine
+              <select id="tourllmengine">
+                <option value="">from the URL</option>
+                <option value="llama-server">llama-server</option>
+                <option value="compatible">compatible (needs a model name)</option>
+              </select>
+            </label>
+            <p class="muted small">llama.cpp on :8080 / :8086–:8088 or <code>cofisample up llama</code>
+              on :9001 is llama-server (model optional). Other URLs stay compatible
+              and need a model name. Leave blank to stay offline.</p>
           </details>
           <details class="opts" id="tourmore">
             <summary>More options</summary>
@@ -221,12 +312,31 @@
                 <option value="auto">with an LLM (server above, or env)</option>
               </select>
             </label>
+            <label>Sales pitch for the narration
+              <select id="tone">
+                <option value="">the profile's own (or plain)</option>
+                <option value="dry">dry — a developer showing a teammate</option>
+                <option value="benefit">benefit — what each step gets you</option>
+                <option value="problem">problem — opens on what is hard without it</option>
+                <option value="punchy">punchy — launch-demo hooks</option>
+              </select>
+            </label>
+            <label>Longest a beat may hold, in seconds
+              <input id="maxhold" type="number" min="1.6" max="15" step="0.5" placeholder="3.5">
+            </label>
+            <p class="muted small">A pitch needs room: about 6–7s a beat fits what a step does
+              and what it gets you. Used when the narration is written by an LLM.</p>
             <label>How many screens at most
               <input id="maxscreens" type="number" min="1" max="20" value="12">
             </label>
             <label class="check">
               <input id="followbuttons" type="checkbox" checked>
               Follow button grids as well as links and tabs
+            </label>
+            <label class="check">
+              <input id="allcards" type="checkbox" checked>
+              Visit every card in a grid, not just one
+              <span class="muted small">— each card gets its own chapter; a longer walk</span>
             </label>
             <label class="check">
               <input id="nopress" type="checkbox">
@@ -236,6 +346,11 @@
             <label class="check">
               <input id="deep" type="checkbox" checked>
               Follow the flow forward, not just out from the home screen
+            </label>
+            <label class="check">
+              <input id="tourllmpath" type="checkbox">
+              Rank path graphs with the model
+              <span class="muted small">— <code>--llm-path</code>; does not turn on finding extra screens</span>
             </label>
             <label class="check">
               <input id="llmexplore" type="checkbox">
@@ -257,6 +372,38 @@
           </details>
         </div>
       </fieldset>
+      <!-- The narration voice. OUTSIDE #touropts on purpose: a voice belongs to
+           the profile, not to the tour, so a one-screen scaffold gets to choose
+           one too. Same three controls as the Re-voice panel and the same
+           module draws them — but no "keep this voice" box, because at connect
+           time there is no cut to try against: choosing here IS writing it into
+           the profile. Nothing is rendered yet either, so Re-voice stays the
+           place you actually hear one. -->
+      <details class="opts" id="connectvoicebox">
+        <summary>Choose the narration voice (optional)</summary>
+        <div class="row wrap">
+          <label class="pick">Voice provider
+            <select id="connectvoiceprovider" aria-label="Voice provider"><option value="">loading…</option></select>
+          </label>
+          <!-- Only one of the two is ever visible; see syncVoice(). -->
+          <label class="pick">Voice
+            <select id="connectvoiceselect" aria-label="Voice" hidden></select>
+            <input id="connectvoicename" type="text" placeholder="pick a provider first" autocomplete="off">
+          </label>
+          <label class="pick">Gender
+            <select id="connectvoicegender" aria-label="Filter voices by gender">
+              <option value="any">Any</option>
+              <option value="female">Female</option>
+              <option value="male">Male</option>
+            </select>
+          </label>
+          <span id="connectgendernote" class="muted small"></span>
+        </div>
+        <p id="connectvoicenote" class="muted small" aria-live="polite"></p>
+        <p class="muted small">Leave it alone for Kokoro's own default. Whatever is
+          chosen here is written into the new profile, so the first video speaks
+          in it — <code>revoice</code> changes it later without re-recording.</p>
+      </details>
       <div class="row">
         <button id="doconnect" class="primary">Tour this app and build a profile</button>
         <button id="probeclose" class="ghost">Close</button>

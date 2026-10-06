@@ -453,6 +453,39 @@ and presses. Read the scaffolded `beats.json` before you capture — it is the
 source of truth, and deleting a beat means it is never filmed. `doctor` will not
 save you here; it validates that a beat *can* run, not that it *should*.
 
+### Touring a site you do not own
+
+For competitive and market work, `--third-party` tours a public site under an
+inverted policy:
+
+```bash
+cofisample tour --url https://example.com --third-party --target 1:30
+# → profiles/example-com/  (kind: 'third-party')
+# → dist/analysis.md, and beats for the video
+```
+
+On your own app cofisample presses things, because a demonstration that never
+runs anything is a tour of a settings page. On someone else's site that same
+instinct presses "Contact agent" and mails a stranger, so third-party mode
+**refuses by default and permits by proof**: a control is operated only if it
+provably changes what you see. Links, tabs, disclosures and pagination qualify
+by their structure whatever they are called; a button inside a form that
+collects an email or a phone number is refused whatever *it* is called.
+
+The mode is written into the profile, not just the flag, so a later `build`
+cannot quietly revert to own-app rules.
+
+It also writes `dist/analysis.md`: the screens, the site's own navigation
+vocabulary, what it lets you search by, and every control that was refused with
+the reason. For a competitor teardown that last section is usually the point —
+identifying everything that would reach a person is a side effect of not
+pressing it.
+
+Logged out, public pages, human pace. cofisample does not work around bot
+detection; when a site refuses automated access it says so in a second rather
+than filming a captcha, and `doctor` refuses a path the site's own `robots.txt`
+disallows.
+
 ## The LLM is a plug, not a wire
 
 Everything that talks to a model goes through one seam, `core/llm/`. No part of
@@ -639,6 +672,18 @@ The engine has **no bearing on the published file**. Whatever produces the WAV,
 `render` muxes AAC into the MP4 and Opus into the WebM cuts, so Cloudflare and
 LinkedIn cannot tell the difference. Pick on how it sounds.
 
+#### Listing voices and filtering by gender
+
+The browser UI's voice picker lists every available voice, labelled with its
+gender and locale when those facts are published (`af_alloy — female, en-US`).
+A filter lets you narrow the list by gender — or on an engine that publishes no
+gender (like macOS `say`'s 184 voices), the filter stays visible but disabled
+with a clear reason. Gender is never inferred from a voice's name: `unknown` is
+an answer, not a gap, because a misgendered filter is worse than an absent one
+(you filter and never see what it hid). A roster that comes back empty (an
+engine that cannot enumerate itself, like custom ElevenLabs voice ids) shows a
+free-text input for naming a voice instead of a list.
+
 #### `local` — free, and good enough to publish
 
 Defaults to **Kokoro-82M**: Apache-2.0 (so commercial use is genuinely
@@ -701,6 +746,20 @@ Each line may borrow the silence of any beat after it that says nothing, so
 `narrate` runs **after** `degap` — degap re-times every beat, and narration
 built against the old times would drift. `render` refuses a narration track
 built against a different-length base rather than muxing one that would desync.
+
+### Trying a new voice
+
+`revoice` re-narrates and re-renders without re-capturing — it turns the handle on
+a finished cut:
+
+```bash
+cofisample revoice --profile P --voice nova          # try it (seconds, mp4 only)
+cofisample revoice --profile P --voice nova --save   # keep it
+```
+
+No re-capture means the cut is fixed, so the drift guard `render.sh` uses (narration
+length vs. video length) is satisfied by construction. `--save` writes the voice into
+the profile only after the render succeeds.
 
 ## A person in the corner
 

@@ -118,8 +118,14 @@ export function runStage(stage, btn, args) {
     return true;
   };
 
+  // Resolves whether the stage FINISHED, so a caller can chain on it. It used
+  // to resolve undefined in every case — success, failure and a refused gate
+  // alike — which is why the take fold-in could not exist: pressing Esc to
+  // abandon a take was indistinguishable from finishing one, and re-rendering
+  // after an abandoned take spends a minute producing the video that was
+  // already there. See foldInTake in web/present-fold.js.
   return gate().then((ok) => {
-    if (!ok) return;
+    if (!ok) return false;
     state.running = true;
     if (btn) btn.classList.add('running');
     say(`▸ ${STAGE_SAY[stage] || stage}`);
@@ -146,11 +152,13 @@ export function runStage(stage, btn, args) {
       }
       const drop = closedWithoutDone(sawDone, buf);
       if (drop) throw new Error(drop);
+      return true;
     }).catch((err) => {
       const named = /Failed to fetch|Load failed|NetworkError/i.test(err.message)
         ? networkError('/api/run', err)
         : err;
       say(`✗ ${named.message}`);
+      return false;
     }).finally(() => {
       state.running = false;
       if (btn) btn.classList.remove('running');
@@ -160,6 +168,7 @@ export function runStage(stage, btn, args) {
     });
   }).catch((err) => {
     say(`✗ ${err.message}`);
+    return false;
   });
 }
 

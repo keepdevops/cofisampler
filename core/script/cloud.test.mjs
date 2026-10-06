@@ -107,3 +107,10 @@ test('the control help already travels with the evidence', async () => {
   });
   assert.match(prompt, /Starts every agent in the swarm/);
 });
+
+test('the system prompt tells the model to narrate effects and claim nothing on null', async () => {
+  const { SYSTEM } = await import('./cloud.mjs');
+  assert.match(SYSTEM, /"effect"/);
+  assert.match(SYSTEM, /null.*claim no outcome/s);
+  assert.match(SYSTEM, /"states"/);
+});

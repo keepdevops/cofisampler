@@ -29,6 +29,8 @@
  * make a stray quote or backtick a code-execution bug.
  */
 
+import { kokoroVoiceInfo } from './voice-info.mjs';
+import { zipNames } from './zip-names.mjs';
 import { spawnSync } from 'node:child_process';
 import { tokenize as tokenizeArgv, onPath, untilde } from '../argv.mjs';
 import { existsSync, rmSync } from 'node:fs';
@@ -64,6 +66,40 @@ const modelPath = (c = {}) => untilde(
   c.model || process.env.COFISAMPLE_KOKORO_MODEL || join(MODEL_DIR, 'kokoro-v1.0.onnx'));
 const voicesPath = (c = {}) => untilde(
   c.voices || process.env.COFISAMPLE_KOKORO_VOICES || join(MODEL_DIR, 'voices-v1.0.bin'));
+
+/**
+ * The voices this setup can actually speak, read out of the voices file itself.
+ *
+ * Read rather than listed: a hardcoded roster here would be a second copy of
+ * something the .bin already knows, and it would go stale the first time a new
+ * Kokoro release ships a voice. Empty is an honest answer — for a configured
+ * `command` (Piper, llama-tts) cofisample has no way to ask, so the caller should
+ * let a name be typed rather than claim the engine has no voices.
+ */
+export function voices(config = {}) {
+  if (config.command) return [];
+  const file = voicesPath(config);
+  if (!existsSync(file)) return [];
+  // The .bin is an .npz — a zip of `<voice>.npy` — so its roster is the
+  // archive's entry names, read in Node. Asking Python meant the picker listed
+  // nothing whenever the interpreter it found lacked numpy, which is the
+  // system python3 on most machines that have not made the venv yet.
+  const names = zipNames(file);
+  if (!names) {
+    // Not fatal: the picker falls back to typing a name. Still worth saying, or
+    // a broken voices file looks like an engine with no voices.
+    console.error(`tts(local): could not read voice names from ${file}`);
+    return [];
+  }
+  // Through the parser rather than raw: a Kokoro id states its own gender and
+  // language (af_heart, zm_yunjian), so the roster can answer both without a
+  // list this repo would have to maintain. See core/tts/voice-info.mjs.
+  return names
+    .filter((n) => n.endsWith('.npy'))
+    .map((n) => n.slice(0, -'.npy'.length))
+    .sort()
+    .map(kokoroVoiceInfo);
+}
 
 /** rate (wpm) → Kokoro speed multiplier, bounded to what stays intelligible. */
 export function speedFor(rate) {

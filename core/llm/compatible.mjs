@@ -103,5 +103,5 @@ export async function complete(opts = {}) {
       `llm(${name}): ${model(config)} hit its token limit before finishing.\n`
       + '  Raise the server\'s context or output limit, or use a smaller task.');
   }
-  return toObject(choice?.message?.content, name);
+  return toObject(choice?.message, name);
 }

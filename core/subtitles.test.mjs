@@ -260,3 +260,20 @@ test('a long line is split into cues a caption box can hold', () => {
   assert.equal(out[0].id, 'b03');               // still points back at the beat
   assert.equal(out.at(-1).end, 9);              // and the split tiles the speech
 });
+
+test('a cue carries the role that speaks it', () => {
+  const cues = cuesFromTimeline({ beats: [
+    { id: '30-ask', start: 1, end: 4, caption: 'Can it read my Postgres?', voice: 'customer' },
+  ] });
+  assert.equal(cues[0].voice, 'customer');
+});
+
+test('a cue with no role carries null, not undefined', () => {
+  // null is "the profile voice"; undefined would survive a JSON round-trip
+  // as an absent key and read the same, but every consumer here compares
+  // against null and a mixed representation is how the two drift apart.
+  const cues = cuesFromTimeline({ beats: [
+    { id: '01-open', start: 0, end: 3, caption: 'Meet Ledgerly' },
+  ] });
+  assert.equal(cues[0].voice, null);
+});

@@ -141,6 +141,16 @@ export async function loadProfile(profilePath) {
         `cofisample: profile ${p.name}: "narration.${key}" must be a string`);
     }
   }
+  // The writer's voice brief (core/script/cloud.mjs). Sent into every model
+  // request, so it is held to a brief's size: a sentence or two of HOW to
+  // sound. Longer is a second system prompt, and belongs in a custom writer.
+  const style = p.narration?.style;
+  if (style !== undefined && (typeof style !== 'string' || style.length > 400)) {
+    throw new Error(
+      `cofisample: profile ${p.name}: "narration.style" must be a string of at most 400 characters `
+      + `(got ${typeof style === 'string' ? `${style.length} characters` : typeof style}) — `
+      + 'a sentence or two on how the narration should sound, e.g. "dry, confident, for developers"');
+  }
   if (p.presenter !== undefined
       && (typeof p.presenter !== 'object' || p.presenter === null || Array.isArray(p.presenter))) {
     throw new Error(

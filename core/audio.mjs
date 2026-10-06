@@ -29,6 +29,71 @@ const ATEMPO_MAX = 2.0;
  */
 const LOUDNORM = 'loudnorm=I=-16:TP=-1.5:LRA=11';
 
+/**
+ * What a single clip is levelled to before the mix.
+ *
+ * The same figure LOUDNORM targets for the finished programme, so a levelled
+ * mix of levelled clips is already at target and the final pass has almost
+ * nothing left to do.
+ */
+export const TARGET_LUFS = -16;
+
+/** Beyond this, a "correction" is amplified room noise. */
+const MAX_GAIN_DB = 12;
+
+/**
+ * The flat gain that puts a measured clip at the target.
+ *
+ * A flat gain and not a per-clip `loudnorm`: single-pass loudnorm over a
+ * two-second line is unreliable and compresses the delivery, while this is
+ * arithmetic and therefore testable. Silence measures -70 LUFS (or -inf), for
+ * which the honest gain is enormous and the honest result is noise — so it
+ * clamps, and an unreadable measurement is 0 rather than a guess.
+ */
+export function gainFor(measuredLufs, target = TARGET_LUFS) {
+  if (!Number.isFinite(measuredLufs)) return 0;
+  const raw = target - measuredLufs;
+  const clamped = Math.max(-MAX_GAIN_DB, Math.min(MAX_GAIN_DB, raw));
+  return Number(clamped.toFixed(1));
+}
+
+/**
+ * The gain to apply, and whether the clamp had to bind.
+ *
+ * `gainFor` alone cannot say the second thing, and a correction that stopped
+ * short is worth hearing about: the clip is still off-level, and the only
+ * fix is a better recording or a different voice. Reported per line rather
+ * than summarised, the same way an overrunning line is.
+ */
+export function levelFor(measuredLufs, target = TARGET_LUFS) {
+  const gain = gainFor(measuredLufs, target);
+  const wanted = Number.isFinite(measuredLufs) ? target - measuredLufs : 0;
+  return { gain, clamped: Math.abs(wanted) > MAX_GAIN_DB };
+}
+
+/**
+ * The integrated loudness in ffmpeg's ebur128 output.
+ *
+ * The LAST `I:` is the figure for the whole clip — ebur128 prints a running
+ * one per window and repeats the final value in its Summary. Taking the first
+ * would level every clip against its own opening syllable.
+ */
+export function parseIntegratedLufs(stderr) {
+  const all = [...String(stderr || '').matchAll(/I:\s*(-?\d+(?:\.\d+)?)\s*LUFS/g)];
+  if (all.length === 0) return null;
+  const last = Number.parseFloat(all.at(-1)[1]);
+  return Number.isFinite(last) ? last : null;
+}
+
+/** Measure one clip. Returns null rather than throwing — see gainFor. */
+export function measureLoudness(path) {
+  const r = spawnSync('ffmpeg',
+    ['-hide_banner', '-nostats', '-i', path, '-af', 'ebur128', '-f', 'null', '-'],
+    { encoding: 'utf8' });
+  if (r.error) throw new Error(`audio: could not run ffmpeg — ${r.error.message}`);
+  return parseIntegratedLufs(r.stderr);
+}
+
 /** Duration in seconds of any media file, via ffprobe. */
 export function probeDuration(path) {
   const r = spawnSync('ffprobe',
@@ -77,14 +142,24 @@ export function fitTempo(clipSeconds, windowSeconds, maxTempo = 1.35) {
   };
 }
 
-/** Re-time one clip in place-ish (in → out). A factor of 1 is a no-op copy. */
-export function applyTempo(inPath, outPath, factor) {
+/**
+ * Re-time one clip in place-ish (in → out). A factor of 1 is a no-op copy.
+ *
+ * @param gainDb  levelling for a mixed-cast run; 0 leaves the chain exactly
+ *                as it was, so a single-voice video is byte-identical.
+ */
+export function applyTempo(inPath, outPath, factor, gainDb = 0) {
+  const filters = [];
+  if (factor !== 1) filters.push(`atempo=${factor}`);
+  if (gainDb !== 0) filters.push(`volume=${gainDb}dB`);
   const args = ['-hide_banner', '-loglevel', 'error', '-y', '-i', inPath];
-  if (factor !== 1) args.push('-filter:a', `atempo=${factor}`);
+  if (filters.length > 0) args.push('-filter:a', filters.join(','));
   args.push('-ac', '1', '-ar', '48000', '-c:a', 'pcm_s16le', outPath);
   const r = spawnSync('ffmpeg', args, { encoding: 'utf8' });
   if (r.status !== 0) {
-    throw new Error(`audio: atempo=${factor} failed on ${inPath} — ${(r.stderr || '').trim()}`);
+    throw new Error(
+      `audio: atempo=${factor}${gainDb ? ` volume=${gainDb}dB` : ''} failed on ${inPath} ` +
+      `— ${(r.stderr || '').trim()}`);
   }
   return outPath;
 }

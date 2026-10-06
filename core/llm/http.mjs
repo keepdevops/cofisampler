@@ -46,21 +46,41 @@ export async function postJson(url, headers, body, who) {
  * @throws naming what came back, so a model that ignored the instruction is
  *         identifiable rather than a mystery parse error.
  */
+
+/**
+ * Flatten a chat `content` value. Local servers send a string, a list of
+ * parts, or an empty string with the text in `reasoning_content`.
+ */
+export function messageContent(part) {
+  if (part == null) return '';
+  if (typeof part === 'string') return part;
+  if (Array.isArray(part)) return part.map(messageContent).join('');
+  if (typeof part === 'object') {
+    const fromContent = typeof part.content === 'string'
+      ? part.content
+      : Array.isArray(part.content) ? part.content.map(messageContent).join('') : '';
+    return [part.text, fromContent, part.reasoning_content].filter((s) => typeof s === 'string').join('');
+  }
+  return '';
+}
+
 export function toObject(text, who) {
-  if (typeof text !== 'string' || !text.trim()) {
+  const raw = typeof text === 'string' ? text : messageContent(text);
+  if (!raw.trim()) {
     throw new Error(`llm(${who}): the reply was empty`);
   }
+  const body = raw;
 
-  const attempts = [text];
+  const attempts = [body];
 
   // ```json … ``` or bare ``` … ```
-  const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const fenced = body.match(/```(?:json)?\s*([\s\S]*?)```/i);
   if (fenced) attempts.push(fenced[1]);
 
   // The outermost {...}, for a reply with prose either side of it.
-  const first = text.indexOf('{');
-  const last = text.lastIndexOf('}');
-  if (first !== -1 && last > first) attempts.push(text.slice(first, last + 1));
+  const first = body.indexOf('{');
+  const last = body.lastIndexOf('}');
+  if (first !== -1 && last > first) attempts.push(body.slice(first, last + 1));
 
   for (const candidate of attempts) {
     try {
@@ -70,7 +90,7 @@ export function toObject(text, who) {
   }
 
   throw new Error(
-    `llm(${who}): the reply was not JSON. It began:\n  ${text.slice(0, 160).replace(/\n/g, ' ')}`);
+    `llm(${who}): the reply was not JSON. It began:\n  ${body.slice(0, 160).replace(/\n/g, ' ')}`);
 }
 
 /**

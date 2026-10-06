@@ -12,6 +12,8 @@
  * about cofisample's store, and this knows nothing about scoring.
  */
 
+import { effectWords } from '../effect.mjs';
+
 /** Everything a screen says about itself, for matching against. */
 const screenText = (name, rec) => [name, ...(rec?.headings || []), ...(rec?.copy || [])];
 
@@ -97,5 +99,48 @@ export function recordsFrom(store) {
     });
   }
 
+  for (const [key, rec] of Object.entries(store?.phrases || {})) {
+    if (!rec?.text) continue;
+    out.push({
+      id: `phrase:${key}`,
+      kind: 'phrase',
+      app,
+      text: rec.text,
+      phraseKind: rec.kind ?? 'narration',
+      uses: rec.uses ?? 0,
+      screen: rec.screen ?? null,
+    });
+  }
+
+  for (const [key, rec] of Object.entries(store?.claims || {})) {
+    if (!rec?.text) continue;
+    out.push({
+      id: `claim:${key}`,
+      kind: 'claim',
+      app,
+      text: rec.text,
+      source: rec.source ?? null,
+      uses: rec.uses ?? 0,
+      screen: rec.screen ?? null,
+    });
+  }
+
+  for (const [key, rec] of Object.entries(store?.capabilities || {})) {
+    out.push({
+      id: `capability:${key}`,
+      kind: 'capability',
+      app,
+      // Findable by the verb, the thing, the screen, and what it did.
+      text: [rec?.verb, rec?.noun, ...(rec?.variants || []), rec?.object, rec?.where,
+        rec?.effect ? effectWords(rec.effect) : null].filter(Boolean),
+      verb: rec?.verb ?? null,
+      noun: rec?.noun ?? null,
+      variants: rec?.variants ?? [],
+      object: rec?.object ?? null,
+      where: rec?.where ?? null,
+      effect: rec?.effect ?? null,
+      seen: rec?.seen ?? 0,
+    });
+  }
   return out;
 }

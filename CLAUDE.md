@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Commands
 
 ```bash
-npm test                              # the whole suite (~1491 tests, node:test)
+npm test                              # the whole suite (1601 tests, node:test)
 npm run typecheck                     # tsc --checkJs over the policy path
 node --test core/fit.test.mjs         # one file
 node --test --test-name-pattern "shortening" core/fit.test.mjs   # one test
@@ -17,6 +17,9 @@ node cli.mjs <command> [flags]        # same CLI without the shell wrapper
 
 ./scripts/cofisample up web              # browser UI, detached (stop web | servers)
 ./scripts/cofisample up serve            # preview player for the current profile
+
+./scripts/cofisample tour --url U --third-party   # tour a site you do not own
+./scripts/cofisample revoice --profile P --voice V   # swap the voice, no re-capture
 ```
 
 Requires Node >= 18, a Chromium (Playwright cache or local Chrome, found
@@ -45,7 +48,7 @@ streamed response, a bespoke drag gesture.
 `work/` is the contract between stages, not function calls:
 
 ```
-capture  → work/base.webm, work/timeline.json
+capture  → work/base.webm, work/timeline.json, work/effects.json
 degap    → work/base.degapped.mp4, re-timed timeline.json (degapped: true)
 overlay  → work/overlays/*.png, filters.txt, chapters.json
 narrate  → work/narration.m4a + narration.json, dist/hero.srt + .vtt
@@ -63,6 +66,22 @@ Preserve this pattern when adding a stage. A silent mismatch here produces a
 video whose captions are desynced or whose picture is truncated to the length of
 a leftover audio track — and it looks like a success.
 
+`revoice` is `narrate` + `render` over a `work/` it reads and never writes, so
+the drift guard in `render.sh` is satisfied by construction rather than
+bypassed — the new narration is measured against the same cut the old one was.
+It renders mp4 only unless `--all`; WebM and AV1 are for publishing, which is
+`build`. `--save` writes the voice into the profile, and only after the render
+succeeds.
+
+`script --from-take` rewrites dialogue from `work/effects.json` — what each
+state-changing beat was filmed doing — instead of re-probing the app. It refuses
+effects whose `run` differs from `timeline.json`'s, and a take that did not film
+every beat. It never changes typed text (already on camera), and never replaces
+a line a person edited: writers record hashes in `dialogue.generated.json`
+beside the profile, and a profile without one is treated as entirely
+hand-edited until `--overwrite` / `--overwrite-beats`. Then overlay → narrate →
+render; no re-capture. Like `script`, it is never part of `build`.
+
 ## The seam repeated four times
 
 `core/tts/`, `core/asr/`, `core/llm/` and `core/script/` are the same shape: an
@@ -75,6 +94,20 @@ name, available(config), unavailableReason(config), <do the thing>(...)
 `resolveX(requested, config, extra)` takes a name or `'auto'`, and **throws
 naming the fix rather than silently falling back** — a run that quietly used the
 free voice instead of the paid one ships a public video in the wrong voice.
+
+### Voice rosters include gender and locale
+
+Every provider's `voices()` now returns `{ id, gender, locale }[]` instead of `string[]`.
+`gender` is `'female'` | `'male'` | `'unknown'`; `locale` is BCP-47 (`en-US`) or `null`.
+**Gender is never inferred from a voice's name.** Kokoro's ids contain both facts
+(`af_heart`), so they are readable without a list. macOS `say` ships 184 voices named
+only — guessing gender from "Alice" or "Soumya" would be confident and wrong, and
+a misgendered filter is worse than an absent one (the user will filter and never see
+what it hid). `core/tts/voice-info.test.mjs` pins every `say` voice to `'unknown'` so
+a future name table turns the test red. Cloud engines publish neither fact, so they
+report `gender: 'unknown'` and `locale: null` — absent and unknown are different
+values on purpose, and neither is `''`. `unknown` is an answer, not a gap — the same as an empty roster
+meaning "name one yourself".
 
 `core/llm/` is the one all model calls go through; nothing else names a vendor.
 `compatible.mjs` (any OpenAI-shaped `/chat/completions`) is tried *before* the
@@ -143,6 +176,49 @@ narrow — "Restore from backup" and "Restore session" still get pressed.
 Resist widening this further. Every entry costs a capability the video was
 supposed to show, and the pressure is always toward caution. Reach for `--refuse`
 at the call site before adding a fourth pattern here.
+
+### On a site cofisample does not own, all of that inverts
+
+A profile with `kind: 'third-party'` (from `--third-party` on `tour` or `init`)
+replaces the denylist with an **allowlist**: nothing is pressed unless it
+provably only changes what you see, and `workBoost` gives way to `viewBoost` so
+"Submit" and "Send" stop being hunted as the hero shot. The reason is not
+squeamishness — on your own app "Deploy" is the shot, and on a listings site the
+same instinct presses "Contact agent" and mails a stranger.
+
+`VIEW_ONLY` carries the verbs and **must stay generic UI English**. It shipped
+for a day with `map`, `photos`, `gallery` and `street view` in it — one
+industry's nouns wearing a general rule's clothes, which is the same mistake as
+a branch in `core/` for a named app: it grants nothing on the next site, which
+sells insurance. Domain vocabulary is the STRUCTURAL half's job and needs no
+list. A "Photos" tab carries `role="tab"`; a "Map" view is a link. When a noun
+is tempting in the verb list, the structural rule is what wants extending.
+
+Transmitting structure **overrides** view-only wording: a control in a form
+carrying an email, tel or password field is refused whatever its label, which is
+what catches a lead-capture form whose button says "Search homes near me".
+
+**A missing field reads as "no", not "unknown"** — which is how this inverted
+once already. Structure is collected by three separate in-page collectors that
+cannot import each other, and when only `probe-controls.mjs` carried the fields,
+every button, tab and nav target arrived at `mayOperate` as a bare label: the
+disclosure was refused, the chevron was refused, and the lead form was pressed.
+`mayOperate` now refuses an incomplete descriptor outright and says which
+collector is short, and `collectors.test.mjs` reads all three as text so one
+cannot grow a field the others lack. Do not answer that error by widening a
+rule; answer it by writing the whole descriptor.
+
+Third-party mode is logged out, public pages, human pace. cofisample does not
+defeat bot detection: `challengeVerdict` in `core/access.mjs` refuses a captcha
+page rather than filming forty seconds of one — that failure is silent
+otherwise, because a challenge page captures perfectly. `core/consent.mjs`
+dismisses a cookie wall BEFORE the ready check and outside the beat system, for
+a reason worth keeping: the allowlist would correctly refuse "Accept all
+cookies", and every frame would then film through the wall.
+
+A tour also writes `dist/analysis.md` — screens, navigation, search vocabulary
+and the conversion surface. That last section is the refusals, listed: naming
+every control that would reach a person is a side effect of not pressing them.
 
 Nothing invents a selector. A beat that cannot be anchored to something a probe
 actually saw is skipped and reported.

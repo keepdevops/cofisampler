@@ -15,6 +15,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import {
   loadLearned, saveLearned, loadAllLearned, forgetLearned, BACKUP_SUFFIX, SECTIONS,
+  loadPatterns, savePatterns, loadPatternsDoc, savePatternsDoc,
 } from './learned-store.mjs';
 
 let dir;
@@ -95,6 +96,8 @@ test('a file written before the record widened still loads', () => {
   assert.deepEqual(store.beats, {});
   assert.deepEqual(store.flows, {});
   assert.deepEqual(store.samples, {});
+  assert.deepEqual(store.phrases, {});
+  assert.deepEqual(store.claims, {});
 });
 
 test('every section survives a round trip', () => {
@@ -106,19 +109,100 @@ test('every section survives a round trip', () => {
     beats: { 'b1': { failures: 1, lastError: 'gone' } },
     flows: { 'Home→Run': { screens: ['Home', 'Run'], seen: 2 } },
     samples: { 'type:#ed': { kind: 'type', selector: '#ed', text: 'def main():', seen: 1 } },
+    phrases: {
+      'everything lives under projects': {
+        text: 'Everything lives under Projects',
+        kind: 'narration',
+        uses: 1,
+        lastUsed: '2026-09-10',
+      },
+    },
+    claims: {
+      'deploy starts a swarm': {
+        text: 'Deploy starts a swarm',
+        source: 'help',
+        uses: 1,
+        lastUsed: '2026-09-10',
+      },
+    },
+    capabilities: { 'g|launch|swarm': { verb: 'launch', noun: 'swarm', seen: 1 } },
+    attempts: { '∅': { graphKey: '∅', score: 0, locked: false, seen: 1 } },
   };
   saveLearned(store, { dir });
   const back = loadLearned('wide', { dir });
   for (const section of SECTIONS) assert.deepEqual(back[section], store[section]);
 });
 
-test('a section that is not an object is replaced rather than trusted', () => {
+test('a tour section that is not an object is replaced rather than trusted', () => {
   // Hand-editable is the point of this file, and a hand-edit can produce an
   // array or a string where a map belongs. Every reader indexes these by key.
+  // Tour UI sections stay soft: wiping a bad controls array is better than
+  // refusing every future press. Dialogue sections fail loudly (below).
   writeFileSync(join(dir, 'odd.json'),
     JSON.stringify({ app: 'odd', controls: [], screens: 'no', anchors: null }));
   const store = loadLearned('odd', { dir });
-  for (const section of SECTIONS) assert.deepEqual(store[section], {});
+  assert.deepEqual(store.controls, {});
+  assert.deepEqual(store.screens, {});
+  assert.deepEqual(store.phrases, {});
+  assert.deepEqual(store.claims, {});
+});
+
+test('corrupt phrases refuse by path rather than silent wipe', () => {
+  // Dialogue memory is script text the user may have curated. mapOr → {} would
+  // look like a successful load while discarding every remembered line.
+  writeFileSync(join(dir, 'bad-phrases.json'),
+    JSON.stringify({ app: 'bad-phrases', phrases: ['a line'] }));
+  assert.throws(() => loadLearned('bad-phrases', { dir }), /bad-phrases\.json.*phrases/);
+});
+
+test('a phrase entry without text refuses with the key to fix', () => {
+  writeFileSync(join(dir, 'bad-entry.json'),
+    JSON.stringify({
+      app: 'bad-entry',
+      phrases: { 'some key': { kind: 'narration', uses: 1 } },
+    }));
+  assert.throws(() => loadLearned('bad-entry', { dir }), /bad-entry\.json.*phrases/);
+});
+
+test('corrupt claims refuse the same way', () => {
+  writeFileSync(join(dir, 'bad-claims.json'),
+    JSON.stringify({ app: 'bad-claims', claims: 'nope' }));
+  assert.throws(() => loadLearned('bad-claims', { dir }), /bad-claims\.json.*claims/);
+});
+
+test('corrupt attempts refuse rather than wipe a locked graph', () => {
+  writeFileSync(join(dir, 'bad-attempts.json'),
+    JSON.stringify({ app: 'bad-attempts', attempts: [] }));
+  assert.throws(() => loadLearned('bad-attempts', { dir }), /bad-attempts\.json.*attempts/);
+});
+
+test('an attempt without graphKey refuses with the key to fix', () => {
+  writeFileSync(join(dir, 'bad-att-entry.json'),
+    JSON.stringify({
+      app: 'bad-att-entry',
+      attempts: { x: { score: 1 } },
+    }));
+  assert.throws(() => loadLearned('bad-att-entry', { dir }), /bad-att-entry\.json.*attempts/);
+});
+
+test('patterns doc keeps dialogueStock when control patterns are rewritten', () => {
+  savePatternsDoc({
+    patterns: [{ shape: 'debug…', outcome: 'trap', apps: ['a', 'b'] }],
+    dialogueStock: [{ stem: 'powerful way to', apps: 3, uses: 12 }],
+  }, { dir });
+  // Tour cycle still saves an array from derivePatterns — must not erase stems.
+  savePatterns([{ shape: 'save as…', outcome: 'trap', apps: ['a', 'b'] }], { dir });
+  const doc = loadPatternsDoc({ dir });
+  assert.equal(doc.patterns[0].shape, 'save as…');
+  assert.equal(doc.dialogueStock[0].stem, 'powerful way to');
+  assert.deepEqual(loadPatterns({ dir }), doc.patterns);
+});
+
+test('legacy patterns array still loads as control patterns', () => {
+  writeFileSync(join(dir, '_patterns.json'),
+    JSON.stringify([{ shape: 'open…', outcome: 'trap', apps: ['x', 'y'] }]));
+  assert.deepEqual(loadPatterns({ dir })[0].shape, 'open…');
+  assert.deepEqual(loadPatternsDoc({ dir }).dialogueStock, []);
 });
 
 test('forgetting an app deletes its store and keeps a .bak', () => {
@@ -153,4 +237,29 @@ test('saving a store that predates a section does not write undefined', () => {
   const raw = JSON.parse(readFileSync(join(dir, 'partial.json'), 'utf8'));
   for (const section of SECTIONS) assert.deepEqual(raw[section] ?? {}, raw[section] || {});
   assert.ok(!JSON.stringify(raw).includes('null'), 'no null sections written');
+});
+
+/**
+ * The name is refused, not sanitised — quietly rewriting an input hides that
+ * the caller asked for something wrong. But refusing without saying what WOULD
+ * work leaves the caller guessing at a rule they cannot see, and house style
+ * here is that an error names the fix.
+ */
+test('a name that is not a filename says which name to use instead', () => {
+  assert.throws(() => loadLearned('grok movies', { dir }), /try "grok-movies"/);
+  assert.throws(() => saveLearned({ app: 'My App v2' }, { dir }), /try "My-App-v2"/);
+});
+
+test('a leading dot is a dotfile, and the suggestion drops it', () => {
+  // The dot is why this is refused at all: `.bashrc` under a directory join is
+  // a path away from a file in the user's home that cofisample did not write.
+  assert.throws(() => loadLearned('.bashrc', { dir }), /try "bashrc"/);
+});
+
+test('a name with nothing usable left in it suggests nothing', () => {
+  assert.throws(() => loadLearned('!!!', { dir }), (err) => {
+    assert.match(err.message, /letters, digits/);
+    assert.doesNotMatch(err.message, /try ""/);
+    return true;
+  });
 });
