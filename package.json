@@ -23,7 +23,7 @@
     "./navigate": "./core/navigate.mjs"
   },
   "scripts": {
-    "test": "node --test core/*.test.mjs core/tts/*.test.mjs core/asr/*.test.mjs core/script/*.test.mjs core/llm/*.test.mjs core/knowledge/*.test.mjs core/driver/*.test.mjs actions/*.test.mjs scripts/*.test.mjs web/*.test.mjs",
+    "test": "node --test --test-timeout=60000 core/*.test.mjs core/tts/*.test.mjs core/asr/*.test.mjs core/script/*.test.mjs core/llm/*.test.mjs core/knowledge/*.test.mjs core/driver/*.test.mjs actions/*.test.mjs scripts/*.test.mjs web/*.test.mjs",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
