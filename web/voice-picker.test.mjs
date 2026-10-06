@@ -14,7 +14,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { voiceOptions, filterVoices, genderState, voiceLabel, selectedVoiceId, pickedVoice } from './voice-picker.js';
+import { voiceOptions, filterVoices, genderState, voiceLabel, selectedVoiceId, pickedVoice, pickedRate } from './voice-picker.js';
 
 test('an unavailable provider is offered but marked, with its reason', () => {
   const out = voiceOptions({ providers: [
@@ -172,6 +172,15 @@ test('a missing picker is no choice at all, not a crash', () => {
   // loaded (/api/voices down). That must scaffold the stock profile, not
   // take the connect button down with it.
   assert.deepEqual(pickedVoice({}), { provider: null, voice: null });
+});
+
+test('a blank or junk speed is the profile speed, not 0 or NaN', () => {
+  assert.equal(pickedRate({ value: '' }), null);
+  assert.equal(pickedRate({ value: '  ' }), null);
+  assert.equal(pickedRate({ value: 'fast' }), null);
+  assert.equal(pickedRate({ value: '172.5' }), null);
+  assert.equal(pickedRate(null), null);
+  assert.equal(pickedRate({ value: '160' }), 160);
 });
 
 // ── the two panels are one panel drawn twice, and must read like it ──────────

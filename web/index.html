@@ -112,6 +112,10 @@
               </select>
             </label>
             <span id="gendernote" class="muted small"></span>
+            <label class="pick">Words/min
+              <input id="voicerate" type="number" min="60" max="400" step="5"
+                placeholder="profile" aria-label="Speaking rate, words per minute">
+            </label>
             <label class="pick check">
               <input id="voicesave" type="checkbox">
               keep this voice
@@ -122,7 +126,8 @@
           <p class="muted small">Re-voice speaks the cut again in the chosen voice
             — no re-recording, no re-render of the picture, so it is the cheap way
             to hear one before you keep it. Nothing is written into the profile
-            unless "keep this voice" is ticked.</p>
+            unless "keep this voice" is ticked, and even then only the engine and
+            voice — Words/min applies to this Re-voice alone.</p>
         </details>
         <details class="opts" id="llmopts">
           <summary>LLM server (optional)</summary>

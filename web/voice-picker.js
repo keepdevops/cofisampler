@@ -134,6 +134,19 @@ export function pickedVoice(els = {}) {
 }
 
 /**
+ * The speed typed beside the voice, as words per minute, or null for "the
+ * profile's". Blank and junk are both null rather than 0 or NaN: the server
+ * refuses a rate outside 60–400, and a run refused for a field you left empty
+ * would be a puzzle.
+ */
+export function pickedRate(input) {
+  const raw = String(input?.value ?? '').trim();
+  if (!raw) return null;
+  const n = Number(raw);
+  return Number.isInteger(n) ? n : null;
+}
+
+/**
  * The elements one voice panel is made of. Two panels now share this module —
  * Re-voice, and the connect dialog — so the ids are a parameter rather than
  * baked into loadVoicePicker.
@@ -311,6 +324,9 @@ export function wireRevoice() {
     const args = { provider };
     if (saveBox?.checked) args.save = true;
     if (voice) args.voice = voice;
+    // For this run only: --save writes provider and voice, never the rate.
+    const rate = pickedRate($('#voicerate'));
+    if (rate !== null) args.rate = rate;
     runStage('revoice', btn, args);
   };
 }
