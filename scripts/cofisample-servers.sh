@@ -89,28 +89,40 @@ hc_srv_pids() {
 
 # ── Up ───────────────────────────────────────────────────────────────────────
 
-# Where this machine already keeps its instruct models. Tried only when
-# COFISAMPLE_LLAMA_MODEL says nothing, and silent when it finds nothing — the
-# caller still dies naming the variable to set. /Users/Shared is the shared
-# convention on macOS; /opt/matrix/models is the shared one on the x86_64 GPU
-# box. Neither is one person's home directory.
+# The folders searched for a model when COFISAMPLE_LLAMA_MODEL names none.
+# COFISAMPLE_LLAMA_MODELS_DIR replaces this list — one folder, or several
+# separated by ":" — so a machine that keeps its GGUFs elsewhere says so once
+# (in a shell profile) instead of patching this file. The defaults are the
+# shared conventions seen so far: /opt/matrix/models on the x86_64 GPU box,
+# /Users/Shared/llama on macOS, then two personal ones.
+hc_llama_model_dirs() {
+  if [ -n "${COFISAMPLE_LLAMA_MODELS_DIR:-}" ]; then
+    echo "$COFISAMPLE_LLAMA_MODELS_DIR" | tr ':' '\n'
+  else
+    printf '%s\n' /opt/matrix/models /Users/Shared/llama/models \
+      "$HOME/test-llama/models" "$HOME/agent-smith/models"
+  fi
+}
+
+# A model for `up llama`, or nothing — the caller then dies naming both
+# variables. Searched by NAME through each folder and its subfolders (models
+# sit under large/, medium/, small/…), so any quant of the right model counts.
 #
 # Qwen2.5-14B first: it is the one measured writing the script well. On the
 # Cofiswarm take Llama-3.1-8B answered with the JSON schema's own shape instead
 # of the lines, which the writer refuses; the 14B wrote all 16 beats, grounded.
 hc_llama_model_default() {
-  local c
-  for c in \
-    /Users/Shared/llama/models/large/Qwen2.5-14B-Instruct-Q4_K_M.gguf \
-    /opt/matrix/models/large/Qwen2.5-14B-Instruct-Q4_K_M.gguf \
-    /Users/Shared/llama/models/medium/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf \
-    /opt/matrix/models/medium/Meta-Llama-3.1-8B-Instruct-Q5_K_M.gguf \
-    /opt/matrix/models/small/llama3.1-8b/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf \
-    "$HOME/test-llama/models/Meta-Llama-3.1-8B-Instruct-Q8_0.gguf" \
-    "$HOME/test-llama/models/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf" \
-    "$HOME/agent-smith/models/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf"
-  do
-    if [ -f "$c" ]; then echo "$c"; return; fi
+  local pat dir hit
+  for pat in 'Qwen2.5-14B-Instruct*.gguf' 'Meta-Llama-3.1-8B-Instruct*.gguf'; do
+    while IFS= read -r dir; do
+      [ -n "$dir" ] && [ -d "$dir" ] || continue
+      # `|| true`: under pipefail a find that hits an unreadable folder must
+      # not end the wrapper; sorted so the same file wins on every run.
+      hit="$(find "$dir" -type f -name "$pat" 2>/dev/null | sort | awk 'NR == 1')" || true
+      if [ -n "$hit" ]; then echo "$hit"; return; fi
+    done <<EOF
+$(hc_llama_model_dirs)
+EOF
   done
 }
 
@@ -158,7 +170,7 @@ hc_up() {
         || hc_die "llama-server binary not found: $bin (install llama.cpp, or set COFISAMPLE_LLAMA_BIN to its path)"
       local model="${COFISAMPLE_LLAMA_MODEL:-$(hc_llama_model_default)}"
       [ -n "$model" ] \
-        || hc_die "COFISAMPLE_LLAMA_MODEL is not set — point it at a .gguf file to launch $bin with"
+        || hc_die "no model found — set COFISAMPLE_LLAMA_MODEL to a .gguf file, or COFISAMPLE_LLAMA_MODELS_DIR to the folder(s) holding a Qwen2.5-14B or Llama-3.1-8B GGUF (searched: $(hc_llama_model_dirs | paste -sd: -))"
       [ -f "$model" ] || hc_die "no such model file: $model (COFISAMPLE_LLAMA_MODEL)"
       # No dynamic port reassignment, unlike web/serve: a llama-server that
       # can't bind the configured port should fail loudly, not silently move —

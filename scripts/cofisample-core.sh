@@ -309,9 +309,9 @@ Other:
   Long-running servers (these outlive the terminal you start them from):
   up [web|serve|llama] start one detached, and say where it landed
                       llama starts llama-server on :9001 (COFISAMPLE_LLAMA_PORT)
-                      with the GGUF in COFISAMPLE_LLAMA_MODEL, or a Qwen2.5-14B /
-                      Llama-3.1-8B from /opt/matrix/models, /Users/Shared/llama
-                      or ~/test-llama
+                      with the GGUF in COFISAMPLE_LLAMA_MODEL, else a Qwen2.5-14B /
+                      Llama-3.1-8B found under COFISAMPLE_LLAMA_MODELS_DIR (folders,
+                      ":"-separated; default /opt/matrix/models, /Users/Shared/llama)
   stop [web|serve|llama] stop it — all of them if you name none
   servers | ps        what is running
   shutdown            stop everything this checkout left running — servers plus
