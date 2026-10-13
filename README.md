@@ -1227,3 +1227,9 @@ build output and are not committed — the commands above regenerate them.
 - `render --offset N` shifts every caption if the recorder's wall clock and the
   encoded PTS disagree; `render --loop` trims the outro for a silent loop.
 # cofisample
+
+## License
+
+Apache License 2.0 — copyright © 2026 Coficube LLC. See [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE).
+Third-party tools cofisample uses, and their licenses, are listed in
+[`ACKNOWLEDGEMENTS.md`](ACKNOWLEDGEMENTS.md).
