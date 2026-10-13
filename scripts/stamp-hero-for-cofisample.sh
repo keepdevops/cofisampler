@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-DIST="${1:-$HOME/PUBLIC/herocap/profiles/jacsk/dist}"
+DIST="${1:-$HOME/PUBLIC/cofisample/profiles/jacsk/dist}"
 cd "$DIST"
 
 [[ -f hero.mp4 || -f hero.webm ]] || exit 0

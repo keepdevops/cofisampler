@@ -49,7 +49,7 @@ elif [[ -x "$(dirname "$0")/cofisample" ]]; then
 elif [[ -x "$PWD/cofisample" ]]; then
   CMD=("$PWD/cofisample")
 else
-  die "cofisample not on PATH (run from herocap/scripts or export PATH)"
+  die "cofisample not on PATH (run from the repo's scripts/ or export PATH)"
 fi
 
 echo "display     $DISPLAY"
