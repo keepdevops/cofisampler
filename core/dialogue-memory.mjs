@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Short / mid / long-term memory for captions and narration.
  *

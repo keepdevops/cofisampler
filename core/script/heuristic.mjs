@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * The offline writer: dialogue from the page's own words, no API key.
  *

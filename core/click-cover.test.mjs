@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * An overlay nothing dismissed is the most expensive silent failure in capture.
  *

@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * How-to topics are one list, read by `cofisample help <topic>` and GET /api/help.
  * A second copy in the wrapper or the web page is the copy that goes stale.

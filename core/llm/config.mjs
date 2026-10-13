@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * CLI / UI flags → the `{ url, model }` bag `core/llm/compatible.mjs` already
  * reads. The engine has honoured config.url for as long as it has existed;

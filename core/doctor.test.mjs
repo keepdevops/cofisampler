@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * doctor's whole job is to cost a second instead of a take. The cases here are
  * the ones where passing quietly would be worse than failing: a voice that is

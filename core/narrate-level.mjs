@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Levelling one clip before the mix — kept apart from narrate.mjs because
  * measuring, gaining and reporting an under-levelled line has become its own

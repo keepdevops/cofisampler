@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /* Hero-video player behaviour: play/pause, rewind, scrub, chapter jumps.
  *
  * Deliberately dependency-free and framework-free so the page opens straight

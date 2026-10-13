@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * The ImGui bridge half of native preflight — everything `native-preflight.mjs`
  * does NOT know: finding a pid by the port a bridge listens on, fetching

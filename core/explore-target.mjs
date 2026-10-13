@@ -1,4 +1,6 @@
 // @ts-check
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Trying ONE target: go to the front door if it needs it, measure the page,
  * press the target, and decide what that did — a new screen, nothing at all,

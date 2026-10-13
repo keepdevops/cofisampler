@@ -1,4 +1,6 @@
 // @ts-check
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Choose each beat's line by explained scores, instead of the last writer winning.
  *

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright 2026 Coficube LLC
+# SPDX-License-Identifier: Apache-2.0
 # encode-auto.sh – auto-select fastest H.264 encoder and convert WebM → MP4
 # Usage: ./encode-auto.sh input.webm [output.mp4]
 

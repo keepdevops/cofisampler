@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright 2026 Coficube LLC
+# SPDX-License-Identifier: Apache-2.0
 #
 # Stage 3 of the hero-video pipeline: composite and encode.
 #

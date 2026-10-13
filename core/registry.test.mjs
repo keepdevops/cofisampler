@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * The app picker is the registry plus profiles sitting on disk. Connecting a
  * new app must make it selectable without forgetting the ones already there.

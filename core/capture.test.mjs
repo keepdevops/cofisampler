@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * capture.mjs needs a browser, so almost none of it is unit-testable — but the
  * one part that must not drift is pure: which authored fields survive into

@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * A llama-server this tool (or the user) launched — see `cofisample up llama`
  * in scripts/cofisample-servers.sh, whose default port this reads so the two

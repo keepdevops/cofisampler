@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * The narration stage has one decision worth testing without ffmpeg or a voice:
  * how a line that is too long for its beat gets fitted. Getting that wrong is

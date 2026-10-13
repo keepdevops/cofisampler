@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Where the overlay paints — especially the chapter chip, which used to sit
  * on the left-hand toolbar of every app that has one.

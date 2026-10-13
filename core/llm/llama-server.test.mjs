@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * A llama-server this tool (or a human) started: always "available", since
  * the door is baked in rather than something to check for.

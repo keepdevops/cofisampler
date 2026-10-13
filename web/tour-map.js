@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Draw beats.json as a node graph: screens as boxes, arrivals as arrows.
  *

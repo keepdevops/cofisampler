@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Stages that read beats.json. Running one with unsaved panel edits films the
  * last save, and the editor looks like it was ignored.

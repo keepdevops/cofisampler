@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * The handful of things every non-trivial action needs before it can act:
  * where the beat's selector lives, whether it resolved, and moving the cursor

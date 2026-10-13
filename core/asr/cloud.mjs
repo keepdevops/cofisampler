@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Hosted transcription: OpenAI's Whisper endpoint, over plain `fetch`.
  *

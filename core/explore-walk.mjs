@@ -1,4 +1,6 @@
 // @ts-check
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * The two ways of walking forward through an application.
  *

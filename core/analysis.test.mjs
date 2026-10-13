@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * What a site amounts to, in prose, from the walk that happened anyway.
  *

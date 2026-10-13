@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * The ffmpeg half of narration: measuring clips, fitting them to their window,
  * and laying them onto one track.

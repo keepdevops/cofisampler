@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * A profile is everything about ONE application that cofisample cannot know:
  * which URL, which DOM handles, which beats, how to tell the app is ready, and

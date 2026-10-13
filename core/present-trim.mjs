@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Aligning a raw take to the video it was given against, and cutting it to fit.
  *

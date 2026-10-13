@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * The one decision in the presenter audio path that is not ffmpeg plumbing:
  * what to do when the take and the video are different lengths.

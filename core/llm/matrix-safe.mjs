@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * matrix-safe's own front door — POST /api/generate, not /v1/chat/completions.
  *

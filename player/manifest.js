@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /* Resolving what this viewer should show: locate the manifest, validate it,
  * absolutise its paths, and degrade in named steps when it is unreachable.
  *

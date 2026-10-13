@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * The transcription registry — the same seam core/tts/index.mjs is, pointing the
  * other way.

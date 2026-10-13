@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * What a local OpenAI-compatible server looks like when we ask /v1/models.
  *

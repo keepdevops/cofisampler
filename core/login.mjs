@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * `cofisample login` — capture a signed-in session once, reuse it for every record.
  *

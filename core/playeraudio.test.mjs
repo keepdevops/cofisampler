@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * player/audio.js runs in a browser, which means nothing else in this suite
  * would catch a regression in it. The two behaviours worth pinning down are the

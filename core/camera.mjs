@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * The camera half of `cofisample present`: what to record from, and where the
  * recording actually starts.

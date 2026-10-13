@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * The macOS accessibility driver — cofisample looking at a native app that never
  * agreed to be filmed.

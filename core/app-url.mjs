@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * The one place a URL naming *the application* is read — `--url` on probe,
  * init, tour and agent, and the same field in the web UI's Connect panel.

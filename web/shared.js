@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Shared plumbing for the cofisample web UI: DOM helpers, the API client, the log
  * pane, and the one piece of mutable state the panels coordinate through.

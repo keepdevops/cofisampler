@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Stage 2.4 of the pipeline, and the only one with a person in it:
  *

@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * `cofisample script` — look at the application again, and rewrite what it says.
  *

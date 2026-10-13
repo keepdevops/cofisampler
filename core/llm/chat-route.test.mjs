@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * POST /api/chat: in-process proxy to the user's OpenAI-compatible URL.
  * Never spawn — argv allowlists are the wrong layer for a chat turn.

@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * `cofisample capture --repair` — the loop, wired to a real profile on disk.
  *

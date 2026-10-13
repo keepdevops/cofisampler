@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Transcript parsing is the classic "right everywhere except one edge case"
  * code, and the edge cases here all produce a video whose captions are silently

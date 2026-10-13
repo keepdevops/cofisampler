@@ -1,4 +1,6 @@
 // @ts-check
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 // Small prose helpers shared by the offline writer and its effect lines.
 
 /** Trim to a whole word, so a caption never ends mid-syllable. */

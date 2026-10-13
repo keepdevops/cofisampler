@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Scaffolding is only useful if what it writes actually runs. The cases here are
  * the ones that produced a broken first video: a beat aimed at a control the app

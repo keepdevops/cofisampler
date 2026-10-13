@@ -1,4 +1,6 @@
 // @ts-check
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * How a screen is reached: the beats that get a video there, and whether a
  * reload of its URL would bring it back.

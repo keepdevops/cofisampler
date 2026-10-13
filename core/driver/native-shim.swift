@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 // The cursor shim for the native ImGui driver.
 //
 // A browser draws its own cursor into the page (core/cursor.mjs injects one).

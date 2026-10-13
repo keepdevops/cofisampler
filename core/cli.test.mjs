@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * cli.mjs is the only place that wires command names to handlers. A dropped
  * import is a ReferenceError the first time someone actually runs that command

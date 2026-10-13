@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Connect's LLM body: a live llama.cpp door is enough. Explore stays a
  * separate checkbox, never implied by finding a writer.

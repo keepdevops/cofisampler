@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * The ImGui bridge half of preflight: finding a pid by the port a bridge
  * listens on, and the combined report doctor prints for an ImGui profile —

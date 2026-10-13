@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright 2026 Coficube LLC
+# SPDX-License-Identifier: Apache-2.0
 set -euo pipefail
 
 DIST="${1:-$HOME/PUBLIC/cofisample/profiles/jacsk/dist}"

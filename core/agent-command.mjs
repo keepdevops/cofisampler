@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * `cofisample agent` — tour an application repeatedly, each lap starting from what
  * the last one learned.

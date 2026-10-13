@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Overlay fade is a director look knob. It is authored on pacing, passed in
  * at overlay time, and must not require a recapture — or a 0.35s default

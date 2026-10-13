@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * What a profile's work/ and dist/ currently hold, for the web UI's status row.
  *

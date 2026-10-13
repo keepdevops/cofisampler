@@ -1,4 +1,6 @@
 // @ts-check
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * A walk, saved: what `tour --films` explored, so films can be re-cut from it
  * without the app running (`tour --from-map`).

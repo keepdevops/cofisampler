@@ -1,4 +1,6 @@
 // @ts-check
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * What the writing team wrote, shown: one table per film and lap with every
  * writer's EDITED line per beat and the one chosen, plus what the checkers

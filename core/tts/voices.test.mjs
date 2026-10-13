@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * The voice roster is what the wizard's picker offers, so the property under
  * test is not "these are the voices" — it is that asking never throws and never

@@ -1,4 +1,6 @@
 // @ts-check
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * The pure half of the per-screen press planner: which buttons are worth
  * pressing, in which arc, and how a beat is anchored to a probed element.

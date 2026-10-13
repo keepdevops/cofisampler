@@ -1,4 +1,6 @@
 // @ts-check
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * A screen's identity and its name — the two questions every walker asks of a
  * probe: "have I been here?" and "what is this chapter called?".

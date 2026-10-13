@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Subtitles are the one output that leaves cofisample and gets parsed by someone
  * else's software — LinkedIn's SRT reader, Cloudflare's VTT reader, a browser's

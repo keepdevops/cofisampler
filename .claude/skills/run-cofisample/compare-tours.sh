@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright 2026 Coficube LLC
+# SPDX-License-Identifier: Apache-2.0
 # Eight tours against the fixtures, each in an EMPTY home so nothing learned on
 # one run leaks into the next. Output: <outdir>/<tour>.{log,beats.json,analysis.md}.
 # Two runs of unchanged code are byte-identical; diff two outdirs to prove a

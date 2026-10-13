@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Everything that has to be true before a native capture is worth starting —
  * the machine-level half, true for any native driver, bridge or not.

@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * The check that runs before the camera rolls: is this the right camera, and is
  * the microphone actually hearing anything?

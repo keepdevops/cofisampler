@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Is this machine able to film a native application right now — the parts
  * true for ANY native driver, bridge or not.

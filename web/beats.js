@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * The beat list: reorder, retime, recaption, re-narrate, remove.
  *

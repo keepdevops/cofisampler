@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Dead air: stretches where the film was waiting on the stack rather than on
  * anything worth watching (weight loading, a long generation).

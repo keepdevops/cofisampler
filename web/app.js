@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * cofisample web UI — top level: app selection, status, running stages, preview.
  *

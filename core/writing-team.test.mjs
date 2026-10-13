@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Who writes, who edits, who checks — and how many model calls a run may spend.
  *   node --test core/writing-team.test.mjs

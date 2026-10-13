@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * A repair proposes fixes for beats that failed. Everything here is about what
  * it may NOT do: the whole reason the loop is safe to point at a profile is

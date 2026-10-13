@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * The good voices: OpenAI TTS or ElevenLabs, over plain `fetch`.
  *

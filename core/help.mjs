@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * How-to topics for cofisample itself — not the filmed app's Help page
  * (that is core/help-page.mjs).

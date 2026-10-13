@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Ollama's own door: a baked-in URL, but a model still has to be named.
  *

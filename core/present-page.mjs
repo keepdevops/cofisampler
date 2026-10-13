@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * The page you narrate to: the finished cut, fullscreen, with a countdown.
  *

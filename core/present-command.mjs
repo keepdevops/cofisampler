@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * `cofisample present`, from the command line's point of view: which video, which
  * devices, which file the take lands in, and what the prompter should say.

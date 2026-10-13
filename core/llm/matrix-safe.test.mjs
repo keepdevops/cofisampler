@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * matrix-safe speaks its own SSE protocol on /api/generate, not
  * /v1/chat/completions — this stub answers exactly that shape.

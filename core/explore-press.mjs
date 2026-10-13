@@ -1,4 +1,6 @@
 // @ts-check
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Pressing ONE control that moves the application forward: the advancing
  * control a wizard offers (pressAdvance), or a control named for where it goes

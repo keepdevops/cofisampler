@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Help dialog: the same topics as `cofisample help <topic>`, loaded from GET /api/help.
  *

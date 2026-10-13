@@ -1,4 +1,6 @@
 // @ts-check
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * The second pass for lines that used too little of their room — the mirror of
  * retryTight in script-command.mjs, which re-asks for lines that ran over.

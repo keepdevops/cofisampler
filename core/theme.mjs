@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Overlay palette — read from the app's own design tokens, never hardcoded.
  *

@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Stage 2 of the cofisample pipeline: render the overlay layer.
  *

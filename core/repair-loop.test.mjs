@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * The loop that turns a 25-of-33 failure from a manual afternoon into a
  * starting point.

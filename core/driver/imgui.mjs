@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * The native ImGui driver — cofisample looking at an application that has no DOM.
  *

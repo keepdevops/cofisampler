@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Stage 1 of the cofisample pipeline: record a REAL application UI.
  *

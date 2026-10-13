@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * The writer registry — the seam that keeps the dialogue a swap, not a rewrite.
  *

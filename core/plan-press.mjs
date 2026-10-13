@@ -1,4 +1,6 @@
 // @ts-check
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * The presses on one screen, emitted as arcs: open → type → save, launch →
  * prompt → survey, then the ordinary presses, then links last.

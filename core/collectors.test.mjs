@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * One descriptor schema, and nobody inventing keys either side of the wall.
  *

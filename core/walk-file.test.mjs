@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * A saved walk is what --from-map re-cuts films from. It is external input —
  * hand-editable, possibly old — so every way it can be wrong is refused by name.

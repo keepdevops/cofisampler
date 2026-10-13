@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Interactive agent panel — same OpenAI-compatible URL/model as Walk, but a
  * chat loop rather than caption generation.

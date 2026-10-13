@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * The provider registry — the seam that keeps the voice a swap, not a rewrite.
  *

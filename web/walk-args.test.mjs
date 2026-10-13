@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Walk-again and Forget both overwrite the last cut at the length the chips
  * picked. The args that reach /api/run have to name force, target and writer

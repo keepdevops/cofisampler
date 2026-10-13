@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * `tour --films` with a saved walk — the whole command, minus the browser and
  * minus the filesystem writes cli.mjs owns (injected as `scaffold`).

@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * cofisample — record a real application UI and composite it into a captioned
  * hero video.

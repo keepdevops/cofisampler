@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * One dialogue pass for one film, with fake writers — no model, no browser.
  *   node --test core/team-pass.test.mjs

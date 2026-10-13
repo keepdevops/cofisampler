@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readControl, READ_CONTROL_SRC, DESCRIPTOR_ATTRS, DESCRIPTOR_KEYS, isComplete } from './descriptor.mjs';

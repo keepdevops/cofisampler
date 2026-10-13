@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright 2026 Coficube LLC
+# SPDX-License-Identifier: Apache-2.0
 #
 # cofisample-core.sh — function library for the cofisample entrypoint.
 # Sourced by scripts/cofisample; not meant to be run directly.

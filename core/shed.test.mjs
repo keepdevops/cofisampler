@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Overwriting a script must drop the last video: work/ and dist/ belong to the
  * previous beats.json, and leaving them in place is how the preview player

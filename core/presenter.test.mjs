@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * presenter.mjs is pure on purpose, so the two things most likely to go wrong
  * silently are directly testable:

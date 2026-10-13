@@ -1,4 +1,6 @@
 // @ts-check
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * The writing team: which models write a film's dialogue, which one edits every
  * script, which one checks it — and how many model calls a run may spend.

@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Browser → cofisample → user's LLM. In-process fetch, never spawn argv.
  */

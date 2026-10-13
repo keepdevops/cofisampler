@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * The local provider's risky parts are the ones that never touch a model:
  * turning a command template into an argv array, and reporting why a setup is

@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * The films agent's lap loop with every side effect faked: walk, cut, write,
  * save, capture. Decisions only.

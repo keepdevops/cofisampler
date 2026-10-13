@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * The manifest is the only channel between the pipeline and every viewer, so the
  * two ways it can silently mislead are tested directly: listing a file that is

@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * The parser's job is to make an unhonoured flag impossible, so its rejections
  * are as load-bearing as its parsing — a regression here is how `capture --out`

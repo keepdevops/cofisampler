@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Dialogue memory — short / mid / long-term phrasing for script + voiceover.
  *

@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Demo score persistence: last run vs a profile-scoped last-good baseline.
  *

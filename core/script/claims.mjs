@@ -1,4 +1,6 @@
 // @ts-check
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Two things a written line may not claim, judged in English like `named` and
  * `stock` in rank.mjs. Both came from one live run of a local 7B writer over

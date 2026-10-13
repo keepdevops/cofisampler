@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Turning a picked probe candidate into a beat — the pure half of the
  * insert-a-beat picker, with no DOM or server in it.

@@ -1,4 +1,6 @@
 // @ts-check
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * One dialogue pass for one film: every writer writes the whole script, the
  * editor edits EVERY script, the edited lines are ranked per beat, and the

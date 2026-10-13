@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Beats.json as a path: chapters in play order, verbs on each, edges between.
  *

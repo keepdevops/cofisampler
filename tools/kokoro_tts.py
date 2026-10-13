@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright 2026 Coficube LLC
+# SPDX-License-Identifier: Apache-2.0
 """
 Batch text-to-speech through Kokoro-82M, for core/tts/local.mjs.
 

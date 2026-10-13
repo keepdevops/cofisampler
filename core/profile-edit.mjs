@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Changing one key in a profile.mjs, without a parser and without wrecking it.
  *

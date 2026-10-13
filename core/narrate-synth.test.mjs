@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * synthesizeAll's one job is routing: a job for the customer's engine must
  * reach that engine, with that job's own voice, and never leak into another

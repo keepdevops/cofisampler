@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * The pure half of the hotspot layer: what may be drawn over a probe
  * screenshot, and what each box is called.

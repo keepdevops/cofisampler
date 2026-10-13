@@ -1,4 +1,6 @@
 // @ts-check
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * The breadth pass: every place the app's navigation points at, tried one at a
  * time, each followed forward as deep as it goes.

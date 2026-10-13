@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * The re-timing math is the one part of degap that can silently desync every
  * caption in the video, so it is tested directly.

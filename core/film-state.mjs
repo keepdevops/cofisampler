@@ -1,4 +1,6 @@
 // @ts-check
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * One film across laps, decided without a browser: what a capture proved, which
  * lap is its best, and whether it is finished, still open, or blocked.

@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * The one place narrate touches an engine's synthesis call, kept apart from
  * `narrate.mjs` because it is the only part of that module that knows about

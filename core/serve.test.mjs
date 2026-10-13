@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * The preview server's routing, tested for one specific failure it produced:
  * visiting "/" served player/index.html directly, so the browser resolved the

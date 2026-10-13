@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Transcript formats → the one segment shape the rest of cofisample speaks.
  *

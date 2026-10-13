@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright 2026 Coficube LLC
+# SPDX-License-Identifier: Apache-2.0
 # Start cofisample against the box's XWayland display (Mutter).
 set -euo pipefail
 

@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Pull JSON values out of llama.cpp / OpenAI-compatible streams.
  *

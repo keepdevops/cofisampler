@@ -1,4 +1,6 @@
 // @ts-check
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Where the walk goes next, and how it gets back: the queue of targets, which
  * of them count as the same one, and the route to the screen each was found on.

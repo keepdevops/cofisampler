@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Which screens each film takes from one walk, and which knobs it turns.
  * Pure: a walk is just data, so none of this needs a browser.

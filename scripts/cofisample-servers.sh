@@ -1,3 +1,5 @@
+# Copyright 2026 Coficube LLC
+# SPDX-License-Identifier: Apache-2.0
 # cofisample servers — bring the long-running ones up, and take them down again.
 #
 # Two of cofisample's commands do not finish: `web` (the browser UI) and `serve`

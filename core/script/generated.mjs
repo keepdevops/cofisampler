@@ -1,4 +1,6 @@
 // @ts-check
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Which lines in beats.json a writer produced — so a rewrite never eats one a
  * person typed.

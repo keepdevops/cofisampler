@@ -1,4 +1,6 @@
 // @ts-check
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * `tour --films`: walk once (or load a saved walk), then cut one film per kind.
  *

@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 // core/script/from-take.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

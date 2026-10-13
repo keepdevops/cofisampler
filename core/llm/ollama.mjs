@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Ollama's own OpenAI-compatible door — a name, not a URL to remember.
  *

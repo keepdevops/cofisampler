@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * What one lap of the autonomous agent was worth, and when to stop lapping.
  *

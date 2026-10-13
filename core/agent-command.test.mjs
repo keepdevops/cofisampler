@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * The autonomous loop: does lap N+1 really start from what lap N learned, and
  * does it stop when it has stopped learning?

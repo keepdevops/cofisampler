@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * The browser side of a take: the fullscreen page, and what the presenter did to it.
  *

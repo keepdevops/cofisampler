@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright 2026 Coficube LLC
+# SPDX-License-Identifier: Apache-2.0
 #
 # cofisample-voice.sh — the wizard's voice picker. Sourced by scripts/cofisample.
 #

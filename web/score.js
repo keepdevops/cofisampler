@@ -1,3 +1,5 @@
+// Copyright 2026 Coficube LLC
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Rows for the demo-score strip. Pure: the server already compared this run
  * to the profile's last-good baseline; this only decides how to say it.

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright 2026 Coficube LLC
+# SPDX-License-Identifier: Apache-2.0
 # cofisample shutdown — take down everything this checkout left running.
 #
 # `cofisample stop` already stops the two servers it started, because it started
