@@ -15,7 +15,9 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
+import { mkdtempSync, writeFileSync, chmodSync } from 'node:fs';
+import { join } from 'node:path';
 import { tokenize, expand, speedFor, untilde, unavailableReason, name, DEFAULT_VOICE }
   from './local.mjs';
 
@@ -111,4 +113,43 @@ test('the default Kokoro path names the missing piece, not a generic failure', (
   const why = unavailableReason({ model: '/nonexistent/kokoro.onnx', voices: '/nonexistent/v.bin' });
   assert.match(why, /kokoro-v1\.0\.onnx and voices-v1\.0\.bin/);
   assert.match(why, /github\.com\/thewh1teagle\/kokoro-onnx/);
+});
+
+/**
+ * A stand-in interpreter that answers every `-c` with one version string, so
+ * the version branch is tested without owning a Python 3.9. Model files exist
+ * (empty) so the reason reaches the interpreter checks.
+ */
+function fakeSetup(version) {
+  const dir = mkdtempSync(join(tmpdir(), 'cofi-py-'));
+  const py = join(dir, 'python');
+  writeFileSync(py, `#!/bin/sh\necho ${version}\n`);
+  chmodSync(py, 0o755);
+  const model = join(dir, 'kokoro.onnx');
+  const voices = join(dir, 'voices.bin');
+  writeFileSync(model, '');
+  writeFileSync(voices, '');
+  return { python: py, model, voices };
+}
+
+test('an interpreter older than 3.12 is told to upgrade, not sent to a pip that cannot resolve', () => {
+  // /usr/bin/python3 on macOS is 3.9: `pip install -r requirements.txt` there
+  // fails on soundfile~=0.14, an error that never mentions the version.
+  const config = fakeSetup('3.9');
+  const why = unavailableReason(config);
+  assert.match(why, /3\.9/);
+  assert.match(why, /3\.12 or newer/);
+  assert.match(why, /COFISAMPLE_PYTHON/);
+  assert.doesNotMatch(why, /pip install/);
+});
+
+test('a new-enough interpreter without the package is given the pinned install', () => {
+  const config = fakeSetup('3.13');
+  const why = unavailableReason(config);
+  assert.match(why, /-m pip install -r .*requirements\.txt/);
+});
+
+test('an interpreter whose version cannot be read still gets the install command', () => {
+  const config = fakeSetup('garbage');
+  assert.match(unavailableReason(config), /-m pip install -r/);
 });

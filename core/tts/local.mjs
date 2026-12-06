@@ -26,11 +26,16 @@
  */
 
 import { kokoroVoiceInfo } from './voice-info.mjs';
+import { untilde, python, modelPath, voicesPath, tokenize, expand } from './local-config.mjs';
 import { spawnSync } from 'node:child_process';
 import { existsSync, rmSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+// The provider surface the registry reads (available, unavailableReason) and
+// the helpers core/asr/local.mjs borrows live in local-config.mjs; re-exported
+// so this module is still the one place a caller imports the provider from.
+export { untilde, tokenize, expand, available, unavailableReason } from './local-config.mjs';
 
 export const name = 'local';
 
@@ -41,28 +46,6 @@ const BASE_WPM = 170;
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const HELPER = resolve(HERE, '..', '..', 'tools', 'kokoro_tts.py');
-const MODEL_DIR = join(homedir(), '.cofisample', 'models');
-
-/**
- * Expand a leading `~/`. Model files usually live somewhere global rather than
- * beside the profile, so `~/.cofisample/models/…` is the natural way to write them
- * — and it is not the shell doing the expanding when cofisample spawns argv.
- */
-export function untilde(p) {
-  if (typeof p !== 'string' || !p.startsWith('~/')) return p;
-  return join(homedir(), p.slice(2));
-}
-
-const python = (config = {}) => {
-  if (config.python) return untilde(config.python);
-  if (process.env.COFISAMPLE_PYTHON) return process.env.COFISAMPLE_PYTHON;
-  const venv = join(homedir(), '.cofisample', 'venv', 'bin', 'python');
-  return existsSync(venv) ? venv : 'python3';
-};
-const modelPath = (c = {}) => untilde(
-  c.model || process.env.COFISAMPLE_KOKORO_MODEL || join(MODEL_DIR, 'kokoro-v1.0.onnx'));
-const voicesPath = (c = {}) => untilde(
-  c.voices || process.env.COFISAMPLE_KOKORO_VOICES || join(MODEL_DIR, 'voices-v1.0.bin'));
 
 /**
  * The voices this setup can actually speak, read out of the voices file itself.
@@ -103,108 +86,6 @@ export function speedFor(rate) {
   const r = Number(rate);
   if (!Number.isFinite(r) || r <= 0) return 1;
   return Math.min(2, Math.max(0.5, Number((r / BASE_WPM).toFixed(3))));
-}
-
-/**
- * Split a command template into argv tokens, honouring quotes.
- *
- * Tokenised BEFORE placeholders are substituted, so a {text} holding spaces
- * stays a single argument instead of splitting into several.
- */
-export function tokenize(template) {
-  const tokens = [];
-  let cur = '';
-  let quote = null;
-  let started = false;
-  for (const ch of String(template)) {
-    if (quote) {
-      if (ch === quote) quote = null;
-      else cur += ch;
-      continue;
-    }
-    if (ch === '"' || ch === "'") { quote = ch; started = true; continue; }
-    if (/\s/.test(ch)) {
-      if (started || cur) tokens.push(cur);
-      cur = '';
-      started = false;
-      continue;
-    }
-    cur += ch;
-    started = true;
-  }
-  if (quote) throw new Error(`tts(local): unbalanced ${quote} in command template`);
-  if (started || cur) tokens.push(cur);
-  if (tokens.length === 0) throw new Error('tts(local): the command template is empty');
-  return tokens;
-}
-
-/** Substitute {placeholders} within already-split tokens. */
-export function expand(tokens, vars) {
-  return tokens.map((t) =>
-    t.replace(/\{(\w+)\}/g, (m, key) => (key in vars ? String(vars[key]) : m)));
-}
-
-function onPath(bin) {
-  if (!bin) return false;
-  if (bin.startsWith('/') || bin.startsWith('.')) return existsSync(bin);
-  return spawnSync('which', [bin], { stdio: 'ignore' }).status === 0;
-}
-
-/** find_spec rather than import: onnxruntime takes seconds to actually load. */
-function hasKokoroPackage(config = {}) {
-  const r = spawnSync(python(config),
-    ['-c', 'import importlib.util as u,sys; sys.exit(0 if u.find_spec("kokoro_onnx") else 1)'],
-    { stdio: 'ignore' });
-  return r.status === 0;
-}
-
-export function available(config = {}) {
-  if (config.command) {
-    try {
-      return onPath(tokenize(config.command)[0]);
-    } catch {
-      return false;   // an unparseable template is reported by unavailableReason
-    }
-  }
-  return onPath(python(config))
-    && existsSync(modelPath(config))
-    && existsSync(voicesPath(config))
-    && hasKokoroPackage(config);
-}
-
-export function unavailableReason(config = {}) {
-  if (config.command) {
-    let bin;
-    try {
-      bin = tokenize(config.command)[0];
-    } catch (err) {
-      return err.message;
-    }
-    return `"${bin}" is not on PATH. Install it, or give an absolute path in ` +
-      'the profile\'s narration.command.';
-  }
-  if (!onPath(python(config))) {
-    return `${python(config)} is not on PATH. Install Python 3.10-3.13, or set ` +
-      'COFISAMPLE_PYTHON to an interpreter (a virtualenv works).';
-  }
-  const candidates = [
-    [modelPath(config), 'kokoro-v1.0.onnx'],
-    [voicesPath(config), 'voices-v1.0.bin'],
-  ];
-  console.error('TTS DEBUG model  =', candidates[0][0], '→', existsSync(candidates[0][0]));
-  console.error('TTS DEBUG voices =', candidates[1][0], '→', existsSync(candidates[1][0]));
-  const missing = candidates.filter(([p]) => !existsSync(p));
-  if (missing.length > 0) {
-    return `missing ${missing.map(([, n]) => n).join(' and ')}. Download from\n` +
-      ' https://github.com/thewh1teagle/kokoro-onnx/releases\n' +
-      ` and put them in ${MODEL_DIR} (or set COFISAMPLE_KOKORO_MODEL / ` +
-      'COFISAMPLE_KOKORO_VOICES).';
-      '    https://github.com/thewh1teagle/kokoro-onnx/releases\n' +
-      `    and put them in ${MODEL_DIR} (or set COFISAMPLE_KOKORO_MODEL / ` +
-      'COFISAMPLE_KOKORO_VOICES).';
-  }
-  return `kokoro-onnx is not installed for ${python(config)}. Run:\n` +
-    '    pip install kokoro-onnx soundfile';
 }
 
 /** Every provider hands narrate.mjs mono 48kHz PCM; Kokoro emits 24kHz. */

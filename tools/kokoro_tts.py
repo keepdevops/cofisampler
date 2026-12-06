@@ -34,6 +34,26 @@ import json
 import os
 import sys
 
+# The pinned list, beside the repo root; `-m pip` so the fix installs into the
+# interpreter that just failed rather than whichever `pip` is first on PATH.
+REQUIREMENTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "requirements.txt")
+INSTALL = f"{sys.executable} -m pip install -r {os.path.normpath(REQUIREMENTS)}"
+
+
+def install_fix():
+    """The install command, unless this interpreter is too old for it to work.
+
+    requirements.txt needs 3.12 (numpy 2.5). On 3.9, macOS's /usr/bin/python3,
+    INSTALL fails with "no matching distribution for soundfile~=0.14", which
+    never mentions the version. Only consulted after an import fails: an old
+    interpreter that already has working packages is left alone.
+    """
+    if sys.version_info < (3, 12):
+        return (f"{sys.executable} is Python {sys.version_info[0]}.{sys.version_info[1]}; "
+                "the pinned Kokoro packages need 3.12 or newer. Install one, or set "
+                "COFISAMPLE_PYTHON to a newer interpreter (a virtualenv works).")
+    return INSTALL
+
 
 def fail(error, fix=""):
     """Report as JSON on stdout AND plainly on stderr, then exit non-zero."""
@@ -78,14 +98,13 @@ def main():
         from kokoro_onnx import Kokoro
     except ImportError as err:
         fail(f"kokoro-onnx is not installed for {sys.executable} — {err}",
-             "pip install kokoro-onnx soundfile   "
-             "(or set COFISAMPLE_PYTHON to an interpreter that has them)")
+             install_fix())
     try:
         import numpy as np
         import soundfile as sf
     except ImportError as err:
         fail(f"soundfile is not installed for {sys.executable} — {err}",
-             "pip install soundfile")
+             install_fix())
 
     try:
         kokoro = Kokoro(model, voices)
