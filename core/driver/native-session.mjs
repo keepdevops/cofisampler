@@ -61,6 +61,12 @@ export async function openCursor(log = () => {}, opts = {}) {
   const bin = opts.bin || ensureCursor(log);
   const proc = spawn(bin, opts.args || [], { stdio: ['pipe', 'pipe', 'pipe'] });
   const timeoutMs = Number.isFinite(opts.timeoutMs) ? opts.timeoutMs : 15000;
+  // Launching is not clicking. A binary that is slow to start (first run
+  // after a rebuild, a loaded machine, `node -e` in a test) is not stuck in a
+  // mouse event, and holding it to a short click budget fails a healthy shim.
+  const readyTimeoutMs = Number.isFinite(opts.readyTimeoutMs)
+    ? opts.readyTimeoutMs
+    : Math.max(timeoutMs, 10000);
 
   const waiting = [];
   let buf = '';
@@ -103,7 +109,7 @@ export async function openCursor(log = () => {}, opts = {}) {
     failAll(new Error(`native: cursor shim exited (${why})`));
   });
 
-  const send = (cmd) => new Promise((resolve, reject) => {
+  const send = (cmd, limitMs = timeoutMs) => new Promise((resolve, reject) => {
     if (dead) {
       reject(dead);
       return;
@@ -112,12 +118,19 @@ export async function openCursor(log = () => {}, opts = {}) {
     w.timer = setTimeout(() => {
       const i = waiting.indexOf(w);
       if (i !== -1) waiting.splice(i, 1);
+      if (cmd === null) {
+        reject(new Error(
+          `native: the cursor shim did not start — no "ok ready" from ${bin} in `
+          + `${limitMs / 1000}s. Run it by hand to see why, and confirm Accessibility `
+          + 'is granted to this terminal.'));
+        return;
+      }
       reject(new Error(
-        `native: the cursor shim did not answer "${cmd}" in ${timeoutMs / 1000}s. `
+        `native: the cursor shim did not answer "${cmd}" in ${limitMs / 1000}s. `
         + 'It is stuck inside that command (a mouse event that never returned). '
         + 'Bring the app forward on this Space, confirm Accessibility is granted to this terminal, '
         + 'and retry — a click that lands in another app\'s mouse-tracking loop hangs the same way.'));
-    }, timeoutMs);
+    }, limitMs);
     waiting.push(w);
     if (cmd) {
       try {
@@ -131,7 +144,16 @@ export async function openCursor(log = () => {}, opts = {}) {
   // The shim greets with `ok ready`, or refuses with `err not trusted`. Reading
   // it here means a missing permission is reported before a recording starts,
   // not after a minute of filming an untouched app.
-  await send(null);
+  // A failed handshake must kill the shim here: no cursor is returned, so no
+  // caller can ever close it, and a live child reading stdin keeps the parent
+  // process (the web UI, or `npm test`) from ever exiting.
+  try {
+    await send(null, readyTimeoutMs);
+  } catch (err) {
+    console.error(`native: cursor shim never became ready — ${err.message}`);
+    proc.kill();
+    throw err;
+  }
 
   return {
     raise: async (pid) => {

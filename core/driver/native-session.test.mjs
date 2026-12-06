@@ -17,6 +17,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openCursor } from './native-session.mjs';
+import { mkdtempSync, readFileSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 const fakeShim = (body) => ({
   bin: process.execPath,
@@ -156,4 +159,68 @@ test('a timed-out command is dropped from the queue so a later reply is not stol
   } finally {
     cursor.close();
   }
+});
+
+/* ── the ready handshake ─────────────────────────────────────────────────── */
+
+const alive = (pid) => {
+  try { process.kill(pid, 0); return true; } catch { return false; }
+};
+const until = async (ok, ms = 3000) => {
+  const end = Date.now() + ms;
+  while (!ok() && Date.now() < end) await new Promise((r) => setTimeout(r, 20));
+  return ok();
+};
+
+test('a shim that never says ready is killed, not left reading stdin forever', async () => {
+  // It was left alive: openCursor rejected before returning a cursor, so no
+  // caller could close it, and the stray child held `npm test` open for good.
+  const pidFile = join(mkdtempSync(join(tmpdir(), 'cofi-shim-')), 'pid');
+  let pid;
+  try {
+    await assert.rejects(() => openCursor(() => {}, {
+      ...fakeShim(`
+        require('fs').writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));
+        process.stdin.resume();
+      `),
+      timeoutMs: 100,
+      readyTimeoutMs: 300,
+    }));
+    assert.ok(await until(() => existsSync(pidFile)), 'the fake shim never started');
+    pid = Number(readFileSync(pidFile, 'utf8'));
+    assert.ok(await until(() => !alive(pid)), `shim pid ${pid} is still running`);
+  } finally {
+    if (pid && alive(pid)) process.kill(pid, 'SIGKILL');   // never leak it from the test either
+  }
+});
+
+test('starting up is not held to the per-command timeout', async () => {
+  // A shim slower to launch than one click is allowed to take is not stuck.
+  // node -e alone took over 80ms here, which is how the queue test hung.
+  const cursor = await openCursor(() => {}, {
+    ...fakeShim(`
+      process.stdin.resume();
+      setTimeout(() => process.stdout.write('ok ready\\n'), 250);
+      process.stdin.on('data', (d) => {
+        if (String(d).includes('quit')) { process.exit(0); return; }
+        process.stdout.write('ok here\\n');
+      });
+    `),
+    timeoutMs: 80,
+  });
+  try {
+    assert.equal(await cursor.position(), 'here');
+  } finally {
+    cursor.close();
+  }
+});
+
+test('a shim that never starts says so, instead of blaming a stuck mouse event', async () => {
+  const err = await openCursor(() => {}, {
+    ...fakeShim('process.stdin.resume();'),
+    readyTimeoutMs: 300,
+  }).catch((e) => e);
+  assert.ok(err instanceof Error);
+  assert.match(err.message, /did not start/);
+  assert.doesNotMatch(err.message, /"null"|mouse event/);
 });

@@ -13,6 +13,14 @@ async function hold(port) {
   return s;
 }
 
+/**
+ * Close whatever is still listening. Called from `finally`: a failed assertion
+ * used to skip the closes after it, and the open servers kept this file's
+ * process alive, so `npm test` never finished instead of reporting a failure.
+ */
+const shut = (...servers) => Promise.all(servers.filter((s) => s?.listening)
+  .map((s) => new Promise((r) => s.close(r))));
+
 /** Any free port, so these tests never collide with a real cofisample. */
 async function freePort() {
   const s = createServer(() => {});
@@ -25,19 +33,26 @@ async function freePort() {
 test('binds the requested port when it is free', async () => {
   const want = await freePort();
   const s = createServer(() => {});
-  const got = await listenOnFreePort(s, { port: want });
-  assert.equal(got, want);
-  await new Promise((r) => s.close(r));
+  try {
+    const got = await listenOnFreePort(s, { port: want });
+    assert.equal(got, want);
+  } finally {
+    await shut(s);
+  }
 });
 
 test('moves past a busy port instead of dying on EADDRINUSE', async () => {
   const want = await freePort();
   const blocker = await hold(want);
   const s = createServer(() => {});
-  const got = await listenOnFreePort(s, { port: want });
-  assert.equal(got, want + 1);
-  await new Promise((r) => s.close(r));
-  await new Promise((r) => blocker.close(r));
+  try {
+    const got = await listenOnFreePort(s, { port: want });
+    // Upward, not exactly want + 1: test files run in parallel, and another
+    // one holding want + 1 for a moment is the very case being handled.
+    assert.ok(got > want, `expected a port above ${want}, got ${got}`);
+  } finally {
+    await shut(s, blocker);
+  }
 });
 
 test('says so when it moves — a silent move is a URL that is wrong', async () => {
@@ -45,30 +60,38 @@ test('says so when it moves — a silent move is a URL that is wrong', async () 
   const blocker = await hold(want);
   const lines = [];
   const s = createServer(() => {});
-  await listenOnFreePort(s, { port: want, log: (m) => lines.push(m) });
-  assert.match(lines.join('\n'), new RegExp(`${want} was busy`));
-  await new Promise((r) => s.close(r));
-  await new Promise((r) => blocker.close(r));
+  try {
+    await listenOnFreePort(s, { port: want, log: (m) => lines.push(m) });
+    assert.match(lines.join('\n'), new RegExp(`${want} was busy`));
+  } finally {
+    await shut(s, blocker);
+  }
 });
 
 test('an explicitly requested port is never moved off', async () => {
   const want = await freePort();
   const blocker = await hold(want);
   const s = createServer(() => {});
-  await assert.rejects(
-    () => listenOnFreePort(s, { port: want, explicit: true }),
-    /already in use/);
-  await new Promise((r) => blocker.close(r));
+  try {
+    await assert.rejects(
+      () => listenOnFreePort(s, { port: want, explicit: true }),
+      /already in use/);
+  } finally {
+    await shut(s, blocker);
+  }
 });
 
 test('gives up with a usable message when the whole span is taken', async () => {
   const want = await freePort();
   const blocker = await hold(want);
   const s = createServer(() => {});
-  await assert.rejects(
-    () => listenOnFreePort(s, { port: want, span: 0 }),
-    /Pass --port with one that is free/);
-  await new Promise((r) => blocker.close(r));
+  try {
+    await assert.rejects(
+      () => listenOnFreePort(s, { port: want, span: 0 }),
+      /Pass --port with one that is free/);
+  } finally {
+    await shut(s, blocker);
+  }
 });
 
 test('a nonsense port is refused rather than bound', async () => {
@@ -82,19 +105,27 @@ test('long requests are not cut at Node\'s five-minute default', async () => {
   // then drops the socket, the tab shows a disconnect, and res.on('close')
   // SIGTERMs the child mid-capture.
   const s = createServer(() => {});
-  await listenOnFreePort(s, { port: await freePort() });
-  assert.equal(s.requestTimeout, 0);
-  await new Promise((r) => s.close(r));
+  try {
+    await listenOnFreePort(s, { port: await freePort() });
+    assert.equal(s.requestTimeout, 0);
+  } finally {
+    await shut(s);
+  }
 });
 
 test('the same port answers on ::1 so localhost works', async () => {
   const s = createServer((_q, r) => r.end('ok'));
-  const port = await listenOnFreePort(s, { port: await freePort() });
-  const v6 = await alsoListenIpv6(() => createServer((_q, r) => r.end('ok')), port);
-  const res = await fetch(`http://[::1]:${port}/`);
-  assert.equal(await res.text(), 'ok');
-  await new Promise((r) => v6.close(r));
-  await new Promise((r) => s.close(r));
+  let v6;
+  try {
+    const port = await listenOnFreePort(s, { port: await freePort() });
+    v6 = await alsoListenIpv6(() => createServer((_q, r) => r.end('ok')), port);
+    const res = await fetch(`http://[::1]:${port}/`);
+    assert.equal(await res.text(), 'ok');
+  } finally {
+    v6?.closeAllConnections?.();
+    s.closeAllConnections?.();
+    await shut(v6, s);
+  }
 });
 
 test('a taken ::1 is a refusal, not an IPv4-only listen', async () => {

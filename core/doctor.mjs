@@ -64,6 +64,17 @@ export function narrationCheck(profile) {
  * itself (ElevenLabs ids), never "that voice is absent", so it is not checked.
  */
 function castProblem(cast, beats, config) {
+  // Roles before rosters: a misspelled role is the profile's own mistake and
+  // reads the same on every machine, while a roster depends on which voices
+  // this one has downloaded. Only the first fault is reported, so the order
+  // decides whether doctor gives every machine the same answer.
+  const known = new Set(cast.roles.keys());
+  for (const b of beats) {
+    if (b.voice && !known.has(b.voice)) {
+      return `beat "${b.id}" asks for the voice "${b.voice}", which narration.cast does not `
+        + `define. Roles it defines: ${[...known].join(', ')}.`;
+    }
+  }
   for (const [role, speaker] of cast.roles) {
     let provider;
     try {
@@ -79,13 +90,6 @@ function castProblem(cast, beats, config) {
       return `narration.cast.${role} names the voice "${speaker.voice}", which `
         + `${provider.name} does not have installed here. `
         + `It would fail at narrate, after the capture.`;
-    }
-  }
-  const known = new Set(cast.roles.keys());
-  for (const b of beats) {
-    if (b.voice && !known.has(b.voice)) {
-      return `beat "${b.id}" asks for the voice "${b.voice}", which narration.cast does not `
-        + `define. Roles it defines: ${[...known].join(', ')}.`;
     }
   }
   return null;

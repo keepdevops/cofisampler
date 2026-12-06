@@ -243,6 +243,18 @@ test('a beat naming a role the cast lacks is a problem, before any capture', () 
   assert.match(problem, /customer/);
 });
 
+test('a misspelled role is reported before a voice this machine lacks', () => {
+  // The role is the profile's own mistake and the same on every machine; a
+  // missing voice depends on what is installed here. Roster first made the
+  // test above pass or fail by whether macOS had "Daniel" downloaded.
+  const { problem } = narrationCheck({
+    narration: { enabled: true, provider: 'say', voice: 'Samantha', cast: { customer: { voice: 'Nonesuch' } } },
+    spec: { beats: [{ id: '30-ask', action: 'hold', voice: 'custmer' }] },
+  });
+  assert.match(problem, /30-ask/);
+  assert.doesNotMatch(problem, /Nonesuch/);
+});
+
 test('a cast voice missing from an enumerable roster is a problem', () => {
   // The trap run-cofisample/SKILL.md already records against the demo
   // profile's pinned Kokoro voice, multiplied by the size of the cast.
