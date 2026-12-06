@@ -154,7 +154,7 @@ hc_sd_describe() {
 # ── Orphaned recording browsers ──────────────────────────────────────────────
 #
 # Fingerprint, not "chromium": these three flags together come from
-# core/browser.mjs's launchRecorder and core/present-take.mjs, and a browser the
+# compute/pipeline/browser.mjs's launchRecorder and compute/present/present-take.mjs, and a browser the
 # user opened themselves has none of them. Still gated behind --browsers,
 # because a Playwright browser from an unrelated project could in principle be
 # launched with the same window flags, and closing someone's browser is not

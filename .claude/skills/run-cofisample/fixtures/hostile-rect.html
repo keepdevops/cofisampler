@@ -3,12 +3,12 @@
   A page that lies about its own geometry.
 
   `getBoundingClientRect` is spec'd to return a DOMRect, and every collector in
-  core/ believed it. A page can simply override it — and one that returns
+  the engine believed it. A page can simply override it — and one that returns
   undefined took the ENTIRE probe down, from a filter that runs over every
   element on the screen:
 
     TypeError: Cannot read properties of undefined (reading 'height')
-      at collect (...:220:30)   ← core/probe.mjs, the scrollables filter
+      at collect (...:220:30)   ← compute/explore/probe.mjs, the scrollables filter
 
   Not hypothetical, and not hostile-by-design either: analytics wrappers and
   virtualised-list libraries both monkey-patch this, and a site cofisample does

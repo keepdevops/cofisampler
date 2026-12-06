@@ -11,6 +11,6 @@
     "lib": ["es2022", "dom", "dom.iterable"],
     "types": ["node"]
   },
-  "include": ["core/**/*.mjs", "actions/**/*.mjs", "cli.mjs"],
+  "include": ["ui/cli/**/*.mjs", "ui/server/**/*.mjs", "compute/**/*.mjs", "data/**/*.mjs", "cli.mjs"],
   "exclude": ["node_modules", "**/*.test.mjs"]
 }

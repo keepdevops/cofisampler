@@ -151,8 +151,8 @@ node .claude/skills/run-cofisample/driver.mjs shoot http://localhost:4180/ ui.pn
 ## The controls path
 
 `profiles/demo-app` is buttons and text. Nothing in it reaches
-`core/probe-controls.mjs`, `core/plan-controls.mjs` or
-`actions/interact.mjs` — so before `controls` existed, the entire
+`compute/explore/probe-controls.mjs`, `compute/plan/plan-controls.mjs` or
+`compute/actions/interact.mjs` — so before `controls` existed, the entire
 find-and-drive-a-control half of cofisample had **no runtime coverage at all**,
 and `npm test` cannot cover the probe because it runs inside `page.evaluate`.
 
@@ -193,8 +193,8 @@ a special case per library, and falls back to an nth-child `path()` that is
 unique by construction. If you add a strategy there, check it the same way —
 returning a merely-plausible selector is what caused this.
 
-**The same bug had two more homes.** `core/probe.mjs` (buttons, tabs, inputs,
-landmarks) and `core/explore-nav.mjs` (links, tabs, card grids) each carried
+**The same bug had two more homes.** `compute/explore/probe.mjs` (buttons, tabs, inputs,
+landmarks) and `compute/explore/explore-nav.mjs` (links, tabs, card grids) each carried
 their own weaker copy of `sel()` — probe.mjs returned the first class it found
 with no uniqueness check, explore-nav.mjs had no class strategy at all and its
 card branch bypassed `sel()` entirely. Both went on doing so long after
@@ -206,21 +206,21 @@ page, where module scope does not exist, so none of them can import the others.
 drifted into three variants — one with a 3px floor instead of 4, and **two with
 no `aria-hidden`/`inert` guard at all**, which is the guard that stops a click
 burning the full 8s actionability budget on a decoy. It now has one body, in
-`core/page-helpers.mjs`, shipped to the page as source the way `readControl` is.
-`core/collectors.test.mjs` asserts no in-page file writes its own.
+`compute/explore/page-helpers.mjs`, shipped to the page as source the way `readControl` is.
+`compute/explore/collectors.test.mjs` asserts no in-page file writes its own.
 
 `sel()` is still three ladders, and that part is deliberate — `probe-controls`
 adds the `data-handleid` and name+value strategies that are the only unique
 handles a React Flow port and a native radio have, and `explore-nav` returns the
 first match rather than candidates for `selector-rank.mjs` to rank. The header
-of `core/page-helpers.mjs` says which differs how and why. Add a rung to any of
+of `compute/explore/page-helpers.mjs` says which differs how and why. Add a rung to any of
 them and prove it unique the same way.
 
 **Read the state line in the final frame — it is the assertion.** The fixture
 prints its own state as JSON, so `{"cache":true,…,"roles":2,"wires":1}` says
 what cofisample actually drove without trusting a log line. Expect the "Delete
 documents" row to stay **unticked in both columns**: that is the refusal in
-`core/refusals.mjs` working, and it is the one thing in the frame that proves
+`compute/plan/refusals.mjs` working, and it is the one thing in the frame that proves
 the refusals are live rather than merely tested.
 
 **A self-verifying frame must not disagree with itself.** It did: the state line
@@ -235,7 +235,7 @@ a stacked line is precisely what nobody can see. A *different* pair on a later
 screen is still filmed; that is a different thing to demonstrate.
 
 Every usable control gets a beat now — a page with eight checkboxes yields
-eight `check` beats, and `core/fit.mjs` decides which survive `--target`. If
+eight `check` beats, and `compute/plan/fit.mjs` decides which survive `--target`. If
 you see one beat per *kind*, you are on an old build.
 
 ## The navigation path
@@ -301,7 +301,7 @@ until the selector it handed back is re-resolved with `.first()` in
 the tab path already clicks successfully:
 
 ```js
-// core/explore.mjs:42-44
+// compute/explore/explore.mjs:42-44
 signature(probe) = [copy.title, copy.h1?.[0], copy.h2?.[0], probe.buttons.length].join('|')
 ```
 
@@ -317,7 +317,7 @@ control counts (kinds counted separately, so three checkboxes do not collide
 with three radios); `probe.mjs`'s `sel()` now proves every strategy unique the
 way `probe-controls.mjs` does, with a `tag.class[role="…"]` step before the
 positional fallback — a shared class is still the best *handle* a tab strip has,
-it just is not unique on its own. `core/explore.test.mjs` pins the first at the
+it just is not unique on its own. `compute/explore/explore.test.mjs` pins the first at the
 pure seam; `nav` is the only coverage the second can have, because it runs
 inside `page.evaluate`.
 
@@ -368,7 +368,7 @@ whatever profile is selected, **including the live webcam preview** in the
 narration panel). **Look at them.** A render that produced a blank frame exits 0.
 
 `shoot` takes any URL and is the fastest way to see a page — nothing in
-`npm test` executes `web/*.js`, so the browser is the only way to check the UI.
+`npm test` executes `ui/web/*.js`, so the browser is the only way to check the UI.
 
 ## The help path
 
@@ -376,7 +376,7 @@ narration panel). **Look at them.** A render that produced a blank frame exits 0
 node .claude/skills/run-cofisample/driver.mjs help    # ~10s, part of smoke
 ```
 
-`fixtures/help.html` against `core/evidence.mjs`. What narration quotes when it
+`fixtures/help.html` against `compute/explore/evidence.mjs`. What narration quotes when it
 says what a button *does* rather than "one click, and it is done": the `title`
 tooltip, the `aria-describedby` sentence, the hint beside a field, and the
 paragraph under a heading.
@@ -449,10 +449,10 @@ exchange for a Buy *button* never being pressed on any site. Do not narrow
 
 ### What it caught on its first run
 
-The rules in `core/refusals.mjs` were right. **What reached them was not**, and
+The rules in `compute/plan/refusals.mjs` were right. **What reached them was not**, and
 1456 unit tests passed throughout, because structure is collected *inside the
 page* by three collectors that cannot import each other —
-`core/probe.mjs`, `core/probe-controls.mjs` and `core/explore-nav.mjs`. Two of
+`compute/explore/probe.mjs`, `compute/explore/probe-controls.mjs` and `compute/explore/explore-nav.mjs`. Two of
 the three built descriptors with no `role`, `rel`, `ariaExpanded`, `href` or
 `formInputTypes` on them, so every structural rule was handed a bare label:
 
@@ -480,7 +480,7 @@ The first fix duplicated the field list into the collectors (three of them, as
  it turned out — the fourth was not found until `unknown` refused something on
  the LLM path). That was the
 same shape of mistake one layer down, so the list now lives once in
-**`core/descriptor.mjs`** and is **passed into `page.evaluate` as an argument**:
+**`compute/explore/descriptor.mjs`** and is **passed into `page.evaluate` as an argument**:
 each collector loops over what it was handed and names no field at all. Three
 things hold it together — every key is written even when the element lacks it
 (`getAttribute`'s `null` is the "does not have one" value), `assertComplete`
@@ -521,7 +521,7 @@ then Hierarchical, then Router, the same screen three times.
 
 **The type beat was filling the lead form.** The press policy governs *buttons*;
 typing was never governed by anything. The lead form's `Your name` is a bare
-`type="text"` and the search box is `type="search"` — which `core/probe.mjs`
+`type="text"` and the search box is `type="search"` — which `compute/explore/probe.mjs`
 collects **later** — so on nothing but DOM order `pickTypeInput` chose the
 contact form, and the video was a stranger's lead capture with
 `City, ZIP or address` typed into it:
@@ -555,18 +555,18 @@ so the driver reads it off `beats.json` rather than the log.
 ```bash
 npm test                                # 1491 tests, ~8s, no browser or API key
 npm run typecheck                       # tsc --checkJs over the policy path, ~3s
-node --test core/fit.test.mjs           # one file
-node --test core/collectors.test.mjs    # one descriptor schema, nobody inventing keys
+node --test compute/plan/fit.test.mjs           # one file
+node --test compute/explore/collectors.test.mjs    # one descriptor schema, nobody inventing keys
 ```
 
-The suite covers the pure logic. It does **not** execute `web/*.js` or anything
+The suite covers the pure logic. It does **not** execute `ui/web/*.js` or anything
 inside `page.evaluate` — that is what the driver is for.
 
-`core/collectors.test.mjs` is the one exception in spirit. It cannot *run* the
+`compute/explore/collectors.test.mjs` is the one exception in spirit. It cannot *run* the
 collectors either, so it pins the contract around them: that each takes the
 field list rather than restating it, that `assertComplete` catches a dropped
 key and names it, and — the one worth the file on its own — that **every
-`control.x` in `core/refusals.mjs` is a key some collector writes**. A rule
+`control.x` in `compute/plan/refusals.mjs` is a key some collector writes**. A rule
 reaching for a field nothing writes compiles, runs, reads `undefined` forever
 and reports nothing.
 
@@ -628,7 +628,7 @@ Three findings from switching it on, none of which any test could have caught:
   video to the audio's length. cofisample catches this and refuses with the drift
   in seconds — re-run `narrate`, or render `--no-audio`.
 - **`timeout(1)` does not exist on macOS.** Do not use it in scripts here.
-- **`core/descriptor.mjs` owns the field list AND the reader; nothing else
+- **`compute/explore/descriptor.mjs` owns the field list AND the reader; nothing else
   states either.** The four in-page collectors (`probe.mjs`,
   `probe-controls.mjs`, `explore-nav.mjs`, `explore-llm.mjs`) are serialised
   into the browser and cannot import anything, so `collectorArgs()` hands them
@@ -637,10 +637,10 @@ Three findings from switching it on, none of which any test could have caught:
   name no field and contain no loop; `collectors.test.mjs` asserts they contain
   none, which is the inverted guard that stops the copies coming back. They used to write the list from
   memory, three of the four wrote a short one, and every rule in
-  `core/refusals.mjs` inverted for buttons and tabs while the suite stayed green.
+  `compute/plan/refusals.mjs` inverted for buttons and tabs while the suite stayed green.
   `explore-llm.mjs` is the one to remember: it feeds the model's menu, so a
   short list there flips the policy on the path where a model is proposing.
-  `core/collectors.test.mjs` names all four — add a fifth there if you write
+  `compute/explore/collectors.test.mjs` names all four — add a fifth there if you write
   one.
 - **A strict CSP does not stop the shared reader, and that is measured.**
   Shipping `readControl` as source only works because Playwright evaluates
@@ -667,11 +667,11 @@ Three findings from switching it on, none of which any test could have caught:
   refusals — a "Delete" button whose structure never arrived is still
   destructive — and applies only in third-party mode, since own-app consults no
   structure and the native drivers have no DOM to read attributes from.
-- **`core/explore-nav.mjs`'s `FORBIDDEN` regex is gone** — it was a fourth copy
+- **`compute/explore/explore-nav.mjs`'s `FORBIDDEN` regex is gone** — it was a fourth copy
   of the refusal list, answered *before* `mayOperate` on every navigation
   target, and had drifted five entries behind (`restore defaults`, `revert to
   defaults`, `upgrade plan`, `place order`, `confirm payment`). It is now
-  `isForbidden` from `core/refusals.mjs`, which also means it matches against
+  `isForbidden` from `compute/plan/refusals.mjs`, which also means it matches against
   `nameForSafety` — so "🗑 Delete" and "##delete_all" are caught, and the old
   copy tested the raw string and missed both. The reason text still differs by
   path ("destructive or terminal — not pressed" from `judgeTarget`, the specific
@@ -757,11 +757,11 @@ Three findings from switching it on, none of which any test could have caught:
   ffmpeg -v error -ss 9.0 -i work/base.webm -frames:v 1 -y /tmp/f.png
   ```
 - **`./scripts/cofisample tour` does not exist — use `node cli.mjs tour`.** `tour`
-  is a first-class command in `core/flags.mjs`, but the shell wrapper neither
+  is a first-class command in `ui/cli/flags.mjs`, but the shell wrapper neither
   dispatches it nor lists it in `help`; you get `Unknown: tour` followed by the
   full usage block, which reads like the command was removed. Same for anything
   else added to `flags.mjs` without touching the wrapper — the two are not
-  generated from one list, which is the duplication `core/flags.mjs` exists to
+  generated from one list, which is the duplication `ui/cli/flags.mjs` exists to
   prevent everywhere else. `driver.mjs` goes through `cli.mjs` for this reason.
 - **`tour` registers what it scaffolds.** A tour run against a scratch directory
   leaves an entry in `~/.cofisample/registry.json` and in the web UI's picker,
@@ -785,13 +785,13 @@ Three findings from switching it on, none of which any test could have caught:
 | `tts: provider "local" is not usable here` | Kokoro models absent. Render `--no-audio`, or `--provider say` on macOS. |
 | `narration.m4a was built against a 62.52s base but this one is 81.52s` | Stale narration from an earlier capture. `node cli.mjs narrate --profile P`, or render `--no-audio`. |
 | `base.degapped.mp4 exists but timeline.json is not marked degapped` | Leftover cut from another run. `node cli.mjs degap --profile P`, or delete the file. |
-| `unknown action(s): …` | A beat names an action no built-in or profile provides. Check `resolveActions` in `actions/builtin.mjs`. |
+| `unknown action(s): …` | A beat names an action no built-in or profile provides. Check `resolveActions` in `compute/actions/builtin.mjs`. |
 | `0 beats, ?s, 0 failed` then a crash | The poisoned-`work/` case above. Delete `work/` and re-run. |
 | Driver reports `demo app never answered` | Port 5170 held by something else — `lsof -nP -iTCP:5170 -sTCP:LISTEN`. |
 | `controls` reports `probe did not emit JSON` | `probe` printed a diagnostic before the object, or died. Run `node cli.mjs probe --url http://localhost:5171/controls.html` directly and read it. |
 | `Unknown: tour` from `./scripts/cofisample` | The wrapper does not forward it. `node cli.mjs tour …`. |
 | `skipped X — could not open (locator.click: Timeout 8000ms exceeded.)` | The selector matches more than one element and `.first()` picked an unclickable one. `node cli.mjs probe --url URL` and look for a repeated `selector`. |
-| `skipped X — pressing it changed nothing on the page` on a screen that plainly changed | `signature()` (`core/explore.mjs:42`) only reads title, h1, h2 and button count. An app whose headings are h3, or whose title sits outside the switched region, hashes identically on every screen. |
+| `skipped X — pressing it changed nothing on the page` on a screen that plainly changed | `signature()` (`compute/explore/explore.mjs:42`) only reads title, h1, h2 and button count. An app whose headings are h3, or whose title sits outside the switched region, hashes identically on every screen. |
 | `tour` reports `1 screen` for an app with tabs | Both of the two rows above. `driver.mjs nav` reproduces it in isolation. |
-| A screen the tour reached is skipped from a second route as `could not open` | The walk did not return home first — `needsHome()` in `core/explore.mjs`. |
+| A screen the tour reached is skipped from a second route as `could not open` | The walk did not return home first — `needsHome()` in `compute/explore/explore.mjs`. |
 | `controls` fails with `0 checkboxes` | The fixture is not being served. `curl -s localhost:5171/controls.html \| head -3`; the driver serves `fixtures/`, not the repo root. |

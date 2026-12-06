@@ -7,7 +7,7 @@
 # Split out of cofisample-ux.sh to keep both files near ~300 LOC.
 #
 # It owns no list of voices or engines. Every name it offers comes from
-# core/tts/ at the moment it asks, because a copy here would be a second source
+# compute/tts/ at the moment it asks, because a copy here would be a second source
 # of truth that goes stale the first time a provider gains a voice — and it
 # would claim engines are available on a machine where they are not.
 #
@@ -87,7 +87,7 @@ ux_voice_line() {
   fi
 }
 
-# TSV from core/tts, asked fresh every time: availability is a question about
+# TSV from compute/tts, asked fresh every time: availability is a question about
 # this machine right now (a key exported since the wizard started counts).
 #   n <provider> <yes|no> <default voice> <reason if no>
 #   v <provider> <voice>
@@ -96,8 +96,8 @@ ux_voice_report() {
   node -e '
     (async () => {
       const root = process.env.REPO_ROOT;
-      const { loadProfile } = await import(root + "/core/profile.mjs");
-      const { voiceReport } = await import(root + "/core/tts/index.mjs");
+      const { loadProfile } = await import(root + "/data/profile.mjs");
+      const { voiceReport } = await import(root + "/compute/tts/index.mjs");
       const profile = await loadProfile(process.argv[1]);
       const n = profile.narration || {};
       console.log(["d", n.provider || "auto", n.voice || "", n.rate || 170].join("\t"));
@@ -161,7 +161,7 @@ ux_voice() {
     chosen="${names[$((pick - 1))]}"
     # Refuse rather than pick something else: a run that quietly substituted the
     # free voice for the one you asked for ships the wrong video, and only the
-    # ear catches it. Same reasoning as resolveProvider in core/tts/index.mjs.
+    # ear catches it. Same reasoning as resolveProvider in compute/tts/index.mjs.
     local ok
     ok="$(printf '%s\n' "$rows" | awk -F'\t' -v w="$chosen" '$1=="n" && $2==w{print $3}')"
     if [ "$ok" != "yes" ]; then

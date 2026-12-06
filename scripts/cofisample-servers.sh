@@ -131,7 +131,7 @@ hc_up() {
   # the entire point of `up` as distinct from running the command directly.
   case "$which" in
     web)
-      # --port is forwarded ONLY when asked for. core/listen.mjs treats a given
+      # --port is forwarded ONLY when asked for. ui/server/listen.mjs treats a given
       # port as a decision and fails on a clash, but moves off a busy DEFAULT —
       # passing the default explicitly would throw that away and make a second
       # cofisample on the same machine an error instead of a second port.
@@ -175,7 +175,7 @@ hc_up() {
 
   # Wait for it to actually answer rather than reporting a URL that 404s for the
   # next second — and notice a server that died on startup instead of claiming
-  # success. The port may not be the one asked for: core/listen.mjs moves off a
+  # success. The port may not be the one asked for: ui/server/listen.mjs moves off a
   # busy default, so the log is the authority on where it landed.
   local i
   for i in 1 2 3 4 5 6 7 8 9 10; do
@@ -269,7 +269,7 @@ hc_stop() {
 # ── What is running ──────────────────────────────────────────────────────────
 
 # Where a server actually landed, which is not necessarily where it was asked
-# to. core/listen.mjs moves off a busy default, so the log is the authority and
+# to. ui/server/listen.mjs moves off a busy default, so the log is the authority and
 # the configured port is only the fallback.
 hc_srv_url() {
   local which="$1" url

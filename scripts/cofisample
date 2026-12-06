@@ -101,7 +101,7 @@ case "$cmd" in
   # keep a second list of commands: the arms above exist only because they add
   # something (an ffmpeg check, caffeinate, a profile that must not be
   # resolved), not to enumerate what cofisample can do. While this was a closed
-  # list it drifted from core/flags.mjs and answered "Unknown: fit" for four
+  # list it drifted from ui/cli/flags.mjs and answered "Unknown: fit" for four
   # real commands — one of which, narrate, this file's own help advertised.
   # cli.mjs already names every command it knows when it does not recognise
   # one, which is a better message than this case could write.

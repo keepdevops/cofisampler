@@ -40,7 +40,7 @@ as the design honestly allows — parallel agents can only pick up what nothing
 blocks.
 
 Flag any ticket that cannot be verified by `npm test` alone, since this repo's
-suite does not execute `web/*.js` or anything inside `page.evaluate`. Say what
+suite does not execute `ui/web/*.js` or anything inside `page.evaluate`. Say what
 would have to be run by hand or driven in a browser.
 
 Write them to `docs/tickets/<slug>.md` unless I say otherwise.

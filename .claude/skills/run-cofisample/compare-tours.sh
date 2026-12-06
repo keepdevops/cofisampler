@@ -13,7 +13,7 @@ python3 -m http.server "$PORT" --bind 127.0.0.1 --directory "$SKILL/fixtures" >/
 SERVER=$!; trap 'kill $SERVER 2>/dev/null' EXIT
 for _ in $(seq 50); do curl -s -o /dev/null "$F/tabs.html" && break; sleep 0.1; done
 cd "$ROOT"
-CHROME="$(node -e "import('./core/browser.mjs').then(m=>process.stdout.write(m.resolveExecutable().path))")"
+CHROME="$(node -e "import('./compute/pipeline/browser.mjs').then(m=>process.stdout.write(m.resolveExecutable().path))")"
 export PLAYWRIGHT_BROWSERS_PATH="$HOME/Library/Caches/ms-playwright"
 run() { local name=$1; shift
   mkdir -p "$WORK/home/$name"

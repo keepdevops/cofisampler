@@ -36,8 +36,8 @@ import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { mayOperate } from '../../../core/refusals.mjs';
-import { DESCRIPTOR_KEYS, isComplete, describeControl } from '../../../core/descriptor.mjs';
+import { mayOperate } from '../../../compute/plan/refusals.mjs';
+import { DESCRIPTOR_KEYS, isComplete, describeControl } from '../../../compute/explore/descriptor.mjs';
 
 const SKILL_DIR = dirname(fileURLToPath(import.meta.url));
 const UNIT = resolve(SKILL_DIR, '../../..');          // the repo root
@@ -146,7 +146,7 @@ async function waitFor(url, seconds = 25) {
 /** A browser, using the repo's own resolver so it finds the same Chromium. */
 async function browser() {
   const { chromium } = await import('playwright-core');
-  const { resolveExecutable } = await import(join(UNIT, 'core', 'browser.mjs'));
+  const { resolveExecutable } = await import(join(UNIT, 'compute', 'pipeline', 'browser.mjs'));
   return chromium.launch({ executablePath: resolveExecutable().path, headless: true });
 }
 
@@ -252,7 +252,7 @@ function pipeline() {
  *
  * profiles/demo-app is buttons and text, so `smoke` never executes the control
  * probe, the control planner, or check/choose/selectOption/connect — the entire
- * path from probe-controls.mjs through actions/interact.mjs. Two collapse bugs
+ * path from probe-controls.mjs through compute/actions/interact.mjs. Two collapse bugs
  * shipped behind exactly that gap.
  *
  * fixtures/controls.html carries one of each control in the shape real apps use
@@ -342,9 +342,9 @@ async function controls() {
  *
  * `controls` covers finding and driving a control once you are on the screen it
  * lives on. Nothing covered GETTING there, and the two failure modes below are
- * both invisible to `npm test`: one lives in `page.evaluate` (core/probe.mjs's
+ * both invisible to `npm test`: one lives in `page.evaluate` (compute/explore/probe.mjs's
  * in-page `sel()`), the other only shows up across two probes of a live app
- * (core/explore.mjs `signature()`).
+ * (compute/explore/explore.mjs `signature()`).
  *
  * `fixtures/tabs.html` is a Gradio-shaped tab strip — see the comment at the
  * top of that file for why each part of it is there. Ground truth: 4 tabs, 4
@@ -384,7 +384,7 @@ async function nav() {
   // two tabs report the same string, whichever one `.first()` resolves to wins
   // and the others are unreachable. This is the check that catches the hidden
   // duplicate strip, and it is the same class of bug `sel()` in
-  // core/probe-controls.mjs already guards against.
+  // compute/explore/probe-controls.mjs already guards against.
   const selectors = tabs.map((t) => t.selector);
   const dupes = selectors.filter((s, i) => selectors.indexOf(s) !== i);
   dupes.length === 0
@@ -553,7 +553,7 @@ async function help() {
  * Which is exactly why it cannot be checked by `npm test`. Structure is
  * collected INSIDE the page, by three separate in-page collectors that cannot
  * import each other (probe.mjs, probe-controls.mjs, explore-nav.mjs). The rules
- * in core/refusals.mjs are pure and beautifully unit-tested; they were also
+ * in compute/plan/refusals.mjs are pure and beautifully unit-tested; they were also
  * being handed a bare label by two of those three collectors, and a bare label
  * makes every one of them read the wrong way round:
  *
@@ -611,7 +611,7 @@ async function thirdparty() {
 
   // LAYER 0 — did the whole schema survive the trip out of the page?
   //
-  // core/descriptor.mjs owns the field list and core/probe.mjs asserts it at the
+  // compute/explore/descriptor.mjs owns the field list and compute/explore/probe.mjs asserts it at the
   // seam, so a real drop now throws inside `probe` rather than reaching here.
   // Checked again anyway, over EVERY control the page reported rather than the
   // five named below: this is the only place the assertion itself is exercised
@@ -644,7 +644,7 @@ async function thirdparty() {
     holds(c)
       ? ok(`probe: ${JSON.stringify(text)} carries ${field}`)
       : bad(`probe: ${JSON.stringify(text)} lost ${field} — the descriptor was flattened to a label, `
-          + 'and every structural rule in core/refusals.mjs is now reading the wrong way round');
+          + 'and every structural rule in compute/plan/refusals.mjs is now reading the wrong way round');
   }
 
   // LAYER 2a — the verdict on each control the probe actually reported.
@@ -666,7 +666,7 @@ async function thirdparty() {
 
   // LAYER 2b — the live tour. The verdicts above are the policy answering a
   // question; this is whether the tour asks it. Two separate call sites reach
-  // mayOperate (core/explore-nav.mjs judgeTarget for navigation, core/plan.mjs
+  // mayOperate (compute/explore/explore-nav.mjs judgeTarget for navigation, compute/plan/plan.mjs
   // for the per-screen press) and each one has independently arrived there
   // holding nothing but a label.
   const dir = join(OUT, 'thirdparty-profile');
@@ -691,7 +691,7 @@ async function thirdparty() {
     if (press) continue;
     const line = toured.out.split('\n').find((l) => l.includes(text) && /skipped|not pressed/.test(l));
     if (!line) bad(`tour never accounted for ${JSON.stringify(text)} — it was pressed, or never seen`);
-    // "destructive or terminal" is core/explore-nav.mjs's own FORBIDDEN copy
+    // "destructive or terminal" is compute/explore/explore-nav.mjs's own FORBIDDEN copy
     // answering first — a different sentence for the same refusal.
     else if (/is not a view-only control|transmits rather than|moves real money|direct line|destructive or terminal/.test(line)) {
       ok(`tour left ${JSON.stringify(text)} alone`);
@@ -711,7 +711,7 @@ async function thirdparty() {
   const beats = JSON.parse(readFileSync(join(dir, 'beats.json'), 'utf8'));
   const list = Array.isArray(beats) ? beats : beats.beats;
   // A direct line to a person, in the fixture precisely so this path has one.
-  // It is unit-covered in core/refusals.test.mjs, but a rule that holds on a
+  // It is unit-covered in compute/plan/refusals.test.mjs, but a rule that holds on a
   // constructed object and never on a real page is the exact gap that let the
   // policy invert — so the beats are checked for it too.
   const mailto = list.find((b) => /mailto:/i.test(JSON.stringify(b)));
@@ -728,7 +728,7 @@ async function thirdparty() {
         + 'and the only thing between it and a submitted one is which beat comes next');
 
   // The listings are the site. Three `<a class="card">` in a content grid are
-  // in no nav, aside or header, so the link loop in core/explore-nav.mjs never
+  // in no nav, aside or header, so the link loop in compute/explore/explore-nav.mjs never
   // saw them and the button-grid heuristic only queries buttons — a tour of a
   // listings site reached one screen and skipped NOTHING, because there was
   // nothing to skip. That reads exactly like a simple site.
@@ -771,7 +771,7 @@ async function thirdparty() {
 /**
  * The one assumption the shared reader rests on: a strict CSP does not stop it.
  *
- * core/descriptor.mjs ships `readControl` to the page as SOURCE and each
+ * compute/explore/descriptor.mjs ships `readControl` to the page as SOURCE and each
  * collector rebuilds it with `new Function`. That is only safe because
  * Playwright evaluates through the DevTools protocol, which is exempt from the
  * page's Content-Security-Policy — and "exempt" is a property of Chromium and
@@ -786,8 +786,8 @@ async function thirdparty() {
  */
 async function csp() {
   const { createServer } = await import('node:http');
-  const { collectorArgs, assertComplete } = await import(join(UNIT, 'core', 'descriptor.mjs'));
-  const { collectNav } = await import(join(UNIT, 'core', 'explore-nav.mjs'));
+  const { collectorArgs, assertComplete } = await import(join(UNIT, 'compute', 'explore', 'descriptor.mjs'));
+  const { collectNav } = await import(join(UNIT, 'compute', 'explore', 'explore-nav.mjs'));
 
   const srv = createServer((req, res) => {
     res.writeHead(200, {

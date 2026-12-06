@@ -1,0 +1,457 @@
+/* Copyright 2026 Coficube LLC */
+/* SPDX-License-Identifier: Apache-2.0 */
+/*
+ * cofisample web UI.
+ *
+ * Tokens first, no raw hex below :root — the same rule the overlay follows. The
+ * palette mirrors compute/pipeline/theme.mjs's fallback so the UI and the captions it
+ * produces look like one product.
+ */
+
+:root {
+  --bg: #0d1117;
+  --surface: #161b22;
+  --surface-2: #1c2230;
+  --border: #30363d;
+  --text: #e6edf3;
+  --muted: #8b949e;
+  --primary: #4c8dff;
+  --primary-dim: #2f5fb0;
+  --accent: #37d5a8;
+  --warn: #ffb545;
+  --danger: #ff6b6b;
+
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 14px;
+  --space-lg: 22px;
+  --radius: 10px;
+  --mono: "SF Mono", "JetBrains Mono", ui-monospace, Menlo, monospace;
+  --ui: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+/* An author `display` beats the UA sheet's [hidden] rule, so anything given a
+ * layout below — .row is display:flex — ignores its own `hidden` attribute. The
+ * clash offer in the connect dialog is a .row, and it sat there permanently:
+ * "Overwrite it", in danger red, under every probe anyone ever ran. Kept here at
+ * the top, and !important, because the point is that no later rule can turn a
+ * hidden element back on. */
+[hidden] { display: none !important; }
+/* Same trap as [hidden]: an author `display` (`.row` is flex, `.status` is
+   flex) beats the UA rule that hides closed <details> children, so Advanced
+   looked collapsed and still showed every extra stage, the camera take, and
+   the status strip. */
+details:not([open]) > *:not(summary) { display: none !important; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.5 var(--ui);
+}
+
+/* ── Top bar ─────────────────────────────────────────────────────────────── */
+.bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  padding: var(--space-md) var(--space-lg);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.brand { font-family: var(--mono); font-weight: 600; letter-spacing: -0.02em; }
+.spacer { flex: 1; }
+.muted { color: var(--muted); }
+.small { font-size: 12px; }
+
+/* ── Layout ──────────────────────────────────────────────────────────────── */
+#main {
+  display: grid;
+  grid-template-columns: minmax(320px, 2fr) minmax(360px, 3fr);
+  gap: var(--space-lg);
+  padding: var(--space-lg);
+  align-items: start;
+}
+@media (max-width: 900px) { #main { grid-template-columns: 1fr; } }
+
+.welcome {
+  max-width: 36em;
+  margin: 12vh auto 0;
+  padding: var(--space-lg);
+  text-align: center;
+}
+.welcome h1 {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  margin: 0 0 var(--space-md);
+}
+.welcome p {
+  color: var(--muted);
+  margin: 0 0 var(--space-lg);
+}
+.welcome button { font-size: 15px; }
+
+.pane {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-md) var(--space-lg) var(--space-lg);
+  min-width: 0;
+}
+h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: var(--space-md) 0 var(--space-sm); }
+.pane > h2:first-child { margin-top: 0; }
+.pane.right > #stages { margin-top: 0; }
+.pane.right > .preview { margin-top: var(--space-md); }
+.pane.right > #advanced { margin-top: var(--space-md); }
+
+.row { display: flex; align-items: center; gap: var(--space-sm); margin-top: var(--space-md); }
+.row.wrap { flex-wrap: wrap; }
+
+/* ── Controls ────────────────────────────────────────────────────────────── */
+button, select, input, textarea {
+  font: inherit;
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 6px 14px;
+}
+input, textarea, select { border-radius: var(--radius); width: 100%; }
+button { cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--primary-dim); }
+button:disabled { opacity: 0.45; cursor: not-allowed; }
+button.primary { background: var(--primary); border-color: var(--primary); color: #08111f; font-weight: 600; }
+button.ghost { background: transparent; }
+button.on { border-color: var(--primary); color: var(--primary); }
+.llmpicks { display: flex; flex-wrap: wrap; gap: var(--space-sm); margin-top: var(--space-sm); }
+.llmpicks button { font-size: 12px; }
+
+.agentchat { margin-top: var(--space-md); }
+.agentlog {
+  margin: var(--space-sm) 0;
+  padding: var(--space-md);
+  background: #0a0e14;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: 13px;
+  line-height: 1.45;
+  max-height: 28vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.agentlog:empty { display: none; }
+.agentlog .who { color: var(--muted); font-size: 11px; font-family: var(--mono); }
+.agentlog .turn { margin: 0 0 var(--space-sm); }
+/* Destructive, and coloured like it — overwriting a profile discards every
+   caption and timing edited since it was scaffolded. */
+button.danger { color: var(--danger); border-color: var(--danger); }
+button.danger:hover:not(:disabled) { border-color: var(--danger); }
+button.running { border-color: var(--warn); color: var(--warn); }
+select { max-width: 260px; }
+label { display: block; margin-top: var(--space-md); color: var(--muted); font-size: 12px; }
+label input { margin-top: var(--space-xs); }
+
+/* ── Beat list ───────────────────────────────────────────────────────────── */
+#beatlist { list-style: none; margin: 0; padding: 0; max-height: 62vh; overflow-y: auto; }
+.tourmap {
+  overflow-x: auto;
+  padding: var(--space-sm) 0 var(--space-md);
+  margin-bottom: var(--space-sm);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.tour-graph { display: block; }
+.tour-rect { fill: var(--surface-2); stroke: var(--border); stroke-width: 1.25; }
+.tour-box.screen .tour-rect { stroke: var(--primary); }
+.tour-box.bookend .tour-rect { stroke: var(--muted); }
+.tour-port { fill: var(--accent); }
+.tour-title {
+  fill: var(--text);
+  font: 600 12px var(--ui);
+}
+.tour-act {
+  fill: var(--muted);
+  font: 10px/1 var(--mono);
+}
+.tour-edge-line {
+  fill: none;
+  stroke: var(--primary);
+  stroke-width: 1.5;
+}
+.tour-head { fill: var(--primary); }
+.tour-edge-label {
+  fill: var(--muted);
+  font: 9px var(--mono);
+}
+.tour-box:focus { outline: none; }
+.tour-box:focus .tour-rect { stroke: var(--accent); }
+.beat {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-sm) var(--space-md);
+  margin-bottom: var(--space-sm);
+  background: var(--surface-2);
+}
+.beat header { display: flex; align-items: center; gap: var(--space-sm); }
+.beat .id { font-family: var(--mono); font-size: 12px; color: var(--accent); }
+.beat .act { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.beat .sel { font-family: var(--mono); font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.beat .caption,
+.beat .narration { width: 100%; margin-top: var(--space-sm); background: var(--bg); }
+.beat .narration { resize: vertical; min-height: 2.6em; line-height: 1.4; }
+.beat .tools { margin-left: auto; display: flex; gap: var(--space-xs); }
+.beat .tools button { padding: 2px 9px; font-size: 12px; background: transparent; }
+.beat.failed { border-color: var(--danger); }
+.beat.addend { border-style: dashed; background: transparent; text-align: center; }
+.beat.addend button { width: 100%; }
+.beat .hold { width: 70px; }
+.beat .pos { width: 7.2em; background: var(--bg); }
+.beat .caplen { display: block; margin-top: 2px; }
+.beat .caplen.warn { color: var(--warn); }
+
+/* App startup steps — declared by the profile, since cofisample cannot know how to
+   start someone else's application. */
+.startup {
+  margin-top: var(--space-md);
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--warn);
+  border-radius: var(--radius);
+  background: rgba(255, 181, 69, 0.08);
+  font-size: 12px;
+}
+.startup strong { color: var(--warn); font-weight: 600; }
+.startup ol { margin: var(--space-xs) 0 0; padding-left: 20px; }
+.startup li { font-family: var(--mono); margin: 2px 0; }
+
+/* ── Status + log ────────────────────────────────────────────────────────── */
+.status { display: flex; flex-wrap: wrap; gap: var(--space-lg); margin-top: var(--space-md); font-family: var(--mono); font-size: 12px; }
+.status:empty { display: none; }
+.status .pair { display: inline-flex; gap: var(--space-xs); }
+.status .k { color: var(--muted); }
+.status .bad { color: var(--danger); }
+.status .good { color: var(--accent); }
+.status .warn { color: var(--warn); }
+
+.log {
+  margin: var(--space-md) 0 0;
+  padding: var(--space-md);
+  background: #0a0e14;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.45;
+  max-height: 30vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.log:empty { display: none; }
+
+/* ── Narration take ──────────────────────────────────────────────────────── */
+.pick {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  font-size: 12px;
+  color: var(--muted);
+  /* The label and its control are one thing. Letting the words wrap around a
+     select puts half a caption under the wrong field. */
+  white-space: nowrap;
+}
+.pick select { max-width: 220px; }
+.pick input[type="number"] { width: 68px; }
+.pick.check { gap: var(--space-sm); cursor: pointer; }
+/* The base rule gives every input width:100%, which stretches a checkbox across
+   its own label and leaves the box and its words at opposite ends. */
+.pick.check input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--primary);
+}
+
+/* Take settings, collapsed. The summary keeps its own line so the non-default
+   note beside it never wraps under the disclosure triangle. */
+.opts {
+  margin-top: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.opts > summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--muted);
+  list-style-position: outside;
+}
+.opts > summary:hover { color: var(--text); }
+.opts[open] > summary { margin-bottom: var(--space-md); }
+.opts .warn { color: var(--warn); }
+
+.checkout { margin-top: var(--space-md); }
+/* Deliberately small. It answers "am I in shot?", which needs a glance, not a
+   monitor — a large self-view here would invite the framing fiddling the
+   present page refuses to allow during a take. */
+.checkframe {
+  display: block;
+  width: 100%;
+  max-width: 320px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+}
+.levelrow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  margin-top: var(--space-sm);
+  font-size: 12px;
+  font-family: var(--mono);
+}
+.levelrow .muted { color: var(--muted); }
+.levelrow .good { color: var(--accent); }
+.levelrow .warn { color: var(--warn); }
+.levelrow .bad { color: var(--danger); }
+.level {
+  flex: 0 0 140px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.level__fill { display: block; height: 100%; background: var(--muted); transition: width .2s; }
+.level__fill.good { background: var(--accent); }
+.level__fill.warn { background: var(--warn); }
+.level__fill.bad { background: var(--danger); }
+
+/* ── Preview ─────────────────────────────────────────────────────────────── */
+.preview video { width: 100%; border-radius: var(--radius); border: 1px solid var(--border); display: block; }
+
+/* ── Connect dialog ──────────────────────────────────────────────────────── */
+dialog {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  max-width: min(1100px, 94vw);
+  padding: var(--space-lg);
+}
+dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
+
+#helpdlg { max-width: min(42em, 94vw); }
+.helptopics { display: flex; flex-wrap: wrap; gap: var(--space-sm); margin: var(--space-md) 0; }
+.helpbody { max-height: 60vh; overflow: auto; }
+.helpbody h3 {
+  font-size: 16px;
+  text-transform: none;
+  letter-spacing: -0.02em;
+  color: var(--text);
+  margin: 0 0 var(--space-sm);
+}
+.helpbody p { margin: 0 0 0.35em; white-space: pre-wrap; }
+.helpgap { height: 0.65em; }
+
+/* The screenshot picker: hotspots over a still of the app, because most apps
+   cannot be iframed (X-Frame-Options) — see compute/explore/probe.mjs. */
+/* overflow: hidden is load-bearing, not tidiness. The shot is the viewport and
+   the rects cover the whole page, so a long app's below-the-fold boxes used to
+   paint straight down over the dialog form underneath the picture. Hotspots.js
+   drops the ones with no picture under them; this clips the ones that straddle
+   an edge. */
+.shotwrap {
+  position: relative;
+  margin-top: var(--space-md);
+  line-height: 0;
+  overflow: hidden;
+  border-radius: var(--radius);
+}
+.shotwrap img { width: 100%; border-radius: var(--radius); border: 1px solid var(--border); }
+.hot {
+  position: absolute;
+  border: 2px solid var(--primary);
+  border-radius: 4px;
+  background: rgba(76, 141, 255, 0.14);
+  cursor: default;
+}
+.hot[data-kind="buttons"] { border-color: var(--accent); background: rgba(55, 213, 168, 0.14); }
+.hot[data-kind="inputs"] { border-color: var(--warn); background: rgba(255, 181, 69, 0.14); }
+.hot[data-kind="ports"] { border-color: #c15bff; background: rgba(193, 91, 255, 0.14); border-radius: 50%; }
+/* The first port picked for a connection, waiting on the second click. */
+.hot.picked { border-width: 3px; background: rgba(193, 91, 255, 0.4); }
+/* Disabled controls: visible, but plainly not something a beat can drive. */
+.hot[data-disabled] {
+  border-style: dashed;
+  border-color: var(--muted);
+  background: transparent;
+  opacity: 0.6;
+}
+/* No label, no chip: attr() on a missing attribute is the empty string, which
+   still paints a padded background square over the control. */
+.hot:not([data-label])::after { content: none; }
+/* Interactive hotspots — the insert-a-beat picker, not the display-only
+   connect dialog. */
+.hot.pickable { cursor: pointer; }
+.hot.pickable:hover { background: rgba(76, 141, 255, 0.3); }
+.hot::after {
+  content: attr(data-label);
+  position: absolute;
+  left: 0; top: -18px;
+  font: 10px/1.4 var(--mono);
+  color: var(--text);
+  background: var(--bg);
+  padding: 0 4px;
+  border-radius: 3px;
+  /* Capped, because the label is drawn over somebody else's screenshot: an
+     untruncated one covered the picture it was meant to annotate. The whole
+     string stays in the title tooltip. */
+  white-space: nowrap;
+  max-width: 22ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* A box at the very top of the shot: its label would hang off the picture and
+   be clipped, so it wears it inside instead. */
+.hot[data-labelinside]::after { top: 0; }
+
+/* The tour options on the connect dialog. Indented and quieter than the fields
+   above them: they are a branch off the main flow, not more of it. */
+.tourbox {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-sm) var(--space-md);
+  margin: var(--space-md) 0;
+}
+.tourbox #touropts { margin-left: var(--space-lg); padding-top: var(--space-sm); }
+.tourbox label.check { display: flex; align-items: center; gap: var(--space-sm); font-weight: 500; }
+.tourbox label.check input { width: auto; margin: 0; }
+
+/* The re-cut chips beside the app picker. Quiet until hovered: they are an
+   offer, not the main action on the page. */
+.lengths { display: inline-flex; align-items: center; gap: var(--space-sm); margin-left: var(--space-md); }
+.lengths .chip {
+  border: 1px solid var(--border);
+  background: transparent;
+  color: inherit;
+  /* Pill geometry, not spacing: 999px and the tight vertical padding are the
+     shape of the control, the same way .beat .tools button is. */
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.lengths .chip:hover:not(:disabled) { border-color: var(--primary); }
+/* The length it already is, shown as state rather than as another button. */
+.lengths .chip-on {
+  border-color: var(--primary);
+  color: var(--primary);
+  cursor: default;
+}
+.lengths .chip:disabled { opacity: 0.75; }

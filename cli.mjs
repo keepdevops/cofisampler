@@ -18,7 +18,7 @@
  *   serve     preview server that honours HTTP Range (needed for seeking)
  *   doctor    validate the profile and the toolchain without recording
  *
- * Flags are declared in core/flags.mjs and printed by `cofisample <command>
+ * Flags are declared in ui/cli/flags.mjs and printed by `cofisample <command>
  * --help`; they are deliberately NOT listed again here, because a second copy
  * is a copy that goes stale.
  *
@@ -28,48 +28,48 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { OVERRIDE_FILE, parseVoiceOverride, resolveVoice, voiceToSave } from './core/voice.mjs';
+import { OVERRIDE_FILE, parseVoiceOverride, resolveVoice, voiceToSave } from './compute/writing/voice.mjs';
 import { fileURLToPath } from 'node:url';
-import { loadProfile } from './core/profile.mjs';
-import { setNarrationVoice } from './core/profile-edit.mjs';
-import { lookupTopic, formatTopic, topicsUsage } from './core/help.mjs';
-import { resolveDriver } from './core/driver/index.mjs';
-import { repairCommand } from './core/repair-command.mjs';
-import { runDegap } from './core/degap.mjs';
-import { runOverlay } from './core/overlay.mjs';
-import { runNarrate, hasCut } from './core/narrate.mjs';
-import { presentCommand } from './core/present-command.mjs';
-import { writeManifest } from './core/manifest.mjs';
-import { reportUncleanBuild } from './core/capture.mjs';
-import { probeUrl } from './core/probe.mjs';
-import { scaffoldProfile, proposeBeats } from './core/scaffold.mjs';
-import { composeScript, scriptCommand } from './core/script-command.mjs';
-import { voiceoverCommand } from './core/voiceover-command.mjs';
-import { rememberDialogue } from './core/dialogue-memory.mjs';
-import { llmConfigFrom, llmEngineFrom } from './core/llm/config.mjs';
-import { tourCommand, fitCommand, walkFlagsFromProfile, walkTour, cutTour } from './core/tour-command.mjs';
-import { agentCommand } from './core/agent-command.mjs';
-import { forget } from './core/learned-cycle.mjs';
-import { shedCut } from './core/shed.mjs';
-import { statusFor } from './core/server-status.mjs';
-import { recordFromEvidence, rememberFromWork, rememberScore } from './core/score-record.mjs';
-import { listApps, addApp, removeApp, pruneApps } from './core/registry.mjs';
-import { startServer } from './core/server.mjs';
-import { captureLogin } from './core/login.mjs';
-import { doctor } from './core/doctor.mjs';
-import { parseArgs } from './core/args.mjs';
-import { saveGenerated, markAllGenerated, loadGenerated, recordGenerated, keepHandEdits } from './core/script/generated.mjs';
-import { filmsCommand, deeperFlags } from './core/films-command.mjs';
-import { COMMAND_NAMES, RENDER_FORWARD, usage, commandHelp } from './core/flags.mjs';
-import { filmsAgent, walkFromMap } from './core/films-agent.mjs';
-import { writePass } from './core/team-pass.mjs';
-import { parseTeam, teamFromServers, makeCap } from './core/writing-team.mjs';
-import { renderScripts } from './core/scripts-report.mjs';
-import { filmFlags } from './core/films.mjs';
-import { saveWalk, loadWalk } from './core/walk-file.mjs';
-import { discoverLlms } from './core/llm/discover.mjs';
-import { budgets } from './core/word-budget.mjs';
-import { styleFor } from './core/script/tones.mjs';
+import { loadProfile } from './data/profile.mjs';
+import { setNarrationVoice } from './data/profile-edit.mjs';
+import { lookupTopic, formatTopic, topicsUsage } from './ui/cli/help.mjs';
+import { resolveDriver } from './compute/driver/index.mjs';
+import { repairCommand } from './ui/cli/repair-command.mjs';
+import { runDegap } from './compute/pipeline/degap.mjs';
+import { runOverlay } from './compute/pipeline/overlay.mjs';
+import { runNarrate, hasCut } from './compute/pipeline/narrate.mjs';
+import { presentCommand } from './ui/cli/present-command.mjs';
+import { writeManifest } from './data/manifest.mjs';
+import { reportUncleanBuild } from './compute/pipeline/capture.mjs';
+import { probeUrl } from './compute/explore/probe.mjs';
+import { scaffoldProfile, proposeBeats } from './data/scaffold.mjs';
+import { composeScript, scriptCommand } from './ui/cli/script-command.mjs';
+import { voiceoverCommand } from './ui/cli/voiceover-command.mjs';
+import { rememberDialogue } from './compute/writing/dialogue-memory.mjs';
+import { llmConfigFrom, llmEngineFrom } from './compute/llm/config.mjs';
+import { tourCommand, fitCommand, walkFlagsFromProfile, walkTour, cutTour } from './ui/cli/tour-command.mjs';
+import { agentCommand } from './ui/cli/agent-command.mjs';
+import { forget } from './data/learned-cycle.mjs';
+import { shedCut } from './compute/pipeline/shed.mjs';
+import { statusFor } from './ui/server/server-status.mjs';
+import { recordFromEvidence, rememberFromWork, rememberScore } from './data/score-record.mjs';
+import { listApps, addApp, removeApp, pruneApps } from './data/registry.mjs';
+import { startServer } from './ui/server/server.mjs';
+import { captureLogin } from './compute/pipeline/login.mjs';
+import { doctor } from './ui/cli/doctor.mjs';
+import { parseArgs } from './ui/cli/args.mjs';
+import { saveGenerated, markAllGenerated, loadGenerated, recordGenerated, keepHandEdits } from './compute/script/generated.mjs';
+import { filmsCommand, deeperFlags } from './ui/cli/films-command.mjs';
+import { COMMAND_NAMES, RENDER_FORWARD, usage, commandHelp } from './ui/cli/flags.mjs';
+import { filmsAgent, walkFromMap } from './compute/films/films-agent.mjs';
+import { writePass } from './compute/writing/team-pass.mjs';
+import { parseTeam, teamFromServers, makeCap } from './compute/writing/writing-team.mjs';
+import { renderScripts } from './ui/cli/scripts-report.mjs';
+import { filmFlags } from './compute/films/films.mjs';
+import { saveWalk, loadWalk } from './data/walk-file.mjs';
+import { discoverLlms } from './compute/llm/discover.mjs';
+import { budgets } from './compute/plan/word-budget.mjs';
+import { styleFor } from './compute/script/tones.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const log = (m) => process.stdout.write(`${m}\n`);
@@ -108,7 +108,7 @@ function presenterConfig(profile, flags) {
 
 /** Encode + composite. Kept in bash because it is one long ffmpeg invocation. */
 function render(profile, flags) {
-  const script = join(HERE, 'core', 'render.sh');
+  const script = join(HERE, 'compute', 'pipeline', 'render.sh');
   const argv = ['--work', flags.work || profile.work, '--dist', flags.dist || profile.dist];
   for (const { name, boolean } of RENDER_FORWARD) {
     if (!flags[name]) continue;
@@ -151,8 +151,8 @@ function driverSpec(driver, flags, config = {}, command = null) {
 async function nativeCommand(driver, config) {
   if (driver.kind !== 'native') return null;
   try {
-    const { executableOf } = await import('./core/driver/native-preflight.mjs');
-    const { findPid } = await import('./core/driver/imgui-preflight.mjs');
+    const { executableOf } = await import('./compute/driver/native-preflight.mjs');
+    const { findPid } = await import('./compute/driver/imgui-preflight.mjs');
     const pid = findPid(config.port || process.env.COFISAMPLE_BRIDGE_PORT);
     return pid ? executableOf(pid) : null;
   } catch {
@@ -409,7 +409,7 @@ async function main() {
 
   if (command === 'tour') {
 
-    // Several films from one walk — see core/films-command.mjs.
+    // Several films from one walk — see ui/cli/films-command.mjs.
     if (flags.films) {
       const base = flags.dir ? resolve(flags.dir) : join(HERE, 'profiles');
       const res = await filmsCommand({
@@ -444,7 +444,7 @@ async function main() {
   }
 
   if (command === 'agent') {
-    // `agent --films`: films that improve lap by lap — see core/films-agent.mjs.
+    // `agent --films`: films that improve lap by lap — see compute/films/films-agent.mjs.
     if (flags.films) {
 
       const base = flags.dir ? resolve(flags.dir) : join(HERE, 'profiles');
@@ -654,7 +654,7 @@ async function main() {
   if (command === 'web') {
     const server = startServer({
       port: Number(flags.port) || 4180,
-      // --port is a decision; the default is not. See core/listen.mjs.
+      // --port is a decision; the default is not. See ui/server/listen.mjs.
       explicit: flags.port != null,
       log,
     });
@@ -669,7 +669,7 @@ async function main() {
   if (command === 'serve') {
     // serve.mjs takes its port as argv[2]. Forwarding it is the whole point of
     // accepting --port: a flag we swallowed here would be a silent no-op.
-    const args = [join(HERE, 'player', 'serve.mjs')];
+    const args = [join(HERE, 'ui', 'player', 'serve.mjs')];
     if (flags.port) args.push(String(flags.port));
     const r = spawnSync(process.execPath, args,
       { stdio: 'inherit', env: { ...process.env, COFISAMPLE_DIST: flags.dist || '' } });
@@ -810,7 +810,7 @@ async function main() {
     // One reader for all three places a voice can be chosen — the flag, the
     // wizard's .cofisample-voice, and the profile. The wizard used to honour
     // its override while this path ignored it, so the same profile spoke
-    // differently depending on which door you came through. See core/voice.mjs.
+    // differently depending on which door you came through. See compute/writing/voice.mjs.
     const chosen = resolveVoice({
       narration: n, override: voiceOverrideFor(profile, log), flags,
     });
@@ -885,7 +885,7 @@ async function main() {
     await runNarrate({
       work,
       dist,
-      // resolveVoice, never a second derivation — see core/voice.mjs.
+      // resolveVoice, never a second derivation — see compute/writing/voice.mjs.
       provider: chosen.provider,
       voice: chosen.voiceFromProfile ? undefined : chosen.voice,
       rate: chosen.rate,

@@ -33,5 +33,5 @@ Do not weaken a failing assertion to make it pass. If a test is wrong, say which
 one and why, and change it deliberately.
 
 Finish by stating what the suite does **not** cover for this change — anything in
-`web/*.js`, anything inside `page.evaluate`, anything needing a live app — and
+`ui/web/*.js`, anything inside `page.evaluate`, anything needing a live app — and
 run that part for real before calling it done.

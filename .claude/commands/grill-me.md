@@ -27,7 +27,7 @@ In this repository, keep dragging the conversation toward these, because they ar
 where cofisample's designs usually go wrong:
 
 - **Where does it live?** Anything app-specific belongs in a profile, never in
-  `core/`. If the answer needs a branch for a named application, the design is
+  the engine (`compute/`, `data/`). If the answer needs a branch for a named application, the design is
   wrong and we should find the seam instead.
 - **What does it refuse?** Every autonomous behaviour here has a refusal list.
   What must this never do, and how would someone opt in?

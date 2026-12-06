@@ -7,8 +7,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ```bash
 npm test                              # the whole suite (1601 tests, node:test)
 npm run typecheck                     # tsc --checkJs over the policy path
-node --test core/fit.test.mjs         # one file
-node --test --test-name-pattern "shortening" core/fit.test.mjs   # one test
+node --test compute/plan/fit.test.mjs         # one file
+node --test --test-name-pattern "shortening" compute/plan/fit.test.mjs   # one test
 
 ./scripts/cofisample help                # every command, grouped
 ./scripts/cofisample doctor --profile P  # validate a profile + toolchain, records nothing
@@ -33,7 +33,9 @@ action typo in a second rather than 40s into a recording.
 **The engine knows nothing app-specific.** Everything about a particular
 application lives in a *profile* directory: `profile.mjs` (name, ready selector,
 optional custom actions/hooks) plus `beats.json` (the script — copy, timing,
-order). Nothing in `core/` should ever grow a branch for a named application.
+order). Nothing in the engine — `compute/` and `data/` — should ever grow a
+branch for a named application. `ui/` is where a person meets it: the CLI, the
+browser UI and its server, and the preview player.
 
 `beats.json` is the single source of truth for what the video says and how long
 it lasts. Editing captions in code instead of there is the wrong layer.
@@ -84,7 +86,7 @@ render; no re-capture. Like `script`, it is never part of `build`.
 
 ## The seam repeated four times
 
-`core/tts/`, `core/asr/`, `core/llm/` and `core/script/` are the same shape: an
+`compute/tts/`, `compute/asr/`, `compute/llm/` and `compute/script/` are the same shape: an
 `index.mjs` registry plus one module per implementation, each exporting
 
 ```
@@ -103,13 +105,13 @@ Every provider's `voices()` now returns `{ id, gender, locale }[]` instead of `s
 (`af_heart`), so they are readable without a list. macOS `say` ships 184 voices named
 only — guessing gender from "Alice" or "Soumya" would be confident and wrong, and
 a misgendered filter is worse than an absent one (the user will filter and never see
-what it hid). `core/tts/voice-info.test.mjs` pins every `say` voice to `'unknown'` so
+what it hid). `compute/tts/voice-info.test.mjs` pins every `say` voice to `'unknown'` so
 a future name table turns the test red. Cloud engines publish neither fact, so they
 report `gender: 'unknown'` and `locale: null` — absent and unknown are different
 values on purpose, and neither is `''`. `unknown` is an answer, not a gap — the same as an empty roster
 meaning "name one yourself".
 
-`core/llm/` is the one all model calls go through; nothing else names a vendor.
+`compute/llm/` is the one all model calls go through; nothing else names a vendor.
 `compatible.mjs` (any OpenAI-shaped `/chat/completions`) is tried *before* the
 cloud engines on purpose: setting `COFISAMPLE_LLM_URL` is deliberate, an exported
 `ANTHROPIC_API_KEY` often is not, and a local-first user must not have their
@@ -118,11 +120,11 @@ nothing — profiles can also supply an engine object directly.
 
 ## Two boundaries that are security, not style
 
-**`core/flags.mjs`** is the single source of truth for the CLI: every command,
+**`ui/cli/flags.mjs`** is the single source of truth for the CLI: every command,
 flag, type and help line. Parsing (`args.mjs`) and `--help` both read it, so a
 flag cannot exist in one and not the other. Add flags there, never in `cli.mjs`.
 
-**`core/server-run.mjs`'s `OPTIONS`** is the browser's allowlist. Values from the
+**`ui/server/server-run.mjs`'s `OPTIONS`** is the browser's allowlist. Values from the
 web UI become `spawn` argv, so each has a validator that **refuses** rather than
 clamping or dropping. Every option a stage declares must have an entry — a test
 asserts this. A `-`-leading value must never survive; a regex like
@@ -133,19 +135,19 @@ asserts this. A `-`-leading value must never survive; a regex like
 Autonomous exploration is deliberately *permissive*, and the rules live in four
 files. Only the first owns a list — the others import it:
 
-- `core/refusals.mjs` — the whole refusal list; the other three import it
-- `core/explore-nav.mjs` — what counts as navigation; links, tabs and card grids
-- `core/navigate.mjs` — vets an LLM's chosen control against the page and the
+- `compute/plan/refusals.mjs` — the whole refusal list; the other three import it
+- `compute/explore/explore-nav.mjs` — what counts as navigation; links, tabs and card grids
+- `compute/explore/navigate.mjs` — vets an LLM's chosen control against the page and the
   refusal lists. **The model proposes; code disposes.** It widens what cofisample
   *notices*, never what it *does*
-- `core/plan-controls.mjs` — a beat for every checkbox/radio/select/connection
+- `compute/plan/plan-controls.mjs` — a beat for every checkbox/radio/select/connection
 
 **cofisample presses things — that is the product.** A hero video of an agent
 platform that never clicks "Launch Agent Swarm" is a tour of a settings page, so
 Deploy, Run, Generate, Submit and Create are all pressed by default. Exploration
 follows links, tabs *and* card grids, and every screen contributes a press.
 
-`core/refusals.mjs` holds the entire refusal list, and every path that can
+`compute/plan/refusals.mjs` holds the entire refusal list, and every path that can
 operate a control imports it — `navigate.mjs` (LLM), `plan.mjs` (the per-screen
 press), `plan-controls.mjs` (ticking), `explore-nav.mjs` (navigation). Three
 copies used to exist and had drifted: only the navigate copy had the
@@ -189,7 +191,7 @@ same instinct presses "Contact agent" and mails a stranger.
 `VIEW_ONLY` carries the verbs and **must stay generic UI English**. It shipped
 for a day with `map`, `photos`, `gallery` and `street view` in it — one
 industry's nouns wearing a general rule's clothes, which is the same mistake as
-a branch in `core/` for a named app: it grants nothing on the next site, which
+a branch in the engine for a named app: it grants nothing on the next site, which
 sells insurance. Domain vocabulary is the STRUCTURAL half's job and needs no
 list. A "Photos" tab carries `role="tab"`; a "Map" view is a link. When a noun
 is tempting in the verb list, the structural rule is what wants extending.
@@ -209,9 +211,9 @@ cannot grow a field the others lack. Do not answer that error by widening a
 rule; answer it by writing the whole descriptor.
 
 Third-party mode is logged out, public pages, human pace. cofisample does not
-defeat bot detection: `challengeVerdict` in `core/access.mjs` refuses a captcha
+defeat bot detection: `challengeVerdict` in `compute/pipeline/access.mjs` refuses a captcha
 page rather than filming forty seconds of one — that failure is silent
-otherwise, because a challenge page captures perfectly. `core/consent.mjs`
+otherwise, because a challenge page captures perfectly. `compute/pipeline/consent.mjs`
 dismisses a cookie wall BEFORE the ready check and outside the beat system, for
 a reason worth keeping: the allowlist would correctly refuse "Accept all
 cookies", and every frame would then film through the wall.
@@ -224,7 +226,7 @@ Nothing invents a selector. A beat that cannot be anchored to something a probe
 actually saw is skipped and reported.
 
 **A selector must resolve to exactly one element, and `sel()` in
-`core/probe-controls.mjs` proves it before returning one** —
+`compute/explore/probe-controls.mjs` proves it before returning one** —
 `querySelectorAll(s).length === 1 && [0] === el`, then fall through to the next
 strategy. This reads like belt-and-braces and is not. When uniqueness was merely
 assumed, every strategy still *returned* something plausible: four React Flow
@@ -237,13 +239,13 @@ and check it the same way; do not add a per-library special case.
 
 ## Length is predicted, not measured after the fact
 
-`core/duration.mjs` predicts a video's length from beats + pacing, calibrated
+`compute/plan/duration.mjs` predicts a video's length from beats + pacing, calibrated
 against real recorded runs (tests assert it reproduces committed timelines).
 That is what makes `--target` a fast local loop instead of a render-and-measure
 cycle. Its constants are measured — change one only with a recording to justify
 it, and note that `goto` skips the settle pause.
 
-`core/fit.mjs` hits a target by squeezing holds first and dropping beats only
+`compute/plan/fit.mjs` hits a target by squeezing holds first and dropping beats only
 once holds are at their floor, ordered by each beat's `weight`. In a tour,
 `plan.mjs` weights screens in descending order, so a shorter cut degrades the way
 a person would shorten it.
@@ -268,7 +270,7 @@ to 1.35× to fit thirty seconds.
 `narration` is spoken over the same beat and carries the detail the caption had
 no room for. `narration: false` keeps a beat silent; absent, it falls back to the
 caption (`subtitles.mjs:spokenText`). A writer may only set `caption`,
-`narration`, `chapter` and a `type` beat's text — `core/script/apply.mjs` is a
+`narration`, `chapter` and a `type` beat's text — `compute/script/apply.mjs` is a
 whitelist, so a bad generation can write a poor caption but never a broken
 selector.
 
@@ -278,10 +280,10 @@ selector.
   `page.evaluate` is serialised into the browser, where module scope does not
   exist. A module-level `const` referenced inside is a `ReferenceError` at probe
   time, not a build error. Declare constants *inside* the function.
-- **`/api/run` streams SSE, not JSON.** Use `runStage` in `web/runner.js`; a bare
+- **`/api/run` streams SSE, not JSON.** Use `runStage` in `ui/web/runner.js`; a bare
   `fetch(...).json()` fails.
-- **In-page collectors never execute under `npm test`.** (`web/*.js` now has ten
-  `web/*.test.mjs` files, which do run; the browser half is still uncovered.) Real
+- **In-page collectors never execute under `npm test`.** (`ui/web/*.js` now has ten
+  `ui/web/*.test.mjs` files, which do run; the browser half is still uncovered.) Real
   confidence there means driving a browser — `playwright-core` is already a
   dependency and works for this.
 - **Never duplicate a list that already exists.** `doctor.mjs` once carried a
@@ -290,7 +292,7 @@ selector.
 - **Verify a refactor by running it, not by syntax.** Files here are split to stay
   near ~300 LOC (`explore` / `explore-nav` / `explore-walk`, `plan` /
   `plan-screen` / `plan-controls`, and the shared `native-*` layer under
-  `core/driver/` that both native drivers use). Moving code by line ranges has
+  `compute/driver/` that both native drivers use). Moving code by line ranges has
   silently dropped a `return`, leaving a handler that reported a 409 and then did
   the work anyway — valid syntax, passing tests, wrong behaviour.
 
@@ -339,9 +341,9 @@ Where the other capabilities actually bite here:
   say`). A CI run that touches `capture`, `render` or the web UI needs Chromium
   and `ffmpeg`, and cannot run against a live app.
 - **Hooks** — none configured. A `PostToolUse` hook running `npm test` after
-  edits to `core/**` would fit; it is not set up, so tests are run explicitly.
+  edits to `compute/**` or `data/**` would fit; it is not set up, so tests are run explicitly.
 - **MCP** — none configured for this repo. Chrome automation, when connected, is
-  the only way to exercise `web/*.js`.
+  the only way to exercise `ui/web/*.js`.
 
 Default branch is `main-1`. Commit only when asked.
 

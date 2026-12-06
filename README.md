@@ -83,7 +83,7 @@ Two things worth knowing about a scaffold:
 - **A click beat really clicks your app, and `init` does not apply the refusal
   list.** `tour` refuses to press log out, delete and pay (see [what it will and
   will not press](#what-it-will-and-will-not-press)); the single-screen scaffold
-  in `core/scaffold.mjs` picks its button on score alone, so on a screen whose
+  in `data/scaffold.mjs` picks its button on score alone, so on a screen whose
   best-scoring button is "Delete workspace", that is the beat you get. **Read the
   generated `beats.json` before capturing.** The `type` beat deliberately does
   not submit (`submit: false`) for the same reason.
@@ -392,7 +392,7 @@ Matched against the label with its decoration stripped, so `🗑 Delete` is
 recognised, and **anchored** — "Delete workspace" is refused, "Deleted items" is
 a destination and gets visited.
 
-That is the whole list. It lives in `core/refusals.mjs` and every path that can
+That is the whole list. It lives in `compute/plan/refusals.mjs` and every path that can
 operate a control imports it, so there is one answer to "will cofisample press
 this" rather than one per code path.
 
@@ -488,7 +488,7 @@ disallows.
 
 ## The LLM is a plug, not a wire
 
-Everything that talks to a model goes through one seam, `core/llm/`. No part of
+Everything that talks to a model goes through one seam, `compute/llm/`. No part of
 cofisample names a vendor.
 
 An engine is a module exporting `name`, `available`, `unavailableReason` and
@@ -982,7 +982,7 @@ file upload rather than to be fetched.
 first, so the browser takes the best it understands and older engines fall
 through. AV1 needs `libsvtav1`; when this ffmpeg has none, the entry is simply
 absent rather than listed and 404ing. Adding a codec to `render.sh` means adding
-one line to `core/manifest.mjs`, and every viewer picks it up — that is the point.
+one line to `data/manifest.mjs`, and every viewer picks it up — that is the point.
 
 Every path is a bare filename **relative to the manifest**, so a `dist/` directory
 is portable: copy it to a bucket or a docs site and point the player at it.
@@ -1144,63 +1144,47 @@ mv work/timeline.raw.json work/timeline.json && rm -f work/base.degapped.mp4
 ```
 cofisample/
   cli.mjs              the entry point
-  core/
-    profile.mjs        loader + strict validation
-    capture.mjs        the beat loop, timeline, gap collection
-    browser.mjs        Chromium launch + video recording
-    cursor.mjs         synthetic cursor, eased movement
-    gaps.mjs           dead-air recording
-    degap.mjs          cut + re-time    (degap.test.mjs covers the maths)
-    overlay.mjs        caption/ring compositing
-    template.mjs       the overlay page
-    theme.mjs          design-token parsing, fallback palette
-    narrate.mjs        speak the captions  (narrate.test.mjs covers the fitting)
-    subtitles.mjs      SRT/VTT generation  (subtitles.test.mjs covers it)
-    audio.mjs          clip measuring, tempo fitting, the mix graph
+  ui/                  where a person meets cofisample
+    cli/               flags.mjs (every command and flag), args, help, doctor,
+                       and one *-command.mjs per CLI command (tour, script, …)
+    server/            server.mjs JSON API for the browser UI (localhost only),
+                       server-run.mjs the browser's OPTIONS allowlist,
+                       listen.mjs bind a free port rather than die on EADDRINUSE
+    web/               the browser UI (index.html, app.js, beats.js,
+                       connect.js, shared.js, app.css)
+    player/            preview shell (Range-aware server); manifest.js locates
+                       and resolves dist/manifest.json, player.js applies it,
+                       audio.js the mute + caption-track controls
+  compute/             the engine: nothing in it names an application
+    pipeline/          capture.mjs the beat loop, browser.mjs Chromium launch,
+                       cursor.mjs, gaps.mjs dead air, degap.mjs cut + re-time,
+                       overlay.mjs + template.mjs + theme.mjs captions,
+                       narrate.mjs, subtitles.mjs, audio.mjs, render.sh encode
+    explore/           probe.mjs + probe-controls.mjs (every selector proved
+                       unique), evidence.mjs, explore*.mjs the walk,
+                       explore-nav.mjs what counts as navigation,
+                       navigate.mjs "what next?" — proposes via LLM, disposes in code
+    plan/              plan*.mjs screens → beats, refusals.mjs what cofisample
+                       will not press, duration.mjs predicted length, fit.mjs
+    present/ films/ repair/ agent/ writing/    one folder per feature
     tts/               index.mjs picks a provider; say.mjs offline, cloud.mjs
                        API, local.mjs any local engine by command template
+    asr/ llm/ script/  the same registry shape: index.mjs picks, one module each
+    driver/            the browser and native (ImGui, AX) drivers
+    actions/           builtin.mjs the generic actions; interact.mjs
+                       check / choose / selectOption / connect / awaitResult
+  data/                what is stored, and its schemas
+    profile.mjs        loader + strict validation; scaffold.mjs writes one
+    beats-schema.mjs   …and beats-validate.mjs
+    manifest.mjs       the viewer contract
+    registry.mjs       the list of connected applications (~/.cofisample)
+    learned*.mjs  knowledge/   what cofisample keeps between tours
   tools/kokoro_tts.py  batch bridge to kokoro-onnx (which ships no CLI); runs
                        under YOUR python, never imported by cofisample
-    render.sh          ffmpeg encode
-    manifest.mjs       the viewer contract  (manifest.test.mjs covers it)
-    probe.mjs          look at any URL, report drivable handles
-    probe-controls.mjs …and the ones that are not buttons: checkboxes, radios,
-                       selects, graph ports. Every selector it returns is
-                       proved unique before it is returned
-    evidence.mjs       …and what the page SAYS about itself, for the writers
-    explore.mjs        walk the app's own navigation, probing each screen
-    explore-nav.mjs    what counts as navigation (links and tabs by default)
-    plan.mjs           screens → a beat list with an arc, and per-screen weights
-    plan-controls.mjs  a beat for every checkbox/radio/select/connection
-    refusals.mjs       the short list of what cofisample will not press, shared by
-                       every path that can operate a control
-    duration.mjs       how long a beat list will run (calibrated, no capture)
-    fit.mjs            extend/shorten to a target: holds first, then scenes
-    tour-command.mjs   cofisample tour + cofisample fit
-    explore-llm.mjs    the model-guided half of the walk (strictly additive)
-    navigate.mjs       "what next?" — proposes via LLM, disposes in code
-    llm/               index.mjs picks an engine; compatible.mjs any OpenAI-
-                       compatible server (local or hosted), anthropic.mjs,
-                       openai.mjs, http.mjs the shared POST + JSON recovery
-    listen.mjs         bind a port that is free, rather than dying on EADDRINUSE
-    scaffold.mjs       turn a probe into a runnable profile
-    script-command.mjs re-read the app and rewrite the dialogue in place
-    script/            index.mjs picks a writer; heuristic.mjs offline,
-                       cloud.mjs Claude/OpenAI, apply.mjs the whitelist that
-                       lets a writer set words and nothing else
-    registry.mjs       the list of connected applications (~/.cofisample)
-  actions/builtin.mjs  the generic actions
-  actions/interact.mjs check / choose / selectOption / connect / awaitResult
-    server.mjs         JSON API for the browser UI (localhost only)
   scripts/
     cofisample            single entrypoint (./scripts/cofisample help)
     cofisample-core.sh    pipeline + status + profile resolution
     cofisample-ux.sh      the interactive wizard
-  web/                 the browser UI (index.html, app.js, beats.js,
-                       connect.js, shared.js, app.css)
-  player/              preview shell (Range-aware server); manifest.js locates
-                       and resolves dist/manifest.json, player.js applies it,
-                       audio.js the mute + caption-track controls
   examples/demo-app/   a stand-in application to film, so the demo profile
                        needs nothing of yours running
 ```

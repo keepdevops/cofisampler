@@ -5,15 +5,15 @@
  *
  * scripts/cofisample is package.json's `bin` — for most people it IS cofisample. It
  * used to dispatch from a hand-written `case`, and that list drifted from
- * core/flags.mjs: `narrate`, `script`, `fit` and `present` all existed in the
+ * ui/cli/flags.mjs: `narrate`, `script`, `fit` and `present` all existed in the
  * CLI and were answered with "Unknown: fit" here. `narrate` was the worst of
  * them, because hc_help ADVERTISED it — the wrapper's own help told you to run
  * a command the wrapper refused, and `hc_narrate` sat in cofisample-core.sh as
  * unreachable code.
  *
  * Two properties keep that from coming back:
- *   - every command core/flags.mjs knows is reachable through the wrapper
- *   - every command core/flags.mjs knows is named in the wrapper's help
+ *   - every command ui/cli/flags.mjs knows is reachable through the wrapper
+ *   - every command ui/cli/flags.mjs knows is named in the wrapper's help
  *
  * The second is the one with teeth. A `*)` fallback makes reachability true by
  * construction, but a command nobody can discover may as well not exist.
@@ -26,8 +26,8 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
-import { COMMAND_NAMES } from '../core/flags.mjs';
-import { topicIds } from '../core/help.mjs';
+import { COMMAND_NAMES } from '../ui/cli/flags.mjs';
+import { topicIds } from '../ui/cli/help.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const wrapper = join(here, 'cofisample');
@@ -41,7 +41,7 @@ function caseLabels(src) {
   return labels;
 }
 
-test('the wrapper dispatches every command core/flags.mjs knows', () => {
+test('the wrapper dispatches every command ui/cli/flags.mjs knows', () => {
   const src = readFileSync(wrapper, 'utf8');
   const labels = caseLabels(src);
   // A wildcard arm handing the command to the CLI covers everything at once,
@@ -56,7 +56,7 @@ test('the wrapper dispatches every command core/flags.mjs knows', () => {
   );
 });
 
-test('the wrapper help names every command core/flags.mjs knows', () => {
+test('the wrapper help names every command ui/cli/flags.mjs knows', () => {
   const help = execFileSync(wrapper, ['help'], { encoding: 'utf8' });
   const missing = COMMAND_NAMES.filter((c) => !new RegExp(`(^|\\s)${c}(\\s|$|\\b)`, 'm').test(help));
   assert.deepEqual(

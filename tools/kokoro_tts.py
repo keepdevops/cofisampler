@@ -2,7 +2,7 @@
 # Copyright 2026 Coficube LLC
 # SPDX-License-Identifier: Apache-2.0
 """
-Batch text-to-speech through Kokoro-82M, for core/tts/local.mjs.
+Batch text-to-speech through Kokoro-82M, for compute/tts/local.mjs.
 
 kokoro-onnx is a library with no command line, so something has to bridge it to
 a subprocess. This is that bridge, and it is deliberately the smallest thing

@@ -48,7 +48,7 @@ What is left that can only be verified by running it.
 
 ## Touches
 The modules that change, and what each one becomes responsible for.
-Anything that must stay out of `core/` because it is app-specific.
+Anything that must stay out of the engine (`compute/`, `data/`) because it is app-specific.
 
 ## Open questions
 Only what genuinely was not settled.

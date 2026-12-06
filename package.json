@@ -11,21 +11,21 @@
   },
   "exports": {
     ".": "./cli.mjs",
-    "./profile": "./core/profile.mjs",
-    "./capture": "./core/capture.mjs",
-    "./degap": "./core/degap.mjs",
-    "./overlay": "./core/overlay.mjs",
-    "./cursor": "./core/cursor.mjs",
-    "./gaps": "./core/gaps.mjs",
-    "./browser": "./core/browser.mjs",
-    "./actions": "./actions/builtin.mjs",
-    "./evidence": "./core/evidence.mjs",
-    "./script": "./core/script/index.mjs",
-    "./llm": "./core/llm/index.mjs",
-    "./navigate": "./core/navigate.mjs"
+    "./profile": "./data/profile.mjs",
+    "./capture": "./compute/pipeline/capture.mjs",
+    "./degap": "./compute/pipeline/degap.mjs",
+    "./overlay": "./compute/pipeline/overlay.mjs",
+    "./cursor": "./compute/pipeline/cursor.mjs",
+    "./gaps": "./compute/pipeline/gaps.mjs",
+    "./browser": "./compute/pipeline/browser.mjs",
+    "./actions": "./compute/actions/builtin.mjs",
+    "./evidence": "./compute/explore/evidence.mjs",
+    "./script": "./compute/script/index.mjs",
+    "./llm": "./compute/llm/index.mjs",
+    "./navigate": "./compute/explore/navigate.mjs"
   },
   "scripts": {
-    "test": "node --test core/*.test.mjs core/tts/*.test.mjs core/asr/*.test.mjs core/script/*.test.mjs core/llm/*.test.mjs core/knowledge/*.test.mjs core/driver/*.test.mjs actions/*.test.mjs scripts/*.test.mjs web/*.test.mjs",
+    "test": "node --test 'ui/**/*.test.mjs' 'compute/**/*.test.mjs' 'data/**/*.test.mjs' 'scripts/*.test.mjs'",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
