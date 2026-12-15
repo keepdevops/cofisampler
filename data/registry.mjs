@@ -116,10 +116,6 @@ function appUrl(dir) {
   }
 }
 
-export function findApp(name) {
-  return listApps().find((a) => a.name === name) || null;
-}
-
 /**
  * Register a profile directory. Re-registering the same name updates its path
  * rather than creating a duplicate.
