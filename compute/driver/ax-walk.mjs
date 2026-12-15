@@ -36,11 +36,6 @@ export function treeOf(pid, opts = {}) {
   return shim(['tree', String(pid), String(opts.maxNodes || MAX_NODES)], opts.log);
 }
 
-/** Whoever is frontmost right now, whatever process owns it. */
-export function focusedApp(opts = {}) {
-  return shim(['focus'], opts.log);
-}
-
 /**
  * Every pid currently running this bundle identifier.
  *
