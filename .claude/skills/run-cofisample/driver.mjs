@@ -35,6 +35,7 @@
  */
 
 import { spawn, spawnSync } from 'node:child_process';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { existsSync, mkdirSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -62,16 +63,28 @@ const UI_PORT = 4180;
 const children = [];
 let failed = 0;
 
-const log = (m) => process.stdout.write(`${m}\n`);
+// Sections overlap, so each one logs into its own buffer and prints as a block
+// when it finishes; interleaved lines would not say which section failed.
+const sink = new AsyncLocalStorage();
+const log = (m) => {
+  const buf = sink.getStore();
+  if (buf) buf.push(m); else process.stdout.write(`${m}\n`);
+};
 const ok = (m) => log(`  ✓ ${m}`);
 const bad = (m) => { failed += 1; log(`  ✗ ${m}`); };
 
-/** Run a cofisample command, streaming nothing; return { code, out }. */
+/** Run a cofisample command without blocking, so sections and captures can overlap. */
 function hc(args, opts = {}) {
-  const r = spawnSync(process.execPath, [join(UNIT, 'cli.mjs'), ...args], {
-    cwd: UNIT, encoding: 'utf8', timeout: opts.timeoutMs ?? 600000,
+  return new Promise((resolve) => {
+    const p = spawn(process.execPath, [join(UNIT, 'cli.mjs'), ...args], { cwd: UNIT });
+    let out = '';
+    p.stdout.on('data', (d) => { out += d; });
+    p.stderr.on('data', (d) => { out += d; });
+    const timer = setTimeout(() => p.kill('SIGKILL'), opts.timeoutMs ?? 600000);
+    // A spawn failure must surface as a red check, not a hang.
+    p.on('error', (err) => { clearTimeout(timer); resolve({ code: -1, out: `${out}${err.message}` }); });
+    p.on('close', (code) => { clearTimeout(timer); resolve({ code, out }); });
   });
-  return { code: r.status, out: `${r.stdout || ''}${r.stderr || ''}` };
 }
 
 /** Start a long-running process and remember it for teardown. */
@@ -221,20 +234,20 @@ async function serveDemo() {
  *
  * Not `build`: see the header for why narrate is skipped.
  */
-function pipeline() {
+async function pipeline() {
   rmSync(join(PROFILE, 'work'), { recursive: true, force: true });
   rmSync(join(PROFILE, 'dist'), { recursive: true, force: true });
 
-  const doc = hc(['doctor', '--profile', PROFILE]);
+  const doc = await hc(['doctor', '--profile', PROFILE]);
   if (doc.code !== 0) { bad(`doctor: ${doc.out.trim().split('\n').pop()}`); return false; }
   ok('doctor');
 
   for (const stage of ['capture', 'degap', 'overlay']) {
-    const r = hc([stage, '--profile', PROFILE]);
+    const r = await hc([stage, '--profile', PROFILE]);
     if (r.code !== 0) { bad(`${stage}: ${r.out.trim().split('\n').slice(-3).join(' ')}`); return false; }
     ok(stage);
   }
-  const r = hc(['render', '--profile', PROFILE, '--no-audio']);
+  const r = await hc(['render', '--profile', PROFILE, '--no-audio']);
   if (r.code !== 0) { bad(`render: ${r.out.trim().split('\n').slice(-3).join(' ')}`); return false; }
   ok('render');
 
@@ -278,7 +291,7 @@ async function controls() {
   }
   ok(`controls fixture on :${CONTROLS_PORT}`);
 
-  const probed = hc(['probe', '--url', url]);
+  const probed = await hc(['probe', '--url', url]);
   if (probed.code !== 0) { bad(`probe: ${probed.out.trim().split('\n').pop()}`); return false; }
   let found;
   try {
@@ -296,7 +309,7 @@ async function controls() {
 
   const dir = join(OUT, 'controls-profile');
   rmSync(dir, { recursive: true, force: true });
-  const toured = hc(['tour', '--url', url, '--dir', dir,
+  const toured = await hc(['tour', '--url', url, '--dir', dir,
     '--name', 'hc-controls', '--target', '40', '--writer', 'heuristic']);
   if (toured.code !== 0) { bad(`tour: ${toured.out.trim().split('\n').pop()}`); return false; }
 
@@ -323,7 +336,7 @@ async function controls() {
         + 'that exists to prove what was driven now disagrees with itself')
     : ok(`${wires.length} connection(s) planned, no pair filmed twice`);
 
-  const cap = hc(['capture', '--profile', dir]);
+  const cap = await hc(['capture', '--profile', dir]);
   if (cap.code !== 0) { bad(`capture: ${cap.out.trim().split('\n').slice(-3).join(' ')}`); return false; }
   const tl = JSON.parse(readFileSync(join(dir, 'work', 'timeline.json'), 'utf8'));
   if (tl.failures.length) bad(`capture: ${tl.failures.length} beat(s) failed: ${tl.failures.join(', ')}`);
@@ -369,7 +382,7 @@ async function nav() {
   }
   ok(`tabs fixture on :${TABS_PORT}`);
 
-  const probed = hc(['probe', '--url', url]);
+  const probed = await hc(['probe', '--url', url]);
   if (probed.code !== 0) { bad(`probe: ${probed.out.trim().split('\n').pop()}`); return false; }
   let found;
   try {
@@ -397,7 +410,7 @@ async function nav() {
 
   const dir = join(OUT, 'tabs-profile');
   rmSync(dir, { recursive: true, force: true });
-  const toured = hc(['tour', '--url', url, '--dir', dir,
+  const toured = await hc(['tour', '--url', url, '--dir', dir,
     '--name', 'hc-tabs', '--target', '40', '--writer', 'heuristic', '--no-press']);
   if (toured.code !== 0) { bad(`tour: ${toured.out.trim().split('\n').pop()}`); return false; }
 
@@ -459,7 +472,7 @@ async function help() {
   }
   ok(`help fixture on :${HELP_PORT}`);
 
-  const probed = hc(['probe', '--url', url]);
+  const probed = await hc(['probe', '--url', url]);
   if (probed.code !== 0) { bad(`probe: ${probed.out.trim().split('\n').pop()}`); return false; }
   let found;
   try {
@@ -600,7 +613,7 @@ async function thirdparty() {
   }
   ok(`thirdparty fixture on :${THIRDPARTY_PORT}`);
 
-  const probed = hc(['probe', '--url', url]);
+  const probed = await hc(['probe', '--url', url]);
   if (probed.code !== 0) { bad(`probe: ${probed.out.trim().split('\n').pop()}`); return false; }
   let found;
   try {
@@ -674,7 +687,7 @@ async function thirdparty() {
   // holding nothing but a label.
   const dir = join(OUT, 'thirdparty-profile');
   rmSync(dir, { recursive: true, force: true });
-  const toured = hc(['tour', '--url', url, '--dir', dir, '--name', 'hc-thirdparty',
+  const toured = await hc(['tour', '--url', url, '--dir', dir, '--name', 'hc-thirdparty',
     '--target', '40', '--writer', 'heuristic', '--third-party']);
   if (toured.code !== 0) { bad(`tour: ${toured.out.trim().split('\n').pop()}`); return false; }
 
@@ -759,7 +772,7 @@ async function thirdparty() {
   // opens, which is before `page.goto` and therefore before capture.mjs can
   // dismiss anything — frame 0 of base.webm is legitimately the wall on every
   // healthy run, and asserting on it fails the pipeline for working correctly.
-  const cap = hc(['capture', '--profile', dir]);
+  const cap = await hc(['capture', '--profile', dir]);
   if (cap.code !== 0) { bad(`capture: ${cap.out.trim().split('\n').slice(-3).join(' ')}`); return false; }
   const frame = join(OUT, 'thirdparty-final.png');
   spawnSync('ffmpeg', ['-v', 'error', '-sseof', '-1', '-i', join(dir, 'work', 'base.webm'),
@@ -921,17 +934,23 @@ async function films() {
 
   const base = join(OUT, 'films');
   rmSync(base, { recursive: true, force: true });
-  const made = hc(['tour', '--url', url, '--name', 'hc-films', '--dir', base,
+  const made = await hc(['tour', '--url', url, '--name', 'hc-films', '--dir', base,
     '--films', 'all', '--writer', 'heuristic']);
   if (made.code !== 0) { bad(`tour --films: ${made.out.trim().split('\n').pop()}`); return false; }
 
   const mapPath = join(base, 'hc-films.map.json');
   existsSync(mapPath) ? ok('the walk was saved') : bad(`no saved walk at ${mapPath}`);
 
-  for (const film of ['hero', 'walkthrough', 'pitch', 'social', 'spotlight', 'howto']) {
+  // Each film is its own profile dir with its own work/, so the captures share
+  // nothing but the read-only fixture server. Run together, report in order.
+  const filmNames = ['hero', 'walkthrough', 'pitch', 'social', 'spotlight', 'howto'];
+  const caps = await Promise.all(filmNames.map(async (film) => {
     const dir = join(base, `hc-films-${film}`);
-    if (!existsSync(join(dir, 'beats.json'))) { bad(`${film}: no profile written`); continue; }
-    const cap = hc(['capture', '--profile', dir]);
+    if (!existsSync(join(dir, 'beats.json'))) return { film, dir, missing: true };
+    return { film, dir, cap: await hc(['capture', '--profile', dir]) };
+  }));
+  for (const { film, dir, missing, cap } of caps) {
+    if (missing) { bad(`${film}: no profile written`); continue; }
     let failures = [];
     try {
       failures = JSON.parse(readFileSync(join(dir, 'work', 'timeline.json'), 'utf8')).failures || [];
@@ -941,7 +960,7 @@ async function films() {
       : bad(`${film}: capture exit ${cap.code}, ${failures.length} failed — ${JSON.stringify(failures[0]).slice(0, 160)}`);
   }
 
-  const recut = hc(['tour', '--from-map', mapPath, '--name', 'hc-films', '--dir', base,
+  const recut = await hc(['tour', '--from-map', mapPath, '--name', 'hc-films', '--dir', base,
     '--films', 'spotlight', '--aim', 'History', '--force', '--writer', 'heuristic']);
   recut.code === 0 && existsSync(join(base, 'hc-films-spotlight', 'beats.json.bak'))
     ? ok('--from-map --aim re-cut spotlight, previous beats kept as .bak')
@@ -962,7 +981,7 @@ async function agentFilms() {
   }
   const base = join(OUT, 'agent-films');
   rmSync(base, { recursive: true, force: true });
-  const run = hc(['agent', '--url', url, '--name', 'hc-af', '--dir', base, '--films', 'hero,howto',
+  const run = await hc(['agent', '--url', url, '--name', 'hc-af', '--dir', base, '--films', 'hero,howto',
     '--laps', '2', '--team', 'writer=heuristic', '--narrations', '4']);
   const walks = (run.out.match(/▸ touring "hc-af"/g) || []).length;
   walks === 1 ? ok('walked once across two laps') : bad(`walked ${walks} times`);
@@ -973,6 +992,16 @@ async function agentFilms() {
   existsSync(join(base, 'hc-af-hero', 'scripts.md')) ? ok('hero scripts.md written') : bad('no hero scripts.md');
   run.code === 0 ? ok('exit 0') : bad(`exit ${run.code}: ${run.out.trim().split('\n').pop()}`);
   return failed === 0;
+}
+
+/** Run one section into its own log buffer; print it as a block when done. */
+async function section(name, fn) {
+  const buf = [];
+  const t0 = Date.now();
+  await sink.run(buf, async () => {
+    try { await fn(); } catch (err) { bad(`${name}: threw — ${err.stack || err}`); }
+  });
+  process.stdout.write(`${buf.join('\n')}\n  (${name}: ${Math.round((Date.now() - t0) / 1000)}s)\n`);
 }
 
 const [cmd = 'smoke', ...rest] = process.argv.slice(2);
@@ -986,13 +1015,14 @@ try {
   switch (cmd) {
     case 'smoke':
       log('cofisample smoke');
-      if (await serveDemo()) { pipeline(); await player(); await ui(); }
-      await controls();
-      await nav();
-      await help();
-      await thirdparty();
-      await csp();
-      await films();
+      // Sections own distinct ports and out/ dirs, so they overlap. The demo
+      // chain stays ordered (it shares :5170/:4173/:4180). Each section's
+      // exception is a red line, never an unhandled rejection.
+      await Promise.all([
+        section('demo', async () => { if (await serveDemo()) { await pipeline(); await player(); await ui(); } }),
+        section('controls', controls), section('nav', nav), section('help', help),
+        section('thirdparty', thirdparty), section('csp', csp), section('films', films),
+      ]);
       break;
     case 'controls': await controls(); break;
     case 'nav': await nav(); break;
