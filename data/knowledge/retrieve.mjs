@@ -209,8 +209,3 @@ export function query(idx, text, opts = {}) {
 export function queryPhrases(idx, text, opts = {}) {
   return query(idx, text, { ...opts, kinds: ['phrase'] });
 }
-
-/** Claim-only lookup. */
-export function queryClaims(idx, text, opts = {}) {
-  return query(idx, text, { ...opts, kinds: ['claim'] });
-}
