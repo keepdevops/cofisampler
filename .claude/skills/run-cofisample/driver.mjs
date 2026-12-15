@@ -919,6 +919,28 @@ async function ui() {
 
 // ── main ─────────────────────────────────────────────────────────────────────
 
+const FILMS_SETTLE = 0.5;
+const FILMS_HOLD_SCALE = 0.25;
+
+/**
+ * Shrink every beat's hold in a scratch profile. A hold is a passive wait so a
+ * viewer can read the caption; it does not change what a beat does, and this check
+ * is only "did every beat film", so recording the full length would be 60s of
+ * waiting. Only the throwaway profile under out/ is rewritten, never a real one.
+ * Failures are loud: an unreadable profile is a red line, not a skipped scale.
+ */
+function quickenHolds(beatsPath) {
+  try {
+    const spec = JSON.parse(readFileSync(beatsPath, 'utf8'));
+    for (const b of spec.beats || []) {
+      if (typeof b.hold === 'number') b.hold = Math.max(0.3, +(b.hold * FILMS_HOLD_SCALE).toFixed(2));
+    }
+    writeFileSync(beatsPath, `${JSON.stringify(spec, null, 2)}\n`);
+  } catch (err) {
+    bad(`could not shorten holds in ${beatsPath}: ${err.message}`);
+  }
+}
+
 /**
  * One walk, every film, every film captured.
  *
@@ -939,8 +961,9 @@ async function films() {
 
   const base = join(OUT, 'films');
   rmSync(base, { recursive: true, force: true });
+  // The fixture is a static local page, so the walk need not wait 1.5s per screen.
   const made = await hc(['tour', '--url', url, '--name', 'hc-films', '--dir', base,
-    '--films', 'all', '--writer', 'heuristic']);
+    '--films', 'all', '--writer', 'heuristic', '--settle', String(FILMS_SETTLE)]);
   if (made.code !== 0) { bad(`tour --films: ${made.out.trim().split('\n').pop()}`); return false; }
 
   const mapPath = join(base, 'hc-films.map.json');
@@ -952,6 +975,7 @@ async function films() {
   const caps = await Promise.all(filmNames.map(async (film) => {
     const dir = join(base, `hc-films-${film}`);
     if (!existsSync(join(dir, 'beats.json'))) return { film, dir, missing: true };
+    quickenHolds(join(dir, 'beats.json'));
     return { film, dir, cap: await hc(['capture', '--profile', dir]) };
   }));
   for (const { film, dir, missing, cap } of caps) {
