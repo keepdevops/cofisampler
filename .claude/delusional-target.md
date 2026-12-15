@@ -45,11 +45,11 @@ Per-section, run alone (sum 602s): films 313, thirdparty 99, pipeline 63, contro
 player 12, help 9, ui 4, csp 2.
 
 
-## Dead-code candidates (evidence needed before any cut)
-- `.cursor/skills/run-cofisample/driver.mjs` (953 LOC) vs `.claude/` copy (1033 LOC): diverged older
-  copy, no references to `.cursor` in code. It is the user's Cursor IDE config, so **ask before deleting**.
-- No `knip`/`ts-prune` installed. Plan: write a static import scan over `ui/ compute/ data/ scripts/ cli.mjs`
-  plus `package.json` `exports`, `bin`, and string-name lookups (action registries, provider registries).
+## Dead-code status (scan: module-level import/string-reference scan + per-export scan, 2026-12-15)
+- Done (own commits): `.cursor/` removed, 4 unreferenced scripts removed, `focusedApp`, `queryClaims`, `findApp` removed.
+- Left on purpose: `markDeadAir` (public: `package.json` exports `./gaps` + README); ~49 exports used only
+  inside their own file (needless `export`, not dead); 165 exports referenced only by tests (suspect, not proven).
+- Open: `focusJson` / `focus` command in `native-shim.swift` may have no caller now (unchecked).
 
 ## Progress log
 - 2026-12-15: bootstrapped. Gates 1-2 verified green. Smoke baseline running.
@@ -66,3 +66,11 @@ player 12, help 9, ui 4, csp 2.
 - 2026-12-15: /hostile-judge run. Reverted the `data/registry.mjs` atomic-save change: untested (mutant
   survived 2305 tests) and torn reads were not reproducible. Concurrent `addApp` loses updates (2/8 kept) in
   original code too; smoke does not depend on registrations. Smoke 3 runs green at ~100s.
+- 2026-12-15: Dead code removed, each in its own commit, typecheck + 2305 tests green before each:
+  `6a29e4f` focusedApp (-5), `16950ce` queryClaims (-5), `01e1e0d` findApp (-4), `9bc8363` .cursor (-2667 tracked
+  lines incl. .md, 13 files; 59M ignored out/ also deleted from disk), `a9043e9` four scripts (-266).
+  Re-measured with the baseline command: non-test source 52,615 -> 50,744 LOC (-1,871, 3.6%); tests unchanged
+  at 27,442. Correction: an earlier message said ~285 lines / 5.6%; that was wrong, 3.6% is the measured figure.
+- Where it stands: speed 590s -> ~100s smoke (5.9x; 4 green runs, 10x = ~59s NOT reached, bounded by `films`
+  ~100s). Code cut 3.6% by dead code + duplicates only; more needs feature removal (user's call, per feature).
+  Not yet re-judged by /hostile-judge after the deletions.
