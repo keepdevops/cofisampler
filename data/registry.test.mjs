@@ -103,3 +103,58 @@ test('this checkout\'s bundled profiles are discoverable', () => {
   assert.ok(found.some((a) => a.name === 'demo-app'),
     'demo-app lives in profiles/ and the picker must be able to offer it');
 });
+
+// ── saving ────────────────────────────────────────────────────────────────────
+// REGISTRY_PATH is fixed at import from the home directory, so these run in a
+// child whose HOME is a throwaway: never the person's real ~/.cofisample.
+
+import { spawnSync, spawn } from 'node:child_process';
+import { readdirSync } from 'node:fs';
+
+const REGISTRY_URL = new URL('./registry.mjs', import.meta.url).href;
+
+/** A home directory plus `n` profile dirs to register. */
+function home(n) {
+  const root = mkdtempSync(join(tmpdir(), 'cofisample-home-'));
+  const dirs = [];
+  for (let i = 0; i < n; i++) {
+    const d = join(root, 'apps', `a${i}`);
+    mkdirSync(d, { recursive: true });
+    writeFileSync(join(d, 'profile.mjs'), `export default { name: 'a${i}' };\n`);
+    dirs.push(d);
+  }
+  return { root, dirs };
+}
+
+const child = (root, code) => spawnSync(process.execPath,
+  ['--input-type=module', '-e', `import * as r from ${JSON.stringify(REGISTRY_URL)}; ${code}`],
+  { env: { ...process.env, HOME: root }, encoding: 'utf8' });
+
+test('a registered app is read back, and no temp file is left beside the registry', () => {
+  const { root, dirs } = home(1);
+  const run = child(root, `r.addApp(${JSON.stringify(dirs[0])});
+    console.log(JSON.stringify(r.loadRegistry().apps.map((a) => a.name)));`);
+  assert.equal(run.status, 0, run.stderr);
+  assert.deepEqual(JSON.parse(run.stdout), ['a0']);
+  assert.deepEqual(readdirSync(join(root, '.cofisample')), ['registry.json']);
+});
+
+test('a reader never sees half a registry while another process saves it', async () => {
+  // Torn reads are what emptied the app picker when two tours overlapped. The
+  // registry must be big enough that a write takes more than one syscall.
+  const { root, dirs } = home(84);
+  const seed = child(root, `for (const d of ${JSON.stringify(dirs)}) r.addApp(d);`);
+  assert.equal(seed.status, 0, seed.stderr);
+  const env = { ...process.env, HOME: root };
+  const spin = (body) => spawn(process.execPath, ['--input-type=module', '-e',
+    `import * as r from ${JSON.stringify(REGISTRY_URL)};
+     const end = Date.now() + 1500; ${body}`], { env });
+  const writer = spin(`let n = 0; while (Date.now() < end) r.addApp(${JSON.stringify(dirs)}[n++ % 84]);`);
+  const reader = spin(`let torn = 0; while (Date.now() < end) { try { r.loadRegistry(); } catch { torn++; } }
+    console.log(torn);`);
+  let out = '';
+  reader.stdout.on('data', (d) => { out += d; });
+  const closed = (p) => new Promise((res) => p.on('close', res));
+  await Promise.all([closed(writer), closed(reader)]);
+  assert.equal(Number(out.trim()), 0, `${out.trim()} torn reads`);
+});

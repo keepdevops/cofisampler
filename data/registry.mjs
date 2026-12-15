@@ -13,7 +13,7 @@
  * newly connected app is selectable even if it has not been registered yet.
  */
 
-import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, renameSync, mkdirSync, existsSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve, basename } from 'node:path';
 
@@ -45,7 +45,12 @@ export function loadRegistry() {
 
 function save(reg) {
   mkdirSync(REGISTRY_DIR, { recursive: true });
-  writeFileSync(REGISTRY_PATH, `${JSON.stringify(reg, null, 2)}\n`);
+  // Written beside, then renamed over: a reader (the web UI's app picker) must
+  // never see half a file, and "not valid JSON" would empty the picker. This
+  // stops torn reads only; two writers can still overwrite each other's entry.
+  const tmp = `${REGISTRY_PATH}.${process.pid}.tmp`;
+  writeFileSync(tmp, `${JSON.stringify(reg, null, 2)}\n`);
+  renameSync(tmp, REGISTRY_PATH);
 }
 
 /**
