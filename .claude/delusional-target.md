@@ -74,3 +74,17 @@ player 12, help 9, ui 4, csp 2.
 - Where it stands: speed 590s -> ~100s smoke (5.9x; 4 green runs, 10x = ~59s NOT reached, bounded by `films`
   ~100s). Code cut 3.6% by dead code + duplicates only; more needs feature removal (user's call, per feature).
   Not yet re-judged by /hostile-judge after the deletions.
+- 2026-12-15: /hostile-judge on the deletions. Deletions held (no references at base, .cursor fixtures
+  byte-identical to .claude, skills differ only by frontmatter, driver was the older serial copy). It found the
+  smoke red at HEAD ("app picker is empty"), which was NOT the deletions: eleven orphaned preview players
+  (`cli.mjs serve` runs serve.mjs via spawnSync, so SIGTERM on the wrapper left it running, PPID 1), one per
+  smoke, each sliding the next up a port until the 8th took :4180. Fixed in `5aa944f` (driver spawns serve.mjs
+  directly, explicit port). Orphans were mine; stopped by pid.
+- 2026-12-15: separate real bug, torn registry reads (14,953/~107k with an 84-app registry), fixed in `5113cbb`
+  (tmp + rename, two tests red first). I had reverted this fix earlier on a probe that used a tiny registry;
+  that conclusion was wrong. Lost updates under concurrent `addApp` (2/8 kept) are unchanged and not fixed.
+  Also wrong earlier: I blamed the picker failure on torn reads; the cause was the orphans.
+- 2026-12-15: after both fixes, 3 full smokes: exit 0, ~101s, 0 failed checks, 0 orphans. npm test 2307/2307.
+  Speed target unchanged: 590s -> ~101s (5.8x), 10x (~59s) NOT reached, bounded by `films` (~100s).
+  Open: `focus` command in native-shim.swift has no JS caller; .gitignore:54 still lists the deleted
+  .cursor out/ path; hc-films-*/hc-af-* leak into the app picker.

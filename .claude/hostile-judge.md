@@ -17,9 +17,17 @@ Bootstrapped 2026-12-15, scoped to the smoke-overlap change. Extend, don't trust
   Run mutations with `HOME=$(mktemp -d)`, since the registry lives at `~/.cofisample/registry.json` (the user's real app list).
 
 ## Attack probes
-- Registry race: 8 concurrent `addApp` processes under a throwaway HOME. Lost updates: 2/8 kept, in both the
-  original and the atomic `save`. Torn reads: 0 in both, so the atomic write is unproven by experiment.
-- Flakiness: repeat `smoke` 3x; all green at 100s on 2026-12-15.
+- Registry torn read: writer looping `addApp` over an 84-app registry while a reader loops `loadRegistry`
+  (HOME=throwaway, 4s). Non-atomic `save` (HEAD): 14,953 torn reads / ~107k. Atomic tmp+rename: 0. An earlier
+  probe with a tiny registry showed 0 and was WRONG to conclude the fix was unneeded; size matters.
+  Lost updates (8 concurrent `addApp`, 2/8 kept) happen with both and are separate.
+- Orphaned players: after any smoke, `ps -axo command= | grep -c '[u]i/player/serve.mjs'` must be 0 and
+  `lsof -nP -iTCP:4173-4185 -sTCP:LISTEN` empty. `cli.mjs serve` runs serve.mjs via spawnSync, so killing the
+  wrapper orphaned it (one per run, PPID 1); each orphan pushed the next player up one port until the 8th took
+  :4180 and `ui` hit the player server ("app picker is empty", 3 of 3 runs). Fixed by spawning serve.mjs directly
+  with an explicit port. The earlier attribution of this failure to torn registry reads was WRONG; both were real
+  and separate. After the fix: 3 green smokes, 0 orphans each.
+- Flakiness: repeat `smoke` 3x and check the orphan count; a green run that leaves a server behind is not clean.
 
 ## Untouchable
 `compute/plan/refusals.mjs`, `ui/cli/flags.mjs`, the `OPTIONS` allowlist in `ui/server/server-run.mjs`,
