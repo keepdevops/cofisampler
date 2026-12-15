@@ -88,8 +88,8 @@ function hc(args, opts = {}) {
 }
 
 /** Start a long-running process and remember it for teardown. */
-function bg(cmd, args, name) {
-  const p = spawn(cmd, args, { cwd: UNIT, stdio: 'ignore', detached: false });
+function bg(cmd, args, name, env = {}) {
+  const p = spawn(cmd, args, { cwd: UNIT, stdio: 'ignore', detached: false, env: { ...process.env, ...env } });
   children.push({ p, name });
   // Written down so a run that dies before stopAll() can be cleaned up by the
   // NEXT run — precisely, by pid, rather than by pattern. See reapLeftovers().
@@ -853,7 +853,12 @@ async function csp() {
 }
 
 async function player() {
-  bg(process.execPath, [join(UNIT, 'cli.mjs'), 'serve', '--dist', join(PROFILE, 'dist')], 'player');
+  // serve.mjs itself, not `cli.mjs serve`: that wrapper runs it with spawnSync, so
+  // killing the wrapper orphaned the server (one per run) and each orphan pushed the
+  // next player one port up until one took :4180 and `ui` filmed the wrong server.
+  // The port is passed explicitly so a taken one fails loudly instead of sliding.
+  bg(process.execPath, [join(UNIT, 'ui', 'player', 'serve.mjs'), String(PLAYER_PORT)], 'player',
+    { COFISAMPLE_DIST: join(PROFILE, 'dist') });
   const url = `http://localhost:${PLAYER_PORT}/player/index.html`;
   if (!await waitFor(url)) { bad('preview player never came up'); return false; }
 
