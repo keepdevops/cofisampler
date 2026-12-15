@@ -37,6 +37,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createServer } from 'node:net';
+import { animated as animatedSection } from './animated.mjs';
 import { existsSync, mkdirSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -57,6 +58,7 @@ const TABS_PORT = 5172;      // fixtures/tabs.html — see nav() below
 const HELP_PORT = 5177;      // fixtures/help.html — see help() below
 const THIRDPARTY_PORT = 5178; // fixtures/thirdparty.html — see thirdparty() below
 const CSP_PORT = 5179;       // a header-sending server — see csp() below
+const ANIM_PORT = 5184;      // fixtures/animated.html — see animated.mjs
 const FILMS_PORT = 5183;     // fixtures/origin — see films() below
 const UI_PORT = 4180;
 
@@ -214,7 +216,7 @@ function stopAll() {
   // command that tours: the leak is silent, and it shows up as a stranger's
   // fixture in the user's own app picker one run later, pointing at a path
   // under .claude/ that means nothing to them.
-  for (const name of ['hc-controls', 'hc-tabs', 'hc-thirdparty']) {
+  for (const name of ['hc-controls', 'hc-tabs', 'hc-thirdparty', 'hc-anim']) {
     spawnSync(process.execPath, [join(UNIT, 'cli.mjs'), 'apps', '--rm', name],
       { cwd: UNIT, stdio: 'ignore' });
   }
@@ -931,6 +933,11 @@ async function ui() {
 
 // ── main ─────────────────────────────────────────────────────────────────────
 
+/** The animated-content section lives in animated.mjs; it is handed what it needs. */
+const animated = () => animatedSection({
+  port: ANIM_PORT, skillDir: SKILL_DIR, out: OUT, hc, ok, bad, bg, waitFor, rmSync, quickenHolds,
+});
+
 const FILMS_SETTLE = 0.5;
 const FILMS_HOLD_SCALE = 0.25;
 
@@ -1063,6 +1070,7 @@ try {
         section('demo', async () => { if (await serveDemo()) { await pipeline(); await player(); await ui(); } }),
         section('controls', controls), section('nav', nav), section('help', help),
         section('thirdparty', thirdparty), section('csp', csp), section('films', films),
+        section('animated', animated),
       ]);
       break;
     case 'controls': await controls(); break;
@@ -1071,6 +1079,7 @@ try {
     case 'thirdparty': await thirdparty(); break;
     case 'csp': await csp(); break;
     case 'films': await films(); break;
+    case 'animated': await animated(); break;
     case 'agent-films': await agentFilms(); break;
     case 'serve-demo':
       await serveDemo();

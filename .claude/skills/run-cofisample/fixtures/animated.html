@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Animated Console</title>
+<style>
+  body { font: 16px system-ui; margin: 24px; }
+  h1 { margin: 0 0 16px; }
+  /* Fades in over 1.2s: present in the DOM from the start, but not yet visible. */
+  #fade-btn { opacity: 0; transition: opacity 1.2s ease-out; }
+  #fade-btn.shown { opacity: 1; }
+  /* Slides in over 1.4s: its button is off-screen, so it is not stable until the end. */
+  #drawer { position: fixed; top: 0; right: 0; width: 280px; height: 100%; background: #eef;
+            transform: translateX(100%); transition: transform 1.4s ease-out; padding: 16px; }
+  #drawer.open { transform: translateX(0); }
+  .skeleton { width: 240px; height: 18px; background: #ddd; border-radius: 4px; animation: pulse 0.6s infinite alternate; }
+  @keyframes pulse { from { opacity: .4; } to { opacity: 1; } }
+</style>
+</head>
+<body>
+  <h1>Animated Console</h1>
+  <button id="always-btn">Always here</button>
+  <button id="fade-btn">Fades in</button>
+  <div id="late-slot"></div>
+  <section id="content"><div class="skeleton"></div></section>
+  <aside id="drawer"><h2>Settings drawer</h2><button id="drawer-save">Save drawer</button></aside>
+  <p id="out">idle</p>
+<script>
+  const out = (m) => { document.getElementById('out').textContent = m; };
+  document.getElementById('always-btn').onclick = () => out('always clicked');
+  document.getElementById('fade-btn').onclick = () => out('fade clicked');
+  document.getElementById('drawer-save').onclick = () => out('drawer saved');
+  // Start every animation on the first frame so timings are measured from load.
+  requestAnimationFrame(() => {
+    document.getElementById('fade-btn').classList.add('shown');
+    document.getElementById('drawer').classList.add('open');
+  });
+  // A button inserted into the DOM at 1.0s.
+  setTimeout(() => {
+    const b = document.createElement('button');
+    b.id = 'late-btn'; b.textContent = 'Arrives late';
+    b.onclick = () => out('late clicked');
+    document.getElementById('late-slot').append(b);
+  }, 1000);
+  // A skeleton replaced by real content, with a control, at 1.8s.
+  setTimeout(() => {
+    document.getElementById('content').innerHTML =
+      '<h2>Loaded report</h2><button id="details-btn">Open details</button>';
+    document.getElementById('details-btn').onclick = () => out('details clicked');
+  }, 1800);
+</script>
+</body>
+</html>
