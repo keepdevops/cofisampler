@@ -88,3 +88,23 @@ player 12, help 9, ui 4, csp 2.
   Speed target unchanged: 590s -> ~101s (5.8x), 10x (~59s) NOT reached, bounded by `films` (~100s).
   Open: `focus` command in native-shim.swift has no JS caller; .gitignore:54 still lists the deleted
   .cursor out/ path; hc-films-*/hc-af-* leak into the app picker.
+- 2026-12-15: `films` section 100s -> 49s (`54777f9`): scratch-profile holds x0.25 (floor 0.3s) and walk --settle 0.5
+  on the static origin fixture. Planted bad selector still turns it red. Full smoke unchanged (~102s) because
+  `thirdparty` (100s) is now the slowest section.
+- 2026-12-15: equivalence checked, origin fixture only. Walks at settle 0.5 vs 1.5: identical beat ids, actions and
+  selectors (hero narration differs, but also between two 0.5 runs: writer variation). Real-paced capture (settle
+  1.5, holds x1, 69s for six films) and scaled capture (30s): both 0 failures on all six. Not covered: a real-paced
+  vs scaled comparison on any page other than the static origin one.
+- 2026-12-15: settle on moving content. Probe on fixtures/animated.html: 0.5s sees 3 buttons, 1.5s sees 4 (misses
+  the 1.8s control), 3s sees 5. A full tour+capture at real pace has 0 failures at 0.5 and 1.5, but plans different
+  films (13 vs 15 beats, different order). New `animated` smoke section (`8b450ed`, 69s) asserts the probe sees more
+  as settle grows and that a default-settle tour captures cleanly; planted 5s delay turns it red.
+- 2026-12-15: preview player takes a free port (`a1f83be`). Cursor (the editor) held :4173, so the smoke read its 404.
+  Not caused by my changes; fixed in the driver, not by touching Cursor.
+- 2026-12-15: 3 full smokes with nine sections: exit 0, 102-103s, 0 failed checks, 0 leftover servers. npm test
+  2307/2307, typecheck clean. Sections: thirdparty 100, demo 76, animated 69, controls 61, films 49, nav 40, help 9,
+  csp 1. Speed: 590s -> ~102s (5.8x); 10x (~59s) NOT reached. To reach it every section above ~59s must shrink
+  (thirdparty, demo, animated, controls), not just the slowest.
+  Open: driver does not clean up its servers when killed by SIGTERM (finally block is skipped), which left 8
+  servers after one stuck run; a stuck run reached 1083s on `demo` after a ~25 min tool gap, cause not found
+  (machine pause or load, unverified); hc-films-*/hc-af-* still leak into the app picker.
