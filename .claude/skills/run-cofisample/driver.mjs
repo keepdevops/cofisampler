@@ -36,6 +36,7 @@
 
 import { spawn, spawnSync } from 'node:child_process';
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { createServer } from 'node:net';
 import { existsSync, mkdirSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -57,7 +58,6 @@ const HELP_PORT = 5177;      // fixtures/help.html — see help() below
 const THIRDPARTY_PORT = 5178; // fixtures/thirdparty.html — see thirdparty() below
 const CSP_PORT = 5179;       // a header-sending server — see csp() below
 const FILMS_PORT = 5183;     // fixtures/origin — see films() below
-const PLAYER_PORT = 4173;
 const UI_PORT = 4180;
 
 const children = [];
@@ -141,6 +141,15 @@ function reapLeftovers() {
     } catch { /* raced us to it */ }
   }
   try { rmSync(PIDFILE, { force: true }); } catch { /* nothing to remove */ }
+}
+
+/** A port nothing is listening on right now, chosen by the OS. */
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const srv = createServer();
+    srv.once('error', reject);
+    srv.listen(0, '127.0.0.1', () => { const { port } = srv.address(); srv.close(() => resolve(port)); });
+  });
 }
 
 /**
@@ -856,11 +865,14 @@ async function player() {
   // serve.mjs itself, not `cli.mjs serve`: that wrapper runs it with spawnSync, so
   // killing the wrapper orphaned the server (one per run) and each orphan pushed the
   // next player one port up until one took :4180 and `ui` filmed the wrong server.
-  // The port is passed explicitly so a taken one fails loudly instead of sliding.
-  bg(process.execPath, [join(UNIT, 'ui', 'player', 'serve.mjs'), String(PLAYER_PORT)], 'player',
+  // The port is passed explicitly so a taken one fails loudly instead of sliding,
+  // and it is one this run found free: :4173 is also what an editor's live preview
+  // likes (Cursor held it), and waiting on a port someone else owns reads their 404.
+  const port = await freePort();
+  bg(process.execPath, [join(UNIT, 'ui', 'player', 'serve.mjs'), String(port)], 'player',
     { COFISAMPLE_DIST: join(PROFILE, 'dist') });
-  const url = `http://localhost:${PLAYER_PORT}/player/index.html`;
-  if (!await waitFor(url)) { bad('preview player never came up'); return false; }
+  const url = `http://localhost:${port}/player/index.html`;
+  if (!await waitFor(url)) { bad(`preview player never came up on :${port}`); return false; }
 
   const b = await browser();
   try {
