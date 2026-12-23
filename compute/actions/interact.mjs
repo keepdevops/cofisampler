@@ -24,6 +24,7 @@ import { glideTo, centerOf } from '../pipeline/cursor.mjs';
 import { settle, scopeFor, needSelector, visible, approach } from './dom.mjs';
 import { timeoutMs } from '../../data/beats-schema.mjs';
 import { awaitResult } from './await-result.mjs';
+import { resolveConnectPort } from './connect-port.mjs';
 
 /**
  * Which option of a native <select> a beat means, as a value selectOption can
@@ -173,15 +174,14 @@ export const interactActions = {
       throw new Error(`beat "${beat.id}": action "connect" requires "from" and "to" selectors`);
     }
     const scope = scopeFor(page, beat);
-    const from = scope.locator(beat.from).first();
-    const to = scope.locator(beat.to).first();
-    for (const [loc, which] of [[from, 'from'], [to, 'to']]) {
-      try {
-        await loc.waitFor({ state: 'visible', timeout: 15000 });
-      } catch (err) {
-        throw new Error(`beat "${beat.id}": the "${which}" port ${beat[which]} never appeared — ${err.message}`);
-      }
-    }
+    const from = await resolveConnectPort(page, scope, beat, 'from');
+    const to = await resolveConnectPort(page, scope, beat, 'to');
+    // A port below the fold is still "visible" to Playwright, and a drag to
+    // coordinates outside the viewport never lands. Scroll the destination
+    // first so both ends can share the frame when the graph is taller than
+    // the window — the same reason click-cover scrolls before it hit-tests.
+    await to.scrollIntoViewIfNeeded({ timeout: 2000 }).catch(() => {});
+    await from.scrollIntoViewIfNeeded({ timeout: 2000 }).catch(() => {});
 
     const a = await centerOf(from, `${beat.id} from`);
     const b = await centerOf(to, `${beat.id} to`);

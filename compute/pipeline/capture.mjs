@@ -29,6 +29,7 @@ import { createEffectRecorder, writeEffects, collectItems } from './capture-effe
 import { collectControls } from '../explore/probe-controls.mjs';
 import { collectorArgs } from '../explore/descriptor.mjs';
 import { offeredControls } from '../repair/repair.mjs';
+import { locatorByNodeName } from '../actions/connect-port.mjs';
 import { timelineFields } from '../../data/beats-schema.mjs';
 import {
   fingerprint, hasEvidence, judgeFingerprint,
@@ -301,10 +302,19 @@ export async function runCapture(profile, opts = {}) {
       // while the drag ran.
       let fromBox = null;
       let toBox = null;
-      if (beat.from && beat.to) {
+      if (beat.from && beat.to && !error) {
         try {
-          const fLoc = page.locator(beat.from).first();
-          const tLoc = page.locator(beat.to).first();
+          // The stored path may have gone stale the same way the drag's did.
+          // Measure the port the beat actually reached, by node name if needed,
+          // or overlay skips the edge the capture just filmed.
+          let fLoc = page.locator(beat.from).first();
+          let tLoc = page.locator(beat.to).first();
+          if (await fLoc.count() === 0) {
+            fLoc = (await locatorByNodeName(page, beat.fromLabel, 'source')) || fLoc;
+          }
+          if (await tLoc.count() === 0) {
+            tLoc = (await locatorByNodeName(page, beat.toLabel, 'target')) || tLoc;
+          }
           if (await fLoc.count() > 0) fromBox = await fLoc.boundingBox();
           if (await tLoc.count() > 0) toBox = await tLoc.boundingBox();
           if (!fromBox || !toBox) log(`  ⚠ connect ${beat.from} → ${beat.to} not fully measurable — edge skipped`);
