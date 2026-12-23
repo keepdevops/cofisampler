@@ -1,4 +1,4 @@
-# cofisample
+# cofisampler
 
 Record a **real application UI** and composite it into a captioned video.
 No mockups, no faked numbers, no screen-recording by hand.
