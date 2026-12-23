@@ -165,23 +165,23 @@ test('a corrupt work/manifest.json fails loudly rather than losing the chapters'
  * with sources still naming hero.av1.webm / hero.webm ahead of the freshly
  * rendered hero.mp4 — the exact "log says ✓, player plays the old voice" bug.
  */
-function writeFakeFfmpegBin(dir) {
+function writeFakeFfmpegBin(dir, { slowTail = false } = {}) {
   mkdirSync(dir, { recursive: true });
   // Answers just enough of render.sh's preconditions to get to the encode
   // calls, then treats every other invocation as "write something to the
   // last argument" — real encoders would refuse this input, but nothing here
   // exercises picture quality, only which files render.sh leaves on disk.
-  // The encoder list is written in ONE write(2) (a single printf, not one per
-  // line): render.sh reads it as \`ffmpeg ... | grep -q " $enc "\` under
-  // \`set -o pipefail\`, and grep -q closes its end the instant it matches. A
-  // real ffmpeg's few-hundred-line list clears the pipe buffer in one write
-  // before grep can react; this fake's four lines do not, so splitting them
-  // across printfs raced grep's early close and died to SIGPIPE (128+13) —
-  // failing this test for a reason that has nothing to do with the bug it
-  // checks for.
+  // \`slowTail\` writes the list, pauses, then writes one more line. render.sh
+  // used to pipe this into \`grep -q\` under \`set -o pipefail\`: grep exits on
+  // its match, the second write meets a closed pipe, ffmpeg dies of SIGPIPE
+  // (141) and pipefail reports a present encoder as missing. A single printf
+  // only made that rare — 6 in 4,800 runs under load — not impossible, which
+  // is why this test was flaky. The pause makes it certain.
+  const tail = slowTail ? "sleep 0.3\n  printf ' V..... zz_last               zz_last\\n'" : '';
   writeFileSync(join(dir, 'ffmpeg'), `#!/usr/bin/env bash
 if [[ "$*" == *"-encoders"* ]]; then
   printf ' V..... libx264               libx264\\n V..... libvpx-vp9            libvpx-vp9\\n V..... libsvtav1             libsvtav1\\n A..... libopus               libopus\\n'
+  ${tail}
   exit 0
 fi
 if [[ "$*" == *"-version"* ]]; then
@@ -242,6 +242,34 @@ test('an mp4-only render deletes the stale webm/av1 it did not just produce', ()
     const m = buildManifest({ work, dist });
     assert.deepEqual(m.sources.map((s) => s.src), ['hero.mp4'],
       'the manifest must not still prefer a stale webm/av1 over the new mp4');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('an ffmpeg that writes its encoder list in pieces is not reported as missing one', () => {
+  // The flaky failure above, made certain: "this ffmpeg has no libvpx-vp9
+  // encoder" from an ffmpeg that listed it. Production ffmpeg has not been
+  // seen to hit it, but nothing in render.sh prevented it, and for AV1 the
+  // same race silently skipped the encode instead of failing.
+  const root = mkdtempSync(join(tmpdir(), 'cofisample-render-encoders-'));
+  const work = join(root, 'work');
+  const dist = join(root, 'dist');
+  const fakeBin = join(root, 'fakebin');
+  try {
+    mkdirSync(work);
+    mkdirSync(dist);
+    writeFakeFfmpegBin(fakeBin, { slowTail: true });
+    writeFileSync(join(work, 'base.webm'), 'base');
+    writeFileSync(join(work, 'inputs.txt'), '-i\noverlay.png\n');
+    writeFileSync(join(work, 'filters.txt'), '[0:v]copy[vout]\n');
+    const result = spawnSync(
+      RENDER_SH,
+      ['--work', work, '--dist', dist, '--mp4-only'],
+      { cwd: root, env: { ...process.env, PATH: `${fakeBin}:${process.env.PATH}` }, encoding: 'utf8' },
+    );
+    assert.equal(result.status, 0, `render.sh failed:\n${result.stderr}`);
+    assert.doesNotMatch(result.stderr, /has no/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

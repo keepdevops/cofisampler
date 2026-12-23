@@ -1,7 +1,7 @@
 /**
  * cofisample profile: localhost
  *
- * Scaffolded by `cofisample init` from a live probe of http://localhost:8026.
+ * Scaffolded by `cofisample init` from a live probe of http://localhost:5180.
  * Every beat uses a built-in action, so this runs as-is:
  *
  *   cofisample doctor --profile .
@@ -25,7 +25,7 @@ export default {
   // How a person brings this app up before a capture. cofisample films a LIVE UI,
   // so fill this in — doctor, the wizard and the web UI all show it.
   startup: [
-    'start localhost and wait for http://localhost:8026 to answer',
+    'start localhost and wait for http://localhost:5180 to answer',
   ],
 
   // No design tokens given, so captions use cofisample's neutral palette.
@@ -42,7 +42,7 @@ export default {
   // disagreement refuses: a renamed title or an added tab is fine. Delete this
   // to turn the check off.
   fingerprint: {
-    "title": "Cofiswarm — Local Multi-Agent LLM Workbench",
+    "title": "cofidiagrams — Coficube",
     "ready": "#root",
     "nav": []
   },
@@ -81,7 +81,7 @@ export default {
     // Chosen when this application was connected. `cofisample revoice --voice V
     // --save` replaces it after hearing one; deleting the line falls back to
     // this engine's own default.
-    voice: 'af_heart',
+    voice: 'af_kore',
   },
 
   // A webcam clip composited into a corner. Each beat may set its own corner

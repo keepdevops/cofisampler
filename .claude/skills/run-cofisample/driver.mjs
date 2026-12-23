@@ -624,7 +624,7 @@ async function thirdparty() {
   }
   ok(`thirdparty fixture on :${THIRDPARTY_PORT}`);
 
-  const probed = await hc(['probe', '--url', url]);
+  const probed = await hc(['probe', '--url', url, '--settle', String(QUICK_SETTLE)]);
   if (probed.code !== 0) { bad(`probe: ${probed.out.trim().split('\n').pop()}`); return false; }
   let found;
   try {
@@ -699,7 +699,7 @@ async function thirdparty() {
   const dir = join(OUT, 'thirdparty-profile');
   rmSync(dir, { recursive: true, force: true });
   const toured = await hc(['tour', '--url', url, '--dir', dir, '--name', 'hc-thirdparty',
-    '--target', '40', '--writer', 'heuristic', '--third-party']);
+    '--target', '40', '--writer', 'heuristic', '--third-party', '--settle', String(QUICK_SETTLE)]);
   if (toured.code !== 0) { bad(`tour: ${toured.out.trim().split('\n').pop()}`); return false; }
 
   // The wall covers the search field with inset:0, so this is not cosmetic: if
@@ -783,6 +783,7 @@ async function thirdparty() {
   // opens, which is before `page.goto` and therefore before capture.mjs can
   // dismiss anything — frame 0 of base.webm is legitimately the wall on every
   // healthy run, and asserting on it fails the pipeline for working correctly.
+  quickenHolds(join(dir, 'beats.json'));
   const cap = await hc(['capture', '--profile', dir]);
   if (cap.code !== 0) { bad(`capture: ${cap.out.trim().split('\n').slice(-3).join(' ')}`); return false; }
   const frame = join(OUT, 'thirdparty-final.png');
@@ -938,8 +939,8 @@ const animated = () => animatedSection({
   port: ANIM_PORT, skillDir: SKILL_DIR, out: OUT, hc, ok, bad, bg, waitFor, rmSync, quickenHolds,
 });
 
-const FILMS_SETTLE = 0.5;
-const FILMS_HOLD_SCALE = 0.25;
+const QUICK_SETTLE = 0.5;
+const QUICK_HOLD_SCALE = 0.25;
 
 /**
  * Shrink every beat's hold in a scratch profile. A hold is a passive wait so a
@@ -952,7 +953,7 @@ function quickenHolds(beatsPath) {
   try {
     const spec = JSON.parse(readFileSync(beatsPath, 'utf8'));
     for (const b of spec.beats || []) {
-      if (typeof b.hold === 'number') b.hold = Math.max(0.3, +(b.hold * FILMS_HOLD_SCALE).toFixed(2));
+      if (typeof b.hold === 'number') b.hold = Math.max(0.3, +(b.hold * QUICK_HOLD_SCALE).toFixed(2));
     }
     writeFileSync(beatsPath, `${JSON.stringify(spec, null, 2)}\n`);
   } catch (err) {
@@ -982,7 +983,7 @@ async function films() {
   rmSync(base, { recursive: true, force: true });
   // The fixture is a static local page, so the walk need not wait 1.5s per screen.
   const made = await hc(['tour', '--url', url, '--name', 'hc-films', '--dir', base,
-    '--films', 'all', '--writer', 'heuristic', '--settle', String(FILMS_SETTLE)]);
+    '--films', 'all', '--writer', 'heuristic', '--settle', String(QUICK_SETTLE)]);
   if (made.code !== 0) { bad(`tour --films: ${made.out.trim().split('\n').pop()}`); return false; }
 
   const mapPath = join(base, 'hc-films.map.json');
