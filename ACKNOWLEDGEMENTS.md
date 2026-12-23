@@ -29,7 +29,7 @@ cofisample's.
 | [llama.cpp](https://github.com/ggml-org/llama.cpp) `llama-server`, [Ollama](https://github.com/ollama/ollama) (optional) | local LLM for scripts and touring | MIT |
 | macOS `say` (optional) | offline narration | Apple system software |
 
-## Optional local voice (`tools/kokoro_tts.py`)
+## Optional local voice (`tools/kokoro_tts.py`, see `requirements.txt`)
 
 | Project | License |
 |---|---|
