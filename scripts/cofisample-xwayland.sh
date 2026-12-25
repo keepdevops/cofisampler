@@ -1,5 +1,61 @@
 #!/usr/bin/env bash
-# Start cofisample against the box's XWayland display (Mutter).
+#
+# The Linux entry point: run cofisample against a Wayland desktop's XWayland
+# display (Mutter — GNOME).
+#
+# Everything else in this repo is display-agnostic because it drives a HEADLESS
+# Chromium. This exists for the case that is not: filming an application that is
+# already on screen in a logged-in graphical session, where Chromium has to
+# attach to the real display rather than start its own. On macOS there is
+# nothing to do — the window server is always there. On Wayland there are two
+# things, and both of them move.
+#
+#   THE DISPLAY   Mutter runs XWayland on a display number it picks, so :0 is a
+#                 guess. `pgrep -a Xwayland` is asked first and :0 is only the
+#                 fallback.
+#   THE COOKIE    Mutter writes its X authority to
+#                 /run/user/$UID/.mutter-Xwaylandauth.XXXXXX and ROTATES THE
+#                 NAME EVERY SESSION, so it cannot be hardcoded and a stale
+#                 XAUTHORITY in the environment is worse than none. The newest
+#                 matching file wins.
+#
+# Both are read live for the same reason the rest of the codebase reads things
+# live: a value that was right at login is wrong after a logout, and the failure
+# is a connection refused forty seconds into a recording.
+#
+# Overrides, all optional:
+#   COFISAMPLE_PROFILE   profile to run          (default: localhost)
+#   COFISAMPLE_URL       app to film             (default: http://127.0.0.1:4180)
+#   COFISAMPLE_DISPLAY   skip the Xwayland probe (e.g. :1)
+#   XAUTHORITY           skip the cookie search
+#
+# Needs `xset` (apt install x11-xserver-utils). If X refuses the connection the
+# error names the fix — `xhost +SI:localuser:$(id -un)`, run on the desktop
+# terminal, not over ssh.
+#
+# ── KNOWN BROKEN: the last line ────────────────────────────────────────────
+#
+# The exec below passes the PROFILE where the wrapper expects a COMMAND:
+#
+#   exec cofisample "$PROFILE" --url "$URL"
+#
+# `scripts/cofisample` falls through to `hc_cli "$cmd" "$@"`, which runs
+# `node cli.mjs "$cmd" --profile <dir> "$@"` — so with the default profile this
+# becomes `node cli.mjs localhost …` and cofisample answers:
+#
+#   cofisample: unknown command "localhost". One of: doctor, capture, degap, …
+#
+# Everything above the exec — the display probe, the cookie search, the xset
+# check, the readiness curl — is correct and is the part worth having. Only the
+# hand-off is wrong. The fix is to take the command from the caller and pass the
+# profile as a flag, e.g.
+#
+#   exec "${CMD[@]}" "${1:-build}" --profile "$PROFILE" --url "$URL" "${@:2}"
+#
+# It is left as-is rather than guessed at: `"$@"` suggests the caller was meant
+# to supply something, and whoever wrote it knows what. Verified on macOS by
+# running the invocation the script builds, not by reading it.
+#
 set -euo pipefail
 
 PROFILE="${COFISAMPLE_PROFILE:-localhost}"

@@ -25,6 +25,24 @@ node cli.mjs <command> [flags]        # same CLI without the shell wrapper
 Requires Node >= 22, a Chromium (Playwright cache or local Chrome, found
 automatically), and `ffmpeg`/`ffprobe` with `libx264` + `libvpx-vp9`.
 
+**macOS and Linux both.** Almost nothing is platform-specific, because the
+pipeline drives a headless Chromium and shells out to ffmpeg — the one real
+switch is `core/tts/say.mjs`, which refuses on non-darwin and names the fix
+rather than silently substituting a voice.
+
+The exception is filming an application that is already **on screen** in a
+logged-in graphical session, where Chromium must attach to a real display
+instead of starting its own. On Wayland that needs the display number and X
+authority cookie Mutter picked this session, and both move:
+
+```bash
+./scripts/cofisample-xwayland.sh          # the Linux entry point — see its header
+```
+
+Its header explains what it reads and why, and documents a bug in its final
+line that has not been fixed because guessing the intended command would be
+worse than naming it.
+
 Run `doctor` before `capture`. It catches a bad selector, a missing binary or an
 action typo in a second rather than 40s into a recording.
 
