@@ -14,8 +14,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install shellcheck
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install shellcheck and ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck ffmpeg
 
       - name: Shellcheck install.sh
         run: shellcheck -x install.sh docs/install.sh
@@ -24,4 +29,9 @@ jobs:
         run: |
           chmod +x install.sh
           ./install.sh --dry-run
+          ./install.sh --dry-run --skip-playwright
+          ./install.sh --dry-run --with-kokoro
+          ./install.sh --dry-run --uninstall
           ./install.sh --version
+          cmp -s install.sh docs/install.sh
+

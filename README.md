@@ -24,21 +24,26 @@ Or from a clone:
 
 ```bash
 ./install.sh
-./install.sh --with-kokoro --with-playwright
+./install.sh --with-kokoro
+./install.sh --skip-playwright
 ./install.sh --dry-run
 ./install.sh --uninstall
 ```
 
-The installer downloads the latest GitHub Release asset `cofisampler-<version>.tar.gz` plus `SHA256SUMS` from `keepdevops/cofisampler` (override with `COFISAMPLER_REPO`), verifies the checksum, unpacks to `~/.cofisampler/<version>`, and symlinks `cofisample` into `~/.local/bin`.
+The installer downloads the latest GitHub Release asset `cofisampler-<version>.tar.gz` plus `SHA256SUMS` from `keepdevops/cofisampler` (override with `COFISAMPLER_REPO`, tag `v<version>`), verifies the checksum (`sha256sum`, or `shasum -a 256` on macOS), unpacks the tarball’s single top-level dir into `~/.cofisampler/<version>` (`tar --strip-components=1`), points `~/.cofisampler/current` at that version, and symlinks `~/.local/bin/cofisample` to `~/.cofisampler/current/scripts/cofisample`.
+
+After unpack it runs `npm install --omit=dev` in the install dir, then `npx playwright install chromium`. Pass `--skip-playwright` to skip Chromium.
+
+With `--with-kokoro`, it creates `~/.cofisample/venv` from `python3.12` or `python3` >= 3.10, runs `pip install -r requirements.txt` from the install dir, and downloads Kokoro models into `~/.cofisample/models`.
 
 ## Requirements
 
-- Node.js
-- ffmpeg / ffprobe
-- Python 3.12 — only for local Kokoro (`~/.cofisample/venv`, models in `~/.cofisample/models`)
-- Playwright Chromium (`npx playwright install chromium` or `--with-playwright`)
+- Node.js >= 22
+- ffmpeg / ffprobe with libx264
+- Python 3.12 or python3 >= 3.10 — only for local Kokoro (`~/.cofisample/venv`, models in `~/.cofisample/models`)
+- Playwright Chromium (installed by the default installer unless `--skip-playwright`)
 
-The installer checks for Node and ffmpeg; it does not install system packages.
+The installer checks these tools; it does not install system packages.
 
 ## Quick start
 
