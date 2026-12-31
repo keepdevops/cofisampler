@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>cofisampler — narrated demo videos from a running web app</title>
+    <meta
+      name="description"
+      content="cofisampler turns a running web app into a narrated demo video through capture, narration, and rendering."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Syne:wght@700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="site-header wrap">
+      <a class="brand" href="#top">cofisampler</a>
+    </header>
+
+    <main id="top">
+      <section class="hero wrap" aria-label="Introduction">
+        <div class="hero-copy">
+          <h1>cofisampler</h1>
+          <p class="lede">
+            Turn a running web app into a narrated demo video — capture, voice,
+            captions, and an mp4 in one pipeline.
+          </p>
+          <div class="cta-row">
+            <a class="button" href="#install">Install</a>
+            <a class="button button-ghost" href="#quick-start">Quick start</a>
+          </div>
+        </div>
+        <div class="hero-media" aria-label="Product demo">
+          <div class="poster-fallback" id="hero-fallback" role="img" aria-label="Demo video placeholder">
+            Demo video
+            <span>Add docs/media/hero.mp4 (and optional poster.jpg)</span>
+          </div>
+          <video
+            id="hero-video"
+            class="is-pending"
+            controls
+            playsinline
+            preload="none"
+            poster="media/poster.jpg"
+          >
+            <source src="media/hero.mp4" type="video/mp4" />
+          </video>
+        </div>
+      </section>
+
+      <section class="wrap" id="what" aria-labelledby="what-title">
+        <h2 id="what-title">What it does</h2>
+        <p class="support">
+          A modular, multi-stage pipeline drives your app, narrates the beats,
+          and renders the finished demo assets.
+        </p>
+        <ol class="pipeline">
+          <li>
+            <strong>Capture</strong>
+            Playwright headless Chromium walks a profile of beats against your
+            app URL.
+          </li>
+          <li>
+            <strong>Narrate</strong>
+            Local Kokoro TTS (kokoro-onnx, voices such as af_heart) or other
+            providers speak the script.
+          </li>
+          <li>
+            <strong>Render</strong>
+            ffmpeg writes an mp4 plus poster.jpg and VTT/SRT captions.
+          </li>
+        </ol>
+      </section>
+
+      <section class="wrap" id="install" aria-labelledby="install-title">
+        <h2 id="install-title">Install</h2>
+        <p class="support">
+          One line installs the latest release binary. Source stays private.
+        </p>
+        <div class="install-block">
+          <pre class="install-line"><code>curl -fsSL https://keepdevops.github.io/cofisampler/install.sh | bash</code></pre>
+          <p class="support" style="margin: 0">
+            Chromium is installed by default. Optional:
+            <code>bash -s -- --with-kokoro</code> for local Kokoro TTS, or
+            <code>bash -s -- --skip-playwright</code> to skip Chromium.
+          </p>
+        </div>
+      </section>
+
+      <section class="wrap" id="requirements" aria-labelledby="req-title">
+        <h2 id="req-title">Requirements</h2>
+        <p class="support">
+          The installer checks for runtime tools; it does not install system
+          packages.
+        </p>
+        <ul class="req-list">
+          <li>Node.js 22 or newer (on PATH)</li>
+          <li>ffmpeg and ffprobe with libx264 (on PATH)</li>
+          <li>
+            Python 3.12 or python3 &gt;= 3.10 — only if you use local Kokoro
+            TTS (<code>~/.cofisample/venv</code>, models
+            <code>kokoro-v1.0.onnx</code> and <code>voices-v1.0.bin</code> in
+            <code>~/.cofisample/models</code>)
+          </li>
+          <li>
+            Playwright Chromium — installed by the default installer
+            (<code>npm install --omit=dev</code>, then
+            <code>npx playwright install chromium</code>); skip with
+            <code>--skip-playwright</code>
+          </li>
+        </ul>
+      </section>
+
+      <section class="wrap" id="quick-start" aria-labelledby="qs-title">
+        <h2 id="qs-title">Quick start</h2>
+        <p class="support">
+          After install, verify the toolchain, then build against your app.
+        </p>
+        <ol class="steps">
+          <li>
+            <code>cofisample doctor</code> — confirm Node, ffmpeg, and optional
+            Kokoro setup
+          </li>
+          <li>
+            <code>cofisample build --profile &lt;dir&gt; --url &lt;app url&gt;</code>
+            — capture and narrate from a beat profile
+          </li>
+          <li>
+            <code>cofisample render --profile &lt;dir&gt;</code> — produce mp4,
+            poster, and captions
+          </li>
+          <li>
+            <code>cofisample serve --profile &lt;dir&gt;</code> — preview the
+            result locally
+          </li>
+        </ol>
+      </section>
+    </main>
+
+    <footer class="site-footer wrap">
+      <p>© 2026 Bret Kuhne, Coficube LLC. All rights reserved.</p>
+      <p>
+        Public install surface for
+        <a href="https://github.com/keepdevops/cofisampler-dist">cofisampler</a>.
+        Application source is private.
+      </p>
+    </footer>
+
+    <script>
+      (function () {
+        var video = document.getElementById("hero-video");
+        var fallback = document.getElementById("hero-fallback");
+        if (!video || !fallback) return;
+
+        function showVideo() {
+          video.classList.remove("is-pending");
+          video.classList.add("is-ready");
+          fallback.hidden = true;
+        }
+
+        function keepPlaceholder() {
+          video.classList.add("is-pending");
+          video.classList.remove("is-ready");
+          video.removeAttribute("src");
+          video.load();
+          fallback.hidden = false;
+        }
+
+        video.addEventListener("loadeddata", showVideo, { once: true });
+        video.addEventListener("error", keepPlaceholder, { once: true });
+
+        // Only request the file when it likely exists (avoids a blank <video> chrome).
+        fetch("media/hero.mp4", { method: "HEAD" })
+          .then(function (res) {
+            if (!res.ok) {
+              keepPlaceholder();
+              return;
+            }
+            video.preload = "metadata";
+            video.load();
+          })
+          .catch(keepPlaceholder);
+      })();
+    </script>
+  </body>
+</html>
