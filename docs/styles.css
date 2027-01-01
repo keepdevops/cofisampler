@@ -284,6 +284,11 @@ code,
   white-space: nowrap;
 }
 
+.install-line.wrap {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .req-list,
 .steps,
 .scope-list {

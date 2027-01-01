@@ -260,6 +260,27 @@
           </li>
         </ol>
       </section>
+
+      <section class="wrap" id="coding-agent" aria-labelledby="agent-title">
+        <h2 id="agent-title">Use it from your coding agent</h2>
+        <p class="support">
+          After a UI change, drop the published skill into a project so Claude
+          Code, Cursor, Codex, and similar agents can regenerate the demo —
+          same limits as
+          <a href="#can-cant">What it can and can't do</a>: no invented flags
+          or narration claims.
+        </p>
+        <div class="install-block">
+          <pre class="install-line wrap"><code>cp -R skills/cofisampler-demo &lt;your-project&gt;/skills/cofisampler-demo</code></pre>
+          <pre class="install-line wrap"><code>curl -fsSL https://raw.githubusercontent.com/keepdevops/cofisampler/main-1/skills/cofisampler-demo/SKILL.md \
+  -o &lt;your-project&gt;/skills/cofisampler-demo/SKILL.md</code></pre>
+          <p class="support" style="margin: 0">
+            Agent entrypoints in this repo:
+            <code>.claude/commands/update-demo.md</code> and
+            <code>.cursor/rules/update-demo.mdc</code>.
+          </p>
+        </div>
+      </section>
     </main>
 
     <footer class="site-footer wrap">
