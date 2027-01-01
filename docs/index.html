@@ -107,7 +107,7 @@
               <tr>
                 <th scope="row">Linux</th>
                 <td>Yes</td>
-                <td>No</td>
+                <td>Yes — AT-SPI on X11 (GTK verified; Qt where the app exposes accessibility)</td>
                 <td>No</td>
               </tr>
               <tr>
@@ -165,6 +165,12 @@
                 (<code>cofisample_bridge.cpp</code>).
               </li>
               <li>
+                <strong>Linux native</strong> apps via AT-SPI
+                (<code>--driver atspi</code>) on X11 — GTK verified; Qt where
+                the app exposes accessibility; Tkinter, ImGui/pygame, and
+                Wayland-only not supported yet.
+              </li>
+              <li>
                 Picture-in-picture presenter from the laptop camera, and using
                 that take as narration (local whisper.cpp or OpenAI Whisper) —
                 <strong>macOS only</strong>.
@@ -175,8 +181,9 @@
             <h3>Can't <span class="muted">(today)</span></h3>
             <ul class="scope-list">
               <li>
-                Native desktop windows on Linux or Windows (no desktop driver;
-                capture backend is macOS AVFoundation). Linux is web apps only.
+                Native desktop windows on Windows (no desktop driver). On Linux,
+                Tkinter, ImGui/pygame, and Wayland-only sessions are not
+                supported yet.
               </li>
               <li>Windows as an install target.</li>
               <li>
