@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Pricing — cofisampler</title>
+    <meta
+      name="description"
+      content="cofisampler pricing: Free for local web demos, Pro and Team one-time licenses with offline activation. Checkout opens at launch."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Syne:wght@700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="site-header wrap">
+      <a class="brand" href="index.html">cofisampler</a>
+      <nav class="site-nav" aria-label="Primary">
+        <a href="index.html#install">Install</a>
+        <a href="pricing.html" aria-current="page">Pricing</a>
+      </nav>
+    </header>
+
+    <main id="top">
+      <section class="pricing-hero wrap" aria-labelledby="pricing-title">
+        <h1 id="pricing-title">Pricing</h1>
+        <p class="lede">
+          One-time licenses. Activate offline once — no account, no phone-home.
+          Checkout opens when a merchant of record is in place; until then,
+          Free is available through the installer.
+        </p>
+      </section>
+
+      <section class="wrap pricing-section" aria-label="Plans">
+        <div class="pricing-grid">
+          <article class="plan" aria-labelledby="plan-free">
+            <h2 id="plan-free">Free</h2>
+            <p class="plan-price"><span class="amount">$0</span></p>
+            <p class="plan-blurb">
+              Local web demos with a watermark. Commercial use allowed.
+            </p>
+            <ul class="plan-features">
+              <li>Web apps only (macOS and Linux)</li>
+              <li>Local voices only — Kokoro, or macOS <code>say</code></li>
+              <li>Local LLM only (llama-server, Ollama, or other local OpenAI-compatible)</li>
+              <li>“Made with cofisampler” watermark</li>
+              <li>720p output cap</li>
+            </ul>
+            <a class="button" href="index.html#install">Install Free</a>
+          </article>
+
+          <article class="plan plan-pro" aria-labelledby="plan-pro">
+            <h2 id="plan-pro">Pro</h2>
+            <p class="plan-price">
+              <span class="amount">$120</span>
+              <span class="cadence">one-time</span>
+            </p>
+            <p class="plan-blurb">
+              Includes 1 year of updates. After that, updates are optional at
+              $49/yr — your key keeps working either way.
+            </p>
+            <ul class="plan-features">
+              <li>Everything in Free, without the watermark</li>
+              <li>Full resolution output</li>
+              <li>Cloud voices (OpenAI TTS, ElevenLabs) and cloud LLMs (OpenAI, Anthropic)</li>
+              <li>macOS native-app driving (Accessibility “ax”, or Dear ImGui bridge)</li>
+              <li>Camera picture-in-picture presenter — <strong>macOS only</strong></li>
+              <li>Linux native-app driving — <em>coming soon</em></li>
+            </ul>
+            <button type="button" class="button button-soon" disabled>
+              Opens at launch
+            </button>
+          </article>
+
+          <article class="plan" aria-labelledby="plan-team">
+            <h2 id="plan-team">Team</h2>
+            <p class="plan-price">
+              <span class="amount">$400</span>
+              <span class="cadence">one-time · 5 seats</span>
+            </p>
+            <p class="plan-blurb">
+              $80 per extra seat. Same update year as Pro; optional renewals
+              after that.
+            </p>
+            <ul class="plan-features">
+              <li>Everything in Pro</li>
+              <li>Use in CI</li>
+              <li>5 seats included; $80 each additional seat</li>
+            </ul>
+            <button type="button" class="button button-soon" disabled>
+              Opens at launch
+            </button>
+          </article>
+        </div>
+        <p class="pricing-note">
+          Pro and Team checkout is not live yet — there is no merchant of record
+          set up. The buttons above do not sell anything.
+        </p>
+      </section>
+
+      <section class="wrap" id="activation" aria-labelledby="activation-title">
+        <h2 id="activation-title">Offline activation</h2>
+        <p class="support">
+          A license key unlocks Pro or Team features locally. Activate once;
+          cofisampler does not require an account and does not phone home.
+        </p>
+        <div class="install-block">
+          <pre class="install-line"><code>cofisample activate &lt;key&gt;</code></pre>
+          <p class="support" style="margin: 0">
+            When the included update year ends, the key keeps working — you
+            simply stop receiving new versions unless you renew updates.
+          </p>
+        </div>
+      </section>
+
+      <section class="wrap" id="faq" aria-labelledby="faq-title">
+        <h2 id="faq-title">FAQ</h2>
+        <dl class="faq-list">
+          <div>
+            <dt>What does “one-time” mean?</dt>
+            <dd>
+              You pay once for the license. Pro is $120; Team is $400 for five
+              seats. That purchase includes one year of product updates. There
+              is no subscription required to keep using the version you have.
+            </dd>
+          </div>
+          <div>
+            <dt>What happens when the update year ends?</dt>
+            <dd>
+              Your activated key continues to work. You keep the last version
+              you installed. New releases are optional afterward (Pro updates
+              $49/yr). Nothing locks or expires for day-to-day use.
+            </dd>
+          </div>
+          <div>
+            <dt>How does offline activation work?</dt>
+            <dd>
+              Run <code>cofisample activate &lt;key&gt;</code> once on the
+              machine. No account signup, and no ongoing phone-home check.
+            </dd>
+          </div>
+          <div>
+            <dt>Can I use Free commercially?</dt>
+            <dd>
+              Yes. Free may be used for commercial projects. It stays limited to
+              web apps, local voices and local LLMs, a “Made with cofisampler”
+              watermark, and 720p output.
+            </dd>
+          </div>
+          <div>
+            <dt>What about refunds?</dt>
+            <dd>Details at launch.</dd>
+          </div>
+        </dl>
+        <p class="support" style="margin-top: 1.75rem; margin-bottom: 0">
+          Feature claims match
+          <a href="index.html#can-cant">what cofisampler can and can’t do today</a>
+          — Linux native desktop and Linux camera/presenter are not available
+          yet; Windows is unsupported.
+        </p>
+      </section>
+    </main>
+
+    <footer class="site-footer wrap">
+      <p>© 2026 Bret Kuhne, Coficube LLC. All rights reserved.</p>
+      <p>
+        Public install surface for
+        <a href="https://github.com/keepdevops/cofisampler-dist">cofisampler</a>.
+        Application source is private.
+      </p>
+    </footer>
+  </body>
+</html>
