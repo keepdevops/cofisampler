@@ -21,7 +21,7 @@ Only what the product actually does today — no implied platforms or drivers.
 | Platform | Web apps | Native desktop | Camera / presenter |
 |---|---|---|---|
 | macOS | Yes | Yes (Accessibility “ax”, or Dear ImGui with the included bridge) | Yes (AVFoundation) |
-| Linux | Yes | Yes — AT-SPI on X11 (GTK verified; Qt where the app exposes accessibility) | No |
+| Linux | Yes | Yes — AT-SPI on X11 or private headless Wayland (GTK verified; Qt where the app exposes accessibility) | No |
 | Windows | No — installer unsupported | No | No |
 
 ### Can
@@ -31,12 +31,12 @@ Only what the product actually does today — no implied platforms or drivers.
 - Narration: local Kokoro (free/offline via `kokoro-onnx`; optional NVIDIA GPU on x86_64 Linux), OpenAI TTS (`gpt-4o-mini-tts`, `OPENAI_API_KEY`), ElevenLabs (`ELEVENLABS_API_KEY`), or macOS `say`. Naming an unavailable voice is an error — no silent fallback.
 - Script writing through a pluggable LLM seam: local llama-server, Ollama, any OpenAI-compatible endpoint, OpenAI, or Anthropic.
 - **macOS native** apps via Accessibility (`driver.bundleId`, or `driver.pid` / `COFISAMPLE_APP_PID`) when controls are exposed — needs Screen Recording + Accessibility and `swiftc`. Qt/PySide/PyQt usually work; Tkinter exposes few; Dear ImGui / pygame / games expose none unless you ship the Dear ImGui C++ bridge (`cofisample_bridge.cpp`).
-- **Linux native** apps via AT-SPI (`--driver atspi`) on X11 — GTK verified; Qt where the app exposes accessibility; Tkinter, ImGui/pygame, and Wayland-only not supported yet.
+- **Linux native** apps via AT-SPI (`--driver atspi`; `driver.session` auto|x11|private-wayland) — GTK verified; Qt where the app exposes accessibility; Tkinter and ImGui/pygame not supported yet. On X11, or on Wayland-only machines the app runs in a private headless Wayland session cofisampler launches (GTK verified; needs sway + wf-recorder). Recording your live GNOME/KDE desktop on Wayland isn't supported.
 - Picture-in-picture presenter from the laptop camera, and using that take as narration (local whisper.cpp or OpenAI Whisper) — **macOS only**.
 
 ### Can't (today)
 
-- Native desktop windows on Windows (no desktop driver). On Linux, Tkinter, ImGui/pygame, and Wayland-only sessions are not supported yet.
+- Native desktop windows on Windows (no desktop driver). On Linux, Tkinter and ImGui/pygame are not supported yet; recording your live GNOME/KDE desktop on Wayland isn't supported (private headless Wayland session mode only).
 - Windows as an install target.
 - UIs with no accessibility surface (Dear ImGui without the bridge, pygame, canvas-drawn controls) on any OS.
 - Camera / presenter recording on Linux.
@@ -90,7 +90,7 @@ Pricing: [https://keepdevops.github.io/cofisampler/pricing.html](https://keepdev
 
 ## Use it from your coding agent
 
-After a UI change, coding agents (Claude Code, Cursor, Codex, and similar) can regenerate the demo video with the published skill — same honesty as [What it can and can't do](#what-it-can-and-cant-do): web demos on macOS/Linux; Linux native via AT-SPI on X11 with the documented limits; no invented flags or narration claims.
+After a UI change, coding agents (Claude Code, Cursor, Codex, and similar) can regenerate the demo video with the published skill — same honesty as [What it can and can't do](#what-it-can-and-cant-do): web demos on macOS/Linux; Linux native via AT-SPI (X11 or private headless Wayland) with the documented limits; no invented flags or narration claims.
 
 Drop the skill into a project:
 
