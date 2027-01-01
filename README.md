@@ -4,6 +4,16 @@ Public install surface for **cofisampler** — turn a running web app into a nar
 
 Application source is private. This repository ships the installer, release downloads, and the product site on GitHub Pages (`/docs` on `main` after the repo rename to `keepdevops/cofisampler`).
 
+## Self-demo
+
+[![cofisampler self-demo](docs/media/cofisampler-self-poster.jpg)](https://keepdevops.github.io/cofisampler/)
+
+This 52-second demo was made by cofisampler itself: scripted, narrated with the local Kokoro voice, and rendered in about 3 minutes.
+
+- Watch on the site: [keepdevops.github.io/cofisampler](https://keepdevops.github.io/cofisampler/)
+- Direct video: [`docs/media/cofisampler-self-hero.mp4`](docs/media/cofisampler-self-hero.mp4)
+- Captions: [`docs/media/cofisampler-self-hero.vtt`](docs/media/cofisampler-self-hero.vtt)
+
 ## What it does
 
 A modular, multi-stage pipeline:

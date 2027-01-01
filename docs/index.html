@@ -38,22 +38,36 @@
             <a class="button button-ghost" href="#quick-start">Quick start</a>
           </div>
         </div>
-        <div class="hero-media" aria-label="Product demo">
-          <div class="poster-fallback" id="hero-fallback" role="img" aria-label="Demo video placeholder">
-            Demo video
-            <span>Add docs/media/hero.mp4 (and optional poster.jpg)</span>
+        <figure class="hero-demo">
+          <div class="hero-media" aria-label="Product demo">
+            <div class="poster-fallback" id="hero-fallback" role="img" aria-label="Demo video placeholder">
+              Demo video
+              <span>Loading cofisampler self-demo…</span>
+            </div>
+            <video
+              id="hero-video"
+              class="is-pending"
+              controls
+              muted
+              playsinline
+              preload="metadata"
+              poster="media/cofisampler-self-poster.jpg"
+            >
+              <source src="media/cofisampler-self-hero.mp4" type="video/mp4" />
+              <track
+                kind="captions"
+                srclang="en"
+                label="English"
+                src="media/cofisampler-self-hero.vtt"
+                default
+              />
+            </video>
           </div>
-          <video
-            id="hero-video"
-            class="is-pending"
-            controls
-            playsinline
-            preload="none"
-            poster="media/poster.jpg"
-          >
-            <source src="media/hero.mp4" type="video/mp4" />
-          </video>
-        </div>
+          <figcaption class="hero-caption">
+            This 52-second demo was made by cofisampler itself: scripted, narrated
+            with the local Kokoro voice, and rendered in about 3 minutes.
+          </figcaption>
+        </figure>
       </section>
 
       <section class="wrap" id="what" aria-labelledby="what-title">
@@ -332,8 +346,8 @@
         video.addEventListener("loadeddata", showVideo, { once: true });
         video.addEventListener("error", keepPlaceholder, { once: true });
 
-        // Only request the file when it likely exists (avoids a blank <video> chrome).
-        fetch("media/hero.mp4", { method: "HEAD" })
+        // Confirm the self-demo asset is present before revealing the player chrome.
+        fetch("media/cofisampler-self-hero.mp4", { method: "HEAD" })
           .then(function (res) {
             if (!res.ok) {
               keepPlaceholder();
