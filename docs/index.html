@@ -76,6 +76,127 @@
         </ol>
       </section>
 
+      <section class="wrap" id="can-cant" aria-labelledby="can-cant-title">
+        <h2 id="can-cant-title">What it can and can't do</h2>
+        <p class="support">
+          Only what the product actually does today — no implied platforms or
+          drivers.
+        </p>
+
+        <div class="table-wrap" role="region" aria-label="Platform support" tabindex="0">
+          <table class="capability-table">
+            <thead>
+              <tr>
+                <th scope="col">Platform</th>
+                <th scope="col">Web apps</th>
+                <th scope="col">Native desktop</th>
+                <th scope="col">Camera / presenter</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">macOS</th>
+                <td>Yes</td>
+                <td>Yes (Accessibility “ax”, or Dear ImGui with the included bridge)</td>
+                <td>Yes (AVFoundation)</td>
+              </tr>
+              <tr>
+                <th scope="row">Linux</th>
+                <td>Yes</td>
+                <td>No</td>
+                <td>No</td>
+              </tr>
+              <tr>
+                <th scope="row">Windows</th>
+                <td>No — installer unsupported</td>
+                <td>No</td>
+                <td>No</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="can-cant-grid">
+          <div>
+            <h3>Can</h3>
+            <ul class="scope-list">
+              <li>
+                Record a narrated demo of a running <strong>web</strong> app:
+                headless Chromium (Playwright) from a beat profile, or a
+                full-app tour to a length you pick; cuts dead air; renders
+                <code>hero.mp4</code> / <code>hero.webm</code>,
+                <code>poster.jpg</code>, and <code>hero.srt</code> /
+                <code>.vtt</code>. Works on <strong>macOS and Linux</strong>.
+                Any language with a web UI counts (Gradio, Streamlit, Flask,
+                NiceGUI, and so on).
+              </li>
+              <li>
+                Apps behind a login (<code>cofisample login</code> saves
+                session state — a human signs in; nothing types the password),
+                iframes, custom actions, and <code>--third-party</code> tours
+                of a public site you do not own (analysis + beats under
+                inverted press rules).
+              </li>
+              <li>
+                Narration: local Kokoro (free/offline via
+                <code>kokoro-onnx</code>; optional NVIDIA GPU on x86_64 Linux),
+                OpenAI TTS (<code>gpt-4o-mini-tts</code>,
+                <code>OPENAI_API_KEY</code>), ElevenLabs
+                (<code>ELEVENLABS_API_KEY</code>), or macOS <code>say</code>.
+                Naming an unavailable voice is an error — no silent fallback.
+              </li>
+              <li>
+                Script writing through a pluggable LLM seam: local
+                llama-server, Ollama, any OpenAI-compatible endpoint, OpenAI,
+                or Anthropic.
+              </li>
+              <li>
+                <strong>macOS native</strong> apps via Accessibility
+                (<code>driver.bundleId</code>, or <code>driver.pid</code> /
+                <code>COFISAMPLE_APP_PID</code>) when controls are exposed —
+                needs Screen Recording + Accessibility and
+                <code>swiftc</code>. Qt/PySide/PyQt usually work; Tkinter
+                exposes few; Dear ImGui / pygame / games expose none unless you
+                ship the Dear ImGui C++ bridge
+                (<code>cofisample_bridge.cpp</code>).
+              </li>
+              <li>
+                Picture-in-picture presenter from the laptop camera, and using
+                that take as narration (local whisper.cpp or OpenAI Whisper) —
+                <strong>macOS only</strong>.
+              </li>
+            </ul>
+          </div>
+          <div>
+            <h3>Can't <span class="muted">(today)</span></h3>
+            <ul class="scope-list">
+              <li>
+                Native desktop windows on Linux or Windows (no desktop driver;
+                capture backend is macOS AVFoundation). Linux is web apps only.
+              </li>
+              <li>Windows as an install target.</li>
+              <li>
+                UIs with no accessibility surface (Dear ImGui without the
+                bridge, pygame, canvas-drawn controls) on any OS.
+              </li>
+              <li>Camera / presenter recording on Linux.</li>
+              <li>
+                Inventing features or narration claims beyond what the app
+                shows. Press safety is fixed: it will operate meaningful
+                controls (Deploy, Run, Generate, …) and non-button controls
+                (toggles, selects, graph ports), but it holds back log out /
+                delete-class / pay-class labels; third-party mode refuses by
+                default and only permits controls that provably change what you
+                see. <code>--refuse</code>, <code>--no-press</code>, and
+                <code>--no-follow-buttons</code> tighten that further. The LLM
+                may widen what is noticed; it does not change what is willing
+                to be pressed.
+              </li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
       <section class="wrap" id="install" aria-labelledby="install-title">
         <h2 id="install-title">Install</h2>
         <p class="support">

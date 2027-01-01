@@ -14,6 +14,33 @@ A modular, multi-stage pipeline:
 
 Commands: `cofisample doctor|build|render|serve --profile <dir> [--url <app url>]`.
 
+## What it can and can't do
+
+Only what the product actually does today — no implied platforms or drivers.
+
+| Platform | Web apps | Native desktop | Camera / presenter |
+|---|---|---|---|
+| macOS | Yes | Yes (Accessibility “ax”, or Dear ImGui with the included bridge) | Yes (AVFoundation) |
+| Linux | Yes | No | No |
+| Windows | No — installer unsupported | No | No |
+
+### Can
+
+- Record a narrated demo of a running **web** app: headless Chromium (Playwright) from a beat profile, or a full-app tour to a length you pick; cuts dead air; renders `hero.mp4` / `hero.webm`, `poster.jpg`, and `hero.srt` / `.vtt`. Works on **macOS and Linux**. Any language with a web UI counts (Gradio, Streamlit, Flask, NiceGUI, and so on).
+- Apps behind a login (`cofisample login` saves session state — a human signs in; nothing types the password), iframes, custom actions, and `--third-party` tours of a public site you do not own (analysis + beats under inverted press rules).
+- Narration: local Kokoro (free/offline via `kokoro-onnx`; optional NVIDIA GPU on x86_64 Linux), OpenAI TTS (`gpt-4o-mini-tts`, `OPENAI_API_KEY`), ElevenLabs (`ELEVENLABS_API_KEY`), or macOS `say`. Naming an unavailable voice is an error — no silent fallback.
+- Script writing through a pluggable LLM seam: local llama-server, Ollama, any OpenAI-compatible endpoint, OpenAI, or Anthropic.
+- **macOS native** apps via Accessibility (`driver.bundleId`, or `driver.pid` / `COFISAMPLE_APP_PID`) when controls are exposed — needs Screen Recording + Accessibility and `swiftc`. Qt/PySide/PyQt usually work; Tkinter exposes few; Dear ImGui / pygame / games expose none unless you ship the Dear ImGui C++ bridge (`cofisample_bridge.cpp`).
+- Picture-in-picture presenter from the laptop camera, and using that take as narration (local whisper.cpp or OpenAI Whisper) — **macOS only**.
+
+### Can't (today)
+
+- Native desktop windows on Linux or Windows (no desktop driver; capture backend is macOS AVFoundation). Linux is web apps only.
+- Windows as an install target.
+- UIs with no accessibility surface (Dear ImGui without the bridge, pygame, canvas-drawn controls) on any OS.
+- Camera / presenter recording on Linux.
+- Inventing features or narration claims beyond what the app shows. Press safety is fixed: it will operate meaningful controls (Deploy, Run, Generate, …) and non-button controls (toggles, selects, graph ports), but it holds back log out / delete-class / pay-class labels; third-party mode refuses by default and only permits controls that provably change what you see. `--refuse`, `--no-press`, and `--no-follow-buttons` tighten that further. The LLM may widen what is noticed; it does not change what is willing to be pressed.
+
 ## Install
 
 ```bash
