@@ -1,0 +1,37 @@
+WEBVTT
+
+01-open
+00:00:01.550 --> 00:00:06.883
+This is cofisample's browser UI. Connect a live app, or pick one already listed.
+
+02-pick
+00:00:08.013 --> 00:00:11.896
+Choose demo-app from the list. Each connected app is a profile.
+
+03-studio
+00:00:13.907 --> 00:00:18.131
+The studio opens with the beat list, Check setup, Make video, and a preview.
+
+04-play
+00:00:18.827 --> 00:00:22.710
+The preview plays the last cut, with captions burned into the picture.
+
+05-voice
+00:00:24.637 --> 00:00:29.437
+Advanced opens the voice picker. Re-voice speaks the cut again without re-recording.
+
+06-doctor
+00:00:31.648 --> 00:00:35.893
+Check setup validates the profile and the toolchain. It records nothing.
+
+07-log
+00:00:37.791 --> 00:00:41.226
+The log shows each check, ending when the profile looks runnable.
+
+08-build
+00:00:42.369 --> 00:00:46.828
+Make video records, cuts silence, adds captions, speaks, and exports.
+
+99-outro
+00:00:48.897 --> 00:00:51.244
+cofisample. Point it at what you built.
