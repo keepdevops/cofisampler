@@ -85,6 +85,8 @@ cofisample serve --profile <dir>
 
 Product page: [https://keepdevops.github.io/cofisampler/](https://keepdevops.github.io/cofisampler/) (served from `/docs`).
 
+Pricing: [https://keepdevops.github.io/cofisampler/pricing.html](https://keepdevops.github.io/cofisampler/pricing.html) — Free, Pro, and Team. Checkout for paid tiers opens at launch.
+
 ## Use it from your coding agent
 
 After a UI change, coding agents (Claude Code, Cursor, Codex, and similar) can regenerate the demo video with the published skill — same honesty as [What it can and can't do](#what-it-can-and-cant-do): web demos on macOS/Linux only; no invented flags or narration claims.

@@ -60,6 +60,10 @@ a:hover {
 }
 
 .site-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
   padding: 1.25rem 0 0;
 }
 
@@ -69,6 +73,28 @@ a:hover {
   font-size: 1.05rem;
   letter-spacing: -0.02em;
   text-decoration: none;
+  color: var(--ink);
+}
+
+.site-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.85rem 1.25rem;
+  align-items: center;
+}
+
+.site-nav a {
+  color: var(--ink-soft);
+  text-decoration: none;
+  font-weight: 500;
+  font-size: 0.95rem;
+}
+
+.site-nav a:hover {
+  color: var(--brand);
+}
+
+.site-nav a[aria-current="page"] {
   color: var(--ink);
 }
 
@@ -425,10 +451,182 @@ code,
   }
 }
 
+.pricing-hero {
+  padding: clamp(2.5rem, 8vh, 4.5rem) 0 clamp(1.5rem, 4vh, 2.5rem);
+  border-top: none;
+}
+
+.pricing-hero h1 {
+  margin: 0 0 0.5rem;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: clamp(2.2rem, 4vw + 1rem, 3.1rem);
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+
+.pricing-hero .lede {
+  margin: 0;
+  max-width: 36rem;
+  color: var(--ink-soft);
+  font-size: 1.08rem;
+}
+
+.pricing-section {
+  padding-top: 0;
+  border-top: none;
+}
+
+.pricing-grid {
+  display: grid;
+  gap: 1.25rem;
+}
+
+@media (min-width: 900px) {
+  .pricing-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1.35rem;
+    align-items: stretch;
+  }
+}
+
+.plan {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  padding: 1.35rem 1.25rem 1.4rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: rgba(255, 255, 255, 0.4);
+  animation: fade-up 600ms ease both;
+}
+
+.plan:nth-child(2) { animation-delay: 80ms; }
+.plan:nth-child(3) { animation-delay: 160ms; }
+
+.plan-pro {
+  border-color: rgba(15, 107, 76, 0.35);
+  background:
+    linear-gradient(180deg, rgba(200, 240, 216, 0.45), rgba(255, 255, 255, 0.35));
+}
+
+.plan h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  letter-spacing: -0.02em;
+}
+
+.plan-price {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.4rem 0.65rem;
+}
+
+.plan-price .amount {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 2rem;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+
+.plan-price .cadence {
+  color: var(--ink-soft);
+  font-size: 0.92rem;
+}
+
+.plan-blurb {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 0.98rem;
+}
+
+.plan-features {
+  margin: 0 0 0.35rem;
+  padding-left: 1.15rem;
+  color: var(--ink-soft);
+  flex: 1;
+}
+
+.plan-features li {
+  margin-bottom: 0.45rem;
+}
+
+.plan-features code {
+  background: rgba(15, 107, 76, 0.08);
+  padding: 0.1rem 0.35rem;
+  border-radius: 3px;
+  font-size: 0.9em;
+}
+
+.plan .button,
+.plan .button-soon {
+  align-self: stretch;
+  width: 100%;
+  margin-top: auto;
+}
+
+.button-soon,
+button.button-soon {
+  appearance: none;
+  cursor: not-allowed;
+  background: transparent;
+  color: var(--ink-soft);
+  border: 1px solid var(--line);
+  font: inherit;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  padding: 0.7rem 1.15rem;
+  border-radius: var(--radius);
+}
+
+.button-soon:hover,
+button.button-soon:hover {
+  background: transparent;
+  color: var(--ink-soft);
+  transform: none;
+}
+
+.pricing-note {
+  margin: 1.35rem 0 0;
+  max-width: 40rem;
+  color: var(--ink-soft);
+  font-size: 0.95rem;
+}
+
+.faq-list {
+  margin: 0;
+  max-width: 42rem;
+  display: grid;
+  gap: 1.15rem;
+}
+
+.faq-list dt {
+  font-weight: 600;
+  margin-bottom: 0.3rem;
+  letter-spacing: -0.01em;
+}
+
+.faq-list dd {
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+.faq-list code {
+  background: rgba(15, 107, 76, 0.08);
+  padding: 0.1rem 0.35rem;
+  border-radius: 3px;
+  font-size: 0.9em;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .hero-media,
-  .pipeline li {
+  .pipeline li,
+  .plan {
     animation: none;
   }
   .button:hover {
