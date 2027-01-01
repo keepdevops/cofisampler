@@ -107,7 +107,7 @@
               <tr>
                 <th scope="row">Linux</th>
                 <td>Yes</td>
-                <td>Yes — AT-SPI on X11 (GTK verified; Qt where the app exposes accessibility)</td>
+                <td>Yes — AT-SPI on X11 or private headless Wayland (GTK verified; Qt where the app exposes accessibility)</td>
                 <td>No</td>
               </tr>
               <tr>
@@ -166,9 +166,14 @@
               </li>
               <li>
                 <strong>Linux native</strong> apps via AT-SPI
-                (<code>--driver atspi</code>) on X11 — GTK verified; Qt where
-                the app exposes accessibility; Tkinter, ImGui/pygame, and
-                Wayland-only not supported yet.
+                (<code>--driver atspi</code>;
+                <code>driver.session</code> auto|x11|private-wayland) — GTK
+                verified; Qt where the app exposes accessibility; Tkinter and
+                ImGui/pygame not supported yet. On X11, or on Wayland-only
+                machines the app runs in a private headless Wayland session
+                cofisampler launches (GTK verified; needs sway +
+                wf-recorder). Recording your live GNOME/KDE desktop on Wayland
+                isn't supported.
               </li>
               <li>
                 Picture-in-picture presenter from the laptop camera, and using
@@ -182,8 +187,9 @@
             <ul class="scope-list">
               <li>
                 Native desktop windows on Windows (no desktop driver). On Linux,
-                Tkinter, ImGui/pygame, and Wayland-only sessions are not
-                supported yet.
+                Tkinter and ImGui/pygame are not supported yet; recording your
+                live GNOME/KDE desktop on Wayland isn't supported (private
+                headless Wayland session mode only).
               </li>
               <li>Windows as an install target.</li>
               <li>
