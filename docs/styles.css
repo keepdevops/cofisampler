@@ -285,7 +285,8 @@ code,
 }
 
 .req-list,
-.steps {
+.steps,
+.scope-list {
   margin: 0;
   padding-left: 1.2rem;
   max-width: 40rem;
@@ -293,8 +294,91 @@ code,
 }
 
 .req-list li,
-.steps li {
+.steps li,
+.scope-list li {
   margin-bottom: 0.55rem;
+}
+
+.table-wrap {
+  margin: 0 0 1.75rem;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: rgba(255, 255, 255, 0.45);
+}
+
+.capability-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.95rem;
+  min-width: 36rem;
+}
+
+.capability-table th,
+.capability-table td {
+  padding: 0.7rem 0.9rem;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line);
+}
+
+.capability-table thead th {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  background: rgba(15, 107, 76, 0.06);
+}
+
+.capability-table tbody th {
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.capability-table tbody tr:last-child th,
+.capability-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.can-cant-grid {
+  display: grid;
+  gap: 1.75rem;
+}
+
+@media (min-width: 900px) {
+  .can-cant-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 2rem;
+    align-items: start;
+  }
+
+  .can-cant-grid .scope-list {
+    max-width: none;
+  }
+}
+
+.can-cant-grid h3 {
+  margin: 0 0 0.75rem;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  letter-spacing: -0.02em;
+}
+
+.can-cant-grid .muted {
+  color: var(--ink-soft);
+  font-family: var(--font-body);
+  font-weight: 500;
+  font-size: 0.9rem;
+}
+
+.scope-list code {
+  background: rgba(15, 107, 76, 0.08);
+  padding: 0.1rem 0.35rem;
+  border-radius: 3px;
+  font-size: 0.9em;
 }
 
 .steps code {
