@@ -85,6 +85,28 @@ cofisample serve --profile <dir>
 
 Product page: [https://keepdevops.github.io/cofisampler/](https://keepdevops.github.io/cofisampler/) (served from `/docs`).
 
+## Use it from your coding agent
+
+After a UI change, coding agents (Claude Code, Cursor, Codex, and similar) can regenerate the demo video with the published skill — same honesty as [What it can and can't do](#what-it-can-and-cant-do): web demos on macOS/Linux only; no invented flags or narration claims.
+
+Drop the skill into a project:
+
+```bash
+# copy the folder
+cp -R skills/cofisampler-demo <your-project>/skills/cofisampler-demo
+
+# or curl the raw file from main-1
+mkdir -p <your-project>/skills/cofisampler-demo
+curl -fsSL \
+  https://raw.githubusercontent.com/keepdevops/cofisampler/main-1/skills/cofisampler-demo/SKILL.md \
+  -o <your-project>/skills/cofisampler-demo/SKILL.md
+```
+
+This repo also ships agent entrypoints that point at the same steps:
+
+- Claude Code: `.claude/commands/update-demo.md` → `/update-demo`
+- Cursor: `.cursor/rules/update-demo.mdc`
+
 ## License
 
 Proprietary. Copyright 2026 Bret Kuhne, Coficube LLC. All rights reserved. See [LICENSE](LICENSE).
